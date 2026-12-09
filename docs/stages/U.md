@@ -1,0 +1,36 @@
+# Stage U: Bank dashboard
+
+Status: Not started
+
+Goal: The console from the Bank Dashboard BRD, ready for bank staff
+
+Depends on: L, N, S
+
+Build: React front end and Kotlin backend-for-frontend; Keycloak sign-in; eleven roles with OPA policies; maker-checker; overview, live monitor with the transaction journey animation, transactions, face checks (scores only), fraud centre, exceptions EX- 01 to EX-10 with allowed fixes, 32 reports, integration status for PMA services, SDK and gateway; SSE live updates
+
+Tasks:
+
+- [ ] U.1 dashboard-bff with OPA roles and maker-checker
+- [ ] U.2 Keycloak sign-in, eleven roles
+- [ ] U.3 Modules in BRD order, one requirement ID per test
+- [ ] U.4 Live monitor with the journey animation over SSE
+- [ ] U.5 Exceptions EX-01 to EX-10 with allowed fixes
+- [ ] U.6 Accessibility checks
+
+Agent prompt:
+
+```text
+Read docs/design/dashboard-brd.md and contracts/openapi/gateway-v1.yaml. Build web/dashboard (React, TypeScript) and services/dashboard-bff (Kotlin). Enforce roles and maker- checker in the BFF with OPA, never in the browser. Build one module at a time in the BRD's order and turn each BRD requirement ID into a test name.
+```
+
+Done when:
+
+- [ ] The BRD's acceptance tests pass
+- [ ] an action that moves money cannot complete without a second approver
+- [ ] accessibility checks pass
+
+Human review: Product owner, a pilot bank's operations and fraud teams
+
+What was built and what changed from the plan:
+
+_Filled in when the stage is done._

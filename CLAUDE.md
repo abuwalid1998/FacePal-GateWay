@@ -1,0 +1,45 @@
+# FacePal: rules for coding agents
+
+## What FacePal is
+Face-approved payments. The bank keeps the money; FacePal proves who approved.
+Face data never leaves the phone. Read docs/design/ before changing behaviour;
+start with docs/design/solution-design.md, which maps every component to its folder.
+
+Where things live: the transaction engine is `services/transaction-engine/` (state
+machine in `.../state/`), the trust engine `services/trust-engine/`, payment requests
+`services/payment-request/`, the FPID vault `services/fpid-vault/`, simulators in `sim/`,
+contracts in `contracts/`, stage cards in `docs/stages/`, decisions in `docs/adr/`.
+
+## Stack
+Kotlin on JDK 21 + Spring Boot for payment services; Go for edge and connector;
+Python for ML; YugabyteDB, Redis, Kafka; Kubernetes; Terraform; Argo CD.
+
+## Commands
+make dev           start the local stack (simulators included)
+make dev-check     report the health of every local service
+make test          unit and contract tests (Kotlin, Go, contracts, policies)
+make e2e           end-to-end sandbox payment (milestone 1)
+make lint          formatters and static analysis
+make new-service NAME=x LANG=kotlin|go   create a service from the template
+
+## Always
+- Start from the stage card in docs/stages/ and the contracts in contracts/.
+- Write tests first; keep each pull request under ~400 lines.
+- Money is a decimal string plus ISO 4217 currency. Never floats.
+- Every write API takes an Idempotency-Key.
+- Log with trace IDs; never log tokens, signatures, account references or PII.
+  Field names to mask are listed in platform/logging/mask.yaml.
+- Record every choice between options in docs/adr/ in the same change.
+
+## Never
+- Never add fields for face images or templates to any server API.
+- Never store card numbers; use token references.
+- Never put secrets in code, tests or config; use Vault references.
+  Test keys are generated at test time, never committed.
+- Never change contracts/ without a matching ADR.
+- Never edit files under services/transaction-engine/state/ or any crypto code
+  without flagging the pull request for security review.
+
+## Red zones (named human expert signs off, see .github/CODEOWNERS)
+contracts/ · services/*/crypto/ · services/transaction-engine/state/ ·
+sdk/facereader-core/ · ml/ · connector/ · infra/ · platform/security/

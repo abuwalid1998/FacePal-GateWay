@@ -1,0 +1,28 @@
+# build outputs
+build/
+.gradle/
+out/
+bin/
+dist/
+node_modules/
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+# go
+*.test
+coverage.out
+# ide
+.idea/
+.vscode/
+*.iml
+.DS_Store
+# local secrets and state (never commit)
+.env
+*.pem
+*.key
+*.p12
+softhsm/tokens/
+.terraform/
+*.tfstate
+*.tfstate.*
+.e2e/

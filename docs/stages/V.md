@@ -1,0 +1,35 @@
+# Stage V: Reconciliation, billing and reports
+
+Status: Not started
+
+Goal: Every payment matched every night, and every fee calculated
+
+Depends on: I, L, U
+
+Build: Reconciliation jobs that load the iBURAQ file through each bank connector and match FacePal, bank and iBURAQ records; breaks raised as EX-07; fee and bank revenue share calculation; merchant statements; Iceberg lakehouse with dbt models; report generation for the dashboard
+
+Tasks:
+
+- [ ] V.1 Load the iBURAQ file through each connector
+- [ ] V.2 Three-way matching, breaks as EX-07
+- [ ] V.3 Fees and bank revenue share
+- [ ] V.4 Merchant statements
+- [ ] V.5 dbt models for the BRD reports
+- [ ] V.6 One-million-payment day with seeded breaks
+
+Agent prompt:
+
+```text
+Read docs/design/ Flow G and section 4.4, and docs/stages/V.md. Build services/reconciliation with Kotlin batch jobs and Spark for large files, using sim/iburaq's reconciliation file. Seed known breaks in test data and prove every one is found. Add dbt models for the reports listed in the BRD.
+```
+
+Done when:
+
+- [ ] Milestone 2
+- [ ] a simulated day of 1 million payments reconciles with seeded breaks all found
+
+Human review: Finance lead, a pilot bank's reconciliation team
+
+What was built and what changed from the plan:
+
+_Filled in when the stage is done._

@@ -1,0 +1,47 @@
+# Stage tracker
+
+26 stages in five phases, four milestones. Each stage card holds the goal, tasks, agent prompt,
+"Done when" list and required reviewers. Set the status here and in the card as work moves.
+The full plan is in [docs/design/development-plan.md](../design/development-plan.md).
+
+| Stage | Name | Depends on | Status |
+|-------|------|-----------|--------|
+| [A](A.md) | Architecture and repository | None | Built, awaiting review |
+| [B](B.md) | Tooling and CI | A | Not started |
+| [C](C.md) | Contracts | A, B | Not started |
+| [D](D.md) | Local dev stack | B | Not started |
+| [E](E.md) | Environment as code | B | Not started |
+| [F](F.md) | Security foundations | E | Not started |
+| [G](G.md) | Edge and gateway | C, F | Not started |
+| [H](H.md) | Service template | D, E | Not started |
+| [I](I.md) | Simulators | C, H | Not started |
+| [J](J.md) | Trust engine | G, H | Not started |
+| [K](K.md) | FPID vault | F, H | Not started |
+| [L](L.md) | Transaction engine | I, J, K | Not started |
+| [M](M.md) | Merchant API | L | Not started |
+| [N](N.md) | Notifications | H, L | Not started |
+| [O](O.md) | Bank connector | J, L | Not started |
+| [P](P.md) | Phone SDK | J, K | Not started |
+| [Q](Q.md) | POS and checkout | M, P | Not started |
+| [R](R.md) | FaceReader | B | Not started |
+| [S](S.md) | Risk engine and ML | H, L | Not started |
+| [T](T.md) | Card tokens | K, L | Not started |
+| [U](U.md) | Bank dashboard | L, N, S | Not started |
+| [V](V.md) | Reconciliation | I, L, U | Not started |
+| [W](W.md) | Hardening | V | Not started |
+| [X](X.md) | Approvals | R, W | Not started |
+| [Y](Y.md) | Production | E, F, W | Not started |
+| [Z](Z.md) | Pilot and scale | X, Y | Not started |
+
+Milestones: **M1** sandbox payment works (after L) · **M2** phone pays in sandbox (after V) ·
+**M3** approved and tested (after X) · **M4** pilot at 100% (after Z).
+
+## The loop for every task
+
+1. Open the stage card and pick the next task.
+2. Ask the agent: "Read CLAUDE.md and docs/stages/X.md. Plan task X.n; list files you will change
+   and tests you will write. Do not write code yet."
+3. Review the plan; correct it.
+4. Ask the agent to write the failing tests, then the code, then run `make lint test`.
+5. Open the pull request; CI runs; a person reviews and merges.
+6. Tick the task in the stage card and in this tracker.
