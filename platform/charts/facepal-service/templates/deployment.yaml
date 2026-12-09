@@ -21,8 +21,8 @@ spec:
         vault.hashicorp.com/agent-inject-secret-db: {{ required "vault.database.path is required" .Values.vault.database.path | quote }}
         vault.hashicorp.com/agent-inject-template-db: |
           {{`{{- with secret "`}}{{ .Values.vault.database.path }}{{`" -}}
-          username={{ .Data.username }}
-          password={{ .Data.password }}
+          db.username={{ .Data.username }}
+          db.password={{ .Data.password }}
           {{- end }}`}}
         {{- end }}
         {{- range .Values.vault.secrets }}
@@ -56,6 +56,8 @@ spec:
           env:
             - { name: FACEPAL_SERVICE, value: {{ include "svc.name" . | quote }} }
             - { name: FACEPAL_CELL, value: {{ .Values.cell | quote }} }
+            - { name: PORT, value: {{ .Values.port | quote }} }
+            - { name: MANAGEMENT_PORT, value: {{ .Values.managementPort | quote }} }
             - { name: OTEL_SERVICE_NAME, value: {{ include "svc.name" . | quote }} }
             - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: {{ .Values.otel.endpoint | quote }} }
             - { name: OTEL_RESOURCE_ATTRIBUTES, value: "facepal.cell={{ .Values.cell }}" }
@@ -63,10 +65,10 @@ spec:
             - { name: {{ $k }}, value: {{ $v | quote }} }
             {{- end }}
           readinessProbe:
-            httpGet: { path: /readyz, port: management }
+            httpGet: { path: {{ .Values.probes.readiness }}, port: management }
             periodSeconds: 5
           livenessProbe:
-            httpGet: { path: /healthz, port: management }
+            httpGet: { path: {{ .Values.probes.liveness }}, port: management }
             periodSeconds: 10
           resources: {{- toYaml .Values.resources | nindent 12 }}
           securityContext:

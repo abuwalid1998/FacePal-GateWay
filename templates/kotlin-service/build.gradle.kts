@@ -7,9 +7,11 @@ plugins {
 
 dependencies {
     implementation(project(":libs:service-kit"))
+    implementation(project(":libs:service-kit-data"))
     implementation("org.jetbrains.kotlin:kotlin-reflect")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation(testFixtures(project(":libs:service-kit-data")))
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

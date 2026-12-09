@@ -21,11 +21,23 @@ func newServer() *httptest.Server {
 func TestHelloAndHealth(t *testing.T) {
 	ts := newServer()
 	defer ts.Close()
-	for _, p := range []string{"/healthz", "/readyz", "/v1/hello"} {
-		res, err := http.Get(ts.URL + p)
-		if err != nil || res.StatusCode != 200 {
+	if res, err := http.Get(ts.URL + "/v1/hello"); err != nil || res.StatusCode != 200 {
+		t.Fatalf("hello: %v %v", err, res)
+	}
+	s := &Server{}
+	mgmt := httptest.NewServer(s.Management())
+	defer mgmt.Close()
+	if res, _ := http.Get(mgmt.URL + "/readyz"); res.StatusCode != 503 {
+		t.Fatalf("not ready yet, got %d", res.StatusCode)
+	}
+	s.ready.Store(true)
+	for _, p := range []string{"/healthz", "/readyz"} {
+		if res, err := http.Get(mgmt.URL + p); err != nil || res.StatusCode != 200 {
 			t.Fatalf("%s: %v %v", p, err, res)
 		}
+	}
+	if res, _ := http.Get(ts.URL + "/healthz"); res.StatusCode == 200 {
+		t.Fatal("health must not be on the API port")
 	}
 }
 

@@ -1,0 +1,11 @@
+# Dashboards as ConfigMaps for the Grafana sidecar. The same JSON files are mounted by the
+# local Grafana in platform/local/docker-compose.yml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: observability
+generatorOptions:
+  disableNameSuffixHash: true
+  labels: { grafana_dashboard: "1" }
+configMapGenerator:
+  - name: dashboard-facepal-service
+    files: [dashboards/facepal-service.json]

@@ -1,0 +1,32 @@
+{{- if and .Values.outbox.enabled (.Capabilities.APIVersions.Has "kafka.strimzi.io/v1beta2") }}
+# Debezium reads the outbox table and routes each row to its `topic` column, keyed by
+# aggregate_id. Credentials come from Vault through the Connect cluster's config provider.
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaConnector
+metadata:
+  name: {{ include "svc.name" . }}-outbox
+  labels:
+    {{- include "svc.labels" . | nindent 4 }}
+    strimzi.io/cluster: {{ .Values.outbox.connectCluster }}
+spec:
+  class: io.debezium.connector.postgresql.PostgresConnector
+  tasksMax: 1
+  config:
+    database.hostname: yugabytedb-tserver.data
+    database.port: 5433
+    database.dbname: {{ required "outbox.database is required" .Values.outbox.database }}
+    database.user: ${vault:database/creds/{{ include "svc.name" . }}-cdc:username}
+    database.password: ${vault:database/creds/{{ include "svc.name" . }}-cdc:password}
+    topic.prefix: {{ .Values.cell }}.{{ include "svc.name" . }}
+    plugin.name: pgoutput
+    table.include.list: public.outbox
+    tombstones.on.delete: false
+    transforms: outbox
+    transforms.outbox.type: io.debezium.transforms.outbox.EventRouter
+    transforms.outbox.table.field.event.id: id
+    transforms.outbox.table.field.event.key: aggregate_id
+    transforms.outbox.table.field.event.payload: payload
+    transforms.outbox.route.by.field: topic
+    transforms.outbox.route.topic.replacement: ${routedByValue}
+    transforms.outbox.table.fields.additional.placement: event_type:header:type,tenant_id:header:tenant_id,traceparent:header:traceparent
+{{- end }}

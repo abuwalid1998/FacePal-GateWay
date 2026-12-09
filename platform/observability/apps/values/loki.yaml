@@ -1,0 +1,11 @@
+deploymentMode: SimpleScalable
+loki:
+  auth_enabled: false
+  schemaConfig:
+    configs:
+      - { from: "2026-01-01", store: tsdb, object_store: s3, schema: v13, index: { prefix: index_, period: 24h } }
+  storage:
+    type: s3
+    bucketNames: { chunks: facepal-sandbox-site-b-logs, ruler: facepal-sandbox-site-b-logs }
+  limits_config:
+    retention_period: 720h

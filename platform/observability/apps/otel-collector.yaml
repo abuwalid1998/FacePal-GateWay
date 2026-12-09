@@ -1,0 +1,6 @@
+addon:
+  name: otel-collector
+  namespace: observability
+  repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+  chart: opentelemetry-collector
+  version: 0.111.2

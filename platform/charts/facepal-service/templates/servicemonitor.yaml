@@ -1,4 +1,4 @@
-{{- if .Capabilities.APIVersions.Has "monitoring.coreos.com/v1" }}
+{{- if and .Values.serviceMonitor (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1") }}
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -8,5 +8,5 @@ spec:
   selector:
     matchLabels: {{- include "svc.selector" . | nindent 6 }}
   endpoints:
-    - { port: management, path: /metrics, interval: 15s }
+    - { port: management, path: {{ .Values.metricsPath }}, interval: 15s }
 {{- end }}

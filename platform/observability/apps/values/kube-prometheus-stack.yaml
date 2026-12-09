@@ -1,0 +1,24 @@
+prometheus:
+  prometheusSpec:
+    retention: 15d
+    serviceMonitorSelectorNilUsesHelmValues: false   # pick up every service's ServiceMonitor
+    enableRemoteWriteReceiver: true                   # the collector writes OTLP metrics here
+grafana:
+  adminPassword: ""            # no local admin: sign-in through Keycloak (facepal-staff)
+  grafana.ini:
+    auth.generic_oauth:
+      enabled: true
+      name: FacePal staff
+      client_id: grafana
+      scopes: openid profile
+      auth_url: https://auth.sandbox.facepal.example/realms/facepal-staff/protocol/openid-connect/auth
+      token_url: https://auth.sandbox.facepal.example/realms/facepal-staff/protocol/openid-connect/token
+      api_url: https://auth.sandbox.facepal.example/realms/facepal-staff/protocol/openid-connect/userinfo
+    auth:
+      disable_login_form: true
+  envFromSecret: grafana-oauth   # GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET, rendered from Vault
+  sidecar:
+    dashboards: { enabled: true, label: grafana_dashboard, searchNamespace: observability }
+  additionalDataSources:
+    - { name: Tempo, uid: tempo, type: tempo, url: "http://tempo-query-frontend.observability:3100" }
+    - { name: Loki, uid: loki, type: loki, url: "http://loki-gateway.observability" }

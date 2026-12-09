@@ -1,0 +1,6 @@
+addon:
+  name: tempo
+  namespace: observability
+  repoURL: https://grafana.github.io/helm-charts
+  chart: tempo-distributed
+  version: 1.26.3

@@ -1,0 +1,7 @@
+traces:
+  otlp:
+    grpc: { enabled: true }
+storage:
+  trace:
+    backend: s3
+    s3: { bucket: facepal-sandbox-site-b-traces, endpoint: s3.eu-central-1.amazonaws.com }

@@ -7,7 +7,12 @@ set -euo pipefail
 cd "$(dirname "$0")"
 : "${VAULT_ADDR:?}" "${VAULT_TOKEN:?}" "${DB_HOST:?}" "${DB_ADMIN_USER:?}" "${DB_ADMIN_PASSWORD:?}"
 DB_PORT=${DB_PORT:-5433}
-SERVICES=${SERVICES:-"payment-request trust-engine fpid-vault transaction-engine"}
+# Default: every service whose deploy values ask Vault for database credentials.
+if [ -z "${SERVICES:-}" ]; then
+  SERVICES=$(grep -l 'database/creds/' ../../../services/*/deploy/values.yaml 2>/dev/null \
+    | sed -E 's|.*/services/([^/]+)/deploy/values.yaml|\1|' | tr '\n' ' ')
+fi
+[ -n "${SERVICES// /}" ] || { echo "no services need database credentials" >&2; exit 1; }
 DB_DEFAULT_TTL=${DB_DEFAULT_TTL:-1h}
 DB_MAX_TTL=${DB_MAX_TTL:-24h}
 

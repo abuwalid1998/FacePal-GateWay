@@ -16,6 +16,10 @@ dependencies {
     api("org.springframework.boot:spring-boot-starter-validation")
     api("com.fasterxml.jackson.module:jackson-module-kotlin")
     api(libs.logstash.encoder)
+    // Traces over OTLP to the collector, metrics for Prometheus (stage H).
+    api("io.micrometer:micrometer-tracing-bridge-otel")
+    api("io.opentelemetry:opentelemetry-exporter-otlp")
+    api("io.micrometer:micrometer-registry-prometheus")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")

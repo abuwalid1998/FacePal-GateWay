@@ -1,0 +1,22 @@
+# Deployment values for this service; the base chart is platform/charts/facepal-service.
+# The services ApplicationSet deploys it into every cell (platform/cells/*.yaml).
+name: kotlin-service
+image:
+  repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/kotlin-service
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # set by the release pipeline
+resources:
+  requests: { cpu: 250m, memory: 512Mi }
+  limits: { cpu: "2", memory: 1Gi }
+probes:
+  liveness: /actuator/health/liveness
+  readiness: /actuator/health/readiness
+metricsPath: /actuator/prometheus
+env:
+  DB_URL: jdbc:postgresql://yugabytedb-tserver.data:5433/kotlin_service?sslmode=require
+vault:
+  database: { enabled: true, path: database/creds/kotlin-service }
+outbox:
+  enabled: true
+  database: kotlin_service
+networkPolicy:
+  allowEgressTo: [{ namespace: data, port: 5433 }]

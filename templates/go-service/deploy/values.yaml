@@ -1,0 +1,11 @@
+# Deployment values for this service; the base chart is platform/charts/facepal-service.
+name: go-service
+image:
+  repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/go-service
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # set by the release pipeline
+resources:
+  requests: { cpu: 100m, memory: 64Mi }
+  limits: { cpu: "1", memory: 256Mi }
+vault:
+  enabled: false
+serviceMonitor: false   # Go services export metrics over OTLP to the collector

@@ -1,0 +1,6 @@
+addon:
+  name: loki
+  namespace: observability
+  repoURL: https://grafana.github.io/helm-charts
+  chart: loki
+  version: 6.23.0

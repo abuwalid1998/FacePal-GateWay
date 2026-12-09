@@ -9,6 +9,11 @@ image:
 replicas: 2
 port: 8080
 managementPort: 8081     # health, readiness and metrics; never exposed outside the namespace
+probes:                  # Go template defaults; the Kotlin template uses /actuator/health/*
+  liveness: /healthz
+  readiness: /readyz
+metricsPath: /metrics    # Kotlin: /actuator/prometheus
+serviceMonitor: true     # Go services push metrics over OTLP instead
 
 resources:               # required by policy; override per service
   requests: { cpu: 100m, memory: 256Mi }
@@ -38,6 +43,13 @@ networkPolicy:
   # Ingress allowed from these namespaces (the edge and same-cell services). Default deny otherwise.
   allowFromNamespaces: [edge]
   allowEgressTo: []      # [{ namespace: data, port: 5433 }]
+
+# Transactional outbox: a Debezium connector (Strimzi KafkaConnector) that publishes the
+# service's outbox table to Kafka with the outbox event router (ADR-0013).
+outbox:
+  enabled: false
+  database: ""           # e.g. trust_engine
+  connectCluster: facepal-connect
 
 podDisruptionBudget:
   minAvailable: 1
