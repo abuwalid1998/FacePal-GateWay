@@ -38,3 +38,6 @@ project(":services:fpid-vault").projectDir = file("services/fpid-vault")
 
 include(":services:transaction-engine")
 project(":services:transaction-engine").projectDir = file("services/transaction-engine")
+
+include(":services:merchant-api")
+project(":services:merchant-api").projectDir = file("services/merchant-api")

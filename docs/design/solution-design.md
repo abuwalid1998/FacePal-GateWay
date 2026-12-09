@@ -263,6 +263,14 @@ the bank simulator directly.
 reject signatures older than 5 minutes [BRD Events; DP stage M]. Merchants ship only on the
 signed webhook, never on the browser callback [SO].
 
+**Decisions (ADR-0017).** Merchant OAuth clients are named `mer.<bank>.<merchant>`; the edge
+gives them their own caller class, allowed on merchant-v1 only. The engine pushes a fact for
+every transition and refund to the merchant API, which applies each once and in `seq` order and
+turns it into a webhook and a long-poll answer. Webhook secrets are Transit-encrypted; each
+attempt is signed when sent; retries back off from 10 s to 2 h, nine attempts in all. Webhook URLs
+must be public HTTPS. A refund is a new credit from the merchant to the payer that names the
+original end-to-end ID; the payment is REFUNDED once refunds equal its amount.
+
 ### 4.12 Non-functional targets
 
 | Target | Value | Source |

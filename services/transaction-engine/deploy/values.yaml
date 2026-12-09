@@ -22,6 +22,7 @@ env:
   # (its in-cluster deployment is still open, see docs/stages/L.md); the real connector replaces it.
   BANK_URL: http://bank-sim.sim:8091
   BANK_CALLBACK_URL: http://transaction-engine:8080/internal/v1/bank-results
+  MERCHANT_API_URL: http://merchant-api:8080   # payment facts for webhooks and long-poll (ADR-0017)
 vault:
   token: true                       # Transit encrypt and decrypt (policy service.hcl.tmpl)
   database: { enabled: true, path: database/creds/transaction-engine }
@@ -29,7 +30,9 @@ outbox:
   enabled: true
   database: transaction_engine
 networkPolicy:
-  # Payment requests hand approved payments over; the bank (simulator for now) calls back.
-  allowFromServices: [payment-request]
+  # Payment requests hand approved payments over; the merchant API asks for refunds; the bank
+  # (simulator for now) calls back.
+  allowFromServices: [payment-request, merchant-api]
   allowFromNamespaces: [sim]
   allowEgressTo: [{ namespace: data, port: 5433 }, { namespace: sim, port: 8091 }]
+  allowEgressToServices: [merchant-api]

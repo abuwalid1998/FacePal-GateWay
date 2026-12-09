@@ -2,3 +2,4 @@
 SELECT 'CREATE DATABASE payment_request' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'payment_request')\gexec
 SELECT 'CREATE DATABASE fpid_vault' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'fpid_vault')\gexec
 SELECT 'CREATE DATABASE transaction_engine' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'transaction_engine')\gexec
+SELECT 'CREATE DATABASE merchant_api' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'merchant_api')\gexec

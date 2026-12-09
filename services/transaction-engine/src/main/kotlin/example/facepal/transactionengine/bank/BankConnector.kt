@@ -3,18 +3,24 @@ package example.facepal.transactionengine.bank
 import com.fasterxml.jackson.annotation.JsonProperty
 import org.springframework.web.client.RestClient
 
-/** A verified instruction for the payer's bank (design 4.5 rule 5: only the bank moves money). */
+/**
+ * A verified instruction for a bank (design 4.5 rule 5: only the bank moves money). A payment
+ * names the payer's account token and the merchant's account. A refund (ADR-0017) names only the
+ * original transfer: the merchant's bank sends the money back to the account it came from, so
+ * FacePal needs no account for either side.
+ */
 data class BankInstruction(
     @JsonProperty("payment_id") val paymentId: String,
     @JsonProperty("end_to_end_id") val endToEndId: String,
-    @JsonProperty("debtor_account_ref") val debtorAccountRef: String,
-    @JsonProperty("creditor_iban") val creditorIban: String,
-    @JsonProperty("creditor_bic") val creditorBic: String,
-    @JsonProperty("creditor_name") val creditorName: String,
+    @JsonProperty("debtor_account_ref") val debtorAccountRef: String? = null,
+    @JsonProperty("creditor_iban") val creditorIban: String? = null,
+    @JsonProperty("creditor_bic") val creditorBic: String? = null,
+    @JsonProperty("creditor_name") val creditorName: String? = null,
     @JsonProperty("amount") val amount: String,
     @JsonProperty("currency") val currency: String,
     @JsonProperty("step_up_confirmed") val stepUpConfirmed: Boolean,
     @JsonProperty("callback_url") val callbackUrl: String,
+    @JsonProperty("original_end_to_end_id") val originalEndToEndId: String? = null,
 )
 
 /**

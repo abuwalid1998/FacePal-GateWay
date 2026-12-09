@@ -48,6 +48,14 @@ spec:
       ports:
         - { port: {{ $.Values.port }} }
     {{- end }}
+    {{- if .Values.networkPolicy.allowInternetHttps }}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16, 100.64.0.0/10, 0.0.0.0/8]
+      ports:
+        - { port: 443 }
+    {{- end }}
     {{- range .Values.networkPolicy.allowEgressTo }}
     - to:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .namespace }} } }

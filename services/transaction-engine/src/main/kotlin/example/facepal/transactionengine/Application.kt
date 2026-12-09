@@ -7,11 +7,15 @@ import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
 import example.facepal.transactionengine.bank.BankConnector
 import example.facepal.transactionengine.bank.SimBankConnector
+import example.facepal.transactionengine.notify.HttpMerchantEvents
+import example.facepal.transactionengine.notify.MerchantEvents
+import example.facepal.transactionengine.notify.MerchantNotifications
 import example.facepal.transactionengine.payments.CreditorDirectory
 import example.facepal.transactionengine.payments.EngineTimings
 import example.facepal.transactionengine.payments.FileCreditorDirectory
 import example.facepal.transactionengine.payments.Payments
 import example.facepal.transactionengine.payments.Worker
+import example.facepal.transactionengine.refunds.Refunds
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -34,6 +38,7 @@ data class EngineProperties(
     val bankUrl: String = "http://bank-sim:8091",
     val bankTimeout: Duration = Duration.ofSeconds(5),
     val callbackUrl: String = "http://transaction-engine:8080/internal/v1/bank-results",
+    val merchantApiUrl: String = "http://merchant-api:8080",
     val transit: Transit = Transit(),
 ) {
     data class Transit(
@@ -75,6 +80,36 @@ class Application {
     fun engineTimings(): EngineTimings = EngineTimings()
 
     @Bean
+    @ConditionalOnMissingBean
+    fun merchantEvents(p: EngineProperties, builder: RestClient.Builder): MerchantEvents {
+        val factory =
+            SimpleClientHttpRequestFactory().apply {
+                setConnectTimeout(Duration.ofMillis(500))
+                setReadTimeout(Duration.ofSeconds(5))
+            }
+        return HttpMerchantEvents(builder.clone().baseUrl(p.merchantApiUrl).requestFactory(factory).build())
+    }
+
+    @Bean
+    fun merchantNotifications(jdbc: JdbcClient, tx: TransactionTemplate, mapper: ObjectMapper, clock: Clock, events: MerchantEvents) =
+        MerchantNotifications(jdbc, tx, mapper, clock, events)
+
+    @Bean
+    fun refunds(
+        jdbc: JdbcClient,
+        tx: TransactionTemplate,
+        outbox: Outbox,
+        idempotency: IdempotentResponses,
+        bank: BankConnector,
+        payments: Payments,
+        notifications: MerchantNotifications,
+        mapper: ObjectMapper,
+        clock: Clock,
+        p: EngineProperties,
+        timings: EngineTimings,
+    ) = Refunds(jdbc, tx, outbox, idempotency, bank, payments, notifications, mapper, clock, p.callbackUrl, timings)
+
+    @Bean
     fun payments(
         jdbc: JdbcClient,
         tx: TransactionTemplate,
@@ -87,11 +122,12 @@ class Application {
         clock: Clock,
         p: EngineProperties,
         timings: EngineTimings,
-    ) = Payments(jdbc, tx, outbox, idempotency, bank, creditors, cipher, mapper, clock, p.callbackUrl, timings)
+        notifications: MerchantNotifications,
+    ) = Payments(jdbc, tx, outbox, idempotency, bank, creditors, cipher, mapper, clock, p.callbackUrl, notifications, timings)
 
     @Bean
     @ConditionalOnProperty("transaction-engine.worker.enabled", havingValue = "true", matchIfMissing = true)
-    fun worker(payments: Payments) = Worker(payments)
+    fun worker(payments: Payments, refunds: Refunds, notifications: MerchantNotifications) = Worker(payments, refunds, notifications)
 }
 
 fun main(args: Array<String>) {

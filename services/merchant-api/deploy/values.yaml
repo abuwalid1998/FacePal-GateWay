@@ -1,0 +1,35 @@
+# Deployment values for this service; the base chart is platform/charts/facepal-service.
+# The services ApplicationSet deploys it into every cell (platform/cells/*.yaml).
+name: merchant-api
+image:
+  repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/merchant-api
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # set by the release pipeline
+resources:
+  requests: { cpu: 250m, memory: 512Mi }
+  limits: { cpu: "2", memory: 1Gi }
+probes:
+  liveness: /actuator/health/liveness
+  readiness: /actuator/health/readiness
+metricsPath: /actuator/prometheus
+env:
+  DB_URL: jdbc:postgresql://yugabytedb-tserver.data:5433/merchant_api?sslmode=require
+  VAULT_ADDR: https://vault.vault:8200
+  VAULT_TOKEN_FILE: /vault/secrets/token
+  FACEPAL_TENANTS_DIR: /etc/facepal/tenants
+  # Sandbox only: registers the synthetic merchants. Production merchants come from onboarding.
+  SEED_MERCHANTS_FILE: /etc/facepal/merchants.yaml
+  PAYMENT_REQUEST_URL: http://payment-request:8080
+  TRANSACTION_ENGINE_URL: http://transaction-engine:8080
+vault:
+  token: true                       # Transit: webhook secrets (key transit/keys/merchant-api)
+  database: { enabled: true, path: database/creds/merchant-api }
+outbox:
+  enabled: true
+  database: merchant_api
+networkPolicy:
+  # Merchants arrive through the edge; the engine reports payment facts (ADR-0017).
+  allowFromServices: [transaction-engine]
+  allowEgressTo: [{ namespace: data, port: 5433 }]
+  allowEgressToServices: [payment-request, transaction-engine]
+  # Webhooks to merchants' HTTPS endpoints. Stage N moves delivery to the notification service.
+  allowInternetHttps: true

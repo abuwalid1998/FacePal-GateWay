@@ -1,0 +1,512 @@
+package example.facepal.merchantapi
+
+import com.fasterxml.jackson.databind.ObjectMapper
+import example.facepal.common.Ids
+import example.facepal.crypto.LocalVault
+import example.facepal.data.LocalPostgres
+import example.facepal.merchantapi.crypto.WebhookSignature
+import example.facepal.merchantapi.downstream.Answer
+import example.facepal.merchantapi.downstream.EngineService
+import example.facepal.merchantapi.downstream.PaymentRequestService
+import example.facepal.merchantapi.webhooks.WebhookSender
+import example.facepal.merchantapi.webhooks.Webhooks
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Primary
+import org.springframework.http.MediaType
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.web.servlet.MockHttpServletRequestDsl
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultActionsDsl
+import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
+import java.io.File
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+class TestClock(var now: Instant) : Clock() {
+    override fun getZone() = ZoneOffset.UTC
+
+    override fun withZone(zone: java.time.ZoneId?) = this
+
+    override fun instant() = now
+
+    fun advance(d: Duration) {
+        now = now.plus(d)
+    }
+}
+
+/** The payment request service as the merchant API sees it; records every call. */
+class FakeRequests(private val clock: Clock) : PaymentRequestService {
+    data class Call(val kind: String, val tenant: String?, val key: String?, val body: Map<String, Any?>?)
+
+    val calls = CopyOnWriteArrayList<Call>()
+    var onGet: (String) -> Answer = { Answer(200, """{"status":"CREATED"}""") }
+    var onCancel: (String) -> Answer = { Answer(200, """{"status":"CANCELLED"}""") }
+
+    override fun create(tenantId: String, idempotencyKey: String, body: Map<String, Any?>): Answer {
+        calls += Call("create", tenantId, idempotencyKey, body)
+        val pay = Ids.new("pay", clock.instant())
+        val rq = Ids.withPrefix(pay, "rq")
+        val expires = clock.instant().plusSeconds(120)
+        val url = "https://pay.facepal.example/r/$rq?sig=x"
+        return Answer(
+            201,
+            """{"id":"$rq","payment_id":"$pay","status":"CREATED","amount":"${body["amount"]}","currency":"${body["currency"]}",""" +
+                """"link":{"url":"$url","jws":"x"},"qr_payload":"$url","ndef_uri":"$url","expires_at":"$expires"}""",
+        )
+    }
+
+    override fun get(requestId: String): Answer {
+        calls += Call("get", null, null, null)
+        return onGet(requestId)
+    }
+
+    override fun cancel(tenantId: String, requestId: String, idempotencyKey: String): Answer {
+        calls += Call("cancel", tenantId, idempotencyKey, null)
+        return onCancel(requestId)
+    }
+}
+
+class FakeEngine : EngineService {
+    val calls = CopyOnWriteArrayList<Pair<String, Map<String, Any?>>>()
+    var answer: (Map<String, Any?>) -> Answer = {
+        Answer(
+            201,
+            """{"id":"rf_01JF8Q2K9D4X7M5N3P2R6S8T0B","payment_id":"${it["payment_id"]}","status":"PENDING","amount":"${it["amount"]}","currency":"ILS"}""",
+        )
+    }
+
+    override fun refund(idempotencyKey: String, body: Map<String, Any?>): Answer {
+        calls += idempotencyKey to body
+        return answer(body)
+    }
+}
+
+class RecordingSender : WebhookSender {
+    data class Sent(val url: String, val body: String, val signature: String)
+
+    val sent = CopyOnWriteArrayList<Sent>()
+    var status = 200
+
+    override fun send(url: String, body: ByteArray, signature: String): Int {
+        sent += Sent(url, String(body), signature)
+        return status
+    }
+}
+
+@SpringBootTest(properties = ["management.server.port=", "management.tracing.enabled=false", "merchant-api.worker.enabled=false"])
+@AutoConfigureMockMvc
+class ApplicationTest(
+    @Autowired val mvc: MockMvc,
+    @Autowired val jdbc: JdbcClient,
+    @Autowired val mapper: ObjectMapper,
+    @Autowired val requests: FakeRequests,
+    @Autowired val engine: FakeEngine,
+    @Autowired val sender: RecordingSender,
+    @Autowired val webhooks: Webhooks,
+    @Autowired val clock: TestClock,
+) {
+    companion object {
+        @JvmStatic
+        @DynamicPropertySource
+        fun props(registry: DynamicPropertyRegistry) {
+            LocalPostgres.register(registry, "merchant_api_test")
+            val vault = LocalVault.transitKey("merchant-api")
+            registry.add("merchant-api.transit.address") { vault.address }
+            registry.add("merchant-api.transit.token-file") { vault.tokenFile }
+            val root = System.getProperty("facepal.root")
+            registry.add("merchant-api.tenants-dir") { File(root, "tenants").path }
+            registry.add("merchant-api.seed-merchants-file") { File(root, "sim/seed/data/merchants.yaml").path }
+        }
+    }
+
+    @TestConfiguration
+    class Fakes {
+        @Bean
+        @Primary
+        fun testClock() = TestClock(Instant.parse("2026-12-09T10:00:00Z"))
+
+        @Bean
+        @Primary
+        fun fakeRequests(clock: TestClock) = FakeRequests(clock)
+
+        @Bean
+        @Primary
+        fun fakeEngine() = FakeEngine()
+
+        @Bean
+        @Primary
+        fun recordingSender() = RecordingSender()
+    }
+
+    /** mer_001 (bank sbka) with fresh sandbox keys; returns the webhook secret. */
+    lateinit var secret: String
+
+    @BeforeEach
+    fun setUp() {
+        requests.calls.clear()
+        engine.calls.clear()
+        sender.sent.clear()
+        sender.status = 200
+        // Deliveries other tests left pending would be sent by deliverAll().
+        jdbc.sql("UPDATE webhook_deliveries SET status = 'DELIVERED' WHERE status = 'PENDING'").update()
+        secret = keys("mer_001", "https://merchant.example/hooks")["webhook_secret"] as String
+    }
+
+    fun keys(merchant: String, url: String, key: String = UUID.randomUUID().toString()): Map<String, Any?> {
+        val body =
+            mvc
+                .post("/internal/v1/sandbox/merchants/$merchant/keys") {
+                    header("Idempotency-Key", key)
+                    contentType = MediaType.APPLICATION_JSON
+                    content = """{"webhook_url":"$url"}"""
+                }.andExpect { status { isCreated() } }
+                .andReturn()
+                .response.contentAsString
+        return mapper.readValue(body, Map::class.java) as Map<String, Any?>
+    }
+
+    fun MockHttpServletRequestDsl.asMerchant(client: String = "mer.sbka.mer_001", tenant: String = "sbka", caller: String = "merchant") {
+        header("X-FacePal-Tenant", tenant)
+        header("X-FacePal-Caller", caller)
+        header("X-FacePal-Client", client)
+    }
+
+    fun create(
+        key: String = UUID.randomUUID().toString(),
+        terminal: String = "term_001_01",
+        client: String = "mer.sbka.mer_001",
+    ): ResultActionsDsl = mvc.post("/v1/payment-requests") {
+        asMerchant(client)
+        header("Idempotency-Key", key)
+        contentType = MediaType.APPLICATION_JSON
+        content = """{"terminal_id":"$terminal","amount":"87.50","currency":"ILS","order_reference":"ORD-1"}"""
+    }
+
+    fun created(): Pair<String, String> {
+        val body = create().andExpect { status { isCreated() } }.andReturn().response.contentAsString
+        val node = mapper.readTree(body)
+        return node["id"].asText() to node["payment_id"].asText()
+    }
+
+    fun fact(
+        rq: String,
+        pay: String,
+        seq: Int,
+        status: String,
+        pos: String,
+        kind: String = "PAYMENT_STATUS",
+        extra: Map<String, Any?> = emptyMap(),
+    ): ResultActionsDsl {
+        val id = Ids.new("ntf", clock.instant())
+        val body =
+            mapOf(
+                "id" to id,
+                "kind" to kind,
+                "payment_id" to pay,
+                "request_id" to rq,
+                "merchant_id" to "mer_001",
+                "merchant_tenant_id" to "sbka",
+                "seq" to seq,
+                "status" to status,
+                "pos_result" to pos,
+                "end_to_end_id" to "FPL20261209100000ABCDEFGHJKMNPQRS",
+                "amount" to "87.50",
+                "currency" to "ILS",
+                "order_reference" to "ORD-1",
+                "occurred_at" to clock.instant().toString(),
+            ) + extra
+        return mvc.post("/internal/v1/payment-events") {
+            header("Idempotency-Key", id)
+            contentType = MediaType.APPLICATION_JSON
+            content = mapper.writeValueAsString(body)
+        }
+    }
+
+    fun result(rq: String, wait: Int = 0, client: String = "mer.sbka.mer_001"): ResultActionsDsl =
+        mvc.get("/v1/payment-requests/$rq/result?wait=$wait") {
+            asMerchant(client)
+        }
+
+    fun deliveries(pay: String): List<Pair<String, String>> = jdbc
+        .sql("SELECT event_type, status FROM webhook_deliveries WHERE payment_id = :p ORDER BY created_at, id")
+        .param("p", pay)
+        .query { rs, _ -> rs.getString(1) to rs.getString(2) }
+        .list()
+
+    fun deliverAll() {
+        for (id in webhooks.due()) webhooks.deliver(id)
+    }
+
+    @Test
+    fun `sandbox keys register the client and store the webhook secret only encrypted`() {
+        val k = keys("mer_004", "https://bookshop.example/hooks", key = "issue-1")
+        assertEquals("mer.sbka.mer_004", k["client_id"])
+        assertTrue((k["webhook_secret"] as String).matches(Regex("^whsec_[0-9a-f]{64}$")))
+        mvc
+            .post("/internal/v1/sandbox/merchants/mer_004/keys") {
+                header("Idempotency-Key", "issue-1")
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"webhook_url":"https://bookshop.example/hooks"}"""
+            }.andExpect {
+                status { isConflict() }
+                jsonPath("$.code") { value("KEYS_ALREADY_ISSUED") }
+            }
+        val stored = jdbc.sql("SELECT webhook_secret_enc FROM merchants WHERE id = 'mer_004'").query(String::class.java).single()
+        assertTrue(stored.startsWith("vault:v"), "Transit ciphertext")
+        assertFalse(stored.contains(k["webhook_secret"] as String))
+        for (bad in listOf("http://bookshop.example/hooks", "https://user:pw@bookshop.example/h", "not a url")) {
+            mvc
+                .post("/internal/v1/sandbox/merchants/mer_004/keys") {
+                    header("Idempotency-Key", UUID.randomUUID().toString())
+                    contentType = MediaType.APPLICATION_JSON
+                    content = mapper.writeValueAsString(mapOf("webhook_url" to bad))
+                }.andExpect { status { isBadRequest() } }
+        }
+    }
+
+    @Test
+    fun `only a registered merchant credential of the same bank gets in`() {
+        create(client = "mer.sbka.nobody").andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("MERCHANT_UNKNOWN") }
+        }
+        mvc.get("/v1/terminals") { asMerchant(tenant = "sbkb") }.andExpect { status { isForbidden() } }
+        mvc.get("/v1/terminals") { asMerchant(caller = "oauth", client = "sbka-dashboard") }.andExpect { status { isForbidden() } }
+        mvc.get("/v1/terminals") { asMerchant() }.andExpect {
+            status { isOk() }
+            jsonPath("$.items.length()") { value(2) }
+            jsonPath("$.items[0].id") { value("term_001_01") }
+            jsonPath("$.items[0].status") { value("ACTIVE") }
+        }
+    }
+
+    @Test
+    fun `a request is created in the merchant's bank with a per-merchant key, once per key`() {
+        create(terminal = "term_002_01").andExpect {
+            status { isUnprocessableEntity() }
+            jsonPath("$.code") { value("TERMINAL_UNKNOWN") }
+        }
+        val first =
+            create(key = "order-1")
+                .andExpect {
+                    status { isCreated() }
+                    jsonPath("$.status") { value("CREATED") }
+                    jsonPath("$.amount") { value("87.50") }
+                    jsonPath("$.link_url") { exists() }
+                    jsonPath("$.qr_payload") { exists() }
+                    jsonPath("$.expires_at") { exists() }
+                }.andReturn()
+                .response.contentAsString
+        val again = create(key = "order-1").andReturn().response.contentAsString
+        assertEquals(first, again)
+        val call = requests.calls.single { it.kind == "create" }
+        assertEquals("sbka", call.tenant)
+        assertEquals("mer:mer_001:order-1", call.key)
+        assertEquals("mer_001", call.body!!["merchant_id"])
+        assertEquals("ORD-1", call.body!!["order_reference"])
+    }
+
+    @Test
+    fun `the long-poll answers as soon as the payment is credited and ignores old or repeated facts`() {
+        val (rq, pay) = created()
+        result(rq).andExpect {
+            status { isOk() }
+            jsonPath("$.pos_result") { value("WAITING") }
+        }
+        val pool = Executors.newSingleThreadExecutor()
+        val started = System.nanoTime()
+        val poll = pool.submit<String> { result(rq, wait = 20).andReturn().response.contentAsString }
+        Thread.sleep(300)
+        fact(rq, pay, 2, "SUBMITTED", "PENDING").andExpect { status { isNoContent() } }
+        fact(rq, pay, 4, "CREDITED", "APPROVED").andExpect { status { isNoContent() } }
+        val answer = mapper.readTree(poll.get(10, TimeUnit.SECONDS))
+        pool.shutdown()
+        assertTrue(Duration.ofNanos(System.nanoTime() - started) < Duration.ofSeconds(5), "woke on the fact, not at the deadline")
+        assertEquals("APPROVED", answer["pos_result"].asText())
+        assertEquals("CREDITED", answer["status"].asText())
+        assertEquals("FPL20261209100000ABCDEFGHJKMNPQRS", answer["end_to_end_id"].asText())
+
+        fact(rq, pay, 3, "SENT", "PENDING") // late: older than what is known
+        result(rq).andExpect { jsonPath("$.status") { value("CREDITED") } }
+        keys("mer_004", "https://bookshop.example/hooks")
+        result(rq, client = "mer.sbka.mer_004").andExpect { status { isNotFound() } } // another merchant of the same bank
+        result(rq, wait = 31).andExpect { status { isBadRequest() } }
+    }
+
+    @Test
+    fun `merchant credited is delivered signed, the same bytes on every attempt, and fails after the last`() {
+        val (rq, pay) = created()
+        fact(rq, pay, 4, "CREDITED", "APPROVED")
+        assertEquals(listOf("merchant.credited" to "PENDING"), deliveries(pay))
+        sender.status = 500
+        deliverAll()
+        assertEquals(1, sender.sent.size)
+        deliverAll() // not due yet
+        assertEquals(1, sender.sent.size)
+        clock.advance(Duration.ofSeconds(11))
+        sender.status = 200
+        deliverAll()
+        assertEquals(listOf("merchant.credited" to "DELIVERED"), deliveries(pay))
+        val (a, b) = sender.sent
+        assertEquals(a.body, b.body)
+        assertEquals("https://merchant.example/hooks", b.url)
+        assertTrue(WebhookSignature.verify(secret, b.signature, b.body.toByteArray(), clock.instant()))
+        assertFalse(WebhookSignature.verify(secret, b.signature, b.body.toByteArray(), clock.instant().plus(Duration.ofMinutes(6))))
+        val event = mapper.readTree(b.body)
+        assertEquals("merchant.credited", event["type"].asText())
+        assertEquals(pay, event["payment_id"].asText())
+        assertEquals(rq, event["request_id"].asText())
+        assertEquals("87.50", event["amount"].asText())
+        assertTrue(event["id"].asText().startsWith("evt_"))
+
+        val (rq2, pay2) = created()
+        fact(rq2, pay2, 4, "CREDITED", "APPROVED")
+        sender.status = 503
+        repeat(9) {
+            deliverAll()
+            clock.advance(Duration.ofHours(3))
+        }
+        assertEquals(listOf("merchant.credited" to "FAILED"), deliveries(pay2))
+        val notified =
+            jdbc
+                .sql("SELECT payload FROM outbox WHERE event_type = 'MERCHANT_NOTIFIED' AND aggregate_id = :p")
+                .param("p", pay2)
+                .query(String::class.java)
+                .single()
+        assertEquals(9, mapper.readTree(notified)["webhook_attempts"].asInt())
+    }
+
+    @Test
+    fun `cancelling before approval closes the request and tells the merchant`() {
+        val (rq, pay) = created()
+        mvc
+            .post("/v1/payment-requests/$rq/cancellations") {
+                asMerchant()
+                header("Idempotency-Key", "cancel-1")
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("CANCELLED") }
+                jsonPath("$.pos_result") { value("CANCELLED") }
+            }
+        assertEquals("mer:mer_001:cancel-1", requests.calls.single { it.kind == "cancel" }.key)
+        assertEquals(listOf("payment.cancelled" to "PENDING"), deliveries(pay))
+
+        val (rq2, _) = created()
+        requests.onCancel = { Answer(409, """{"code":"REQUEST_NOT_PENDING","detail":"the request is authorised"}""") }
+        mvc
+            .post("/v1/payment-requests/$rq2/cancellations") {
+                asMerchant()
+                header("Idempotency-Key", "cancel-2")
+            }.andExpect {
+                status { isConflict() }
+                jsonPath("$.code") { value("REQUEST_NOT_PENDING") }
+            }
+        requests.onCancel = { Answer(200, """{"status":"CANCELLED"}""") }
+    }
+
+    @Test
+    fun `a request nobody approved expires after its 120 seconds`() {
+        val (rq, pay) = created()
+        clock.advance(Duration.ofSeconds(121))
+        requests.onGet = { Answer(410, """{"code":"EXPIRED"}""") }
+        result(rq).andExpect {
+            jsonPath("$.status") { value("EXPIRED") }
+            jsonPath("$.pos_result") { value("EXPIRED") }
+        }
+        assertEquals(listOf("payment.expired" to "PENDING"), deliveries(pay))
+        requests.onGet = { Answer(200, """{"status":"CREATED"}""") }
+    }
+
+    @Test
+    fun `refunds go to the engine for this merchant and refund created reaches the merchant`() {
+        val (rq, pay) = created()
+        mvc
+            .post("/v1/refunds") {
+                asMerchant()
+                header("Idempotency-Key", "refund-1")
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"payment_id":"$pay","amount":"30.00","currency":"ILS","reason":"returned item"}"""
+            }.andExpect {
+                status { isCreated() }
+                jsonPath("$.status") { value("PENDING") }
+            }
+        val (key, body) = engine.calls.single()
+        assertEquals("mer:mer_001:refund-1", key)
+        assertEquals("mer_001", body["merchant_id"])
+        assertEquals("sbka", body["merchant_tenant_id"])
+
+        engine.answer = { Answer(422, """{"code":"REFUND_EXCEEDS_PAYMENT","detail":"at most 57.50 is left"}""") }
+        mvc
+            .post("/v1/refunds") {
+                asMerchant()
+                header("Idempotency-Key", "refund-2")
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"payment_id":"$pay","amount":"60.00","currency":"ILS"}"""
+            }.andExpect {
+                status { isUnprocessableEntity() }
+                jsonPath("$.code") { value("REFUND_EXCEEDS_PAYMENT") }
+            }
+        engine.answer = FakeEngine().answer
+
+        fact(rq, pay, 4, "CREDITED", "APPROVED", kind = "REFUND_CREATED", extra = mapOf("refund_id" to "rf_X", "refund_amount" to "30.00"))
+        deliverAll()
+        val event = mapper.readTree(sender.sent.single().body)
+        assertEquals("refund.created", event["type"].asText())
+        assertEquals("rf_X", event["refund_id"].asText())
+        assertEquals("30.00", event["amount"].asText())
+    }
+
+    @Test
+    fun `facts are applied once`() {
+        val (rq, pay) = created()
+        val id = Ids.new("ntf", clock.instant())
+        val body =
+            mapOf(
+                "id" to id,
+                "kind" to "PAYMENT_STATUS",
+                "payment_id" to pay,
+                "request_id" to rq,
+                "merchant_id" to "mer_001",
+                "merchant_tenant_id" to "sbka",
+                "seq" to 4,
+                "status" to "CREDITED",
+                "pos_result" to "APPROVED",
+                "amount" to "87.50",
+                "currency" to "ILS",
+                "occurred_at" to clock.instant().toString(),
+            )
+        repeat(2) {
+            mvc
+                .post("/internal/v1/payment-events") {
+                    header("Idempotency-Key", id)
+                    contentType = MediaType.APPLICATION_JSON
+                    content = mapper.writeValueAsString(body)
+                }.andExpect { status { isNoContent() } }
+        }
+        assertEquals(1, deliveries(pay).size)
+    }
+
+    @Test
+    fun `health and readiness probes are up`() {
+        mvc.get("/actuator/health/readiness").andExpect { status { isOk() } }
+        mvc.get("/actuator/health/liveness").andExpect { status { isOk() } }
+    }
+}

@@ -146,7 +146,7 @@ func (v *JWTVerifier) key(kid string) (crypto.PublicKey, error) {
 	if err != nil {
 		return nil, fmt.Errorf("jwks: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var set struct {
 		Keys []struct {
 			Kty, Crv, Kid, X, Y, N, E string
@@ -165,7 +165,7 @@ func (v *JWTVerifier) key(kid string) (crypto.PublicKey, error) {
 				continue
 			}
 			pk := &ecdsa.PublicKey{Curve: elliptic.P256(), X: new(big.Int).SetBytes(x), Y: new(big.Int).SetBytes(y)}
-			if !pk.Curve.IsOnCurve(pk.X, pk.Y) {
+			if !pk.IsOnCurve(pk.X, pk.Y) {
 				continue
 			}
 			keys[k.Kid] = pk

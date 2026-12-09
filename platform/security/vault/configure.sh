@@ -65,7 +65,7 @@ vault write pki_int/roles/facepal-internal allowed_domains="svc,svc.cluster.loca
 # Derived keys: every ciphertext is bound to a context (tenant/FPID), so it cannot be moved to
 # another customer's row. Keys are not exportable; in the sites Transit is backed by the HSM.
 enable transit transit
-for k in fpid-vault transaction-engine; do
+for k in fpid-vault transaction-engine merchant-api; do
   vault read "transit/keys/$k" >/dev/null 2>&1 || \
     vault write -f "transit/keys/$k" derived=true exportable=false allow_plaintext_backup=false >/dev/null
 done

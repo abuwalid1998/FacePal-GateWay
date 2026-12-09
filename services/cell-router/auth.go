@@ -6,12 +6,26 @@ import (
 	"strings"
 )
 
+// merchantClient is the OAuth client ID the merchant API registers for a merchant (ADR-0017):
+// "mer.<bank>.<merchant>". The bank comes from the name, so no tenant file lists merchants.
+var merchantClient = regexp.MustCompile(`^mer\.([a-z0-9-]{1,32})\.([A-Za-z0-9_-]{1,64})$`)
+
+// merchantTenant returns the bank of a merchant client ID, or false.
+func merchantTenant(client string) (string, bool) {
+	m := merchantClient.FindStringSubmatch(client)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
 // Caller classes. Which class may use which operation is in policy.go.
 const (
-	CallerOAuth = "oauth" // merchants' servers and the dashboard BFF: client credentials
-	CallerMTLS  = "mtls"  // bank connectors and POS terminals: client certificate
-	CallerPhone = "phone" // the bank's app on the customer's phone: app attestation
-	CallerNone  = "none"  // public operations only (JWKS)
+	CallerOAuth    = "oauth"    // the dashboard BFF and banks' servers: client credentials
+	CallerMerchant = "merchant" // a merchant's server: client credentials, client "mer.<bank>.<merchant>"
+	CallerMTLS     = "mtls"     // bank connectors and POS terminals: client certificate
+	CallerPhone    = "phone"    // the bank's app on the customer's phone: app attestation
+	CallerNone     = "none"     // public operations only (JWKS)
 )
 
 // AttestationVerifier checks the phone app's attestation token (Play Integrity / App Attest).

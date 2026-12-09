@@ -46,6 +46,9 @@ networkPolicy:
   allowFromServices: []  # when set, only these services of the same cell, not every pod in it
   allowEgressTo: []      # [{ namespace: data, port: 5433 }]
   allowEgressToServices: []  # services of the same cell this one calls, e.g. [trust-engine]
+  # HTTPS (443) to public addresses only: private, loopback, link-local and CGNAT ranges stay
+  # closed, so a webhook URL cannot reach the cluster or cloud metadata (ADR-0017). Off by default.
+  allowInternetHttps: false
 
 # Transactional outbox: a Debezium connector (Strimzi KafkaConnector) that publishes the
 # service's outbox table to Kafka with the outbox event router (ADR-0013).

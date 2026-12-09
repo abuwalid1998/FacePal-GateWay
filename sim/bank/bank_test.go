@@ -433,3 +433,75 @@ func TestCancellingAfterSendingReportsTheMoney(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 }
+
+// refund is the merchant's bank returning money for a credited payment: it names the original
+// end-to-end ID and the bank finds both accounts itself.
+func (w *world) refund(original Instruction, id, amount string) Instruction {
+	return Instruction{PaymentID: id, EndToEndID: "FPL20261209130000" + id[len(id)-2:], OriginalEndToEndID: original.EndToEndID,
+		Amount: amount, Currency: "ILS", CallbackURL: w.fpURL}
+}
+
+func TestRefundsReturnTheMoneyThroughIburaqUpToTheOriginalAmount(t *testing.T) {
+	w := newWorld(t)
+	debtor := w.customer(rich)
+	merchant := w.data.Merchants[0].IBAN
+	ins := w.instruction(debtor, "87.50")
+	if code, _, err := w.send(ins, "pay", "", 2*time.Second); err != nil || code != 202 {
+		t.Fatalf("payment %d %v", code, err)
+	}
+	w.settle()
+
+	first := w.refund(ins, "rf_01JF8Q2K9D4X7M5N3P2R6S8TAA", "30.00")
+	code, res, err := w.send(first, "rf-1", "", 2*time.Second)
+	if err != nil || code != 202 || res.Status != Sent {
+		t.Fatalf("refund %d %+v %v", code, res, err)
+	}
+	w.settle()
+	if bal, _ := w.account(debtor.IBAN); bal != "4942.50" {
+		t.Fatalf("payer after refund %s, want 4942.50", bal)
+	}
+	if bal, held := w.account(merchant); bal != "57.50" || held != "0.00" {
+		t.Fatalf("merchant after refund %s held %s", bal, held)
+	}
+	cb := w.callbacks()
+	if last := cb[len(cb)-1]; last.PaymentID != first.PaymentID || last.Status != Credited {
+		t.Fatalf("refund result %+v", last)
+	}
+
+	// The same refund again: the first answer, no second debit.
+	if _, again, _ := w.send(first, "rf-1", "", 2*time.Second); again.Status != Sent {
+		t.Fatalf("repeat %+v", again)
+	}
+	over := w.refund(ins, "rf_01JF8Q2K9D4X7M5N3P2R6S8TAB", "57.51")
+	if _, res, _ := w.send(over, "rf-2", "", 2*time.Second); res.Status != Declined || res.ReasonCode != reasonAmount {
+		t.Fatalf("over-refund %+v", res)
+	}
+	rest := w.refund(ins, "rf_01JF8Q2K9D4X7M5N3P2R6S8TAC", "57.50")
+	if _, res, _ := w.send(rest, "rf-3", "", 2*time.Second); res.Status != Sent {
+		t.Fatalf("rest %+v", res)
+	}
+	w.settle()
+	if bal, _ := w.account(debtor.IBAN); bal != "5000.00" {
+		t.Fatalf("payer after full refund %s", bal)
+	}
+}
+
+func TestOnlyACreditedPaymentCanBeRefunded(t *testing.T) {
+	w := newWorld(t)
+	unknown := Instruction{EndToEndID: "FPL20261209120000NOPE"}
+	if _, res, _ := w.send(w.refund(unknown, "rf_01JF8Q2K9D4X7M5N3P2R6S8TAD", "1.00"), "rf-x", "", 2*time.Second); res.Status != Declined ||
+		res.ReasonCode != reasonNotRefundable {
+		t.Fatalf("unknown original %+v", res)
+	}
+	debtor := w.customer(rich)
+	ins := w.instruction(debtor, "10.00")
+	arm(t, w.ibURL, debtor.IBAN, "reject")
+	if _, _, err := w.send(ins, "pay-rj", "", 2*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	w.settle()
+	if _, res, _ := w.send(w.refund(ins, "rf_01JF8Q2K9D4X7M5N3P2R6S8TAE", "1.00"), "rf-y", "", 2*time.Second); res.Status != Declined ||
+		res.ReasonCode != reasonNotRefundable {
+		t.Fatalf("rejected original %+v", res)
+	}
+}

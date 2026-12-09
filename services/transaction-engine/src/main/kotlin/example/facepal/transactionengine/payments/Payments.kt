@@ -14,6 +14,10 @@ import example.facepal.transactionengine.bank.BankAnswer
 import example.facepal.transactionengine.bank.BankConnector
 import example.facepal.transactionengine.bank.BankInstruction
 import example.facepal.transactionengine.bank.BankUnavailable
+import example.facepal.transactionengine.notify.MerchantNotifications
+import example.facepal.transactionengine.notify.PaymentFact
+import example.facepal.transactionengine.refunds.Refund
+import example.facepal.transactionengine.refunds.Refunds
 import example.facepal.transactionengine.state.State
 import example.facepal.transactionengine.state.Transitions
 import org.slf4j.LoggerFactory
@@ -97,6 +101,7 @@ class Payments(
     private val mapper: ObjectMapper,
     private val clock: Clock,
     private val callbackUrl: String,
+    private val notifications: MerchantNotifications,
     private val timings: EngineTimings = EngineTimings(),
 ) {
     private val log = LoggerFactory.getLogger(Payments::class.java)
@@ -360,9 +365,10 @@ class Payments(
             .param("from", p.status.name)
             .update()
             .also { check(it == 1) { "payment ${p.id} changed under a lock" } }
-        audit(p.id, p.tenantId, p.status, to, reason, now)
+        val seq = audit(p.id, p.tenantId, p.status, to, reason, now)
         val updated = load(p.id, lock = false)!!
         if (to == State.SUBMITTED && p.status != State.SUBMITTED) paymentEvent(updated, "PAYMENT_SUBMITTED_TO_BANK", "bank")
+        notifications.enqueue(fact(updated, seq, "PAYMENT_STATUS"))
         return updated
     }
 
@@ -378,23 +384,56 @@ class Payments(
 
     private fun exceptionDue(p: Payment): Instant = (p.sentAt ?: clock.instant()) + timings.inquiries.last() + timings.sentTimeout
 
-    private fun audit(id: String, tenant: String, from: State?, to: State, reason: String?, at: Instant) {
-        jdbc
-            .sql(
-                """
-                INSERT INTO payment_transitions (id, payment_id, seq, tenant_id, from_status, to_status, reason_code, at)
-                VALUES (:id, :payment, (SELECT COALESCE(MAX(seq), 0) + 1 FROM payment_transitions WHERE payment_id = :payment),
-                        :tenant, :from, :to, :reason, :at)
-                """.trimIndent(),
-            ).param("id", Ids.new("ptr", at))
-            .param("payment", id)
-            .param("tenant", tenant)
-            .param("from", from?.name)
-            .param("to", to.name)
-            .param("reason", reason)
-            .param("at", Timestamp.from(at))
-            .update()
-    }
+    /** Writes the audit row and returns its number (1, 2, 3 ... per payment). */
+    private fun audit(id: String, tenant: String, from: State?, to: State, reason: String?, at: Instant): Int = jdbc
+        .sql(
+            """
+            INSERT INTO payment_transitions (id, payment_id, seq, tenant_id, from_status, to_status, reason_code, at)
+            VALUES (:id, :payment, (SELECT COALESCE(MAX(seq), 0) + 1 FROM payment_transitions WHERE payment_id = :payment),
+                    :tenant, :from, :to, :reason, :at)
+            RETURNING seq
+            """.trimIndent(),
+        ).param("id", Ids.new("ptr", at))
+        .param("payment", id)
+        .param("tenant", tenant)
+        .param("from", from?.name)
+        .param("to", to.name)
+        .param("reason", reason)
+        .param("at", Timestamp.from(at))
+        .query(Int::class.java)
+        .single()
+
+    /** The payment's latest transition number. */
+    internal fun lastSeq(id: String): Int = jdbc
+        .sql("SELECT COALESCE(MAX(seq), 0) FROM payment_transitions WHERE payment_id = :id")
+        .param("id", id)
+        .query(Int::class.java)
+        .single()
+
+    /** What the merchant API learns about [p] (ADR-0017): IDs, status and amounts only. */
+    internal fun fact(p: Payment, seq: Int, kind: String, refund: Refund? = null) = PaymentFact(
+        id = notifications.newId(),
+        kind = kind,
+        paymentId = p.id,
+        requestId = p.requestId,
+        merchantId = p.merchantId,
+        merchantTenantId = p.merchantTenantId,
+        seq = seq,
+        status = p.status.name,
+        posResult = Views.posResult(p.status),
+        reasonCode = p.reasonCode,
+        endToEndId = p.endToEndId,
+        amount = p.amount,
+        currency = p.currency,
+        orderReference = p.orderReference,
+        occurredAt = clock.instant().toString(),
+        refundId = refund?.id,
+        refundAmount = refund?.amount,
+        refundStatus = refund?.let { Refunds.publicStatus(it.status) },
+    )
+
+    /** Fully refunded: the last step of the payment (design 4.5, CREDITED or FINAL to REFUNDED). */
+    internal fun refunded(p: Payment): Payment = transition(p, State.REFUNDED, next = null)
 
     private fun raiseException(p: Payment, type: String) {
         if (p.exceptionRaised && type == "EX-01") return
@@ -487,7 +526,7 @@ class Payments(
         .optional()
         .orElse(null)
 
-    private fun load(id: String, lock: Boolean): Payment? = jdbc
+    internal fun load(id: String, lock: Boolean): Payment? = jdbc
         .sql("SELECT * FROM payments WHERE id = :id" + if (lock) " FOR UPDATE" else "")
         .param("id", id)
         .query { rs, _ -> row(rs) }

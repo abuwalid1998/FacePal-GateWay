@@ -24,6 +24,7 @@ transaction-engine:
   tenants-dir: ${FACEPAL_TENANTS_DIR:/etc/facepal/tenants}
   bank-url: ${BANK_URL:http://bank-sim:8091}
   callback-url: ${BANK_CALLBACK_URL:http://transaction-engine:8080/internal/v1/bank-results}
+  merchant-api-url: ${MERCHANT_API_URL:http://merchant-api:8080}
   transit:
     address: ${VAULT_ADDR:http://vault.vault:8200}
     token-file: ${VAULT_TOKEN_FILE:/vault/secrets/token}

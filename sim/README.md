@@ -52,6 +52,10 @@ iBURAQ writes `iburaq-recon-<date>.csv` to `RECON_DIR` every day at `RECON_AT` (
   STEP_UP_REQUIRED, reason_code}`. A repeat with the same key returns the first answer.
   FacePal names the payer's account by the token the bank issued at enrolment,
   `acct_tok_<customer>_<n>` (for example `acct_tok_cus_005_1`); only the bank resolves it.
+- Refund (stage M, ADR-0017): the same call with `original_end_to_end_id` and no debtor or
+  creditor. The bank debits the original payment's merchant and credits its payer through
+  iBURAQ. Declined with `NOT_REFUNDABLE` if the original is unknown, not credited or itself a
+  refund, and with `AM02` if refunds would exceed the original amount.
 - `POST /v1/instructions/{payment_id}/cancellations` (Idempotency-Key): FacePal's
   compensation when an instruction got no answer (ADR-0016). Never seen → `{status:
   CANCELLED}`, and a late copy is declined with reason `CANCELLED`; otherwise the instruction's

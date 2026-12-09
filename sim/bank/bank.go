@@ -45,6 +45,9 @@ const (
 	reasonNoAcct = "AC01"
 	reasonCcy    = "AM03"
 	reasonLimit  = "FACEPAL_LIMIT"
+	reasonAmount = "AM02" // a refund above what is left of the original payment
+	// reasonNotRefundable: the original payment is unknown or was never credited.
+	reasonNotRefundable = "NOT_REFUNDABLE"
 	// Cancelled: FacePal gave up on an instruction the bank never executed (compensation).
 	Cancelled = "CANCELLED"
 )
@@ -65,6 +68,11 @@ type Instruction struct {
 	Currency         string `json:"currency"`
 	StepUpConfirmed  bool   `json:"step_up_confirmed"`
 	CallbackURL      string `json:"callback_url"`
+	// OriginalEndToEndID makes this a refund: the merchant's bank sends the money back for that
+	// credited payment. The bank finds both accounts itself; the account fields stay empty.
+	OriginalEndToEndID string `json:"original_end_to_end_id,omitempty"`
+
+	refuse string // set by resolveRefund: decline with this reason
 }
 
 // Result is what the bank tells FacePal, synchronously and through the callback.
@@ -91,6 +99,8 @@ type record struct {
 	result     Result // the current state
 	amount     int64
 	notifyDone bool
+	refunded   int64   // on a credited payment: refunds sent or credited, minor units
+	refundOf   *record // on a refund: the payment it returns
 }
 
 // Config of the bank simulator.
@@ -209,7 +219,9 @@ func (b *Bank) instruct(w http.ResponseWriter, r *http.Request) {
 		httpkit.Problem(w, 400, "INVALID_REQUEST", err.Error())
 		return
 	}
-	if ins.DebtorIBAN == "" {
+	if ins.OriginalEndToEndID != "" {
+		b.resolveRefund(&ins)
+	} else if ins.DebtorIBAN == "" {
 		b.mu.Lock()
 		ins.DebtorIBAN = b.tokens[ins.DebtorAccountRef] // unknown tokens decline with AC01 below
 		b.mu.Unlock()
@@ -264,6 +276,10 @@ func (b *Bank) process(ctx context.Context, ins Instruction, amount int64, key, 
 	today := b.cfg.Now().UTC().Format("2006-01-02")
 	decline := func(reason string) { res.Status, res.ReasonCode = Declined, reason }
 	switch {
+	case ins.refuse != "":
+		decline(ins.refuse)
+	case ins.OriginalEndToEndID != "" && b.refundable(ins.OriginalEndToEndID) < amount:
+		decline(reasonAmount)
 	case a == nil:
 		decline(reasonNoAcct)
 	case a.currency != ins.Currency:
@@ -289,6 +305,10 @@ func (b *Bank) process(ctx context.Context, ins Instruction, amount int64, key, 
 	b.byPay[ins.PaymentID] = rec
 	if res.Status == Sent {
 		b.byE2E[ins.EndToEndID] = rec
+		if orig := b.byE2E[ins.OriginalEndToEndID]; ins.OriginalEndToEndID != "" && orig != nil {
+			rec.refundOf = orig
+			orig.refunded += amount
+		}
 	}
 	debtorBIC := ""
 	if len(ins.DebtorIBAN) >= 8 {
@@ -305,12 +325,42 @@ func (b *Bank) process(ctx context.Context, ins Instruction, amount int64, key, 
 		b.cfg.Log.Warn("pacs.008 not accepted", "payment_id", ins.PaymentID, "error", err.Error())
 		b.mu.Lock()
 		delete(a.held, ins.PaymentID)
+		if rec.refundOf != nil {
+			rec.refundOf.refunded -= amount
+		}
 		delete(b.byE2E, ins.EndToEndID)
 		delete(b.byPay, ins.PaymentID)
 		b.mu.Unlock()
 		return Result{}, 502, fmt.Errorf("IBURAQ_UNAVAILABLE")
 	}
 	return res, statusCode(res), nil
+}
+
+// resolveRefund fills in a refund's accounts from the original payment: the merchant pays, the
+// original payer receives. No customer is asked, so no step-up applies.
+func (b *Bank) resolveRefund(ins *Instruction) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	orig, ok := b.byE2E[ins.OriginalEndToEndID]
+	if !ok || orig.result.Status != Credited || orig.refundOf != nil {
+		ins.refuse = reasonNotRefundable
+		return
+	}
+	ins.DebtorIBAN, ins.CreditorIBAN = orig.ins.CreditorIBAN, orig.ins.DebtorIBAN
+	if len(ins.CreditorIBAN) >= 8 {
+		ins.CreditorBIC = b.bics[ins.CreditorIBAN[4:8]]
+	}
+	ins.CreditorName = b.accounts[ins.CreditorIBAN].nameOr()
+	ins.StepUpConfirmed = true
+}
+
+// refundable is what is left of a credited payment to refund, in minor units. Caller holds mu.
+func (b *Bank) refundable(originalE2E string) int64 {
+	orig := b.byE2E[originalE2E]
+	if orig == nil {
+		return 0
+	}
+	return orig.amount - orig.refunded
 }
 
 func (a *account) spentToday(today string) int64 {
@@ -410,6 +460,9 @@ func (b *Bank) apply(rep iso20022.StatusReport) (Result, bool) {
 		rec.result.Status = Credited
 	default:
 		rec.result.Status, rec.result.ReasonCode = Rejected, rep.Reason
+		if rec.refundOf != nil {
+			rec.refundOf.refunded -= rec.amount // a returned refund can be sent again
+		}
 	}
 	return rec.result, true
 }

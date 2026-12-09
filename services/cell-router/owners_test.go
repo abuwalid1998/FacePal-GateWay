@@ -74,7 +74,7 @@ func TestRequestsGoToTheOwningServiceInTheTenantsCell(t *testing.T) {
 		want string
 	}{
 		{call{"payment-v1", "POST", "/v1/payment-requests/rq_01JF8Q2K9D4X7M5N3P2R6S8T0A/approval", map[string]string{"X-FacePal-App-Attestation": "stub.sbkc.device7"}}, "payment-request.cell-02.svc.test:8080"},
-		{call{"payment-v1", "GET", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0A", h.bearer(map[string]any{"azp": "mer-001"})}, "transaction-engine.cell-01.svc.test:8080"},
+		{call{"payment-v1", "GET", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0A", h.bearer(map[string]any{"azp": "sbka-connector"})}, "transaction-engine.cell-01.svc.test:8080"},
 		{call{"payment-v1", "POST", "/v1/devices/dev_01JF8Q2K9D4X7M5N3P2R6S8T0A/revocations", map[string]string{"X-Forwarded-Client-Cert": `Hash=ab;Subject="CN=connector.sbka.sandbox.facepal.test"`}}, "fpid-vault.cell-01.svc.test:8080"},
 	}
 	for _, tc := range cases {

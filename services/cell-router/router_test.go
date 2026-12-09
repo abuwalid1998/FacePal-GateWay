@@ -93,7 +93,7 @@ func newHarness(t *testing.T, mutate ...func(*Config)) *harness {
 func writeTenants(t *testing.T) string {
 	dir := t.TempDir()
 	files := map[string]string{
-		"sbka.yaml": "id: sbka\ncell: cell-01\nrate_limits: {per_second: 1, burst: 3}\nclients:\n  mtls_subjects: [\"CN=connector.sbka.sandbox.facepal.test\"]\n  oauth_client_ids: [sbka-dashboard, mer-001]\n",
+		"sbka.yaml": "id: sbka\ncell: cell-01\nrate_limits: {per_second: 1, burst: 3}\nclients:\n  mtls_subjects: [\"CN=connector.sbka.sandbox.facepal.test\"]\n  oauth_client_ids: [sbka-dashboard, sbka-connector]\n",
 		"sbkc.yaml": "id: sbkc\ncell: cell-02\nrate_limits: {per_second: 50, burst: 100}\nclients:\n  oauth_client_ids: [sbkc-dashboard]\n",
 		"sbkx.yaml": "id: sbkx\ncell: cell-01\nsuspended: true\nrate_limits: {per_second: 50, burst: 100}\nclients:\n  oauth_client_ids: [sbkx-dashboard]\n",
 	}
@@ -197,11 +197,17 @@ func TestRefusals(t *testing.T) {
 		{"path not in the contract", call{"gateway-v1", "GET", "/v1/admin/secrets", h.bearer(nil)}, 404, "ROUTE_UNKNOWN"},
 		{"method not in the contract", call{"gateway-v1", "DELETE", "/v1/payments", h.bearer(nil)}, 405, "METHOD_NOT_ALLOWED"},
 		{"no API named", call{"", "GET", "/v1/payments", h.bearer(nil)}, 404, "ROUTE_UNKNOWN"},
-		{"approval with a merchant token", call{"payment-v1", "POST", "/v1/payment-requests/rq_01JF8Q2K9D4X7M5N3P2R6S8T0A/approval", h.bearer(map[string]any{"azp": "mer-001"})}, 403, "OPERATION_NOT_ALLOWED"},
+		{"approval with a bank token", call{"payment-v1", "POST", "/v1/payment-requests/rq_01JF8Q2K9D4X7M5N3P2R6S8T0A/approval", h.bearer(map[string]any{"azp": "sbka-connector"})}, 403, "OPERATION_NOT_ALLOWED"},
+		{"merchant on the bank API", call{"payment-v1", "GET", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0A", h.bearer(map[string]any{"azp": "mer.sbka.mer_001"})}, 403, "OPERATION_NOT_ALLOWED"},
+		{"merchant on the dashboard API", call{"gateway-v1", "GET", "/v1/payments?status=SENT", h.bearer(map[string]any{"azp": "mer.sbka.mer_001"})}, 403, "OPERATION_NOT_ALLOWED"},
+		{"dashboard on the merchant API", call{"merchant-v1", "POST", "/v1/payment-requests", h.bearer(nil)}, 403, "OPERATION_NOT_ALLOWED"},
+		{"merchant of an unknown bank", call{"merchant-v1", "POST", "/v1/payment-requests", h.bearer(map[string]any{"azp": "mer.nobank.mer_001"})}, 403, "CLIENT_UNKNOWN"},
+		{"malformed merchant client", call{"merchant-v1", "POST", "/v1/payment-requests", h.bearer(map[string]any{"azp": "mer.sbka.mer/001"})}, 403, "CLIENT_UNKNOWN"},
+		{"merchant of a suspended bank", call{"merchant-v1", "POST", "/v1/payment-requests", h.bearer(map[string]any{"azp": "mer.sbkx.mer_009"})}, 403, "TENANT_SUSPENDED"},
 		{"dashboard API over mTLS", call{"gateway-v1", "GET", "/v1/payments", map[string]string{"X-Forwarded-Client-Cert": `Hash=ab;Subject="CN=connector.sbka.sandbox.facepal.test"`}}, 403, "OPERATION_NOT_ALLOWED"},
 		{"phone creating a request", call{"payment-v1", "POST", "/v1/payment-requests", map[string]string{"X-FacePal-App-Attestation": "stub.sbka.device1"}}, 403, "OPERATION_NOT_ALLOWED"},
 		{"phone with a bad attestation", call{"payment-v1", "GET", "/v1/payment-requests/rq_01JF8Q2K9D4X7M5N3P2R6S8T0A", map[string]string{"X-FacePal-App-Attestation": "forged"}}, 401, "ATTESTATION_INVALID"},
-		{"write without idempotency key", call{"payment-v1", "POST", "/v1/payment-requests", map[string]string{"Authorization": "Bearer " + h.token(map[string]any{"azp": "mer-001"}), "Idempotency-Key": ""}}, 400, "IDEMPOTENCY_KEY_REQUIRED"},
+		{"write without idempotency key", call{"payment-v1", "POST", "/v1/payment-requests", map[string]string{"Authorization": "Bearer " + h.token(map[string]any{"azp": "sbka-connector"}), "Idempotency-Key": ""}}, 400, "IDEMPOTENCY_KEY_REQUIRED"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -241,7 +247,8 @@ func TestEachTenantLandsInItsCell(t *testing.T) {
 		{"dashboard of bank A", call{"gateway-v1", "GET", "/v1/payments?status=SENT", h.bearer(nil)}, "cell-01", "sbka", "oauth", "searchPayments", "sbka-dashboard"},
 		{"dashboard of bank C", call{"gateway-v1", "GET", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0A", h.bearer(map[string]any{"azp": "sbkc-dashboard"})}, "cell-02", "sbkc", "oauth", "", "sbkc-dashboard"},
 		{"bank connector over mTLS", call{"payment-v1", "POST", "/v1/payment-requests", map[string]string{"X-Forwarded-Client-Cert": `By=spiffe://x;Hash=ab;Subject="CN=connector.sbka.sandbox.facepal.test"`}}, "cell-01", "sbka", "mtls", "createPaymentRequest", "CN=connector.sbka.sandbox.facepal.test"},
-		{"merchant server", call{"merchant-v1", "POST", "/v1/payment-requests", h.bearer(map[string]any{"azp": "mer-001"})}, "cell-01", "sbka", "oauth", "merchantCreatePaymentRequest", "mer-001"},
+		{"merchant server", call{"merchant-v1", "POST", "/v1/payment-requests", h.bearer(map[string]any{"azp": "mer.sbka.mer_001"})}, "cell-01", "sbka", "merchant", "merchantCreatePaymentRequest", "mer.sbka.mer_001"},
+		{"merchant of bank C", call{"merchant-v1", "GET", "/v1/payment-requests/rq_01JF8Q2K9D4X7M5N3P2R6S8T0A/result", h.bearer(map[string]any{"azp": "mer.sbkc.mer_004"})}, "cell-02", "sbkc", "merchant", "", "mer.sbkc.mer_004"},
 		{"phone reads a request", call{"payment-v1", "GET", "/v1/payment-requests/rq_01JF8Q2K9D4X7M5N3P2R6S8T0A", map[string]string{"X-FacePal-App-Attestation": "stub.sbkc.device7"}}, "cell-02", "sbkc", "phone", "getPaymentRequest", "device7"},
 		{"phone approves", call{"payment-v1", "POST", "/v1/payment-requests/rq_01JF8Q2K9D4X7M5N3P2R6S8T0A/approval", map[string]string{"X-FacePal-App-Attestation": "stub.sbka.device1"}}, "cell-01", "sbka", "phone", "submitApproval", "device1"},
 	}
@@ -345,5 +352,13 @@ func TestEveryContractOperationIsRouted(t *testing.T) {
 				t.Fatalf("%s %s %s does not match itself", api, op.Method, path)
 			}
 		}
+	}
+}
+
+func TestATenantFileCannotClaimAMerchantClient(t *testing.T) {
+	cells := map[string]*url.URL{"cell-01": {Scheme: "http", Host: "cell-01.test"}}
+	ts := []tenants.Tenant{{ID: "sbka", Cell: "cell-01", Clients: tenants.Clients{OAuthClientIDs: []string{"mer.sbkb.mer_001"}}}}
+	if _, err := NewRouter(Config{Tenants: ts, Cells: cells}); err == nil {
+		t.Fatal("a bank listed another bank's merchant client")
 	}
 }

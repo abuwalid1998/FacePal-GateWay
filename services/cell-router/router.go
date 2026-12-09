@@ -90,6 +90,9 @@ func NewRouter(cfg Config) (http.Handler, error) {
 			rt.bySubject[s] = t.ID
 		}
 		for _, c := range t.Clients.OAuthClientIDs {
+			if strings.HasPrefix(c, "mer.") {
+				return nil, fmt.Errorf("tenant %s lists %s: merchant clients are named by the merchant API, not listed", t.ID, c)
+			}
 			rt.byClient[c] = t.ID
 		}
 	}
@@ -251,6 +254,13 @@ func (rt *router) identify(r *http.Request, op *Op) (identity, error) {
 		claims, err := rt.cfg.JWT.Verify(token, rt.cfg.Now())
 		if err != nil {
 			return identity{}, refuse(http.StatusUnauthorized, "TOKEN_INVALID", "The access token is not valid.")
+		}
+		if tenant, ok := merchantTenant(claims.Client()); ok {
+			if _, known := rt.byID[tenant]; !known {
+				return identity{}, refuse(http.StatusForbidden, "CLIENT_UNKNOWN", "This client belongs to no bank.")
+			}
+			// The merchant API checks the merchant itself is registered and active.
+			return identity{CallerMerchant, tenant, claims.Client()}, nil
 		}
 		tenant, ok := rt.byClient[claims.Client()]
 		if !ok {
