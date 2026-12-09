@@ -1,0 +1,90 @@
+# FacePal: one command per job, the same for every engineer, agent and CI run (stage B).
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+GRADLE := ./gradlew --console=plain -q
+GO_PKGS := ./...
+ENV ?= sandbox
+SITE ?= site-b
+CELL ?= cell-01
+COMPOSE := docker compose -f platform/local/docker-compose.yml
+
+.PHONY: help
+help: ## List targets
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-18s %s\n", $$1, $$2}'
+
+## ---- everyday --------------------------------------------------------------
+.PHONY: test test-kotlin test-go test-contracts test-policies
+test: test-kotlin test-go test-contracts test-policies ## Unit, contract and policy tests
+
+test-kotlin: ## Kotlin unit and slice tests
+	$(GRADLE) test
+
+test-go: ## Go unit tests with the race detector
+	go test -race $(GO_PKGS)
+
+test-contracts: ## Contract checks (schemas parse, examples validate)
+	./scripts/contracts.sh test
+
+test-policies: ## Kyverno policy tests (skipped when the kyverno CLI is absent)
+	./scripts/policies.sh test
+
+.PHONY: lint lint-kotlin lint-go lint-contracts
+lint: lint-kotlin lint-go lint-contracts ## Formatters and static analysis
+
+lint-kotlin: ## ktlint
+	$(GRADLE) ktlintCheck
+
+lint-go: ## gofmt and go vet
+	@test -z "$$(gofmt -l .)" || (gofmt -l . ; echo "gofmt needed" ; exit 1)
+	go vet $(GO_PKGS)
+
+lint-contracts: ## Spectral lint of the OpenAPI contracts
+	./scripts/contracts.sh lint
+
+.PHONY: format
+format: ## Apply formatters
+	$(GRADLE) ktlintFormat
+	gofmt -w $$(git ls-files '*.go')
+
+.PHONY: build
+build: ## Build every service artefact
+	$(GRADLE) bootJar
+	go build $(GO_PKGS)
+
+.PHONY: e2e
+e2e: ## End-to-end sandbox payment (milestone 1), services as local processes
+	./tests/e2e/run.sh
+
+## ---- local stack (stage D) ---------------------------------------------------
+.PHONY: dev dev-check dev-down
+dev: ## Start the local stack with simulators (Docker Compose) and load seed data
+	$(COMPOSE) up -d --build --wait
+	$(COMPOSE) run --rm seed
+
+dev-check: ## Report every local service as green or red
+	./platform/local/dev-check.sh
+
+dev-down: ## Stop the local stack and drop its volumes
+	$(COMPOSE) down --volumes
+
+## ---- scaffolding (stage H) ---------------------------------------------------
+.PHONY: new-service
+new-service: ## Create a service from a template: make new-service NAME=x LANG=kotlin|go
+	./scripts/new-service.sh "$(NAME)" "$(LANG)"
+
+## ---- environments (stage E, docs/design/techstack.md) -----------------------
+.PHONY: site gitops vault cell smoke
+site: ## Build a site with Terraform: make site ENV=sandbox SITE=site-b
+	./scripts/env.sh site $(ENV) $(SITE)
+
+gitops: ## Hand the cluster to Argo CD
+	./scripts/env.sh gitops $(ENV) $(SITE)
+
+vault: ## Start Vault with HSM auto-unseal and load policies
+	./scripts/env.sh vault $(ENV) $(SITE)
+
+cell: ## Create a cell from the cell template: make cell CELL=cell-01
+	./scripts/env.sh cell $(ENV) $(CELL)
+
+smoke: ## A test payment from a simulated phone to the iBURAQ simulator
+	./scripts/env.sh smoke $(ENV) $(CELL)

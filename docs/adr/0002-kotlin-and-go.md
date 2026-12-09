@@ -19,7 +19,7 @@ single binaries that banks can install.
 ## Decision
 Kotlin 2 on JDK 21 with Spring Boot 3 for services 08–13 and 16; Go for 07 (edge plug-ins and
 cell router), 14 (notifications), 23 (bank connector) and the simulators in `sim/`; Python for ML.
-Kotlin builds with one Gradle multi-project at the root; Go with one `go.work`.
+Kotlin builds with one Gradle multi-project at the root; Go with one module at the root (`go.mod`).
 
 ## Consequences
 Two service templates (stage H) and two lint/test toolchains in CI. Money in Kotlin is

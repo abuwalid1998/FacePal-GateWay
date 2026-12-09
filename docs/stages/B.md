@@ -1,6 +1,6 @@
 # Stage B: Build tooling and CI skeleton
 
-Status: Not started
+Status: Built, awaiting human review (CI not yet run on GitHub)
 
 Goal: Every engineer and agent runs the same tools with one command
 
@@ -10,12 +10,12 @@ Build: Dev container with pinned tool versions; root Makefile (dev, test, lint, 
 
 Tasks:
 
-- [ ] B.1 Root Makefile with dev, test, lint, e2e
-- [ ] B.2 Dev container with pinned tool versions
-- [ ] B.3 Gradle multi-project and Go workspace
-- [ ] B.4 Hello-world Kotlin and Go services with tests
-- [ ] B.5 GitHub Actions: lint, test, build, SBOM (Syft), scan (Trivy), sign (cosign keyless)
-- [ ] B.6 CODEOWNERS, pre-commit hooks, Renovate
+- [x] B.1 Root Makefile with dev, test, lint, e2e
+- [x] B.2 Dev container with pinned tool versions
+- [x] B.3 Gradle multi-project and Go workspace
+- [x] B.4 Hello-world Kotlin and Go services with tests
+- [x] B.5 GitHub Actions: lint, test, build, SBOM (Syft), scan (Trivy), sign (cosign keyless)
+- [x] B.6 CODEOWNERS, pre-commit hooks, Renovate
 
 Agent prompt:
 
@@ -31,4 +31,14 @@ Human review: Platform lead
 
 What was built and what changed from the plan:
 
-_Filled in when the stage is done._
+- `make lint test` runs Kotlin (ktlint, JUnit, jqwik) and Go (gofmt, vet, race tests) locally;
+  verified green in the build container. The GitHub Actions runs (including image build,
+  Syft SBOM, Trivy and cosign keyless signing) have not run yet: the branch is not pushed.
+- The hello-world services are the service templates themselves (`templates/kotlin-service`,
+  `templates/go-service`), so stage H extends them and CI keeps them building.
+- Shared code: `libs/kotlin-common` (Money, IDs, idempotency), `libs/service-kit` (Spring
+  auto-configuration: Idempotency-Key filter, RFC 9457 problems, trace context, masked JSON
+  logs), `libs/go/{money,httpkit,logging}`.
+- One Go module at the root instead of a `go.work` (ADR-0002 updated).
+- CODEOWNERS uses placeholder teams (`@facepal/...`); replace them before enabling
+  "Require review from Code Owners".

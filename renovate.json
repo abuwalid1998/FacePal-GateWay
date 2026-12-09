@@ -1,0 +1,27 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommitsDisabled", "helpers:pinGitHubActionDigests"],
+  "schedule": ["before 6am on monday"],
+  "timezone": "Asia/Hebron",
+  "labels": ["dependencies"],
+  "prConcurrentLimit": 10,
+  "packageRules": [
+    {
+      "description": "Red-zone libraries: crypto and JOSE need the security team, never automerge",
+      "matchPackageNames": ["com.nimbusds:nimbus-jose-jwt", "/bouncycastle/", "/^github.com\\/go-jose/"],
+      "labels": ["dependencies", "security-review"],
+      "automerge": false
+    },
+    {
+      "description": "Group Spring Boot and Kotlin upgrades",
+      "groupName": "spring-boot and kotlin",
+      "matchPackageNames": ["/^org.springframework.boot/", "/^org.jetbrains.kotlin/"]
+    },
+    {
+      "description": "Patch updates of test-only tools may automerge once CI is green",
+      "matchDepTypes": ["devDependencies", "test"],
+      "matchUpdateTypes": ["patch"],
+      "automerge": true
+    }
+  ]
+}

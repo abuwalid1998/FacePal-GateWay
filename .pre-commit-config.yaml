@@ -1,0 +1,38 @@
+# pre-commit install  (runs the same checks CI runs, fast subset)
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: '\.md$'
+      - id: end-of-file-fixer
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+        exclude: '^platform/charts/.*/templates/'
+      - id: check-json
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: detect-private-key
+      - id: check-merge-conflict
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
+  - repo: local
+    hooks:
+      - id: gofmt
+        name: gofmt
+        entry: bash -c 'test -z "$(gofmt -l "$@")" || { gofmt -l "$@"; exit 1; }' --
+        language: system
+        files: '\.go$'
+      - id: ktlint
+        name: ktlint
+        entry: ./gradlew --console=plain -q ktlintCheck
+        language: system
+        files: '\.kts?$'
+        pass_filenames: false
+      - id: no-face-fields
+        name: no face image or template fields in server contracts
+        entry: bash -c 'if grep -nEi "\"?(face_?image|face_?template|selfie|embedding)\"?\s*:" "$@"; then echo "Face data must never reach a server API (CLAUDE.md)"; exit 1; fi' --
+        language: system
+        files: '^contracts/.*\.(ya?ml|json|avsc)$'

@@ -1,0 +1,32 @@
+# Red zones need a named expert (development plan, "Red zones"). Replace the placeholder
+# teams below with the organisation's real GitHub teams before enabling branch protection
+# with "Require review from Code Owners".
+
+*                                         @facepal/engineering
+
+# Contracts: every team and every bank builds against them
+/contracts/                               @facepal/solution-architect @facepal/security
+
+# Cryptography and keys
+/services/*/crypto/                       @facepal/security @facepal/crypto-reviewers
+/services/*/src/main/kotlin/**/crypto/    @facepal/security @facepal/crypto-reviewers
+/connector/                               @facepal/security @facepal/crypto-reviewers
+/sdk/android/                             @facepal/mobile @facepal/security
+/sdk/ios/                                 @facepal/mobile @facepal/security
+
+# Payment state machine: decides whether money moves once, twice or never
+/services/transaction-engine/src/main/kotlin/**/state/  @facepal/solution-architect @facepal/security
+/services/transaction-engine/state/       @facepal/solution-architect @facepal/security
+
+# FaceReader models and thresholds
+/sdk/facereader-core/                     @facepal/ml @facepal/security
+/ml/                                      @facepal/ml @facepal/security
+
+# Infrastructure and policies: platform lead plus a second engineer
+/infra/                                   @facepal/platform
+/platform/security/                       @facepal/platform @facepal/security
+
+# Tenants: each bank's approver
+/tenants/                                 @facepal/platform @facepal/solution-architect
+
+/.github/                                 @facepal/platform

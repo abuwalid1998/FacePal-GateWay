@@ -1,0 +1,14 @@
+{
+  "name": "facepal",
+  "build": { "dockerfile": "Dockerfile" },
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "postCreateCommand": "pre-commit install && ./gradlew --console=plain -q help && go mod download",
+  "customizations": {
+    "vscode": {
+      "extensions": ["golang.go", "fwcd.kotlin", "redhat.vscode-yaml", "hashicorp.terraform", "stoplight.spectral"]
+    }
+  },
+  "remoteUser": "vscode"
+}

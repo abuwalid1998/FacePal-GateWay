@@ -7,7 +7,7 @@ The full plan is in [docs/design/development-plan.md](../design/development-plan
 | Stage | Name | Depends on | Status |
 |-------|------|-----------|--------|
 | [A](A.md) | Architecture and repository | None | Built, awaiting review |
-| [B](B.md) | Tooling and CI | A | Not started |
+| [B](B.md) | Tooling and CI | A | Built, awaiting review |
 | [C](C.md) | Contracts | A, B | Not started |
 | [D](D.md) | Local dev stack | B | Not started |
 | [E](E.md) | Environment as code | B | Not started |

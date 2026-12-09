@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- JSON logs with masking. The <path> list must equal platform/logging/mask.yaml `fields`,
+     and the <value> list its `patterns`; LogMaskingConfigTest enforces this. -->
+<configuration>
+  <springProperty name="service" source="spring.application.name" defaultValue="facepal-service"/>
+  <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+      <customFields>{"service":"${service}"}</customFields>
+      <jsonGeneratorDecorator class="net.logstash.logback.mask.MaskingJsonGeneratorDecorator">
+        <defaultMask>****</defaultMask>
+        <path>authorization</path>
+        <path>access_token</path>
+        <path>refresh_token</path>
+        <path>token</path>
+        <path>client_secret</path>
+        <path>secret</path>
+        <path>password</path>
+        <path>signature</path>
+        <path>approval</path>
+        <path>approval_jws</path>
+        <path>jws</path>
+        <path>instruction_jwt</path>
+        <path>nonce</path>
+        <path>account_ref</path>
+        <path>source_account_ref</path>
+        <path>fpid_bank_ref</path>
+        <path>merchant_iban</path>
+        <path>iban</path>
+        <path>phone</path>
+        <path>email</path>
+        <path>name</path>
+        <path>customer_name</path>
+        <path>card_number</path>
+        <path>pan</path>
+        <path>liveness_evidence</path>
+        <value>eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}</value>
+        <value>\b[0-9]{13,19}\b</value>
+      </jsonGeneratorDecorator>
+    </encoder>
+  </appender>
+  <root level="INFO">
+    <appender-ref ref="JSON"/>
+  </root>
+</configuration>
