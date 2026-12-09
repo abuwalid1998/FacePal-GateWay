@@ -26,3 +26,6 @@ softhsm/tokens/
 *.tfstate
 *.tfstate.*
 .e2e/
+# terraform working files (modules carry no lock file; live stacks generate backend/provider)
+.terraform.lock.hcl
+.terragrunt-cache/

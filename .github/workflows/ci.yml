@@ -121,12 +121,11 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.9.8
-      - run: terraform fmt -check -recursive infra/
-      - name: Validate every module
-        run: |
-          for d in infra/modules/*/; do (cd "$d" && terraform init -backend=false -input=false >/dev/null && terraform validate); done
       - uses: azure/setup-helm@v4
-      - run: helm lint platform/charts/facepal-service
+        with:
+          version: v3.16.3
+      - name: Terraform fmt, validate and module tests; Helm lint and render
+        run: ./scripts/infra.sh
 
   secrets-scan:
     runs-on: ubuntu-24.04

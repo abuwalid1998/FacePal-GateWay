@@ -1,0 +1,6 @@
+apiVersion: v2
+name: facepal-service
+description: Base chart for every FacePal service. A service only supplies a values file.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

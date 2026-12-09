@@ -1,0 +1,43 @@
+# Every key here has a safe default; a service's deploy/values.yaml overrides what it needs.
+name: ""                 # required: the service name, e.g. trust-engine
+cell: ""                 # required: the cell this release belongs to, e.g. cell-01
+
+image:
+  repository: ""         # required
+  digest: ""             # required: images are deployed by digest, never by tag (Kyverno checks signatures)
+
+replicas: 2
+port: 8080
+managementPort: 8081     # health, readiness and metrics; never exposed outside the namespace
+
+resources:               # required by policy; override per service
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { cpu: "1", memory: 512Mi }
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+
+env: {}                  # plain configuration only; secrets come from Vault below
+
+vault:
+  enabled: true
+  role: ""               # defaults to the service name
+  # Dynamic database credentials: short-lived, rotated by Vault, rendered to a file.
+  database:
+    enabled: false
+    path: ""             # e.g. database/creds/trust-engine
+  secrets: []            # [{ name: hmac, path: kv/data/facepal/trust-engine/hmac, template: "..." }]
+
+otel:
+  endpoint: http://otel-collector.observability:4317
+
+networkPolicy:
+  # Ingress allowed from these namespaces (the edge and same-cell services). Default deny otherwise.
+  allowFromNamespaces: [edge]
+  allowEgressTo: []      # [{ namespace: data, port: 5433 }]
+
+podDisruptionBudget:
+  minAvailable: 1

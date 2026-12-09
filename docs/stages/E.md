@@ -1,6 +1,6 @@
 # Stage E: Environment as code
 
-Status: Not started
+Status: Built, awaiting human review
 
 Goal: The sandbox environment at Site B is built entirely from code
 
@@ -10,11 +10,11 @@ Build: Terraform modules for network, Kubernetes, registry, object storage and H
 
 Tasks:
 
-- [ ] E.1 Terraform modules: network, k8s, registry, storage, hsm-link
-- [ ] E.2 infra/live/sandbox/site-b with Terragrunt
-- [ ] E.3 Argo CD bootstrap with ApplicationSets
-- [ ] E.4 Helm base chart for services
-- [ ] E.5 make site, gitops, vault, cell, smoke
+- [x] E.1 Terraform modules: network, k8s, registry, storage, hsm-link
+- [x] E.2 infra/live/sandbox/site-b with Terragrunt
+- [x] E.3 Argo CD bootstrap with ApplicationSets
+- [x] E.4 Helm base chart for services
+- [x] E.5 make site, gitops, vault, cell, smoke
 
 Agent prompt:
 
@@ -30,4 +30,18 @@ Human review: Platform lead, plus a second platform engineer on every Terraform 
 
 What was built and what changed from the plan:
 
-_Filled in when the stage is done._
+- Site B provider chosen: AWS eu-central-1 (ADR-0010, proposed).
+- `infra/modules/{network,k8s,registry,storage,hsm-link}` with `terraform test` suites (13 runs,
+  mocked provider) proving "no public endpoint except the edge": private EKS API, data tier
+  without routes out, no public buckets, HSM reachable only from nodes. A deliberate mutation
+  (app subnets routed to the internet gateway) fails the network test.
+- `infra/live/sandbox/site-b/` with Terragrunt (`root.hcl`, S3 state with locking).
+- `platform/bootstrap/`: Argo CD (pinned HA manifest, local admin off), two AppProjects, an
+  ApplicationSet for add-ons (clusters x `platform/*/apps/*.yaml`) and one for services
+  (`platform/cells/*.yaml` x `services/*/deploy`).
+- `platform/charts/facepal-service`: digest-only images, non-root, read-only root filesystem,
+  limits, HPA, PDB, per-cell node placement, Vault agent with dynamic DB credentials,
+  NetworkPolicy, ServiceMonitor.
+- `scripts/env.sh` implements make site, gitops, vault, cell, smoke; `scripts/infra.sh` runs in CI.
+- Not verified: an apply against a real account. "Rebuild sandbox from an empty account" needs
+  cloud credentials and is part of the human review.

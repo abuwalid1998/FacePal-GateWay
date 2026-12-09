@@ -1,0 +1,38 @@
+# Two projects: the platform (add-ons, policies) and the services. Both only accept this
+# repository and the pinned chart repositories; services may only deploy into cell namespaces.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+spec:
+  description: Cluster add-ons, security and observability
+  sourceRepos:
+    - https://github.com/abuwalid1998/FacePal-GateWay.git
+    - https://helm.releases.hashicorp.com
+    - https://charts.jetstack.io
+    - https://spiffe.github.io/helm-charts-hardened
+    - https://kyverno.github.io/kyverno
+    - https://falcosecurity.github.io/charts
+    - https://prometheus-community.github.io/helm-charts
+    - https://grafana.github.io/helm-charts
+    - https://open-telemetry.github.io/opentelemetry-helm-charts
+    - docker.io/envoyproxy
+  destinations:
+    - { server: "*", namespace: "*" }
+  clusterResourceWhitelist:
+    - { group: "*", kind: "*" }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: services
+spec:
+  description: FacePal services, one namespace per cell
+  sourceRepos:
+    - https://github.com/abuwalid1998/FacePal-GateWay.git
+  destinations:
+    - { server: "*", namespace: "cell-*" }
+  clusterResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - { group: "", kind: ResourceQuota }
+    - { group: "", kind: LimitRange }

@@ -1,0 +1,17 @@
+# `make gitops` applies this once per cluster; from then on Argo CD manages itself and every
+# add-on and service from Git. Pinned upstream version; bump through Renovate.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+resources:
+  - namespace.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v2.13.2/manifests/ha/install.yaml
+  - projects.yaml
+  - applicationsets/platform.yaml
+  - applicationsets/services.yaml
+patches:
+  # No local admin: staff sign in through Keycloak (platform/security/keycloak).
+  - target: { kind: ConfigMap, name: argocd-cm }
+    patch: |
+      - { op: add, path: /data/admin.enabled, value: "false" }
+      - { op: add, path: /data/exec.enabled, value: "false" }

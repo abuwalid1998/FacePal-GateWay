@@ -1,0 +1,79 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "svc.name" . }}
+  labels: {{- include "svc.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicas }}
+  {{- end }}
+  selector:
+    matchLabels: {{- include "svc.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "svc.labels" . | nindent 8 }}
+      annotations:
+        {{- if .Values.vault.enabled }}
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/agent-pre-populate-only: "false"
+        vault.hashicorp.com/role: {{ .Values.vault.role | default (include "svc.name" .) | quote }}
+        {{- if .Values.vault.database.enabled }}
+        vault.hashicorp.com/agent-inject-secret-db: {{ required "vault.database.path is required" .Values.vault.database.path | quote }}
+        vault.hashicorp.com/agent-inject-template-db: |
+          {{`{{- with secret "`}}{{ .Values.vault.database.path }}{{`" -}}
+          username={{ .Data.username }}
+          password={{ .Data.password }}
+          {{- end }}`}}
+        {{- end }}
+        {{- range .Values.vault.secrets }}
+        vault.hashicorp.com/agent-inject-secret-{{ .name }}: {{ .path | quote }}
+        {{- if .template }}
+        vault.hashicorp.com/agent-inject-template-{{ .name }}: {{ .template | quote }}
+        {{- end }}
+        {{- end }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "svc.name" . }}
+      nodeSelector:
+        facepal.io/cell: {{ .Values.cell }}
+      tolerations:
+        - { key: facepal.io/cell, operator: Equal, value: {{ .Values.cell | quote }}, effect: NoSchedule }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "svc.selector" . | nindent 14 }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          image: "{{ required "image.repository is required" .Values.image.repository }}@{{ required "image.digest is required" .Values.image.digest }}"
+          ports:
+            - { name: http, containerPort: {{ .Values.port }} }
+            - { name: management, containerPort: {{ .Values.managementPort }} }
+          env:
+            - { name: FACEPAL_SERVICE, value: {{ include "svc.name" . | quote }} }
+            - { name: FACEPAL_CELL, value: {{ .Values.cell | quote }} }
+            - { name: OTEL_SERVICE_NAME, value: {{ include "svc.name" . | quote }} }
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: {{ .Values.otel.endpoint | quote }} }
+            - { name: OTEL_RESOURCE_ATTRIBUTES, value: "facepal.cell={{ .Values.cell }}" }
+            {{- range $k, $v := .Values.env }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+          readinessProbe:
+            httpGet: { path: /readyz, port: management }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: management }
+            periodSeconds: 10
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }

@@ -1,0 +1,48 @@
+# One Application per add-on per cluster. Each add-on is a small file under
+# platform/{security,observability,edge}/apps/*.yaml naming its chart, version and values.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: platform-addons
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - clusters:
+              selector:
+                matchExpressions:
+                  - { key: facepal.io/site, operator: Exists }
+          - git:
+              repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
+              revision: main
+              files:
+                - path: platform/security/apps/*.yaml
+                - path: platform/observability/apps/*.yaml
+                - path: platform/edge/apps/*.yaml
+  template:
+    metadata:
+      name: "{{ .name }}-{{ .addon.name }}"
+      labels: { facepal.io/addon: "{{ .addon.name }}" }
+    spec:
+      project: platform
+      sources:
+        - repoURL: "{{ .addon.repoURL }}"
+          chart: "{{ .addon.chart }}"
+          targetRevision: "{{ .addon.version }}"
+          helm:
+            releaseName: "{{ .addon.name }}"
+            valueFiles: ["$values/{{ .path.path }}/values/{{ .addon.name }}.yaml"]
+        - repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
+          targetRevision: main
+          ref: values
+        - repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
+          targetRevision: main
+          path: "{{ .addon.manifests | default \"platform/empty\" }}"
+      destination:
+        name: "{{ .name }}"
+        namespace: "{{ .addon.namespace }}"
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true, ServerSideApply=true]

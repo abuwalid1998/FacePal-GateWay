@@ -1,0 +1,44 @@
+# Every service in every cell: cells are files under platform/cells/ (make cell), services are
+# folders with a deploy/values.yaml. Each pair becomes one Application of the base chart.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: services
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - git:
+              repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
+              revision: main
+              files:
+                - path: platform/cells/*.yaml
+          - git:
+              repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
+              revision: main
+              directories:
+                - path: services/*/deploy
+                - path: sim/*/deploy
+  template:
+    metadata:
+      name: "{{ .cell }}-{{ index .path.segments 1 }}"
+      labels: { facepal.io/cell: "{{ .cell }}" }
+    spec:
+      project: services
+      source:
+        repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
+        targetRevision: main
+        path: platform/charts/facepal-service
+        helm:
+          valueFiles:
+            - "../../../{{ .path.path }}/values.yaml"
+          parameters:
+            - { name: cell, value: "{{ .cell }}" }
+      destination:
+        name: "{{ .cluster }}"
+        namespace: "{{ .cell }}"
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true]
