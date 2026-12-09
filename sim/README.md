@@ -1,0 +1,56 @@
+# Simulators (stage I)
+
+Synthetic partners for tests, `make dev` and the sandbox. No real bank, account or person.
+
+| Simulator | Package | Port | Plays |
+|-----------|---------|------|-------|
+| iBURAQ | `sim/iburaq` | 8092 | the instant payment system: pacs.008 in, pacs.002 out, pacs.028, reconciliation file |
+| Bank | `sim/bank` | 8091 | every sandbox bank: accounts, holds, limits, sends pacs.008, reports results to FacePal |
+| iDplus | `sim/idplus` | 8093 | digital identity checks at enrolment |
+
+## Choosing a failure
+
+Send `X-Sim-Scenario: <name>` on the request, or arm it ahead of time when the request starts
+elsewhere (an end-to-end test drives the phone, the engine calls the bank):
+
+```bash
+curl -X POST localhost:8091/admin/scenarios -d '{"key":"<debtor IBAN or payment ID>","scenario":"no-funds","times":1}'
+```
+
+`times: -1` keeps it armed until `DELETE /admin/scenarios`.
+
+## Customer journey failures and how to trigger them
+
+| "When something goes wrong" row | Simulator | Scenario | Test |
+|---------------------------------|-----------|----------|------|
+| Not enough money in the account | bank | `no-funds`, or customer `cus_003` (balance 0.00) | `TestDeclines` |
+| Over the customer's own FacePal limit | bank | `over-facepal-limit`, or any amount above `FACEPAL_LIMIT` (500.00) | `TestOverTheFacePalLimitNeedsStepUp` |
+| Over the bank's or iBURAQ's daily limit | bank / iBURAQ | `daily-limit`, customers with limit 100.00; iBURAQ `limit` | `TestDeclines`, `TestOutcomes` |
+| Account frozen, closed or under AML review | bank | `blocked` | `TestDeclines` |
+| Customer taps twice, or the POS retries | bank / iBURAQ | send twice with the same Idempotency-Key / end-to-end ID | `TestDuplicateInstruction`, `TestDuplicates` |
+| Bank does not answer (EX-10 retry) | bank | `timeout` (nothing done), `slow:<dur>` (done, answer late) | `TestBankTimeout…`, `TestSlowAnswer…` |
+| iBURAQ status unknown after pacs.008 | iBURAQ | `drop-accept`, `drop-reject`, `drop-pending`, `delay:<dur>` | `TestStatusUnknownIsResolvedByPacs028`, `TestStatusStaysUnknown…` |
+| Merchant's bank rejects the credit | iBURAQ | `reject` (RJCT AC04) | `TestMerchantsBankRejects…` |
+| Bank or iBURAQ outage | bank | `unavailable`; iBURAQ unreachable | `TestBankOrIburaqUnavailable` |
+| Identity not confirmed at enrolment | iDplus | `no-match`, `suspended`, `unavailable` | `TestVerifications` |
+
+Failures detected on the phone or by the trust and risk engines (face mismatch, liveness,
+replay, fake link, rooted phone, risk bands) are not simulator scenarios: they are tested in
+the trust engine (stage J), the SDK (stage P) and the risk engine (stage S).
+
+## Reconciliation file
+
+iBURAQ writes `iburaq-recon-<date>.csv` to `RECON_DIR` every day at `RECON_AT` (UTC, default
+00:00) for the previous day; `POST /admin/reconciliation?date=YYYY-MM-DD` writes one now and
+`GET /v1/reconciliation/<date>` returns it.
+
+## Bank simulator API (the stage L connector stub speaks this; stage O replaces it)
+
+- `POST /v1/instructions` (Idempotency-Key): `{payment_id, end_to_end_id, debtor_iban,
+  creditor_iban, creditor_bic, creditor_name, amount, currency, step_up_confirmed, callback_url}`
+  → `202 {status: SENT}` or `200 {status: DECLINED | STEP_UP_REQUIRED, reason_code}`.
+  A repeat with the same key returns the first answer.
+- `POST /v1/instructions/{payment_id}/status-requests` (Idempotency-Key): pacs.028 to iBURAQ;
+  → `{status: SENT | CREDITED | REJECTED, reason_code}`.
+- Result callback to `callback_url`: `{payment_id, end_to_end_id, status: CREDITED | REJECTED,
+  reason_code}`, retried; FacePal must treat repeats as no-ops.

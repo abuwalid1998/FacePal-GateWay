@@ -36,10 +36,9 @@ probe tempo http://localhost:3200/ready
 probe grafana http://localhost:3000/api/health
 probe schema-registry http://localhost:8081/subjects
 # Simulators and services report here once they exist (stages I to L).
-for svc in bank-sim:8091 iburaq-sim:8092 idplus-sim:8093; do
-  name=${svc%%:*}; port=${svc##*:}
-  if "${COMPOSE[@]}" config --services 2>/dev/null | grep -qx "$name"; then probe "$name" "http://localhost:$port/healthz"; fi
-done
+# Simulators answer on their API port (health is on an unpublished management port).
+probe bank-sim "http://localhost:8091/v1/accounts/PS35SBKA000000000000000000001" 
+probe iburaq-sim "http://localhost:8092/v1/reconciliation/2026-01-01"
 
 [ $red = 0 ] && echo "All green." || echo "Something is red: docker compose -f platform/local/docker-compose.yml logs <service>"
 exit $red

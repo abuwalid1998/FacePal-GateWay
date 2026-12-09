@@ -128,19 +128,43 @@ services:
       - ../observability/dashboards:/var/lib/grafana/dashboards:ro
     healthcheck: { <<: *healthy, test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"] }
 
+  # ---- simulators (stage I). Scenario switches: X-Sim-Scenario header or POST /admin/scenarios.
+  iburaq-sim:
+    build: { context: ../.., dockerfile: sim/Dockerfile, args: { SIM: iburaq } }
+    ports: ["8092:8092"]
+    environment:
+      DEFAULT_CALLBACK: http://bank-sim:8091/iburaq/pacs.002
+      RECON_DIR: /recon
+      RECON_AT: "00:00"
+    volumes: [iburaq-recon:/recon]
+
+  bank-sim:
+    build: { context: ../.., dockerfile: sim/Dockerfile, args: { SIM: bank } }
+    ports: ["8091:8091"]
+    environment:
+      IBURAQ_URL: http://iburaq-sim:8092
+      FACEPAL_LIMIT: "500.00"
+
+  idplus-sim:
+    build: { context: ../.., dockerfile: sim/Dockerfile, args: { SIM: idplus } }
+    ports: ["8093:8093"]
+
   # Loads synthetic data. Not started by `up`; `make dev` runs it once the stack is healthy.
   seed:
     profiles: [seed]
     build: { context: ../.., dockerfile: sim/seed/Dockerfile }
     environment:
       SCHEMA_REGISTRY_URL: http://schema-registry:8081
-      SEED_TARGETS: ${SEED_TARGETS:-}
+      SEED_TARGETS: ${SEED_TARGETS:-http://bank-sim:8091,http://idplus-sim:8093}
     depends_on:
       schema-registry: { condition: service_healthy }
       kafka-topics: { condition: service_completed_successfully }
       ysql-init: { condition: service_completed_successfully }
+      bank-sim: { condition: service_started }
+      idplus-sim: { condition: service_started }
 
 volumes:
+  iburaq-recon:
   dev-secrets:
   ysql-data:
   softhsm-tokens:

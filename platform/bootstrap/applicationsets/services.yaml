@@ -20,7 +20,6 @@ spec:
               revision: main
               directories:
                 - path: services/*/deploy
-                - path: sim/*/deploy
   template:
     metadata:
       name: "{{ .cell }}-{{ index .path.segments 1 }}"

@@ -14,7 +14,7 @@ The full plan is in [docs/design/development-plan.md](../design/development-plan
 | [F](F.md) | Security foundations | E | Built, awaiting review |
 | [G](G.md) | Edge and gateway | C, F | Built, awaiting review |
 | [H](H.md) | Service template | D, E | Built, awaiting review |
-| [I](I.md) | Simulators | C, H | Not started |
+| [I](I.md) | Simulators | C, H | Built, awaiting review |
 | [J](J.md) | Trust engine | G, H | Not started |
 | [K](K.md) | FPID vault | F, H | Not started |
 | [L](L.md) | Transaction engine | I, J, K | Not started |
