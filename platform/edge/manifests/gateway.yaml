@@ -1,0 +1,67 @@
+# The only public endpoint of a site (infra module tests assert nothing else is public).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: facepal-edge
+  namespace: edge
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        replicas: 3
+        container:
+          resources:
+            requests: { cpu: 500m, memory: 512Mi }
+            limits: { memory: 1Gi }
+      envoyService:
+        type: LoadBalancer
+        annotations:
+          service.beta.kubernetes.io/aws-load-balancer-type: external
+          service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+          service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+        externalTrafficPolicy: Local
+  telemetry:
+    tracing:
+      samplingRate: 100
+      provider:
+        type: OpenTelemetry
+        host: otel-collector.observability.svc.cluster.local
+        port: 4317
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: facepal
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: facepal-edge
+    namespace: edge
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: facepal
+  namespace: edge
+spec:
+  gatewayClassName: facepal
+  listeners:
+    # Phones (app attestation), merchants' servers and the dashboard BFF (OAuth 2.0).
+    - name: public
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs: [{ name: edge-public-tls }]   # issued by cert-manager (ACME), not in Git
+      allowedRoutes: { namespaces: { from: Same } }
+    # Bank connectors and POS terminals: client certificates from the FacePal partner CA.
+    - name: partners
+      protocol: HTTPS
+      port: 8443
+      tls:
+        mode: Terminate
+        certificateRefs: [{ name: edge-partners-tls }]
+      allowedRoutes: { namespaces: { from: Same } }

@@ -12,7 +12,7 @@ The full plan is in [docs/design/development-plan.md](../design/development-plan
 | [D](D.md) | Local dev stack | B | Built, awaiting review |
 | [E](E.md) | Environment as code | B | Built, awaiting review |
 | [F](F.md) | Security foundations | E | Built, awaiting review |
-| [G](G.md) | Edge and gateway | C, F | Not started |
+| [G](G.md) | Edge and gateway | C, F | Built, awaiting review |
 | [H](H.md) | Service template | D, E | Not started |
 | [I](I.md) | Simulators | C, H | Not started |
 | [J](J.md) | Trust engine | G, H | Not started |

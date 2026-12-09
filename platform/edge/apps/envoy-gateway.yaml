@@ -1,0 +1,7 @@
+addon:
+  name: envoy-gateway
+  namespace: envoy-gateway-system
+  repoURL: docker.io/envoyproxy
+  chart: gateway-helm
+  version: v1.2.4
+  manifests: platform/edge/manifests

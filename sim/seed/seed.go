@@ -9,31 +9,15 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 
 	"github.com/abuwalid1998/facepal-gateway/libs/go/money"
+	"github.com/abuwalid1998/facepal-gateway/libs/go/tenants"
 	"gopkg.in/yaml.v3"
 )
 
-// Tenant is one bank. A bank is a configuration file under tenants/.
-type Tenant struct {
-	ID         string `yaml:"id" json:"id"`
-	Name       string `yaml:"name" json:"name"`
-	Synthetic  bool   `yaml:"synthetic" json:"synthetic"`
-	BankCode   string `yaml:"bank_code" json:"bank_code"`
-	BIC        string `yaml:"bic" json:"bic"`
-	Cell       string `yaml:"cell" json:"cell"`
-	Site       string `yaml:"site" json:"site"`
-	RateLimits struct {
-		PerSecond int `yaml:"per_second" json:"per_second"`
-		Burst     int `yaml:"burst" json:"burst"`
-	} `yaml:"rate_limits" json:"rate_limits"`
-	Clients struct {
-		MTLSSubjects   []string `yaml:"mtls_subjects" json:"mtls_subjects"`
-		OAuthClientIDs []string `yaml:"oauth_client_ids" json:"oauth_client_ids"`
-	} `yaml:"clients" json:"clients"`
-}
+// Tenant is one bank (libs/go/tenants).
+type Tenant = tenants.Tenant
 
 type Merchant struct {
 	ID        string   `yaml:"id" json:"id"`
@@ -90,20 +74,7 @@ func Load(root string) (Data, error) {
 
 // LoadTenants reads every tenants/*.yaml file, sorted by file name.
 func LoadTenants(root string) ([]Tenant, error) {
-	files, err := filepath.Glob(filepath.Join(root, "tenants", "*.yaml"))
-	if err != nil {
-		return nil, err
-	}
-	sort.Strings(files)
-	out := make([]Tenant, 0, len(files))
-	for _, f := range files {
-		var t Tenant
-		if err := readYAML(f, &t); err != nil {
-			return nil, err
-		}
-		out = append(out, t)
-	}
-	return out, nil
+	return tenants.Load(filepath.Join(root, "tenants"))
 }
 
 var syntheticName = regexp.MustCompile(`^(Test Customer \d{3}|Sandbox .+)$`)

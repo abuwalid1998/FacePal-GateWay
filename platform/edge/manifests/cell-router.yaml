@@ -1,0 +1,19 @@
+# The cell router runs in the edge namespace on the edge node group, from the base chart.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cell-router
+  namespace: argocd
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
+    targetRevision: main
+    path: platform/charts/facepal-service
+    helm:
+      valueFiles: [../../../services/cell-router/deploy-edge/values.yaml]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: edge
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }

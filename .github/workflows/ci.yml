@@ -68,6 +68,7 @@ jobs:
       - name: Fuzz parsers briefly
         run: |
           go test ./libs/go/money -run '^$' -fuzz FuzzParse -fuzztime 20s
+          go test ./services/cell-router -run '^$' -fuzz FuzzSubjectFromXFCC -fuzztime 20s
 
   contracts:
     needs: changes

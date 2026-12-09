@@ -1,0 +1,74 @@
+# Public listener: TLS 1.2+ and any X-Forwarded-Client-Cert from outside is removed, so the
+# router can trust that header only when it comes from the partners listener.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: public
+  namespace: edge
+spec:
+  targetRefs:
+    - { group: gateway.networking.k8s.io, kind: Gateway, name: facepal, sectionName: public }
+  tls:
+    minVersion: "1.2"
+  headers:
+    xForwardedClientCert:
+      mode: Sanitize
+  clientIPDetection:
+    xForwardedFor: { numTrustedHops: 0 }
+---
+# Partners listener: mutual TLS is required; the verified subject is passed to the router.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: partners
+  namespace: edge
+spec:
+  targetRefs:
+    - { group: gateway.networking.k8s.io, kind: Gateway, name: facepal, sectionName: partners }
+  tls:
+    minVersion: "1.2"
+    clientValidation:
+      optional: false
+      caCertificateRefs:
+        - { kind: ConfigMap, name: partner-ca }   # FacePal partner CA bundle (public certs only)
+  headers:
+    xForwardedClientCert:
+      mode: SanitizeSet
+      certDetailsToAdd: [Subject]
+---
+# OAuth 2.0 client credentials: merchant and dashboard APIs need a valid access token at the
+# edge. The router verifies it again and maps the client to its bank (defence in depth).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: oauth-client-credentials
+  namespace: edge
+spec:
+  targetRefs:
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute, name: gateway-v1 }
+  jwt:
+    providers:
+      - name: facepal-clients
+        issuer: https://auth.sandbox.facepal.example/realms/facepal-clients
+        audiences: [facepal-api]
+        remoteJWKS:
+          uri: https://auth.sandbox.facepal.example/realms/facepal-clients/protocol/openid-connect/certs
+---
+# A coarse per-client-IP shield in front of the router's per-tenant token buckets.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: per-ip-shield
+  namespace: edge
+spec:
+  targetRefs:
+    - { group: gateway.networking.k8s.io, kind: Gateway, name: facepal }
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - clientSelectors:
+            - sourceCIDR: { type: Distinct, value: 0.0.0.0/0 }
+          limit: { requests: 50, unit: Second }
+  timeout:
+    http: { requestTimeout: 35s }   # long-poll result waits up to 30 s (merchant-v1)

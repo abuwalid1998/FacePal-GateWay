@@ -1,0 +1,19 @@
+# Not under deploy/ on purpose: the services ApplicationSet deploys deploy/ into every cell,
+# while the router runs once per site in the edge namespace (platform/edge/manifests).
+name: cell-router
+cell: edge
+image:
+  repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/cell-router
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # set by the release pipeline
+env:
+  TENANTS_DIR: /etc/facepal/tenants
+  CONTRACTS_DIR: /etc/facepal/contracts
+  ATTESTATION_MODE: stub          # sandbox only, until stage P
+  OAUTH_ISSUER: https://auth.sandbox.facepal.example/realms/facepal-clients
+  OAUTH_JWKS_URL: https://auth.sandbox.facepal.example/realms/facepal-clients/protocol/openid-connect/certs
+  CELL_URLS: cell-01=http://ingress.cell-01.svc.cluster.local,cell-02=http://ingress.cell-02.svc.cluster.local
+vault:
+  enabled: false
+networkPolicy:
+  allowFromNamespaces: [edge]
+  allowEgressTo: [{ namespace: cell-01, port: 80 }, { namespace: cell-02, port: 80 }]

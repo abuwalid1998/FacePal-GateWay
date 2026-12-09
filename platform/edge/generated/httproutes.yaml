@@ -1,0 +1,123 @@
+# GENERATED from contracts/openapi by services/cell-router (go test ./services/cell-router -run TestEnvoyRoutesAreCurrent -update).
+# Do not edit by hand.
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: gateway-v1
+  namespace: edge
+  labels: { facepal.io/api: gateway-v1 }
+spec:
+  parentRefs:
+    - { name: facepal, sectionName: public }
+  hostnames: ["sandbox.gateway.facepal.example"]
+  rules:
+    - matches:
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/customers/[A-Za-z0-9_.~-]+$" } }  # getCustomer
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/customers/[A-Za-z0-9_.~-]+/blocks$" } }  # blockCustomer
+        - { method: DELETE, path: { type: RegularExpression, value: "^/v1/customers/[A-Za-z0-9_.~-]+/blocks/[A-Za-z0-9_.~-]+$" } }  # unblockCustomer
+        - { method: PATCH, path: { type: RegularExpression, value: "^/v1/customers/[A-Za-z0-9_.~-]+/limits$" } }  # changeCustomerLimits
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/customers/[A-Za-z0-9_.~-]+/re-enrolments$" } }  # forceReEnrolment
+        - { method: GET, path: { type: Exact, value: "/v1/events/stream" } }  # streamEvents
+        - { method: GET, path: { type: Exact, value: "/v1/exceptions" } }  # listExceptions
+        - { method: PATCH, path: { type: RegularExpression, value: "^/v1/exceptions/[A-Za-z0-9_.~-]+$" } }  # updateException
+        - { method: GET, path: { type: Exact, value: "/v1/face-checks" } }  # listFaceChecks
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/face-checks/[A-Za-z0-9_.~-]+$" } }  # getFaceCheck
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/face-checks/[A-Za-z0-9_.~-]+/labels$" } }  # labelFaceCheck
+        - { method: GET, path: { type: Exact, value: "/v1/fraud/alerts" } }  # listFraudAlerts
+        - { method: PATCH, path: { type: RegularExpression, value: "^/v1/fraud/alerts/[A-Za-z0-9_.~-]+$" } }  # updateFraudAlert
+        - { method: POST, path: { type: Exact, value: "/v1/fraud/cases" } }  # createFraudCase
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/fraud/cases/[A-Za-z0-9_.~-]+$" } }  # getFraudCase
+        - { method: PATCH, path: { type: RegularExpression, value: "^/v1/fraud/cases/[A-Za-z0-9_.~-]+$" } }  # updateFraudCase
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/fraud/holds/[A-Za-z0-9_.~-]+/decision$" } }  # decideHold
+        - { method: GET, path: { type: Exact, value: "/v1/fraud/rules" } }  # listFraudRules
+        - { method: POST, path: { type: Exact, value: "/v1/fraud/rules/proposals" } }  # proposeRuleChange
+        - { method: GET, path: { type: Exact, value: "/v1/fraud/watchlists" } }  # getWatchlists
+        - { method: PUT, path: { type: Exact, value: "/v1/fraud/watchlists" } }  # putWatchlists
+        - { method: GET, path: { type: Exact, value: "/v1/integrations/status" } }  # getIntegrationStatus
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/integrations/[A-Za-z0-9_.~-]+/settings$" } }  # getIntegrationSettings
+        - { method: PUT, path: { type: RegularExpression, value: "^/v1/integrations/[A-Za-z0-9_.~-]+/settings$" } }  # putIntegrationSettings
+        - { method: GET, path: { type: Exact, value: "/v1/merchants" } }  # listMerchants
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/merchants/[A-Za-z0-9_.~-]+$" } }  # getMerchant
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/merchants/[A-Za-z0-9_.~-]+/suspensions$" } }  # suspendMerchant
+        - { method: DELETE, path: { type: RegularExpression, value: "^/v1/merchants/[A-Za-z0-9_.~-]+/suspensions/[A-Za-z0-9_.~-]+$" } }  # reinstateMerchant
+        - { method: GET, path: { type: Exact, value: "/v1/payments" } }  # searchPayments
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+$" } }  # getPaymentDetail
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+/evidence$" } }  # getPaymentEvidence
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+/inquiries$" } }  # sendStatusInquiry
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+/journey$" } }  # getPaymentJourney
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+/merchant-notifications$" } }  # resendMerchantWebhook
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+/messages$" } }  # getPaymentMessages
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+/recalls$" } }  # requestRecall
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+/retries$" } }  # retryTechnicalReject
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+/risk$" } }  # getPaymentRisk
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/recalls/[A-Za-z0-9_.~-]+$" } }  # getRecall
+        - { method: GET, path: { type: Exact, value: "/v1/reconciliation/breaks" } }  # listReconciliationBreaks
+        - { method: GET, path: { type: Exact, value: "/v1/reconciliation/runs" } }  # listReconciliationRuns
+        - { method: POST, path: { type: Exact, value: "/v1/refunds" } }  # createRefundForPayment
+        - { method: GET, path: { type: Exact, value: "/v1/sdk/devices" } }  # listSdkDevices
+        - { method: GET, path: { type: Exact, value: "/v1/sdk/settings" } }  # getSdkSettings
+        - { method: PUT, path: { type: Exact, value: "/v1/sdk/settings" } }  # putSdkSettings
+        - { method: GET, path: { type: Exact, value: "/v1/stats" } }  # getStats
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set: [{ name: X-FacePal-API, value: gateway-v1 }]
+      backendRefs:
+        - { name: cell-router, port: 80 }
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: merchant-v1
+  namespace: edge
+  labels: { facepal.io/api: merchant-v1 }
+spec:
+  parentRefs:
+    - { name: facepal, sectionName: public }
+    - { name: facepal, sectionName: partners }
+  hostnames: ["sandbox.merchant.api.facepal.example"]
+  rules:
+    - matches:
+        - { method: POST, path: { type: Exact, value: "/v1/payment-requests" } }  # merchantCreatePaymentRequest
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/payment-requests/[A-Za-z0-9_.~-]+/cancellations$" } }  # merchantCancel
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/payment-requests/[A-Za-z0-9_.~-]+/result$" } }  # merchantWaitForResult
+        - { method: POST, path: { type: Exact, value: "/v1/refunds" } }  # merchantRefund
+        - { method: GET, path: { type: Exact, value: "/v1/terminals" } }  # listTerminals
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set: [{ name: X-FacePal-API, value: merchant-v1 }]
+      backendRefs:
+        - { name: cell-router, port: 80 }
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: payment-v1
+  namespace: edge
+  labels: { facepal.io/api: payment-v1 }
+spec:
+  parentRefs:
+    - { name: facepal, sectionName: public }
+    - { name: facepal, sectionName: partners }
+  hostnames: ["sandbox.api.facepal.example"]
+  rules:
+    - matches:
+        - { method: GET, path: { type: Exact, value: "/.well-known/jwks.json" } }  # getJwks
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/devices/[A-Za-z0-9_.~-]+/revocations$" } }  # revokeDevice
+        - { method: POST, path: { type: Exact, value: "/v1/enrolments" } }  # createEnrolment
+        - { method: DELETE, path: { type: RegularExpression, value: "^/v1/fpids/[A-Za-z0-9_.~-]+$" } }  # switchOffFacePal
+        - { method: POST, path: { type: Exact, value: "/v1/payment-requests" } }  # createPaymentRequest
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/payment-requests/[A-Za-z0-9_.~-]+$" } }  # getPaymentRequest
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/payment-requests/[A-Za-z0-9_.~-]+/approval$" } }  # submitApproval
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/payment-requests/[A-Za-z0-9_.~-]+/cancellations$" } }  # cancelPaymentRequest
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+$" } }  # getPayment
+        - { method: POST, path: { type: Exact, value: "/v1/refunds" } }  # createRefund
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/refunds/[A-Za-z0-9_.~-]+$" } }  # getRefund
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set: [{ name: X-FacePal-API, value: payment-v1 }]
+      backendRefs:
+        - { name: cell-router, port: 80 }

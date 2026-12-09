@@ -20,6 +20,7 @@ inputs = {
   vpc_cidr   = "10.20.0.0/16"
   subnet_ids = dependency.network.outputs.app_subnet_ids
   cells = {
+    "edge"    = { instance_types = ["c6i.large"], min = 2, max = 4 }
     "cell-01" = { instance_types = ["m6i.large"], min = 2, max = 4 }
     "cell-02" = { instance_types = ["m6i.large"], min = 2, max = 4 }
   }
