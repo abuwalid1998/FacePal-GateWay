@@ -14,7 +14,9 @@ fun interface EvidenceChecker {
 
 /**
  * `POST /internal/v1/evidence-checks` on the trust engine (ADR-0015): one place decides whether
- * a face scan's scores are good enough, for enrolments and approvals alike.
+ * a face scan's scores are good enough, for enrolments and approvals alike. A check changes
+ * nothing, so its Idempotency-Key is a digest of what is checked: a retry is the same request,
+ * and the key reveals neither the tenant nor the evidence.
  */
 class HttpEvidenceChecker(private val client: RestClient) : EvidenceChecker {
     private data class Answer(@JsonProperty("result") val result: String, @JsonProperty("code") val code: String? = null)
@@ -24,6 +26,7 @@ class HttpEvidenceChecker(private val client: RestClient) : EvidenceChecker {
             client
                 .post()
                 .uri("/internal/v1/evidence-checks")
+                .header("Idempotency-Key", "ev-" + Enrolments.sha256(tenantId + "\n" + livenessEvidence))
                 .body(mapOf("tenant_id" to tenantId, "liveness_evidence" to livenessEvidence))
                 .exchange { _, response ->
                     if (!response.statusCode.is2xxSuccessful) {

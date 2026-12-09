@@ -1,0 +1,35 @@
+# Deployment values for the transaction engine; the base chart is platform/charts/facepal-service.
+# Per cell: a payment lives in the payer bank's cell (ADR-0016). The debtor account reference is
+# encrypted through Vault Transit (key transit/keys/transaction-engine) until the bank has it.
+name: transaction-engine
+image:
+  repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/transaction-engine
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # set by the release pipeline
+resources:
+  requests: { cpu: 250m, memory: 512Mi }
+  limits: { cpu: "2", memory: 1Gi }
+probes:
+  liveness: /actuator/health/liveness
+  readiness: /actuator/health/readiness
+metricsPath: /actuator/prometheus
+env:
+  DB_URL: jdbc:postgresql://yugabytedb-tserver.data:5433/transaction_engine?sslmode=require
+  VAULT_ADDR: https://vault.vault:8200
+  VAULT_TOKEN_FILE: /vault/secrets/token
+  FACEPAL_TENANTS_DIR: /etc/facepal/tenants
+  MERCHANTS_FILE: /etc/facepal/merchants.yaml
+  # Temporary connector stub (stage L): the bank simulator in the sandbox site's `sim` namespace
+  # (its in-cluster deployment is still open, see docs/stages/L.md); the real connector replaces it.
+  BANK_URL: http://bank-sim.sim:8091
+  BANK_CALLBACK_URL: http://transaction-engine:8080/internal/v1/bank-results
+vault:
+  token: true                       # Transit encrypt and decrypt (policy service.hcl.tmpl)
+  database: { enabled: true, path: database/creds/transaction-engine }
+outbox:
+  enabled: true
+  database: transaction_engine
+networkPolicy:
+  # Payment requests hand approved payments over; the bank (simulator for now) calls back.
+  allowFromServices: [payment-request]
+  allowFromNamespaces: [sim]
+  allowEgressTo: [{ namespace: data, port: 5433 }, { namespace: sim, port: 8091 }]

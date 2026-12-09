@@ -14,6 +14,7 @@ metricsPath: /actuator/prometheus
 env:
   DB_URL: jdbc:postgresql://yugabytedb-tserver.data:5433/payment_request?sslmode=require
   TRUST_ENGINE_URL: http://trust-engine:8080
+  TRANSACTION_ENGINE_URL: http://transaction-engine:8080
   MERCHANTS_FILE: /etc/facepal/merchants.yaml
   LINK_BASE: https://pay.sandbox.facepal.example
   # The link key sits in the site HSM, reached over PKCS#11 (infra/modules/hsm-link). The PIN
@@ -34,4 +35,4 @@ outbox:
   database: payment_request
 networkPolicy:
   allowEgressTo: [{ namespace: data, port: 5433 }, { namespace: hsm, port: 2223 }]
-  allowEgressToServices: [trust-engine]
+  allowEgressToServices: [trust-engine, transaction-engine]

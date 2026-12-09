@@ -14,5 +14,5 @@ for the trust engine and `GET /internal/v1/tenants/{id}` (tenant service, from `
 - No face images or templates, no card numbers, no references in events or logs.
 
 Commands: `./gradlew :services:fpid-vault:test` (PostgreSQL and a dev Vault; set `VAULT_BIN`
-if `vault` is not on PATH). Red zone: field encryption (`vault/`) and the device lookup; changes
+if `vault` is not on PATH). Red zone: field encryption (`libs/crypto-kit` FieldCipher) and the device lookup; changes
 need the security lead and the data protection officer (`.github/CODEOWNERS`).

@@ -46,10 +46,16 @@ iBURAQ writes `iburaq-recon-<date>.csv` to `RECON_DIR` every day at `RECON_AT` (
 
 ## Bank simulator API (the stage L connector stub speaks this; stage O replaces it)
 
-- `POST /v1/instructions` (Idempotency-Key): `{payment_id, end_to_end_id, debtor_iban,
-  creditor_iban, creditor_bic, creditor_name, amount, currency, step_up_confirmed, callback_url}`
-  → `202 {status: SENT}` or `200 {status: DECLINED | STEP_UP_REQUIRED, reason_code}`.
-  A repeat with the same key returns the first answer.
+- `POST /v1/instructions` (Idempotency-Key): `{payment_id, end_to_end_id, debtor_iban |
+  debtor_account_ref, creditor_iban, creditor_bic, creditor_name, amount, currency,
+  step_up_confirmed, callback_url}` → `202 {status: SENT}` or `200 {status: DECLINED |
+  STEP_UP_REQUIRED, reason_code}`. A repeat with the same key returns the first answer.
+  FacePal names the payer's account by the token the bank issued at enrolment,
+  `acct_tok_<customer>_<n>` (for example `acct_tok_cus_005_1`); only the bank resolves it.
+- `POST /v1/instructions/{payment_id}/cancellations` (Idempotency-Key): FacePal's
+  compensation when an instruction got no answer (ADR-0016). Never seen → `{status:
+  CANCELLED}`, and a late copy is declined with reason `CANCELLED`; otherwise the instruction's
+  current status (`SENT`, `CREDITED`, ...), which FacePal then follows.
 - `POST /v1/instructions/{payment_id}/status-requests` (Idempotency-Key): pacs.028 to iBURAQ;
   → `{status: SENT | CREDITED | REJECTED, reason_code}`.
 - Result callback to `callback_url`: `{payment_id, end_to_end_id, status: CREDITED | REJECTED,

@@ -6,6 +6,9 @@ import example.facepal.crypto.JwsSigner
 import example.facepal.crypto.StrictJws
 import example.facepal.crypto.TestKeys
 import example.facepal.data.LocalPostgres
+import example.facepal.kit.ApiProblem
+import example.facepal.paymentrequest.engine.Handoff
+import example.facepal.paymentrequest.engine.TransactionEngine
 import example.facepal.paymentrequest.trust.FaceCheckSummary
 import example.facepal.paymentrequest.trust.TrustEngine
 import example.facepal.paymentrequest.trust.VerificationRequest
@@ -21,6 +24,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
+import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.context.DynamicPropertyRegistry
@@ -79,6 +83,17 @@ class ScriptedTrustEngine : TrustEngine {
     }
 }
 
+/** The transaction engine; it records each hand-over and can be made to fail. */
+class ScriptedEngine : TransactionEngine {
+    val handoffs = CopyOnWriteArrayList<Handoff>()
+    var down = false
+
+    override fun handOver(h: Handoff) {
+        if (down) throw ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "ENGINE_UNAVAILABLE", "the payment could not be started; try again")
+        handoffs += h
+    }
+}
+
 @SpringBootTest(properties = ["management.server.port=", "management.tracing.enabled=false", "payment-request.signing.provider=test"])
 @AutoConfigureMockMvc
 class ApplicationTest(
@@ -86,6 +101,7 @@ class ApplicationTest(
     @Autowired val jdbc: JdbcClient,
     @Autowired val clock: TestClock,
     @Autowired val trust: ScriptedTrustEngine,
+    @Autowired val engine: ScriptedEngine,
 ) {
     companion object {
         val linkKey = TestKeys.signer("link-test-1")
@@ -111,6 +127,10 @@ class ApplicationTest(
         fun scriptedTrust() = ScriptedTrustEngine()
 
         @Bean
+        @Primary
+        fun scriptedEngine() = ScriptedEngine()
+
+        @Bean
         fun testLinkKey(): JwsSigner = linkKey
 
         @Bean
@@ -124,6 +144,8 @@ class ApplicationTest(
         clock.now = Instant.parse("2026-12-09T17:41:55.123Z")
         trust.calls.clear()
         trust.answer = { ScriptedTrustEngine.accept(it) }
+        engine.handoffs.clear()
+        engine.down = false
     }
 
     private val createBody =
@@ -267,8 +289,18 @@ class ApplicationTest(
         assertEquals("term_001_01", asked.request.terminalId)
         assertEquals(Instant.parse("2026-12-09T17:41:55.123Z"), asked.request.issuedAt)
 
+        val h = engine.handoffs.single()
+        assertEquals(payment, h.paymentId)
+        assertEquals(id, h.requestId)
+        assertEquals("sbkc", h.payerTenantId)
+        assertEquals("sbka", h.merchantTenantId)
+        assertEquals("87.50", h.amount)
+        assertEquals("acct_tok_A1", h.sourceAccountRef)
+        assertEquals("ORD-1", h.orderReference)
+
         approve(id, key = "phone-1").andExpect { status { isAccepted() } }
         assertEquals(1, trust.calls.size, "a repeat must not be verified again")
+        assertEquals(1, engine.handoffs.size, "a repeat must not be handed over again")
         approve(id, key = "phone-2").andExpect {
             status { isConflict() }
             jsonPath("$.code") { value("REQUEST_NOT_PENDING") }
@@ -337,6 +369,22 @@ class ApplicationTest(
         }
         trust.answer = { ScriptedTrustEngine.accept(it) }
         approve(id, key = "phone-retry").andExpect { status { isAccepted() } }
+    }
+
+    @Test
+    fun `if the engine cannot take the payment, the approval is not recorded and can be sent again`() {
+        val req = newRequest()
+        val id = req["id"].asText()
+        engine.down = true
+        approve(id, key = "phone-a").andExpect {
+            status { isServiceUnavailable() }
+            jsonPath("$.code") { value("ENGINE_UNAVAILABLE") }
+        }
+        assertEquals(0, events("APPROVAL_SIGNED", req["payment_id"].asText()))
+        mvc.get("/v1/payment-requests/$id").andExpect { jsonPath("$.status") { value("CREATED") } }
+        engine.down = false
+        approve(id, key = "phone-a").andExpect { status { isAccepted() } }
+        assertEquals(1, engine.handoffs.size)
     }
 
     @Test

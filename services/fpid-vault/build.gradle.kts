@@ -9,7 +9,7 @@ plugins {
 dependencies {
     implementation(project(":libs:service-kit"))
     implementation(project(":libs:service-kit-data"))
-    implementation(libs.nimbus.jose)
+    implementation(project(":libs:crypto-kit"))
     implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
 

@@ -7,6 +7,8 @@ import example.facepal.crypto.Pkcs11Config
 import example.facepal.crypto.Pkcs11Token
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
+import example.facepal.paymentrequest.engine.HttpTransactionEngine
+import example.facepal.paymentrequest.engine.TransactionEngine
 import example.facepal.paymentrequest.links.LinkSigner
 import example.facepal.paymentrequest.links.QrPayloadFormat
 import example.facepal.paymentrequest.links.SignedLinkQr
@@ -35,6 +37,7 @@ data class PaymentRequestProperties(
     val merchantsFile: String = "/etc/facepal/merchants.yaml",
     val trustEngineUrl: String = "http://trust-engine:8080",
     val trustEngineTimeout: Duration = Duration.ofSeconds(2),
+    val transactionEngineUrl: String = "http://transaction-engine:8080",
     val signing: Signing = Signing(),
 ) {
     /**
@@ -105,7 +108,18 @@ class Application {
                 setConnectTimeout(Duration.ofMillis(500))
                 setReadTimeout(p.trustEngineTimeout)
             }
-        return HttpTrustEngine(builder.baseUrl(p.trustEngineUrl).requestFactory(factory).build())
+        return HttpTrustEngine(builder.clone().baseUrl(p.trustEngineUrl).requestFactory(factory).build())
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun transactionEngine(p: PaymentRequestProperties, builder: RestClient.Builder): TransactionEngine {
+        val factory =
+            SimpleClientHttpRequestFactory().apply {
+                setConnectTimeout(Duration.ofMillis(500))
+                setReadTimeout(Duration.ofSeconds(2))
+            }
+        return HttpTransactionEngine(builder.clone().baseUrl(p.transactionEngineUrl).requestFactory(factory).build())
     }
 
     @Bean
@@ -117,10 +131,11 @@ class Application {
         qr: QrPayloadFormat,
         merchants: MerchantDirectory,
         trust: TrustEngine,
+        engine: TransactionEngine,
         mapper: ObjectMapper,
         clock: Clock,
         p: PaymentRequestProperties,
-    ) = PaymentRequests(jdbc, outbox, idempotency, links, qr, merchants, trust, mapper, clock, p.validity)
+    ) = PaymentRequests(jdbc, outbox, idempotency, links, qr, merchants, trust, engine, mapper, clock, p.validity)
 }
 
 fun main(args: Array<String>) {

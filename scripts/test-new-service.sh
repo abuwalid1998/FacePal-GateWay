@@ -5,7 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-git ls-files -co --exclude-standard -z | tar --null -T - -cf - | tar -C "$work" -xf -
+# Tracked and new files as they are now: files deleted in the working tree are left out.
+git ls-files -co --exclude-standard -z | while IFS= read -r -d '' f; do [[ -e "$f" ]] && printf '%s\0' "$f"; done |
+  tar --null -T - -cf - | tar -C "$work" -xf -
 cd "$work"
 ./scripts/new-service.sh probe-go go
 ./scripts/new-service.sh probe-kt kotlin

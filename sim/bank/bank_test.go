@@ -363,3 +363,73 @@ func TestWritesNeedAnIdempotencyKey(t *testing.T) {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
 }
+
+func (w *world) post(path, key string) Result {
+	req, _ := http.NewRequest("POST", w.bankURL+path, nil)
+	req.Header.Set("Idempotency-Key", key)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var res Result
+	_ = json.NewDecoder(resp.Body).Decode(&res)
+	return res
+}
+
+func TestTheAccountTokenNamesTheAccount(t *testing.T) {
+	w := newWorld(t)
+	var c seed.Customer
+	for _, x := range w.data.Customers {
+		if len(x.Accounts) > 0 && rich(x.Accounts[0]) {
+			c = x
+			break
+		}
+	}
+	if c.ID == "" {
+		t.Fatal("no rich customer")
+	}
+	ins := w.instruction(c.Accounts[0], "25.00")
+	ins.DebtorIBAN, ins.DebtorAccountRef = "", AccountToken(c.ID, 0)
+	if code, res, _ := w.send(ins, "k1", "", 2*time.Second); code != 202 || res.Status != Sent {
+		t.Fatalf("%d %+v", code, res)
+	}
+	w.settle()
+	if bal, _ := w.account(c.Accounts[0].IBAN); bal != "4975.00" {
+		t.Fatalf("balance %s", bal)
+	}
+	other := w.instruction(c.Accounts[0], "25.00")
+	other.DebtorIBAN, other.DebtorAccountRef = "", "acct_tok_nobody_1"
+	if code, res, _ := w.send(other, "k2", "", 2*time.Second); code != 200 || res.Status != Declined || res.ReasonCode != reasonNoAcct {
+		t.Fatalf("unknown token: %d %+v", code, res)
+	}
+}
+
+func TestCancellingBeforeTheInstructionArrivesStopsIt(t *testing.T) {
+	w := newWorld(t)
+	debtor := w.customer(rich)
+	ins := w.instruction(debtor, "30.00")
+	if res := w.post("/v1/instructions/"+ins.PaymentID+"/cancellations", "c1"); res.Status != Cancelled {
+		t.Fatalf("%+v", res)
+	}
+	// The instruction FacePal gave up on arrives late: refused, nothing held.
+	if code, res, _ := w.send(ins, "k1", "", 2*time.Second); code != 200 || res.Status != Declined || res.ReasonCode != Cancelled {
+		t.Fatalf("late instruction: %d %+v", code, res)
+	}
+	if bal, held := w.account(debtor.IBAN); bal != "5000.00" || held != "0.00" {
+		t.Fatalf("money moved: %s %s", bal, held)
+	}
+}
+
+func TestCancellingAfterSendingReportsTheMoney(t *testing.T) {
+	w := newWorld(t)
+	debtor := w.customer(rich)
+	ins := w.instruction(debtor, "30.00")
+	if code, _, _ := w.send(ins, "k1", "", 2*time.Second); code != 202 {
+		t.Fatal(code)
+	}
+	w.settle()
+	if res := w.post("/v1/instructions/"+ins.PaymentID+"/cancellations", "c1"); res.Status != Credited {
+		t.Fatalf("%+v", res)
+	}
+}

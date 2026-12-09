@@ -10,6 +10,8 @@ import example.facepal.data.StoredResponse
 import example.facepal.kit.ApiProblem
 import example.facepal.kit.ProblemHandler
 import example.facepal.kit.TraceHolder
+import example.facepal.paymentrequest.engine.Handoff
+import example.facepal.paymentrequest.engine.TransactionEngine
 import example.facepal.paymentrequest.links.LinkSigner
 import example.facepal.paymentrequest.links.QrPayloadFormat
 import example.facepal.paymentrequest.merchants.MerchantDirectory
@@ -76,6 +78,7 @@ class PaymentRequests(
     private val qr: QrPayloadFormat,
     private val merchants: MerchantDirectory,
     private val trust: TrustEngine,
+    private val engine: TransactionEngine,
     private val mapper: ObjectMapper,
     private val clock: Clock,
     private val validity: Duration = Duration.ofSeconds(120),
@@ -194,6 +197,24 @@ class PaymentRequests(
         }
 
     private fun authorised(row: Row, payerTenantId: String, v: VerificationResult): StoredResponse {
+        // The engine takes the payment first; if it cannot, this transaction rolls back and the
+        // approval is not recorded (ADR-0016).
+        engine.handOver(
+            Handoff(
+                paymentId = row.paymentId,
+                requestId = row.id,
+                payerTenantId = payerTenantId,
+                merchantTenantId = row.tenantId,
+                merchantId = row.merchantId,
+                terminalId = row.terminalId,
+                orderReference = row.orderReference,
+                amount = row.amount,
+                currency = row.currency,
+                sourceAccountRef = v.sourceAccountRef ?: error("an accepted approval names the account"),
+                deviceId = v.deviceId,
+                stepUpConfirmed = v.stepUp ?: false,
+            ),
+        )
         jdbc
             .sql(
                 """

@@ -44,10 +44,11 @@
           "PAYMENT_BLOCKED",
           "PAYMENT_EXPIRED",
           "PAYMENT_CANCELLED",
-          "PAYMENT_FINAL"
+          "PAYMENT_FINAL",
+          "PAYMENT_DECLINED"
         ]
       },
-      "doc": "Event type; wire names: payment.created, payment.held, payment.hold_decided, payment.submitted_to_bank, payment.blocked, payment.expired, payment.cancelled, payment.final."
+      "doc": "Event type; wire names: payment.created, payment.held, payment.hold_decided, payment.submitted_to_bank, payment.blocked, payment.expired, payment.cancelled, payment.final, payment.declined (refused before money moved: the bank declined, or it never answered and confirmed the cancellation; ADR-0016)."
     },
     {
       "name": "payment_id",

@@ -1,11 +1,12 @@
 package example.facepal.fpidvault
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import example.facepal.crypto.FieldCipher
+import example.facepal.crypto.LocalVault
+import example.facepal.crypto.VaultUnavailable
 import example.facepal.data.LocalPostgres
 import example.facepal.fpidvault.enrolment.EvidenceChecker
 import example.facepal.fpidvault.enrolment.EvidenceVerdict
-import example.facepal.fpidvault.vault.FieldCipher
-import example.facepal.fpidvault.vault.VaultUnavailable
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -38,7 +39,7 @@ class FieldEncryptionTest(@Autowired val mvc: MockMvc, @Autowired val mapper: Ob
         @DynamicPropertySource
         fun props(registry: DynamicPropertyRegistry) {
             LocalPostgres.register(registry, DB)
-            val vault = LocalVault.server
+            val vault = LocalVault.transitKey("fpid-vault")
             registry.add("fpid-vault.transit.address") { vault.address }
             registry.add("fpid-vault.transit.token-file") { vault.tokenFile }
             registry.add("fpid-vault.tenants-dir") { File(System.getProperty("facepal.root"), "tenants").path }

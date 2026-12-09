@@ -23,6 +23,7 @@ payment-request:
   link-base: ${LINK_BASE:https://pay.facepal.example}
   merchants-file: ${MERCHANTS_FILE:/etc/facepal/merchants.yaml}
   trust-engine-url: ${TRUST_ENGINE_URL:http://localhost:8096}
+  transaction-engine-url: ${TRANSACTION_ENGINE_URL:http://localhost:8098}
   signing:
     provider: ${SIGNING_PROVIDER:pkcs11}
     library: ${PKCS11_LIBRARY:/usr/lib/softhsm/libsofthsm2.so}

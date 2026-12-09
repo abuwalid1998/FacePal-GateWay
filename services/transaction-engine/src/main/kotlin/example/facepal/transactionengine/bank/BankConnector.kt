@@ -1,0 +1,73 @@
+package example.facepal.transactionengine.bank
+
+import com.fasterxml.jackson.annotation.JsonProperty
+import org.springframework.web.client.RestClient
+
+/** A verified instruction for the payer's bank (design 4.5 rule 5: only the bank moves money). */
+data class BankInstruction(
+    @JsonProperty("payment_id") val paymentId: String,
+    @JsonProperty("end_to_end_id") val endToEndId: String,
+    @JsonProperty("debtor_account_ref") val debtorAccountRef: String,
+    @JsonProperty("creditor_iban") val creditorIban: String,
+    @JsonProperty("creditor_bic") val creditorBic: String,
+    @JsonProperty("creditor_name") val creditorName: String,
+    @JsonProperty("amount") val amount: String,
+    @JsonProperty("currency") val currency: String,
+    @JsonProperty("step_up_confirmed") val stepUpConfirmed: Boolean,
+    @JsonProperty("callback_url") val callbackUrl: String,
+)
+
+/**
+ * What the bank says. Instruction: SENT, DECLINED or STEP_UP_REQUIRED. Status inquiry (pacs.028):
+ * SENT (still no pacs.002), CREDITED or REJECTED. Cancellation: CANCELLED (nothing held, and
+ * the instruction can no longer be executed) or the instruction's current status.
+ */
+data class BankAnswer(@JsonProperty("status") val status: String, @JsonProperty("reason_code") val reasonCode: String? = null)
+
+/** The bank did not answer in time or answered 5xx: nothing is known, ask again later. */
+class BankUnavailable(message: String) : RuntimeException(message)
+
+interface BankConnector {
+    fun instruct(tenantId: String, instruction: BankInstruction, idempotencyKey: String): BankAnswer
+
+    fun inquire(tenantId: String, paymentId: String, idempotencyKey: String): BankAnswer
+
+    fun cancel(tenantId: String, paymentId: String, idempotencyKey: String): BankAnswer
+}
+
+/**
+ * Temporary connector (L.6): speaks the bank simulator's JSON API (sim/README.md). The real
+ * connector, with signed ISO 20022 instructions per bank, replaces it in stage O. One simulator
+ * plays every sandbox bank, so [tenantId] does not change the address.
+ */
+class SimBankConnector(private val client: RestClient) : BankConnector {
+    override fun instruct(tenantId: String, instruction: BankInstruction, idempotencyKey: String): BankAnswer =
+        post("/v1/instructions", instruction, idempotencyKey)
+
+    override fun inquire(tenantId: String, paymentId: String, idempotencyKey: String): BankAnswer =
+        post("/v1/instructions/$paymentId/status-requests", emptyMap<String, String>(), idempotencyKey)
+
+    override fun cancel(tenantId: String, paymentId: String, idempotencyKey: String): BankAnswer =
+        post("/v1/instructions/$paymentId/cancellations", emptyMap<String, String>(), idempotencyKey)
+
+    private fun post(path: String, body: Any, key: String): BankAnswer = try {
+        client
+            .post()
+            .uri(path)
+            .header("Idempotency-Key", key)
+            .body(body)
+            .exchange { _, response ->
+                val code = response.statusCode.value()
+                when {
+                    code in 200..299 -> response.bodyTo(BankAnswer::class.java) ?: throw BankUnavailable("empty answer")
+                    code == 404 -> BankAnswer("UNKNOWN_INSTRUCTION")
+                    // 4xx other than 404 is a bug on our side; do not guess an outcome.
+                    else -> throw BankUnavailable("bank answered $code")
+                }
+            }!!
+    } catch (e: BankUnavailable) {
+        throw e
+    } catch (e: Exception) {
+        throw BankUnavailable("bank call failed: ${e.javaClass.simpleName}")
+    }
+}

@@ -41,9 +41,12 @@ object Ids {
 
     private val E2E_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneOffset.UTC)
 
-    /** iBURAQ end-to-end ID: FPL + UTC timestamp + 2 random base32 characters. */
+    /**
+     * iBURAQ end-to-end ID: FPL + UTC timestamp + 16 random base32 characters (80 bits), 33 of
+     * the 35 characters ISO 20022 allows. ADR-0016: two characters collided within a second.
+     */
     fun endToEndId(now: Instant = Instant.now()): String =
-        "FPL" + E2E_TIME.format(now) + ALPHABET[random.nextInt(32)] + ALPHABET[random.nextInt(32)]
+        "FPL" + E2E_TIME.format(now) + (1..16).map { ALPHABET[random.nextInt(32)] }.joinToString("")
 
     /** 128-bit random value, base64url without padding. */
     fun nonce(): String {

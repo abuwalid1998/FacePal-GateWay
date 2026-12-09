@@ -17,7 +17,7 @@ The full plan is in [docs/design/development-plan.md](../design/development-plan
 | [I](I.md) | Simulators | C, H | Built, awaiting review |
 | [J](J.md) | Trust engine | G, H | Built, awaiting review |
 | [K](K.md) | FPID vault | F, H | Built, awaiting review |
-| [L](L.md) | Transaction engine | I, J, K | Not started |
+| [L](L.md) | Transaction engine | I, J, K | Built, awaiting review |
 | [M](M.md) | Merchant API | L | Not started |
 | [N](N.md) | Notifications | H, L | Not started |
 | [O](O.md) | Bank connector | J, L | Not started |

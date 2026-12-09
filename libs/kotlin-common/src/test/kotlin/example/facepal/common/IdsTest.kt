@@ -20,9 +20,11 @@ class IdsTest {
     }
 
     @Test
-    fun `end to end id follows the BRD example shape`() {
-        val e2e = Ids.endToEndId(Instant.parse("2026-12-09T08:14:01Z"))
-        assertThat(e2e).startsWith("FPL20261209081401").hasSize(19)
+    fun `end to end ids carry the time and do not collide within a second`() {
+        val at = Instant.parse("2026-12-09T08:14:01Z")
+        val e2e = Ids.endToEndId(at)
+        assertThat(e2e).startsWith("FPL20261209081401").hasSize(33).matches("^FPL[0-9]{14}[0-9A-HJKMNP-TV-Z]{16}$")
+        assertThat((1..100_000).map { Ids.endToEndId(at) }.toSet()).hasSize(100_000)
     }
 
     @Test

@@ -35,3 +35,6 @@ project(":services:trust-engine").projectDir = file("services/trust-engine")
 
 include(":services:fpid-vault")
 project(":services:fpid-vault").projectDir = file("services/fpid-vault")
+
+include(":services:transaction-engine")
+project(":services:transaction-engine").projectDir = file("services/transaction-engine")

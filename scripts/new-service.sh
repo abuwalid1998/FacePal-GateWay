@@ -31,8 +31,9 @@ else
     -e "s|templates/kotlin-service|services/$name|g" -e "s/example\.facepal\.template/example.facepal.$pkg/g" \
     -e "s/kotlin-service/$name/g" -e "s/kotlin_service/$snake/g"
   printf '\ninclude(":services:%s")\nproject(":services:%s").projectDir = file("services/%s")\n' "$name" "$name" "$name" >> settings.gradle.kts
-  printf "SELECT 'CREATE DATABASE %s' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '%s')\\\\gexec\n" "$snake" "$snake" \
-    >> platform/local/ysql/init.sql
+  grep -q "CREATE DATABASE $snake'" platform/local/ysql/init.sql ||
+    printf "SELECT 'CREATE DATABASE %s' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '%s')\\\\gexec\n" "$snake" "$snake" \
+      >> platform/local/ysql/init.sql
 fi
 sed -i "s|/facepal/[a-z0-9-]*$|/facepal/$name|; s|facepal/go-service|facepal/$name|; s|facepal/kotlin-service|facepal/$name|" "$dest/deploy/values.yaml"
 

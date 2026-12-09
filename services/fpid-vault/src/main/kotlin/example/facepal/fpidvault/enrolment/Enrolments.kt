@@ -4,13 +4,13 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.nimbusds.jose.jwk.Curve
 import com.nimbusds.jose.jwk.ECKey
 import example.facepal.common.Ids
+import example.facepal.crypto.FieldCipher
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
 import example.facepal.data.OutboxEvent
 import example.facepal.data.StoredResponse
 import example.facepal.fpidvault.tenants.Tenant
 import example.facepal.fpidvault.tenants.TenantDirectory
-import example.facepal.fpidvault.vault.FieldCipher
 import example.facepal.kit.ApiProblem
 import example.facepal.kit.TraceHolder
 import org.slf4j.LoggerFactory

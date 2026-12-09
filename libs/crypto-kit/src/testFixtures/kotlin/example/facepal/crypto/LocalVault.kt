@@ -1,4 +1,4 @@
-package example.facepal.fpidvault
+package example.facepal.crypto
 
 import org.junit.jupiter.api.Assumptions
 import java.io.File
@@ -14,9 +14,9 @@ import java.util.concurrent.TimeUnit
 
 /**
  * A real Vault for tests: `vault server -dev` in memory on a random port, with a root token
- * generated now and written to a 0600 file, Transit enabled and the fpid-vault key created as
- * platform/security/vault/configure.sh creates it (derived, not exportable). The binary comes
- * from VAULT_BIN or PATH. Skipped when missing, unless FACEPAL_REQUIRE_VAULT=1 (CI).
+ * generated now and written to a 0600 file and Transit enabled. [transitKey] creates a key as
+ * platform/security/vault/configure.sh does (derived, not exportable). The binary comes from
+ * VAULT_BIN or PATH. Skipped when missing, unless FACEPAL_REQUIRE_VAULT=1 (CI).
  */
 object LocalVault {
     class Server(val address: String, val tokenFile: String, private val token: String) {
@@ -30,6 +30,15 @@ object LocalVault {
     }
 
     val server: Server by lazy { start() }
+
+    /** Starts the server if needed and makes sure the derived key [name] exists. */
+    @Synchronized
+    fun transitKey(name: String): Server {
+        val s = server
+        val key = s.post("/v1/transit/keys/$name", """{"derived":true,"exportable":false}""")
+        check(key.statusCode() in 200..299) { "creating the transit key failed: ${key.statusCode()}" }
+        return s
+    }
 
     private fun binary(): String? {
         System.getenv("VAULT_BIN")?.let { if (File(it).canExecute()) return it }
@@ -67,11 +76,7 @@ object LocalVault {
         val server = Server("http://127.0.0.1:$port", tokenFile.path, token)
         repeat(100) {
             val up = runCatching { server.post("/v1/sys/mounts/transit", """{"type":"transit"}""").statusCode() }.getOrNull()
-            if (up != null && up in 200..299) {
-                val key = server.post("/v1/transit/keys/fpid-vault", """{"derived":true,"exportable":false}""")
-                check(key.statusCode() in 200..299) { "creating the transit key failed: ${key.statusCode()}" }
-                return server
-            }
+            if (up != null && up in 200..299) return server
             TimeUnit.MILLISECONDS.sleep(100)
         }
         error("vault dev server did not start: ${File(dir, "log").readText()}")

@@ -1,6 +1,8 @@
 package example.facepal.fpidvault
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import example.facepal.crypto.FieldCipher
+import example.facepal.crypto.VaultTransit
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
 import example.facepal.fpidvault.enrolment.AttestationVerifier
@@ -10,8 +12,6 @@ import example.facepal.fpidvault.enrolment.HttpEvidenceChecker
 import example.facepal.fpidvault.enrolment.SandboxOnlyAttestation
 import example.facepal.fpidvault.tenants.FileTenantDirectory
 import example.facepal.fpidvault.tenants.TenantDirectory
-import example.facepal.fpidvault.vault.FieldCipher
-import example.facepal.fpidvault.vault.VaultTransit
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.ConfigurationProperties
@@ -56,11 +56,8 @@ class Application {
 
     @Bean
     @ConditionalOnMissingBean
-    fun fieldCipher(p: FpidVaultProperties, builder: RestClient.Builder): FieldCipher {
-        val t = p.transit
-        val client = builder.clone().baseUrl(t.address).requestFactory(factory(t.timeout)).build()
-        return VaultTransit(client, t.tokenFile, t.key, t.mount, t.hmacKeyVersion)
-    }
+    fun fieldCipher(p: FpidVaultProperties): FieldCipher =
+        p.transit.let { VaultTransit(it.address, it.tokenFile, it.key, it.mount, it.hmacKeyVersion, it.timeout) }
 
     @Bean
     @ConditionalOnMissingBean

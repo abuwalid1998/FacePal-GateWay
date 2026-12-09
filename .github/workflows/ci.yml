@@ -29,7 +29,7 @@ jobs:
         id: filter
         with:
           filters: |
-            kotlin: ['**/*.kt', '**/*.kts', 'gradle/**', 'libs/**', 'templates/**', 'services/**', 'scripts/new-service.sh', 'platform/logging/**', 'tenants/**', 'contracts/**', 'sim/seed/data/**']
+            kotlin: ['**/*.kt', '**/*.kts', 'gradle/**', 'libs/**', 'templates/**', 'services/**', 'scripts/new-service.sh', 'platform/logging/**', 'tenants/**', 'contracts/**', 'sim/**', 'tests/e2e/**']
             go: ['**/*.go', 'go.mod', 'go.sum', 'platform/logging/**', 'tenants/**', 'contracts/**']
             contracts: ['contracts/**', 'scripts/contracts.sh']
             policies: ['platform/security/**', 'scripts/policies.sh']
@@ -74,6 +74,8 @@ jobs:
         run: ./scripts/test-new-service.sh
         env:
           FACEPAL_REQUIRE_POSTGRES: '1'
+      - name: Milestone 1 end to end (every service as a local process, kill -9 chaos included)
+        run: sudo apt-get install -y -q postgresql && ./tests/e2e/run.sh
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

@@ -73,8 +73,9 @@ Component numbers follow [TS, "Tech stack behind each component"].
 - **Decision (ADR-0005).** Identifiers are prefixed, sortable and random: `rq_` payment request,
   `pay_` payment, `dev_` device, `fp_` FPID, `evt_` event, `ex_` exception. A payment and its
   request share the same suffix so either can be derived from the other.
-- The iBURAQ end-to-end ID is `FPL` + UTC timestamp + 4 random characters, e.g.
-  `FPL20261209081401A7` [BRD example event].
+- The iBURAQ end-to-end ID is `FPL` + UTC timestamp + random characters [BRD example event,
+  `FPL20261209081401A7`]. **Decision (ADR-0016)**: 16 random base32 characters (80 bits, 33
+  characters in all), because two collided within a single second under load.
 
 ### 4.2 Tenants and cells
 
@@ -144,6 +145,13 @@ Rules:
    pacs.028 before anyone is told "done"; the bank releases the hold on reject [CJ].
 4. Late signatures for `CANCELLED` or `EXPIRED` requests are rejected [CJ].
 5. Only the bank's orchestrator moves money; the engine only instructs [SO].
+
+**Decisions (ADR-0016).** Payment requests hand an approved payment to the engine inside the
+approval transaction. Until the real connector, the engine calls the bank simulator with account
+tokens, never IBANs. An instruction the bank never answers is cancelled, and the payment is
+declined only when the bank confirms the cancellation. Inquiries count once answered; EX-01 is
+raised by time. The debtor reference is Transit-encrypted and cleared once the bank accepts. A
+payment lives in the payer bank's cell.
 
 ### 4.6 FaceReader and liveness evidence
 

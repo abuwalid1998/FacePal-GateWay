@@ -1,0 +1,50 @@
+package example.facepal.paymentrequest.engine
+
+import example.facepal.kit.ApiProblem
+import org.springframework.http.HttpStatus
+import org.springframework.web.client.RestClient
+
+/** What the transaction engine needs to run an authorised payment (ADR-0016). */
+data class Handoff(
+    val paymentId: String,
+    val requestId: String,
+    val payerTenantId: String,
+    val merchantTenantId: String,
+    val merchantId: String,
+    val terminalId: String,
+    val orderReference: String?,
+    val amount: String,
+    val currency: String,
+    val sourceAccountRef: String,
+    val deviceId: String?,
+    val stepUpConfirmed: Boolean,
+)
+
+/**
+ * The transaction engine in the payer's cell. The hand-over runs inside the approval's
+ * transaction: if the engine does not take the payment, the approval is not recorded and the
+ * phone may send it again. The engine takes each request once (Idempotency-Key = request ID).
+ */
+fun interface TransactionEngine {
+    fun handOver(h: Handoff)
+}
+
+class HttpTransactionEngine(private val client: RestClient) : TransactionEngine {
+    override fun handOver(h: Handoff) {
+        val code =
+            try {
+                client
+                    .post()
+                    .uri("/internal/v1/payments")
+                    .header("Idempotency-Key", h.requestId)
+                    .body(h)
+                    .exchange { _, response -> response.statusCode.value() }
+            } catch (e: Exception) {
+                null
+            }
+        if (code != 202) {
+            // Never the engine's text: it is not for the phone.
+            throw ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "ENGINE_UNAVAILABLE", "the payment could not be started; try again")
+        }
+    }
+}

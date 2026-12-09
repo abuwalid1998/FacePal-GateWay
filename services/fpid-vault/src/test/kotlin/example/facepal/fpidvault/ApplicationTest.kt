@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.nimbusds.jose.jwk.Curve
 import com.nimbusds.jose.jwk.ECKey
+import example.facepal.crypto.LocalVault
 import example.facepal.crypto.TestKeys
 import example.facepal.data.LocalPostgres
 import example.facepal.fpidvault.enrolment.EvidenceChecker
@@ -63,7 +64,7 @@ class ApplicationTest(
         @DynamicPropertySource
         fun props(registry: DynamicPropertyRegistry) {
             LocalPostgres.register(registry, DB)
-            val vault = LocalVault.server
+            val vault = LocalVault.transitKey("fpid-vault")
             registry.add("fpid-vault.transit.address") { vault.address }
             registry.add("fpid-vault.transit.token-file") { vault.tokenFile }
             registry.add("fpid-vault.tenants-dir") { File(System.getProperty("facepal.root"), "tenants").path }

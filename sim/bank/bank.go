@@ -45,21 +45,26 @@ const (
 	reasonNoAcct = "AC01"
 	reasonCcy    = "AM03"
 	reasonLimit  = "FACEPAL_LIMIT"
+	// Cancelled: FacePal gave up on an instruction the bank never executed (compensation).
+	Cancelled = "CANCELLED"
 )
 
 // Instruction is a verified payment instruction from FacePal (the connector stub in stage L
-// speaks this; the real connector arrives in stage O).
+// speaks this; the real connector arrives in stage O). The payer's account is named either by
+// IBAN or, as FacePal does, by the account token the bank issued at enrolment
+// (debtor_account_ref): only the bank can resolve it.
 type Instruction struct {
-	PaymentID       string `json:"payment_id"`
-	EndToEndID      string `json:"end_to_end_id"`
-	DebtorIBAN      string `json:"debtor_iban"`
-	CreditorIBAN    string `json:"creditor_iban"`
-	CreditorBIC     string `json:"creditor_bic"`
-	CreditorName    string `json:"creditor_name"`
-	Amount          string `json:"amount"`
-	Currency        string `json:"currency"`
-	StepUpConfirmed bool   `json:"step_up_confirmed"`
-	CallbackURL     string `json:"callback_url"`
+	PaymentID        string `json:"payment_id"`
+	EndToEndID       string `json:"end_to_end_id"`
+	DebtorIBAN       string `json:"debtor_iban,omitempty"`
+	DebtorAccountRef string `json:"debtor_account_ref,omitempty"`
+	CreditorIBAN     string `json:"creditor_iban"`
+	CreditorBIC      string `json:"creditor_bic"`
+	CreditorName     string `json:"creditor_name"`
+	Amount           string `json:"amount"`
+	Currency         string `json:"currency"`
+	StepUpConfirmed  bool   `json:"step_up_confirmed"`
+	CallbackURL      string `json:"callback_url"`
 }
 
 // Result is what the bank tells FacePal, synchronously and through the callback.
@@ -103,6 +108,7 @@ type Bank struct {
 	book     *simkit.Book
 	mu       sync.Mutex
 	accounts map[string]*account
+	tokens   map[string]string // account token -> IBAN
 	bics     map[string]string // bank code -> BIC
 	byPay    map[string]*record
 	byE2E    map[string]*record
@@ -123,7 +129,7 @@ func NewBank(cfg Config) *Bank {
 		cfg.FacePalLimit = 50000
 	}
 	return &Bank{cfg: cfg, book: simkit.NewBook(scenarios...), accounts: map[string]*account{},
-		bics: map[string]string{}, byPay: map[string]*record{}, byE2E: map[string]*record{}}
+		tokens: map[string]string{}, bics: map[string]string{}, byPay: map[string]*record{}, byE2E: map[string]*record{}}
 }
 
 // Load replaces all accounts with the seed data (customers' and merchants' accounts).
@@ -133,12 +139,13 @@ func (b *Bank) Load(d seed.Data) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.accounts, b.bics = map[string]*account{}, map[string]string{}
+	b.accounts, b.tokens, b.bics = map[string]*account{}, map[string]string{}, map[string]string{}
 	for _, t := range d.Tenants {
 		b.bics[t.BankCode] = t.BIC
 	}
 	for _, c := range d.Customers {
-		for _, a := range c.Accounts {
+		for i, a := range c.Accounts {
+			b.tokens[AccountToken(c.ID, i)] = a.IBAN
 			bal, _ := money.Parse(a.Balance, a.Currency)
 			lim, _ := money.Parse(a.DailyLimit, a.Currency)
 			b.accounts[a.IBAN] = &account{iban: a.IBAN, currency: a.Currency, name: c.Name, bank: c.Bank,
@@ -152,12 +159,19 @@ func (b *Bank) Load(d seed.Data) error {
 	return nil
 }
 
+// AccountToken is the token the sandbox bank issues for a customer's account at enrolment:
+// acct_tok_<customer>_<n>, n counting from 1. It means nothing outside the bank.
+func AccountToken(customerID string, index int) string {
+	return fmt.Sprintf("acct_tok_%s_%d", customerID, index+1)
+}
+
 func (b *Bank) Routes() http.Handler {
 	// FacePal-facing writes need an Idempotency-Key; iBURAQ's messages and admin calls do not.
 	api := http.NewServeMux()
 	api.HandleFunc("POST /v1/instructions", b.instruct)
 	api.HandleFunc("GET /v1/instructions/{id}", b.getInstruction)
 	api.HandleFunc("POST /v1/instructions/{id}/status-requests", b.statusRequest)
+	api.HandleFunc("POST /v1/instructions/{id}/cancellations", b.cancel)
 	api.HandleFunc("GET /v1/accounts/{iban}", b.getAccount)
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", httpkit.RequireIdempotencyKey(api))
@@ -195,6 +209,11 @@ func (b *Bank) instruct(w http.ResponseWriter, r *http.Request) {
 		httpkit.Problem(w, 400, "INVALID_REQUEST", err.Error())
 		return
 	}
+	if ins.DebtorIBAN == "" {
+		b.mu.Lock()
+		ins.DebtorIBAN = b.tokens[ins.DebtorAccountRef] // unknown tokens decline with AC01 below
+		b.mu.Unlock()
+	}
 	scenario, err := b.book.Pick(r, ins.PaymentID, ins.DebtorIBAN)
 	if err != nil {
 		httpkit.Problem(w, 400, "UNKNOWN_SCENARIO", err.Error())
@@ -231,6 +250,10 @@ func (b *Bank) process(ctx context.Context, ins Instruction, amount int64, key, 
 	b.mu.Lock()
 	if rec, ok := b.byPay[ins.PaymentID]; ok {
 		b.mu.Unlock()
+		if rec.first.Status == Cancelled {
+			// FacePal cancelled it before it arrived: never execute it.
+			return Result{PaymentID: ins.PaymentID, EndToEndID: ins.EndToEndID, Status: Declined, ReasonCode: Cancelled}, http.StatusOK, nil
+		}
 		if rec.key != key || rec.fp != fp {
 			return Result{}, 409, fmt.Errorf("IDEMPOTENCY_CONFLICT")
 		}
@@ -267,7 +290,10 @@ func (b *Bank) process(ctx context.Context, ins Instruction, amount int64, key, 
 	if res.Status == Sent {
 		b.byE2E[ins.EndToEndID] = rec
 	}
-	debtorBIC := b.bics[ins.DebtorIBAN[4:8]]
+	debtorBIC := ""
+	if len(ins.DebtorIBAN) >= 8 {
+		debtorBIC = b.bics[ins.DebtorIBAN[4:8]]
+	}
 	debtorName := a.nameOr()
 	b.mu.Unlock()
 
@@ -453,6 +479,22 @@ func (b *Bank) statusRequest(w http.ResponseWriter, r *http.Request) {
 	if final, changed := b.apply(rep); changed {
 		res = final
 	}
+	httpkit.JSON(w, 200, res)
+}
+
+// cancel is FacePal's compensation when an instruction got no answer: if the bank never saw
+// it, it is cancelled (nothing held, and a late copy is refused); otherwise the answer is the
+// instruction's current status and FacePal follows the money.
+func (b *Bank) cancel(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	b.mu.Lock()
+	rec, ok := b.byPay[id]
+	if !ok {
+		rec = &record{first: Result{PaymentID: id, Status: Cancelled}, result: Result{PaymentID: id, Status: Cancelled}}
+		b.byPay[id] = rec
+	}
+	res := rec.result
+	b.mu.Unlock()
 	httpkit.JSON(w, 200, res)
 }
 

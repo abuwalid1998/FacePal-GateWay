@@ -1,0 +1,536 @@
+package example.facepal.transactionengine.payments
+
+import com.fasterxml.jackson.databind.ObjectMapper
+import example.facepal.common.Ids
+import example.facepal.common.Money
+import example.facepal.crypto.FieldCipher
+import example.facepal.data.IdempotentResponses
+import example.facepal.data.Outbox
+import example.facepal.data.OutboxEvent
+import example.facepal.data.StoredResponse
+import example.facepal.kit.ApiProblem
+import example.facepal.kit.TraceHolder
+import example.facepal.transactionengine.bank.BankAnswer
+import example.facepal.transactionengine.bank.BankConnector
+import example.facepal.transactionengine.bank.BankInstruction
+import example.facepal.transactionengine.bank.BankUnavailable
+import example.facepal.transactionengine.state.State
+import example.facepal.transactionengine.state.Transitions
+import org.slf4j.LoggerFactory
+import org.springframework.http.HttpStatus
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.transaction.support.TransactionTemplate
+import java.sql.ResultSet
+import java.sql.Timestamp
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+
+/** An authorised approval handed over by the payment request service (ADR-0016). */
+data class Handoff(
+    val paymentId: String,
+    val requestId: String,
+    val payerTenantId: String,
+    val merchantTenantId: String,
+    val merchantId: String,
+    val terminalId: String,
+    val orderReference: String? = null,
+    val amount: String,
+    val currency: String,
+    val sourceAccountRef: String,
+    val deviceId: String? = null,
+    val stepUpConfirmed: Boolean = false,
+)
+
+/** The bank's result callback (pacs.002 relayed by the bank). Repeats are no-ops. */
+data class BankResult(val paymentId: String, val endToEndId: String? = null, val status: String, val reasonCode: String? = null)
+
+data class Payment(
+    val id: String,
+    val requestId: String,
+    val tenantId: String,
+    val merchantTenantId: String,
+    val merchantId: String,
+    val terminalId: String,
+    val orderReference: String?,
+    val amount: String,
+    val currency: String,
+    val status: State,
+    val endToEndId: String,
+    val sourceRefEnc: String?,
+    val deviceId: String?,
+    val stepUpConfirmed: Boolean,
+    val reasonCode: String?,
+    val submitAttempts: Int,
+    val sentAt: Instant?,
+    val inquiries: Int,
+    val exceptionRaised: Boolean,
+    val nextActionAt: Instant?,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+)
+
+/** Settings that tests shorten; production uses design 4.5's values. */
+data class EngineTimings(
+    val submitTimeout: Duration = Transitions.TIMEOUTS.getValue(State.SUBMITTED),
+    val sentTimeout: Duration = Transitions.TIMEOUTS.getValue(State.SENT),
+    val inquiries: List<Duration> = Transitions.INQUIRIES_AFTER_SEND,
+    val maxSubmitAttempts: Int = 3,
+)
+
+/**
+ * The transaction engine (design 4.5). Every state change goes through [transition], which checks
+ * the table in state/Transitions.kt and writes the change, its audit row and its events in the
+ * caller's transaction. Calls to the bank happen outside transactions, between a step that
+ * records what is about to be asked (with a timer, in case this process dies) and a step that
+ * applies the answer if the payment is still waiting for it. Every bank call carries an
+ * idempotency key derived from the payment, so asking again never moves money twice.
+ */
+class Payments(
+    private val jdbc: JdbcClient,
+    private val tx: TransactionTemplate,
+    private val outbox: Outbox,
+    private val idempotency: IdempotentResponses,
+    private val bank: BankConnector,
+    private val creditors: CreditorDirectory,
+    private val cipher: FieldCipher,
+    private val mapper: ObjectMapper,
+    private val clock: Clock,
+    private val callbackUrl: String,
+    private val timings: EngineTimings = EngineTimings(),
+) {
+    private val log = LoggerFactory.getLogger(Payments::class.java)
+
+    // ---- Commands --------------------------------------------------------------------------
+
+    /** Takes over an authorised payment. Idempotent per key; the request ID is also unique. */
+    fun accept(h: Handoff, key: String, fingerprint: String): StoredResponse {
+        validate(h)
+        return idempotency.execute("payment", key, h.payerTenantId, fingerprint) {
+            if (load(h.paymentId, lock = false) != null) {
+                throw ApiProblem(HttpStatus.CONFLICT, "PAYMENT_EXISTS", "this payment was already handed over")
+            }
+            val now = clock.instant()
+            jdbc
+                .sql(
+                    """
+                    INSERT INTO payments (id, request_id, tenant_id, merchant_tenant_id, merchant_id, terminal_id, order_reference, amount,
+                                          currency, status, end_to_end_id, source_ref_enc, device_id, step_up_confirmed, created_at, updated_at)
+                    VALUES (:id, :rq, :tenant, :mt, :merchant, :terminal, :order, :amount, :currency, 'CREATED', :e2e, :ref, :device, :stepup,
+                            :now, :now)
+                    """.trimIndent(),
+                ).param("id", h.paymentId)
+                .param("rq", h.requestId)
+                .param("tenant", h.payerTenantId)
+                .param("mt", h.merchantTenantId)
+                .param("merchant", h.merchantId)
+                .param("terminal", h.terminalId)
+                .param("order", h.orderReference)
+                .param("amount", h.amount)
+                .param("currency", h.currency)
+                .param("e2e", Ids.endToEndId(now))
+                .param("ref", cipher.encrypt(h.sourceAccountRef, h.paymentId))
+                .param("device", h.deviceId)
+                .param("stepup", h.stepUpConfirmed)
+                .param("now", Timestamp.from(now))
+                .update()
+            audit(h.paymentId, h.payerTenantId, null, State.CREATED, null, now)
+            val created = load(h.paymentId, lock = true)!!
+            val authorised = transition(created, State.AUTHORISED, next = now)
+            log.info("payment accepted payment_id={} tenant={}", h.paymentId, h.payerTenantId)
+            StoredResponse(202, mapper.writeValueAsString(Views.payment(authorised)))
+        }
+    }
+
+    /** The bank's callback. Unknown payments are 404; anything already applied is a no-op. */
+    fun bankResult(r: BankResult) {
+        val outcome = r.status
+        if (outcome != "CREDITED" && outcome != "REJECTED") throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "status")
+        tx.executeWithoutResult {
+            val p = load(r.paymentId, lock = true) ?: throw ApiProblem(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "no such payment")
+            if (r.endToEndId != null && r.endToEndId != p.endToEndId) {
+                throw ApiProblem(HttpStatus.CONFLICT, "END_TO_END_MISMATCH", "the result names another transfer")
+            }
+            applyOutcome(p, BankAnswer(outcome, r.reasonCode), via = "callback")
+        }
+    }
+
+    fun get(id: String, callerTenant: String): Payment {
+        val p = load(id, lock = false)
+        if (p == null || (callerTenant != p.tenantId && callerTenant != p.merchantTenantId)) {
+            throw ApiProblem(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "no such payment")
+        }
+        return p
+    }
+
+    // ---- The worker ------------------------------------------------------------------------
+
+    /** IDs of payments whose timer has run out. */
+    fun due(limit: Int = 50): List<String> = jdbc
+        .sql("SELECT id FROM payments WHERE next_action_at <= :now ORDER BY next_action_at LIMIT :limit")
+        .param("now", Timestamp.from(clock.instant()))
+        .param("limit", limit)
+        .query(String::class.java)
+        .list()
+
+    private sealed interface Action {
+        data class Instruct(val instruction: BankInstruction) : Action
+
+        data class Inquire(val attempt: Int) : Action
+
+        data object Compensate : Action
+    }
+
+    /**
+     * Moves one payment on if its timer has run out. Safe to run in many processes at once: the
+     * row is claimed with SKIP LOCKED and every bank call is idempotent.
+     */
+    fun drive(id: String) {
+        val claimed: Pair<Payment, Action>? = tx.execute { plan(id) }
+        val (p, action) = claimed ?: return
+        val answer =
+            try {
+                when (action) {
+                    is Action.Instruct -> bank.instruct(p.tenantId, action.instruction, "ins-${p.id}")
+                    is Action.Inquire -> bank.inquire(p.tenantId, p.id, "inq-${p.id}-${action.attempt}")
+                    Action.Compensate -> bank.cancel(p.tenantId, p.id, "cxl-${p.id}")
+                }
+            } catch (e: BankUnavailable) {
+                // The timer set in plan() brings the payment back; nothing else to do now.
+                log.warn("bank call failed payment_id={} action={} error={}", p.id, action.javaClass.simpleName, e.message)
+                return
+            }
+        tx.executeWithoutResult {
+            val current = load(id, lock = true) ?: return@executeWithoutResult
+            when (action) {
+                is Action.Instruct -> if (current.status == State.SUBMITTED) applyInstructionAnswer(current, answer)
+                is Action.Inquire -> applyInquiryAnswer(current, action.attempt, answer)
+                Action.Compensate -> if (current.status == State.SUBMITTED) applyCancellation(current, answer)
+            }
+        }
+    }
+
+    /** Decides what to do and records it, with a timer, before anything is asked of the bank. */
+    private fun plan(id: String): Pair<Payment, Action>? {
+        val p = claim(id) ?: return null
+        val now = clock.instant()
+        return when (p.status) {
+            State.AUTHORISED -> {
+                val submitted = transition(p, State.SUBMITTED, next = now + timings.submitTimeout, attempts = 1)
+                submitted to Action.Instruct(instruction(submitted))
+            }
+            State.SUBMITTED ->
+                if (p.submitAttempts < timings.maxSubmitAttempts) {
+                    // EX-10: ask again with the same idempotency key.
+                    val again = transition(p, State.SUBMITTED, next = now + timings.submitTimeout, attempts = p.submitAttempts + 1)
+                    again to Action.Instruct(instruction(again))
+                } else {
+                    // Compensation (L.4): ask the bank to cancel, which releases any hold and stops
+                    // a late execution; decline only once the bank confirms.
+                    schedule(p, now + timings.submitTimeout)
+                    p to Action.Compensate
+                }
+            State.SENT -> {
+                // BR-01: no pacs.002 within 10 s of sending.
+                val unknown = transition(p, State.UNKNOWN, next = inquiryDue(p, 0))
+                iburaqEvent(unknown, "IBURAQ_STATUS_UNKNOWN", statusCode = "PDNG", attempt = null)
+                null
+            }
+            State.UNKNOWN -> {
+                // BR-02 / EX-01: no outcome by 60 s after sending (plus the SENT timeout). People
+                // take over; inquiries the bank has not answered yet go on, and a late pacs.002
+                // through the callback still settles the payment.
+                if (now >= exceptionDue(p)) raiseException(p, "EX-01")
+                if (p.inquiries < timings.inquiries.size) {
+                    // Counted only when the bank answers; until then the same inquiry (same key)
+                    // is asked again when this timer runs out.
+                    schedule(p, now + timings.submitTimeout)
+                    p to Action.Inquire(p.inquiries + 1)
+                } else {
+                    schedule(p, if (now >= exceptionDue(p)) null else exceptionDue(p))
+                    null
+                }
+            }
+            else -> {
+                schedule(p, null)
+                null
+            }
+        }
+    }
+
+    private fun applyInstructionAnswer(p: Payment, a: BankAnswer) {
+        when (a.status) {
+            "SENT" -> sent(p)
+            "DECLINED" -> declined(p, a.reasonCode ?: "BANK_DECLINED", bankEvent = true)
+            "STEP_UP_REQUIRED" -> declined(p, "STEP_UP_REQUIRED", bankEvent = true)
+            "CREDITED", "REJECTED" -> applyOutcome(p, a, via = "instruction")
+            else -> log.warn("unexpected instruction answer payment_id={} status={}", p.id, a.status)
+        }
+    }
+
+    /** A pacs.028 answer: the outcome, or "still pending", which counts the inquiry as made. */
+    private fun applyInquiryAnswer(p: Payment, attempt: Int, a: BankAnswer) {
+        if (a.status == "CREDITED" || a.status == "REJECTED") return applyOutcome(p, a, via = "pacs.028")
+        if (p.status != State.UNKNOWN || p.inquiries >= attempt) return // settled meanwhile, or a repeat
+        val next = if (attempt < timings.inquiries.size) inquiryDue(p, attempt) else exceptionDue(p)
+        val asked = transition(p, State.UNKNOWN, next = next, inquiries = attempt)
+        iburaqEvent(asked, "IBURAQ_STATUS_UNKNOWN", statusCode = "PDNG", attempt = attempt)
+    }
+
+    private fun applyCancellation(p: Payment, a: BankAnswer) {
+        when (a.status) {
+            // The bank holds nothing and will refuse the instruction from now on.
+            "CANCELLED", "UNKNOWN_INSTRUCTION" -> declined(p, "BANK_TIMEOUT", bankEvent = false)
+            else -> applyInstructionAnswer(p, a)
+        }
+    }
+
+    /** CREDITED or REJECTED from any source; SENT from an inquiry means "still unknown". */
+    private fun applyOutcome(p: Payment, a: BankAnswer, via: String) {
+        val target =
+            when (a.status) {
+                "CREDITED" -> State.CREDITED
+                "REJECTED" -> State.REJECTED
+                else -> return
+            }
+        var current = p
+        if (current.status == State.SUBMITTED) current = sent(current) // the result proves it was sent
+        if (current.status == target) return // a repeat
+        if (current.status != State.SENT && current.status != State.UNKNOWN) {
+            log.error("bank result does not fit payment_id={} status={} result={} via={}", p.id, current.status, target, via)
+            raiseException(current, "EX-03")
+            return
+        }
+        val done = transition(current, target, next = null, reason = a.reasonCode)
+        if (target == State.CREDITED) {
+            iburaqEvent(done, "IBURAQ_ACCEPTED", statusCode = "ACSC", attempt = null)
+        } else {
+            iburaqEvent(done, "IBURAQ_REJECTED", statusCode = a.reasonCode ?: "RJCT", attempt = null)
+        }
+        log.info("payment settled payment_id={} status={} via={}", p.id, target, via)
+    }
+
+    private fun sent(p: Payment): Payment {
+        val now = clock.instant()
+        val s = transition(p, State.SENT, next = now + timings.sentTimeout, sentAt = now, clearRef = true)
+        bankEvent(s, "BANK_ACCEPTED", "SENT")
+        return s
+    }
+
+    private fun declined(p: Payment, reason: String, bankEvent: Boolean) {
+        val d = transition(p, State.DECLINED, next = null, reason = reason, clearRef = true)
+        if (bankEvent) bankEvent(d, "BANK_REJECTED", reason)
+        paymentEvent(d, "PAYMENT_DECLINED", "bank")
+    }
+
+    // ---- State changes ---------------------------------------------------------------------
+
+    /** The only way a payment's status changes. Checks the table; writes audit and events. */
+    private fun transition(
+        p: Payment,
+        to: State,
+        next: Instant?,
+        reason: String? = null,
+        attempts: Int? = null,
+        inquiries: Int? = null,
+        sentAt: Instant? = null,
+        clearRef: Boolean = false,
+    ): Payment {
+        Transitions.check(p.status, to)
+        val now = clock.instant()
+        val clear = clearRef || to.terminal
+        jdbc
+            .sql(
+                """
+                UPDATE payments SET status = :to, next_action_at = :next, reason_code = COALESCE(:reason, reason_code),
+                       submit_attempts = COALESCE(:attempts, submit_attempts), inquiries = COALESCE(:inquiries, inquiries),
+                       sent_at = COALESCE(:sent, sent_at), source_ref_enc = CASE WHEN :clear THEN NULL ELSE source_ref_enc END,
+                       updated_at = :now
+                WHERE id = :id AND status = :from
+                """.trimIndent(),
+            ).param("to", to.name)
+            .param("next", next?.let { Timestamp.from(it) }, java.sql.Types.TIMESTAMP)
+            .param("reason", reason, java.sql.Types.VARCHAR)
+            .param("attempts", attempts, java.sql.Types.INTEGER)
+            .param("inquiries", inquiries, java.sql.Types.INTEGER)
+            .param("sent", sentAt?.let { Timestamp.from(it) }, java.sql.Types.TIMESTAMP)
+            .param("clear", clear)
+            .param("now", Timestamp.from(now))
+            .param("id", p.id)
+            .param("from", p.status.name)
+            .update()
+            .also { check(it == 1) { "payment ${p.id} changed under a lock" } }
+        audit(p.id, p.tenantId, p.status, to, reason, now)
+        val updated = load(p.id, lock = false)!!
+        if (to == State.SUBMITTED && p.status != State.SUBMITTED) paymentEvent(updated, "PAYMENT_SUBMITTED_TO_BANK", "bank")
+        return updated
+    }
+
+    private fun schedule(p: Payment, next: Instant?) {
+        jdbc
+            .sql("UPDATE payments SET next_action_at = :next WHERE id = :id")
+            .param("next", next?.let { Timestamp.from(it) }, java.sql.Types.TIMESTAMP)
+            .param("id", p.id)
+            .update()
+    }
+
+    private fun inquiryDue(p: Payment, index: Int): Instant = (p.sentAt ?: clock.instant()) + timings.inquiries[index]
+
+    private fun exceptionDue(p: Payment): Instant = (p.sentAt ?: clock.instant()) + timings.inquiries.last() + timings.sentTimeout
+
+    private fun audit(id: String, tenant: String, from: State?, to: State, reason: String?, at: Instant) {
+        jdbc
+            .sql(
+                """
+                INSERT INTO payment_transitions (id, payment_id, seq, tenant_id, from_status, to_status, reason_code, at)
+                VALUES (:id, :payment, (SELECT COALESCE(MAX(seq), 0) + 1 FROM payment_transitions WHERE payment_id = :payment),
+                        :tenant, :from, :to, :reason, :at)
+                """.trimIndent(),
+            ).param("id", Ids.new("ptr", at))
+            .param("payment", id)
+            .param("tenant", tenant)
+            .param("from", from?.name)
+            .param("to", to.name)
+            .param("reason", reason)
+            .param("at", Timestamp.from(at))
+            .update()
+    }
+
+    private fun raiseException(p: Payment, type: String) {
+        if (p.exceptionRaised && type == "EX-01") return
+        jdbc.sql("UPDATE payments SET exception_raised = TRUE WHERE id = :id").param("id", p.id).update()
+        event(
+            "facepal.exception.v1",
+            p,
+            "EXCEPTION_RAISED",
+            mapOf(
+                "exception_id" to Ids.new("ex", clock.instant()),
+                "exception_type" to type,
+                "exception_status" to "OPEN",
+                "owner" to null,
+            ),
+            station = "iburaq",
+        )
+    }
+
+    // ---- Events (contracts/events; IDs and amounts only, never account references) ----------
+
+    private fun paymentEvent(p: Payment, type: String, station: String) = event(
+        "facepal.payment.v1",
+        p,
+        type,
+        mapOf(
+            "request_id" to p.requestId,
+            "status" to p.status.name,
+            "merchant_id" to p.merchantId,
+            "terminal_id" to p.terminalId,
+            "channel" to null,
+            "reason_code" to p.reasonCode,
+            "hold_decision" to null,
+            "fee" to null,
+        ),
+        station,
+    )
+
+    private fun bankEvent(p: Payment, type: String, statusCode: String) =
+        event("facepal.bank.v1", p, type, mapOf("status_code" to statusCode, "hold_reference" to null), station = "bank")
+
+    private fun iburaqEvent(p: Payment, type: String, statusCode: String, attempt: Int?) = event(
+        "facepal.iburaq.v1",
+        p,
+        type,
+        mapOf(
+            "iso_message_type" to if (type ==
+                "IBURAQ_STATUS_UNKNOWN"
+            ) {
+                "pacs.028"
+            } else {
+                "pacs.002"
+            },
+            "status_code" to statusCode,
+            "inquiry_attempt" to attempt,
+        ),
+        station = "iburaq",
+    )
+
+    private fun event(topic: String, p: Payment, type: String, fields: Map<String, Any?>, station: String) {
+        val payload =
+            mapOf(
+                "id" to Ids.new("evt", clock.instant()),
+                "occurred_at" to clock.millis(),
+                "tenant_id" to p.tenantId,
+                "traceparent" to TraceHolder.get(),
+                "type" to type,
+                "payment_id" to p.id,
+                "end_to_end_id" to p.endToEndId,
+                "station" to station,
+                "duration_ms" to null,
+                "amount" to p.amount,
+                "currency" to p.currency,
+            ) + fields
+        outbox.write(OutboxEvent(topic, p.tenantId, p.id, type, mapper.writeValueAsString(payload), TraceHolder.get()))
+    }
+
+    // ---- Rows ------------------------------------------------------------------------------
+
+    private fun instruction(p: Payment): BankInstruction {
+        val c = creditors.find(p.merchantId) ?: error("merchant ${p.merchantId} vanished")
+        val ref = p.sourceRefEnc?.let { cipher.decrypt(it, p.id) } ?: error("payment ${p.id} has no account reference")
+        return BankInstruction(p.id, p.endToEndId, ref, c.iban, c.bic, c.name, p.amount, p.currency, p.stepUpConfirmed, callbackUrl)
+    }
+
+    private fun claim(id: String): Payment? = jdbc
+        .sql("SELECT * FROM payments WHERE id = :id AND next_action_at <= :now FOR UPDATE SKIP LOCKED")
+        .param("id", id)
+        .param("now", Timestamp.from(clock.instant()))
+        .query { rs, _ -> row(rs) }
+        .optional()
+        .orElse(null)
+
+    private fun load(id: String, lock: Boolean): Payment? = jdbc
+        .sql("SELECT * FROM payments WHERE id = :id" + if (lock) " FOR UPDATE" else "")
+        .param("id", id)
+        .query { rs, _ -> row(rs) }
+        .optional()
+        .orElse(null)
+
+    private fun row(rs: ResultSet) = Payment(
+        id = rs.getString("id"),
+        requestId = rs.getString("request_id"),
+        tenantId = rs.getString("tenant_id"),
+        merchantTenantId = rs.getString("merchant_tenant_id"),
+        merchantId = rs.getString("merchant_id"),
+        terminalId = rs.getString("terminal_id"),
+        orderReference = rs.getString("order_reference"),
+        amount = rs.getString("amount"),
+        currency = rs.getString("currency"),
+        status = State.valueOf(rs.getString("status")),
+        endToEndId = rs.getString("end_to_end_id"),
+        sourceRefEnc = rs.getString("source_ref_enc"),
+        deviceId = rs.getString("device_id"),
+        stepUpConfirmed = rs.getBoolean("step_up_confirmed"),
+        reasonCode = rs.getString("reason_code"),
+        submitAttempts = rs.getInt("submit_attempts"),
+        sentAt = rs.getTimestamp("sent_at")?.toInstant(),
+        inquiries = rs.getInt("inquiries"),
+        exceptionRaised = rs.getBoolean("exception_raised"),
+        nextActionAt = rs.getTimestamp("next_action_at")?.toInstant(),
+        createdAt = rs.getTimestamp("created_at").toInstant(),
+        updatedAt = rs.getTimestamp("updated_at").toInstant(),
+    )
+
+    private fun validate(h: Handoff) {
+        fun bad(detail: String): Nothing = throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", detail)
+        if (!Regex("^pay_[0-9A-HJKMNP-TV-Z]{26}$").matches(h.paymentId)) bad("payment_id")
+        if (!Regex("^rq_[0-9A-HJKMNP-TV-Z]{26}$").matches(h.requestId) ||
+            h.requestId.substringAfter('_') != h.paymentId.substringAfter('_')
+        ) {
+            bad("request_id must share the payment's ULID")
+        }
+        if (!Money.isValidAmount(h.amount) || !Regex("^[A-Z]{3}$").matches(h.currency) || h.amount == "0.00") bad("amount or currency")
+        if (h.sourceAccountRef.isBlank() || h.sourceAccountRef.length > 64) bad("source_account_ref")
+        if (listOf(h.payerTenantId, h.merchantTenantId, h.merchantId, h.terminalId).any { it.isBlank() || it.length > 40 }) bad("ids")
+        val c = creditors.find(h.merchantId) ?: throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "MERCHANT_UNKNOWN", "unknown merchant")
+        if (c.tenantId != h.merchantTenantId) throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "MERCHANT_NOT_IN_TENANT", "merchant's bank")
+    }
+}
