@@ -1,0 +1,5 @@
+-- One database per service (each service owns its schema through Flyway). Safe to re-run.
+SELECT 'CREATE DATABASE payment_request' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'payment_request')\gexec
+SELECT 'CREATE DATABASE trust_engine' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'trust_engine')\gexec
+SELECT 'CREATE DATABASE fpid_vault' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'fpid_vault')\gexec
+SELECT 'CREATE DATABASE transaction_engine' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'transaction_engine')\gexec

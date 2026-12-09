@@ -58,8 +58,9 @@ e2e: ## End-to-end sandbox payment (milestone 1), services as local processes
 ## ---- local stack (stage D) ---------------------------------------------------
 .PHONY: dev dev-check dev-down
 dev: ## Start the local stack with simulators (Docker Compose) and load seed data
-	$(COMPOSE) up -d --build --wait
+	$(COMPOSE) up -d --build
 	$(COMPOSE) run --rm seed
+	./platform/local/dev-check.sh
 
 dev-check: ## Report every local service as green or red
 	./platform/local/dev-check.sh

@@ -1,0 +1,26 @@
+receivers:
+  otlp:
+    protocols:
+      grpc: { endpoint: 0.0.0.0:4317 }
+      http: { endpoint: 0.0.0.0:4318 }
+processors:
+  batch: {}
+  # Second line of defence behind the services' own masking (platform/logging/mask.yaml).
+  attributes/mask:
+    actions:
+      - { key: approval_jws, action: delete }
+      - { key: account_ref, action: delete }
+      - { key: iban, action: delete }
+      - { key: nonce, action: delete }
+exporters:
+  prometheus: { endpoint: 0.0.0.0:8889 }
+  otlp/tempo: { endpoint: tempo:4317, tls: { insecure: true } }
+  debug: { verbosity: basic }
+extensions:
+  health_check: { endpoint: 0.0.0.0:13133 }
+service:
+  extensions: [health_check]
+  pipelines:
+    traces: { receivers: [otlp], processors: [attributes/mask, batch], exporters: [otlp/tempo] }
+    metrics: { receivers: [otlp], processors: [batch], exporters: [prometheus] }
+    logs: { receivers: [otlp], processors: [attributes/mask, batch], exporters: [debug] }

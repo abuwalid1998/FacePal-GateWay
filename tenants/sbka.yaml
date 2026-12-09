@@ -1,0 +1,19 @@
+# Synthetic sandbox tenant. A bank is a configuration file (docs/design/techstack.md).
+id: sbka
+name: Sandbox Bank A
+synthetic: true
+bank_code: SBKA
+bic: SBKAPS22
+cell: cell-01
+site: site-b
+rate_limits:
+  per_second: 50
+  burst: 100
+clients:
+  # mTLS: the connector's certificate subject (issued by the sandbox CA at test time).
+  mtls_subjects:
+    - CN=connector.sbka.sandbox.facepal.test
+  # OAuth 2.0 client credentials: client IDs only; secrets live in Vault.
+  oauth_client_ids:
+    - sbka-dashboard
+    - sbka-connector

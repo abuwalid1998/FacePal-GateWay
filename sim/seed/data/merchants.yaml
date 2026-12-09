@@ -1,0 +1,38 @@
+# Synthetic merchants. No real business is named here.
+merchants:
+  - id: mer_001
+    name: Sandbox Corner Grocery Ramallah
+    mcc: "5411"
+    bank: sbka
+    iban: PS87SBKA000000000000000900001
+    terminals: [term_001_01, term_001_02]
+  - id: mer_002
+    name: Sandbox Pharmacy Nablus
+    mcc: "5912"
+    bank: sbkb
+    iban: PS41SBKB000000000000000900002
+    terminals: [term_002_01, term_002_02]
+  - id: mer_003
+    name: Sandbox Cafe Hebron
+    mcc: "5814"
+    bank: sbkc
+    iban: PS92SBKC000000000000000900003
+    terminals: [term_003_01, term_003_02]
+  - id: mer_004
+    name: Sandbox Bookshop Bethlehem
+    mcc: "5942"
+    bank: sbka
+    iban: PS06SBKA000000000000000900004
+    terminals: [term_004_01, term_004_02]
+  - id: mer_005
+    name: Sandbox Fuel Station Jenin
+    mcc: "5541"
+    bank: sbkb
+    iban: PS57SBKB000000000000000900005
+    terminals: [term_005_01, term_005_02]
+  - id: mer_006
+    name: Sandbox Electronics Jericho
+    mcc: "5732"
+    bank: sbkc
+    iban: PS11SBKC000000000000000900006
+    terminals: [term_006_01, term_006_02]

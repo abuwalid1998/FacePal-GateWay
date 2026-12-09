@@ -1,0 +1,182 @@
+# Synthetic customers. Names are placeholders, balances are sandbox money.
+customers:
+  - id: cus_001
+    name: Test Customer 001
+    national_id: "900000001"
+    bank: sbka
+    accounts:
+      - iban: PS35SBKA000000000000000000001
+        currency: ILS
+        balance: "480.50"
+        daily_limit: "2000.00"
+  - id: cus_002
+    name: Test Customer 002
+    national_id: "900000002"
+    bank: sbkb
+    accounts:
+      - iban: PS86SBKB000000000000000000002
+        currency: ILS
+        balance: "480.50"
+        daily_limit: "2000.00"
+  - id: cus_003
+    name: Test Customer 003
+    national_id: "900000003"
+    bank: sbkc
+    accounts:
+      - iban: PS40SBKC000000000000000000003
+        currency: ILS
+        balance: "0.00"
+        daily_limit: "2000.00"
+  - id: cus_004
+    name: Test Customer 004
+    national_id: "900000004"
+    bank: sbka
+    accounts:
+      - iban: PS51SBKA000000000000000000004
+        currency: ILS
+        balance: "1200.00"
+        daily_limit: "2000.00"
+  - id: cus_005
+    name: Test Customer 005
+    national_id: "900000005"
+    bank: sbkb
+    accounts:
+      - iban: PS05SBKB000000000000000000005
+        currency: ILS
+        balance: "5000.00"
+        daily_limit: "100.00"
+  - id: cus_006
+    name: Test Customer 006
+    national_id: "900000006"
+    bank: sbkc
+    accounts:
+      - iban: PS56SBKC000000000000000000006
+        currency: ILS
+        balance: "480.50"
+        daily_limit: "2000.00"
+  - id: cus_007
+    name: Test Customer 007
+    national_id: "900000007"
+    bank: sbka
+    accounts:
+      - iban: PS67SBKA000000000000000000007
+        currency: ILS
+        balance: "5000.00"
+        daily_limit: "2000.00"
+  - id: cus_008
+    name: Test Customer 008
+    national_id: "900000008"
+    bank: sbkb
+    accounts:
+      - iban: PS21SBKB000000000000000000008
+        currency: ILS
+        balance: "480.50"
+        daily_limit: "2000.00"
+  - id: cus_009
+    name: Test Customer 009
+    national_id: "900000009"
+    bank: sbkc
+    accounts:
+      - iban: PS72SBKC000000000000000000009
+        currency: ILS
+        balance: "25.00"
+        daily_limit: "2000.00"
+  - id: cus_010
+    name: Test Customer 010
+    national_id: "900000010"
+    bank: sbka
+    accounts:
+      - iban: PS83SBKA000000000000000000010
+        currency: ILS
+        balance: "150.00"
+        daily_limit: "100.00"
+  - id: cus_011
+    name: Test Customer 011
+    national_id: "900000011"
+    bank: sbkb
+    accounts:
+      - iban: PS37SBKB000000000000000000011
+        currency: ILS
+        balance: "150.00"
+        daily_limit: "2000.00"
+  - id: cus_012
+    name: Test Customer 012
+    national_id: "900000012"
+    bank: sbkc
+    accounts:
+      - iban: PS88SBKC000000000000000000012
+        currency: ILS
+        balance: "150.00"
+        daily_limit: "2000.00"
+  - id: cus_013
+    name: Test Customer 013
+    national_id: "900000013"
+    bank: sbka
+    accounts:
+      - iban: PS02SBKA000000000000000000013
+        currency: ILS
+        balance: "150.00"
+        daily_limit: "2000.00"
+  - id: cus_014
+    name: Test Customer 014
+    national_id: "900000014"
+    bank: sbkb
+    accounts:
+      - iban: PS53SBKB000000000000000000014
+        currency: ILS
+        balance: "150.00"
+        daily_limit: "2000.00"
+  - id: cus_015
+    name: Test Customer 015
+    national_id: "900000015"
+    bank: sbkc
+    accounts:
+      - iban: PS07SBKC000000000000000000015
+        currency: ILS
+        balance: "150.00"
+        daily_limit: "100.00"
+  - id: cus_016
+    name: Test Customer 016
+    national_id: "900000016"
+    bank: sbka
+    accounts:
+      - iban: PS18SBKA000000000000000000016
+        currency: ILS
+        balance: "480.50"
+        daily_limit: "2000.00"
+  - id: cus_017
+    name: Test Customer 017
+    national_id: "900000017"
+    bank: sbkb
+    accounts:
+      - iban: PS69SBKB000000000000000000017
+        currency: ILS
+        balance: "150.00"
+        daily_limit: "2000.00"
+  - id: cus_018
+    name: Test Customer 018
+    national_id: "900000018"
+    bank: sbkc
+    accounts:
+      - iban: PS23SBKC000000000000000000018
+        currency: ILS
+        balance: "1200.00"
+        daily_limit: "2000.00"
+  - id: cus_019
+    name: Test Customer 019
+    national_id: "900000019"
+    bank: sbka
+    accounts:
+      - iban: PS34SBKA000000000000000000019
+        currency: ILS
+        balance: "25.00"
+        daily_limit: "2000.00"
+  - id: cus_020
+    name: Test Customer 020
+    national_id: "900000020"
+    bank: sbkb
+    accounts:
+      - iban: PS85SBKB000000000000000000020
+        currency: ILS
+        balance: "480.50"
+        daily_limit: "100.00"
