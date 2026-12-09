@@ -7,6 +7,7 @@ Synthetic partners for tests, `make dev` and the sandbox. No real bank, account 
 | iBURAQ | `sim/iburaq` | 8092 | the instant payment system: pacs.008 in, pacs.002 out, pacs.028, reconciliation file |
 | Bank | `sim/bank` | 8091 | every sandbox bank: accounts, holds, limits, sends pacs.008, reports results to FacePal |
 | iDplus | `sim/idplus` | 8093 | digital identity checks at enrolment |
+| Push | `sim/push` | 8089 (FCM, admin), 8443 (APNs, TLS) | Firebase Cloud Messaging and Apple Push, for the notification service (stage N) |
 
 ## Choosing a failure
 
@@ -64,3 +65,20 @@ iBURAQ writes `iburaq-recon-<date>.csv` to `RECON_DIR` every day at `RECON_AT` (
   → `{status: SENT | CREDITED | REJECTED, reason_code}`.
 - Result callback to `callback_url`: `{payment_id, end_to_end_id, status: CREDITED | REJECTED,
   reason_code}`, retried; FacePal must treat repeats as no-ops.
+
+## Push simulator (stage N)
+
+Plays FCM HTTP v1 and APNs for `services/notifications`. It needs the public halves of the test
+FCM service-account key (RSA, `FCM_PUBLIC_KEY_FILE`) and APNs signing key (P-256,
+`APNS_PUBLIC_KEY_FILE`), and a TLS certificate for the APNs port (`APNS_TLS_CERT_FILE`,
+`APNS_TLS_KEY_FILE`). `tests/e2e/run.sh` makes all of them at start and deletes them at exit;
+none is committed, so the simulator is not part of `make dev`.
+
+- `POST /token`: exchanges a service-account assertion (RS256, checked) for an access token.
+- `POST /v1/projects/{project}/messages:send`: FCM; refuses a message whose data holds anything
+  but `request_id`, or a notification with anything but a body.
+- `POST /3/device/{token}` on the APNs port (HTTP/2): checks the ES256 provider token and topic.
+- `GET /admin/inbox/{token}?wait=<s>`: what a test phone received (`platform`, `request_id`,
+  `display`, `received_at`); waits up to 30 s for the first push.
+- `POST /admin/tokens/{token}/unregistered`: the token answers as uninstalled from now on.
+- `POST /admin/tokens/{token}/failures?count=<n>`: the next n pushes to the token fail (503).

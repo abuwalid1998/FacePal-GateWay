@@ -2,78 +2,33 @@ package example.facepal.merchantapi.webhooks
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import example.facepal.common.Ids
-import example.facepal.data.Outbox
-import example.facepal.data.OutboxEvent
-import example.facepal.merchantapi.crypto.WebhookSignature
 import example.facepal.merchantapi.registry.Merchant
 import example.facepal.merchantapi.registry.Registry
 import org.slf4j.LoggerFactory
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
-import java.net.InetAddress
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.sql.Timestamp
 import java.time.Clock
 import java.time.Duration
 
-/** The merchant's server refused or could not be reached; [status] is null when nothing answered. */
-class WebhookNotSent(val status: Int?, message: String) : RuntimeException(message)
-
-/** Sends one signed webhook and returns the HTTP status. */
-fun interface WebhookSender {
-    fun send(url: String, body: ByteArray, signature: String): Int
-}
-
 /**
- * Plain HTTPS POST. Before each delivery the host is resolved, and loopback, private and
- * link-local addresses are refused (unless [allowPrivateAddresses], for local runs), so a
- * webhook URL cannot be used to reach FacePal's own network. Redirects are not followed.
- */
-class HttpWebhookSender(private val timeout: Duration, private val allowPrivateAddresses: Boolean) : WebhookSender {
-    private val client = HttpClient.newBuilder().connectTimeout(timeout).followRedirects(HttpClient.Redirect.NEVER).build()
-
-    override fun send(url: String, body: ByteArray, signature: String): Int {
-        val uri = URI(url)
-        if (!allowPrivateAddresses) {
-            val addresses = InetAddress.getAllByName(uri.host)
-            if (addresses.any { it.isLoopbackAddress || it.isSiteLocalAddress || it.isLinkLocalAddress || it.isAnyLocalAddress }) {
-                throw WebhookNotSent(null, "webhook host resolves to a private address")
-            }
-        }
-        val request =
-            HttpRequest
-                .newBuilder(uri)
-                .timeout(timeout)
-                .header("Content-Type", "application/json")
-                .header(WebhookSignature.HEADER, signature)
-                .POST(HttpRequest.BodyPublishers.ofByteArray(body))
-                .build()
-        return client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()
-    }
-}
-
-/**
- * Signed webhooks to merchants (M.3, design 4.11). [enqueue] runs in the transaction that
- * learned the fact; [deliver] signs with the merchant's secret at send time and posts outside
- * any transaction. Retried with back-off ([BACKOFF]); after the last attempt the delivery is
- * FAILED and `merchant.notified` says so. Stage N moves delivery to the notification service.
+ * Merchant webhooks (M.3, design 4.11), handed to the notification service (stage N, ADR-0018),
+ * which holds the endpoint and its secret, signs, retries and records. [enqueue] runs in the
+ * transaction that learned the fact and fixes the event body; [deliver] hands it over with the
+ * event ID as Idempotency-Key and retries until the notification service has it.
  */
 class Webhooks(
     private val jdbc: JdbcClient,
     private val tx: TransactionTemplate,
-    private val outbox: Outbox,
     private val registry: Registry,
-    private val sender: WebhookSender,
+    private val notifications: NotificationService,
     private val mapper: ObjectMapper,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(Webhooks::class.java)
 
-    /** Queues [type] for [merchant] if it has a webhook URL. The body is fixed now. */
+    /** Queues [type] for [merchant] if it has a webhook endpoint. */
     fun enqueue(merchant: Merchant, type: String, paymentId: String, fields: Map<String, Any?>) {
         check(TransactionSynchronizationManager.isActualTransactionActive()) { "webhooks are queued with the fact" }
         if (merchant.webhookUrl == null) return
@@ -121,48 +76,36 @@ class Webhooks(
                     .orElse(null)
                     ?.also { lease(id) }
             } ?: return
+        val merchant = registry.merchant(c.merchantId) ?: return
+        val status = notifications.webhook(id, merchant, c.type, c.paymentId, c.body)
         val attempt = c.attempts + 1
-        val status: Int? =
-            try {
-                val url = registry.merchant(c.merchantId)?.webhookUrl ?: throw WebhookNotSent(null, "no webhook URL")
-                val secret = registry.webhookSecret(c.merchantId) ?: throw WebhookNotSent(null, "no webhook secret")
-                val bytes = c.body.toByteArray(Charsets.UTF_8)
-                sender.send(url, bytes, WebhookSignature.sign(secret, clock.instant(), bytes))
-            } catch (e: WebhookNotSent) {
-                e.status
-            } catch (e: Exception) {
-                log.warn("webhook not sent delivery_id={} attempt={} error={}", id, attempt, e.javaClass.simpleName)
-                null
+        // 2xx: handed over. 400, 404, 409: the notification service will never take it (a bug or an
+        // endpoint registered before stage N), so retrying cannot help. Anything else: try again.
+        val outcome =
+            when (status) {
+                in 200..299 -> "HANDED_OFF"
+                400, 404, 409 -> "REFUSED"
+                else -> "PENDING"
             }
-        tx.executeWithoutResult {
-            val delivered = status != null && status in 200..299
-            val last = attempt >= BACKOFF.size + 1
-            val next = if (delivered || last) null else clock.instant() + BACKOFF[attempt - 1]
-            jdbc
-                .sql(
-                    """
-                    UPDATE webhook_deliveries SET attempts = :a, last_status_code = :code, next_attempt_at = :next,
-                           status = :status, delivered_at = :delivered
-                    WHERE id = :id
-                    """.trimIndent(),
-                ).param("a", attempt)
-                .param("code", status, java.sql.Types.INTEGER)
-                .param("next", next?.let { Timestamp.from(it) }, java.sql.Types.TIMESTAMP)
-                .param(
-                    "status",
-                    if (delivered) {
-                        "DELIVERED"
-                    } else if (last) {
-                        "FAILED"
-                    } else {
-                        "PENDING"
-                    },
-                )
-                .param("delivered", if (delivered) Timestamp.from(clock.instant()) else null, java.sql.Types.TIMESTAMP)
-                .param("id", id)
-                .update()
-            if (delivered || last) notified(c, attempt, delivered)
-            log.info("webhook delivery_id={} type={} attempt={} status={} delivered={}", id, c.type, attempt, status, delivered)
+        val next = if (outcome == "PENDING") clock.instant() + backoff(attempt) else null
+        jdbc
+            .sql(
+                """
+                UPDATE webhook_deliveries SET attempts = :a, last_status_code = :code, next_attempt_at = :next, status = :status,
+                       delivered_at = :at
+                WHERE id = :id AND status = 'PENDING'
+                """.trimIndent(),
+            ).param("a", attempt)
+            .param("code", status.takeIf { it > 0 }, java.sql.Types.INTEGER)
+            .param("next", next?.let { Timestamp.from(it) }, java.sql.Types.TIMESTAMP)
+            .param("status", outcome)
+            .param("at", if (outcome == "HANDED_OFF") Timestamp.from(clock.instant()) else null, java.sql.Types.TIMESTAMP)
+            .param("id", id)
+            .update()
+        if (outcome == "REFUSED") {
+            log.error("webhook refused by the notification service delivery_id={} type={} status={}", id, c.type, status)
+        } else if (outcome == "PENDING") {
+            log.warn("notification service unavailable delivery_id={} attempt={} status={}", id, attempt, status)
         }
     }
 
@@ -174,33 +117,10 @@ class Webhooks(
             .update()
     }
 
-    /** `merchant.notified` (contracts/events/merchant.avsc) once a delivery has an end. */
-    private fun notified(c: Claimed, attempts: Int, delivered: Boolean) {
-        val m = registry.merchant(c.merchantId)!!
-        val payload =
-            mapOf(
-                "id" to Ids.new("evt", clock.instant()),
-                "occurred_at" to clock.millis(),
-                "tenant_id" to m.tenantId,
-                "traceparent" to null,
-                "type" to "MERCHANT_NOTIFIED",
-                "payment_id" to c.paymentId,
-                "end_to_end_id" to null,
-                "station" to if (delivered) "merchant" else null,
-                "duration_ms" to null,
-                "amount" to null,
-                "currency" to null,
-                "merchant_id" to m.id,
-                "webhook_attempts" to attempts,
-            )
-        outbox.write(OutboxEvent("facepal.merchant.v1", m.tenantId, c.paymentId, "MERCHANT_NOTIFIED", mapper.writeValueAsString(payload)))
-    }
-
     companion object {
         val LEASE: Duration = Duration.ofSeconds(30)
 
-        /** Waits after attempts 1 to 8; the ninth attempt is the last (about 4 hours in all). */
-        val BACKOFF: List<Duration> =
-            listOf(10, 30, 60, 300, 900, 1800, 3600, 7200).map { Duration.ofSeconds(it.toLong()) }
+        /** 1 s, 2 s, 4 s ... capped at 5 minutes; a hand-off is never given up. */
+        fun backoff(attempt: Int): Duration = Duration.ofSeconds(1L shl (attempt - 1).coerceIn(0, 8)).coerceAtMost(Duration.ofMinutes(5))
     }
 }

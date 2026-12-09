@@ -1,10 +1,7 @@
 package example.facepal.merchantapi
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import example.facepal.crypto.FieldCipher
-import example.facepal.crypto.VaultTransit
 import example.facepal.data.IdempotentResponses
-import example.facepal.data.Outbox
 import example.facepal.merchantapi.downstream.EngineService
 import example.facepal.merchantapi.downstream.HttpEngineService
 import example.facepal.merchantapi.downstream.HttpPaymentRequestService
@@ -12,8 +9,8 @@ import example.facepal.merchantapi.downstream.PaymentRequestService
 import example.facepal.merchantapi.payments.MerchantPayments
 import example.facepal.merchantapi.payments.Signals
 import example.facepal.merchantapi.registry.Registry
-import example.facepal.merchantapi.webhooks.HttpWebhookSender
-import example.facepal.merchantapi.webhooks.WebhookSender
+import example.facepal.merchantapi.webhooks.HttpNotificationService
+import example.facepal.merchantapi.webhooks.NotificationService
 import example.facepal.merchantapi.webhooks.Webhooks
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.autoconfigure.SpringBootApplication
@@ -38,20 +35,14 @@ data class MerchantApiProperties(
     val seedMerchantsFile: String? = null,
     val paymentRequestUrl: String = "http://payment-request:8080",
     val transactionEngineUrl: String = "http://transaction-engine:8080",
+    /** The notification service (stage N, ADR-0018): it holds webhook endpoints and secrets, and delivers. */
+    val notificationsUrl: String = "http://notifications:8080",
     val timeout: Duration = Duration.ofSeconds(5),
     val webhooks: Webhooks = Webhooks(),
-    val transit: Transit = Transit(),
 ) {
     data class Webhooks(
-        val timeout: Duration = Duration.ofSeconds(10),
-        /** Local runs only: http URLs and private addresses (a receiver on localhost). */
+        /** Local runs only: http URLs (a receiver on localhost). The notification service checks addresses. */
         val allowLocal: Boolean = false,
-    )
-
-    data class Transit(
-        val address: String = "http://vault.vault:8200",
-        val tokenFile: String = "/vault/secrets/token",
-        val key: String = "merchant-api",
     )
 }
 
@@ -65,11 +56,12 @@ class Application {
 
     @Bean
     @ConditionalOnMissingBean
-    fun fieldCipher(p: MerchantApiProperties): FieldCipher = VaultTransit(p.transit.address, p.transit.tokenFile, p.transit.key)
+    fun notificationService(p: MerchantApiProperties, builder: RestClient.Builder, mapper: ObjectMapper): NotificationService =
+        HttpNotificationService(client(builder, p.notificationsUrl, p.timeout), mapper)
 
     @Bean
-    fun registry(jdbc: JdbcClient, tx: TransactionTemplate, cipher: FieldCipher, clock: Clock, p: MerchantApiProperties) =
-        Registry(jdbc, tx, cipher, clock, p.tenantsDir, p.webhooks.allowLocal)
+    fun registry(jdbc: JdbcClient, tx: TransactionTemplate, notifications: NotificationService, clock: Clock, p: MerchantApiProperties) =
+        Registry(jdbc, tx, notifications, clock, p.tenantsDir, p.webhooks.allowLocal)
 
     @Bean
     fun seedRegistry(registry: Registry, p: MerchantApiProperties) =
@@ -86,19 +78,14 @@ class Application {
         HttpEngineService(client(builder, p.transactionEngineUrl, p.timeout))
 
     @Bean
-    @ConditionalOnMissingBean
-    fun webhookSender(p: MerchantApiProperties): WebhookSender = HttpWebhookSender(p.webhooks.timeout, p.webhooks.allowLocal)
-
-    @Bean
     fun webhooks(
         jdbc: JdbcClient,
         tx: TransactionTemplate,
-        outbox: Outbox,
         registry: Registry,
-        sender: WebhookSender,
+        notifications: NotificationService,
         mapper: ObjectMapper,
         clock: Clock,
-    ) = Webhooks(jdbc, tx, outbox, registry, sender, mapper, clock)
+    ) = Webhooks(jdbc, tx, registry, notifications, mapper, clock)
 
     @Bean
     fun signals() = Signals()

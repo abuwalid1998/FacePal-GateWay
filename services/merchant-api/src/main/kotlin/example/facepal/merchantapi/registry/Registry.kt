@@ -2,15 +2,15 @@ package example.facepal.merchantapi.registry
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
-import example.facepal.crypto.FieldCipher
 import example.facepal.kit.ApiProblem
-import example.facepal.merchantapi.crypto.WebhookSignature
+import example.facepal.merchantapi.webhooks.NotificationService
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.transaction.support.TransactionTemplate
 import java.io.File
 import java.net.URI
+import java.security.SecureRandom
 import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.Clock
@@ -33,7 +33,7 @@ data class SandboxKeys(val merchantId: String, val clientId: String, val webhook
 class Registry(
     private val jdbc: JdbcClient,
     private val tx: TransactionTemplate,
-    private val cipher: FieldCipher,
+    private val notifications: NotificationService,
     private val clock: Clock,
     private val tenantsDir: String,
     private val allowHttpWebhooks: Boolean,
@@ -83,20 +83,12 @@ class Registry(
         .optional()
         .orElse(null)
 
-    /** The merchant's webhook secret, decrypted for one signature. Null until keys were issued. */
-    fun webhookSecret(merchantId: String): String? = jdbc
-        .sql("SELECT webhook_secret_enc FROM merchants WHERE id = :id")
-        .param("id", merchantId)
-        .query(String::class.java)
-        .optional()
-        .orElse(null)
-        ?.let { cipher.decrypt(it, merchantId) }
-
     /**
      * Sandbox keys (M.4) for a merchant of a synthetic bank: registers the OAuth client
-     * `mer.<bank>.<merchant>` and issues a new webhook secret, which replaces the old one. Each
-     * Idempotency-Key is answered once; the secret is never stored where it could be replayed,
-     * so a repeat is refused and a new key rotates the secret again.
+     * `mer.<bank>.<merchant>` and issues a new webhook secret, which replaces the old one. The
+     * notification service keeps the endpoint and the secret (ADR-0018); this service keeps
+     * neither the secret nor anything that could replay it, so a repeated Idempotency-Key is
+     * refused and a new key rotates the secret again.
      */
     fun issueSandboxKeys(merchantId: String, webhookUrl: String, key: String): SandboxKeys {
         checkWebhookUrl(webhookUrl)
@@ -116,12 +108,14 @@ class Registry(
             if (fresh == 0) {
                 throw ApiProblem(HttpStatus.CONFLICT, "KEYS_ALREADY_ISSUED", "secrets are shown once; use a new Idempotency-Key to rotate")
             }
-            val secret = WebhookSignature.newSecret()
+            val secret = newWebhookSecret()
             val clientId = clientIdFor(m)
+            // Inside the transaction: if the notification service refuses or is away, nothing here
+            // changes and the same Idempotency-Key can be tried again.
+            notifications.putEndpoint(m, webhookUrl, secret, "keys:$merchantId:$key")
             jdbc
-                .sql("UPDATE merchants SET webhook_url = :url, webhook_secret_enc = :enc, updated_at = :now WHERE id = :id")
+                .sql("UPDATE merchants SET webhook_url = :url, updated_at = :now WHERE id = :id")
                 .param("url", webhookUrl)
-                .param("enc", cipher.encrypt(secret, merchantId))
                 .param("now", now)
                 .param("id", merchantId)
                 .update()
@@ -221,5 +215,10 @@ class Registry(
     companion object {
         /** The OAuth client of a merchant: the cell router maps `mer.<bank>.` to the bank (ADR-0017). */
         fun clientIdFor(m: Merchant) = "mer.${m.tenantId}.${m.id}"
+
+        private val random = SecureRandom()
+
+        /** 32 random bytes, shown once to the merchant and handed to the notification service. */
+        fun newWebhookSecret(): String = "whsec_" + ByteArray(32).also(random::nextBytes).joinToString("") { "%02x".format(it) }
     }
 }

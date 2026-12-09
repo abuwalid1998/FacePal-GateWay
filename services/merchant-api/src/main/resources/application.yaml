@@ -24,11 +24,9 @@ merchant-api:
   seed-merchants-file: ${SEED_MERCHANTS_FILE:}
   payment-request-url: ${PAYMENT_REQUEST_URL:http://payment-request:8080}
   transaction-engine-url: ${TRANSACTION_ENGINE_URL:http://transaction-engine:8080}
+  notifications-url: ${NOTIFICATIONS_URL:http://notifications:8080}
   webhooks:
     allow-local: ${WEBHOOKS_ALLOW_LOCAL:false}
-  transit:
-    address: ${VAULT_ADDR:http://vault.vault:8200}
-    token-file: ${VAULT_TOKEN_FILE:/vault/secrets/token}
   worker:
     enabled: ${WORKER_ENABLED:true}
 server:

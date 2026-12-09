@@ -92,7 +92,18 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make lint-go
-      - run: make test-go
+      - name: Test dependencies (PostgreSQL and Vault for the notification service)
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q postgresql
+          V=1.18.3; F=vault_${V}_linux_amd64.zip
+          curl -fsSLO https://releases.hashicorp.com/vault/$V/$F
+          curl -fsSL https://releases.hashicorp.com/vault/$V/vault_${V}_SHA256SUMS | grep " $F$" | sha256sum -c -
+          unzip -q $F vault && sudo mv vault /usr/local/bin/ && rm $F
+      - name: Go tests (real PostgreSQL and Vault; never skipped in CI)
+        env:
+          FACEPAL_REQUIRE_POSTGRES: '1'
+          FACEPAL_REQUIRE_VAULT: '1'
+        run: make test-go
       - name: Fuzz parsers briefly
         run: |
           go test ./libs/go/money -run '^$' -fuzz FuzzParse -fuzztime 20s

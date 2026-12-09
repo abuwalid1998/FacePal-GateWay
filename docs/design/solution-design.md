@@ -271,6 +271,14 @@ attempt is signed when sent; retries back off from 10 s to 2 h, nine attempts in
 must be public HTTPS. A refund is a new credit from the merchant to the payer that names the
 original end-to-end ID; the payment is REFUNDED once refunds equal its amount.
 
+**Notifications (ADR-0018).** Every push, webhook and live-stream event leaves through
+`services/notifications`. Services hand it a fact over an internal API with the event ID as
+Idempotency-Key; it keeps endpoints, webhook secrets and push tokens (Transit, key
+`notifications`), signs, retries and records each delivery in PostgreSQL, and dead-letters
+what it gives up on to `facepal.notification_dlq.v1`. Pushes carry the request ID and a display
+line with no digits, and are retried for 15 s only. The dashboard's live monitor is an SSE
+stream per bank, fed from the event topics, with a 500-event replay buffer and 25 s responses.
+
 ### 4.12 Non-functional targets
 
 | Target | Value | Source |

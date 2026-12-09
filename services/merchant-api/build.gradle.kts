@@ -9,13 +9,11 @@ plugins {
 dependencies {
     implementation(project(":libs:service-kit"))
     implementation(project(":libs:service-kit-data"))
-    implementation(project(":libs:crypto-kit"))
     implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation(testFixtures(project(":libs:service-kit-data")))
-    testImplementation(testFixtures(project(":libs:crypto-kit")))
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

@@ -1,0 +1,111 @@
+{
+  "type": "record",
+  "name": "NotificationDeadLetter",
+  "namespace": "example.facepal.events",
+  "doc": "A webhook or push the notification service gave up on (stage N, ADR-0018). Carries no body, URL, secret, token or display text. Backward-compatible changes only (schema registry).",
+  "fields": [
+    {
+      "name": "id",
+      "type": "string",
+      "doc": "Event ID, evt_ prefix."
+    },
+    {
+      "name": "occurred_at",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "UTC."
+    },
+    {
+      "name": "tenant_id",
+      "type": "string",
+      "doc": "Bank tenant."
+    },
+    {
+      "name": "traceparent",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "W3C trace context."
+    },
+    {
+      "name": "type",
+      "type": {
+        "type": "enum",
+        "name": "NotificationDeadLetterType",
+        "symbols": [
+          "WEBHOOK_FAILED",
+          "PUSH_FAILED"
+        ]
+      },
+      "doc": "Event type; wire names: webhook.failed, push.failed."
+    },
+    {
+      "name": "delivery_id",
+      "type": "string",
+      "doc": "dlv_ prefixed delivery ID (GET /internal/v1/deliveries/{id})."
+    },
+    {
+      "name": "channel",
+      "type": {
+        "type": "enum",
+        "name": "NotificationChannel",
+        "symbols": [
+          "webhook",
+          "push"
+        ]
+      },
+      "doc": "Which channel gave up."
+    },
+    {
+      "name": "target",
+      "type": "string",
+      "doc": "Endpoint ID (merchant:<id>, bank:<tenant>) or device ID (dev_ prefix); the Kafka key."
+    },
+    {
+      "name": "event_id",
+      "type": "string",
+      "doc": "The event or request that was not delivered (evt_ or rq_ prefix)."
+    },
+    {
+      "name": "event_type",
+      "type": "string",
+      "doc": "Wire name of the webhook event (merchant.credited ...), or payment_request for a push."
+    },
+    {
+      "name": "payment_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "pay_ prefixed ID, when the event is about a payment."
+    },
+    {
+      "name": "attempts",
+      "type": "int",
+      "doc": "Attempts made."
+    },
+    {
+      "name": "last_status",
+      "type": [
+        "null",
+        "int"
+      ],
+      "default": null,
+      "doc": "HTTP status of the last attempt; null when nothing answered."
+    },
+    {
+      "name": "last_error",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Reason code of the last attempt: HTTP_<status>, NO_ANSWER, NO_ANSWER_IN_TIME, ADDRESS_NOT_ALLOWED, UNREGISTERED, ENDPOINT_GONE, PUSH_TARGET_GONE, PLATFORM_NOT_CONFIGURED. Never a body."
+    }
+  ]
+}

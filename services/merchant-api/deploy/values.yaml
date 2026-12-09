@@ -13,23 +13,19 @@ probes:
 metricsPath: /actuator/prometheus
 env:
   DB_URL: jdbc:postgresql://yugabytedb-tserver.data:5433/merchant_api?sslmode=require
-  VAULT_ADDR: https://vault.vault:8200
-  VAULT_TOKEN_FILE: /vault/secrets/token
   FACEPAL_TENANTS_DIR: /etc/facepal/tenants
   # Sandbox only: registers the synthetic merchants. Production merchants come from onboarding.
   SEED_MERCHANTS_FILE: /etc/facepal/merchants.yaml
   PAYMENT_REQUEST_URL: http://payment-request:8080
   TRANSACTION_ENGINE_URL: http://transaction-engine:8080
+  NOTIFICATIONS_URL: http://notifications:8080     # holds webhook secrets and delivers (ADR-0018)
 vault:
-  token: true                       # Transit: webhook secrets (key transit/keys/merchant-api)
   database: { enabled: true, path: database/creds/merchant-api }
 outbox:
-  enabled: true
-  database: merchant_api
+  enabled: false                    # MERCHANT_NOTIFIED comes from the notification service (ADR-0018)
 networkPolicy:
   # Merchants arrive through the edge; the engine reports payment facts (ADR-0017).
   allowFromServices: [transaction-engine]
   allowEgressTo: [{ namespace: data, port: 5433 }]
-  allowEgressToServices: [payment-request, transaction-engine]
-  # Webhooks to merchants' HTTPS endpoints. Stage N moves delivery to the notification service.
-  allowInternetHttps: true
+  allowEgressToServices: [payment-request, transaction-engine, notifications]
+  # No internet: webhooks are delivered by the notification service (ADR-0018).

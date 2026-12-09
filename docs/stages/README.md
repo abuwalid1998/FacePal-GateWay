@@ -19,7 +19,7 @@ The full plan is in [docs/design/development-plan.md](../design/development-plan
 | [K](K.md) | FPID vault | F, H | Built, awaiting review |
 | [L](L.md) | Transaction engine | I, J, K | Built, awaiting review |
 | [M](M.md) | Merchant API | L | Built, awaiting review |
-| [N](N.md) | Notifications | H, L | Not started |
+| [N](N.md) | Notifications | H, L | Built, awaiting review |
 | [O](O.md) | Bank connector | J, L | Not started |
 | [P](P.md) | Phone SDK | J, K | Not started |
 | [Q](Q.md) | POS and checkout | M, P | Not started |

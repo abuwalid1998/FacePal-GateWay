@@ -2,16 +2,15 @@ package example.facepal.merchantapi
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import example.facepal.common.Ids
-import example.facepal.crypto.LocalVault
 import example.facepal.data.LocalPostgres
-import example.facepal.merchantapi.crypto.WebhookSignature
+import example.facepal.kit.ApiProblem
 import example.facepal.merchantapi.downstream.Answer
 import example.facepal.merchantapi.downstream.EngineService
 import example.facepal.merchantapi.downstream.PaymentRequestService
-import example.facepal.merchantapi.webhooks.WebhookSender
+import example.facepal.merchantapi.registry.Merchant
+import example.facepal.merchantapi.webhooks.NotificationService
 import example.facepal.merchantapi.webhooks.Webhooks
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -21,6 +20,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
+import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.context.DynamicPropertyRegistry
@@ -99,14 +99,24 @@ class FakeEngine : EngineService {
     }
 }
 
-class RecordingSender : WebhookSender {
-    data class Sent(val url: String, val body: String, val signature: String)
+/** The notification service as the merchant API sees it; records endpoints and hand-offs. */
+class FakeNotifications : NotificationService {
+    data class Endpoint(val tenantId: String, val url: String, val secret: String, val key: String)
 
-    val sent = CopyOnWriteArrayList<Sent>()
-    var status = 200
+    data class HandedOff(val id: String, val endpoint: String, val type: String, val paymentId: String, val body: String)
 
-    override fun send(url: String, body: ByteArray, signature: String): Int {
-        sent += Sent(url, String(body), signature)
+    val endpoints = java.util.concurrent.ConcurrentHashMap<String, Endpoint>()
+    val handedOff = CopyOnWriteArrayList<HandedOff>()
+    var status = 202
+    var down = false
+
+    override fun putEndpoint(merchant: Merchant, url: String, secret: String, idempotencyKey: String) {
+        if (down) throw ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "NOTIFICATIONS_UNAVAILABLE", "down")
+        endpoints["merchant:${merchant.id}"] = Endpoint(merchant.tenantId, url, secret, idempotencyKey)
+    }
+
+    override fun webhook(id: String, merchant: Merchant, type: String, paymentId: String, body: String): Int {
+        handedOff += HandedOff(id, "merchant:${merchant.id}", type, paymentId, body)
         return status
     }
 }
@@ -119,7 +129,7 @@ class ApplicationTest(
     @Autowired val mapper: ObjectMapper,
     @Autowired val requests: FakeRequests,
     @Autowired val engine: FakeEngine,
-    @Autowired val sender: RecordingSender,
+    @Autowired val notifications: FakeNotifications,
     @Autowired val webhooks: Webhooks,
     @Autowired val clock: TestClock,
 ) {
@@ -128,9 +138,6 @@ class ApplicationTest(
         @DynamicPropertySource
         fun props(registry: DynamicPropertyRegistry) {
             LocalPostgres.register(registry, "merchant_api_test")
-            val vault = LocalVault.transitKey("merchant-api")
-            registry.add("merchant-api.transit.address") { vault.address }
-            registry.add("merchant-api.transit.token-file") { vault.tokenFile }
             val root = System.getProperty("facepal.root")
             registry.add("merchant-api.tenants-dir") { File(root, "tenants").path }
             registry.add("merchant-api.seed-merchants-file") { File(root, "sim/seed/data/merchants.yaml").path }
@@ -153,21 +160,19 @@ class ApplicationTest(
 
         @Bean
         @Primary
-        fun recordingSender() = RecordingSender()
+        fun fakeNotifications() = FakeNotifications()
     }
-
-    /** mer_001 (bank sbka) with fresh sandbox keys; returns the webhook secret. */
-    lateinit var secret: String
 
     @BeforeEach
     fun setUp() {
         requests.calls.clear()
         engine.calls.clear()
-        sender.sent.clear()
-        sender.status = 200
-        // Deliveries other tests left pending would be sent by deliverAll().
-        jdbc.sql("UPDATE webhook_deliveries SET status = 'DELIVERED' WHERE status = 'PENDING'").update()
-        secret = keys("mer_001", "https://merchant.example/hooks")["webhook_secret"] as String
+        notifications.handedOff.clear()
+        notifications.status = 202
+        notifications.down = false
+        // Deliveries other tests left pending would be handed off by deliverAll().
+        jdbc.sql("UPDATE webhook_deliveries SET status = 'HANDED_OFF' WHERE status = 'PENDING'").update()
+        keys("mer_001", "https://merchant.example/hooks")
     }
 
     fun keys(merchant: String, url: String, key: String = UUID.randomUUID().toString()): Map<String, Any?> {
@@ -256,10 +261,25 @@ class ApplicationTest(
     }
 
     @Test
-    fun `sandbox keys register the client and store the webhook secret only encrypted`() {
-        val k = keys("mer_004", "https://bookshop.example/hooks", key = "issue-1")
+    fun `sandbox keys register the client and hand the webhook secret to the notification service only`() {
+        notifications.down = true
+        mvc
+            .post("/internal/v1/sandbox/merchants/mer_004/keys") {
+                header("Idempotency-Key", "issue-1")
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"webhook_url":"https://bookshop.example/hooks"}"""
+            }.andExpect {
+                status { isServiceUnavailable() }
+                jsonPath("$.code") { value("NOTIFICATIONS_UNAVAILABLE") }
+            }
+        notifications.down = false
+        val k = keys("mer_004", "https://bookshop.example/hooks", key = "issue-1") // nothing was kept: the same key works
         assertEquals("mer.sbka.mer_004", k["client_id"])
         assertTrue((k["webhook_secret"] as String).matches(Regex("^whsec_[0-9a-f]{64}$")))
+        assertEquals(
+            FakeNotifications.Endpoint("sbka", "https://bookshop.example/hooks", k["webhook_secret"] as String, "keys:mer_004:issue-1"),
+            notifications.endpoints["merchant:mer_004"],
+        )
         mvc
             .post("/internal/v1/sandbox/merchants/mer_004/keys") {
                 header("Idempotency-Key", "issue-1")
@@ -269,9 +289,12 @@ class ApplicationTest(
                 status { isConflict() }
                 jsonPath("$.code") { value("KEYS_ALREADY_ISSUED") }
             }
-        val stored = jdbc.sql("SELECT webhook_secret_enc FROM merchants WHERE id = 'mer_004'").query(String::class.java).single()
-        assertTrue(stored.startsWith("vault:v"), "Transit ciphertext")
-        assertFalse(stored.contains(k["webhook_secret"] as String))
+        val columns =
+            jdbc
+                .sql("SELECT column_name FROM information_schema.columns WHERE table_name = 'merchants'")
+                .query(String::class.java)
+                .list()
+        assertTrue(columns.none { "secret" in it }, "no webhook secret is kept here: $columns")
         for (bad in listOf("http://bookshop.example/hooks", "https://user:pw@bookshop.example/h", "not a url")) {
             mvc
                 .post("/internal/v1/sandbox/merchants/mer_004/keys") {
@@ -352,25 +375,30 @@ class ApplicationTest(
     }
 
     @Test
-    fun `merchant credited is delivered signed, the same bytes on every attempt, and fails after the last`() {
+    fun `merchant credited is handed to the notification service, retried until it is taken`() {
         val (rq, pay) = created()
         fact(rq, pay, 4, "CREDITED", "APPROVED")
         assertEquals(listOf("merchant.credited" to "PENDING"), deliveries(pay))
-        sender.status = 500
+        notifications.status = 503
         deliverAll()
-        assertEquals(1, sender.sent.size)
+        assertEquals(1, notifications.handedOff.size)
         deliverAll() // not due yet
-        assertEquals(1, sender.sent.size)
-        clock.advance(Duration.ofSeconds(11))
-        sender.status = 200
+        assertEquals(1, notifications.handedOff.size)
+        clock.advance(Duration.ofHours(6))
+        notifications.status = 0 // nothing answered
         deliverAll()
-        assertEquals(listOf("merchant.credited" to "DELIVERED"), deliveries(pay))
-        val (a, b) = sender.sent
-        assertEquals(a.body, b.body)
-        assertEquals("https://merchant.example/hooks", b.url)
-        assertTrue(WebhookSignature.verify(secret, b.signature, b.body.toByteArray(), clock.instant()))
-        assertFalse(WebhookSignature.verify(secret, b.signature, b.body.toByteArray(), clock.instant().plus(Duration.ofMinutes(6))))
-        val event = mapper.readTree(b.body)
+        assertEquals(listOf("merchant.credited" to "PENDING"), deliveries(pay), "a hand-off is never given up")
+        clock.advance(Duration.ofMinutes(5))
+        notifications.status = 202
+        deliverAll()
+        assertEquals(listOf("merchant.credited" to "HANDED_OFF"), deliveries(pay))
+        val (a, _, c) = notifications.handedOff
+        assertEquals(a, c, "the same event ID and bytes on every attempt")
+        assertEquals("merchant:mer_001", c.endpoint)
+        assertEquals("merchant.credited", c.type)
+        assertEquals(pay, c.paymentId)
+        val event = mapper.readTree(c.body)
+        assertEquals(c.id, event["id"].asText())
         assertEquals("merchant.credited", event["type"].asText())
         assertEquals(pay, event["payment_id"].asText())
         assertEquals(rq, event["request_id"].asText())
@@ -379,19 +407,12 @@ class ApplicationTest(
 
         val (rq2, pay2) = created()
         fact(rq2, pay2, 4, "CREDITED", "APPROVED")
-        sender.status = 503
-        repeat(9) {
-            deliverAll()
-            clock.advance(Duration.ofHours(3))
-        }
-        assertEquals(listOf("merchant.credited" to "FAILED"), deliveries(pay2))
-        val notified =
-            jdbc
-                .sql("SELECT payload FROM outbox WHERE event_type = 'MERCHANT_NOTIFIED' AND aggregate_id = :p")
-                .param("p", pay2)
-                .query(String::class.java)
-                .single()
-        assertEquals(9, mapper.readTree(notified)["webhook_attempts"].asInt())
+        notifications.status = 404 // an endpoint registered before stage N
+        deliverAll()
+        assertEquals(listOf("merchant.credited" to "REFUSED"), deliveries(pay2))
+        clock.advance(Duration.ofHours(1))
+        deliverAll()
+        assertEquals(4, notifications.handedOff.size, "a refused hand-off is not retried")
     }
 
     @Test
@@ -468,7 +489,7 @@ class ApplicationTest(
 
         fact(rq, pay, 4, "CREDITED", "APPROVED", kind = "REFUND_CREATED", extra = mapOf("refund_id" to "rf_X", "refund_amount" to "30.00"))
         deliverAll()
-        val event = mapper.readTree(sender.sent.single().body)
+        val event = mapper.readTree(notifications.handedOff.single().body)
         assertEquals("refund.created", event["type"].asText())
         assertEquals("rf_X", event["refund_id"].asText())
         assertEquals("30.00", event["amount"].asText())

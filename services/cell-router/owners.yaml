@@ -20,6 +20,7 @@ merchant-v1:
   merchantCancel: merchant-api
   merchantRefund: merchant-api
   listTerminals: merchant-api
-  receivePaymentEvent: merchant-api
 gateway-v1:
+  streamEvents: notifications            # stage N, ADR-0018
+  resendMerchantWebhook: notifications   # stage N, ADR-0018
   "*": dashboard-bff

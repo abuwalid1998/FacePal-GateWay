@@ -30,6 +30,9 @@ func LoadOwners(path string, specs map[string]*Spec) (Owners, error) {
 			if !serviceName.MatchString(svc) {
 				return nil, fmt.Errorf("%s: %s.%s: bad service name %q", path, api, op, svc)
 			}
+			if op != "*" && !hasOp(specs[api], op) {
+				return nil, fmt.Errorf("%s: %s.%s is not an operation of the contract", path, api, op)
+			}
 		}
 	}
 	for api, spec := range specs {
@@ -40,6 +43,18 @@ func LoadOwners(path string, specs map[string]*Spec) (Owners, error) {
 		}
 	}
 	return o, nil
+}
+
+func hasOp(spec *Spec, id string) bool {
+	if spec == nil {
+		return false
+	}
+	for _, op := range spec.Ops {
+		if op.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 // Service returns the owner of an operation, or "".

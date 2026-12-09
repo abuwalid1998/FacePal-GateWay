@@ -1,0 +1,44 @@
+# Deployment values for this service; the base chart is platform/charts/facepal-service.
+# The services ApplicationSet deploys it into every cell (platform/cells/*.yaml).
+name: notifications
+image:
+  repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/notifications
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # set by the release pipeline
+resources:
+  requests: { cpu: 100m, memory: 128Mi }
+  limits: { cpu: "1", memory: 512Mi }
+serviceMonitor: false   # Go services export metrics over OTLP to the collector
+env:
+  DATABASE_URL: postgres://yugabytedb-tserver.data:5433/notifications?sslmode=require
+  DB_CREDENTIALS_FILE: /vault/secrets/db
+  VAULT_ADDR: https://vault.vault:8200
+  VAULT_TOKEN_FILE: /vault/secrets/token
+  TRANSIT_KEY: notifications
+  # Dashboard live monitor (SSE): reads the cell's event topics from the end, no consumer group.
+  KAFKA_BROKERS: facepal-kafka-bootstrap.kafka:9092
+  # Push: the bank app's FCM service account and APNs signing key, rendered by Vault below.
+  FCM_CREDENTIALS_FILE: /vault/secrets/fcm
+  APNS_KEY_FILE: /vault/secrets/apns
+  APNS_KEY_ID: ""        # per bank app, set by the cell overlay
+  APNS_TEAM_ID: ""
+  APNS_TOPIC: ""
+vault:
+  token: true            # Transit: webhook secrets and push tokens (key transit/keys/notifications)
+  database: { enabled: true, path: database/creds/notifications }
+  secrets:
+    - name: fcm
+      path: kv/data/facepal/notifications/fcm
+      template: '{{ with secret "kv/data/facepal/notifications/fcm" }}{{ .Data.data.service_account }}{{ end }}'
+    - name: apns
+      path: kv/data/facepal/notifications/apns
+      template: '{{ with secret "kv/data/facepal/notifications/apns" }}{{ .Data.data.p8 }}{{ end }}'
+outbox:
+  enabled: true
+  database: notifications
+networkPolicy:
+  # The dashboard's stream and resend arrive through the edge; merchant-api hands webhooks over (ADR-0018).
+  allowFromNamespaces: [edge]
+  allowFromServices: [merchant-api]   # payment-request joins when it asks for pushes (stage Q)
+  allowEgressTo: [{ namespace: data, port: 5433 }, { namespace: kafka, port: 9092 }]
+  # Webhooks to merchants' and banks' HTTPS endpoints; FCM and APNs. Public addresses only.
+  allowInternetHttps: true

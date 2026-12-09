@@ -21,6 +21,12 @@ spec:
     plugin.name: pgoutput
     table.include.list: public.outbox
     tombstones.on.delete: false
+    # Plain strings on the wire: the key is the aggregate ID and the value the payload's JSON
+    # text, whatever converter the Connect cluster defaults to (ADR-0018). Consumers read the
+    # JSON as is; the Avro schemas in contracts/events describe its fields.
+    key.converter: org.apache.kafka.connect.storage.StringConverter
+    value.converter: org.apache.kafka.connect.storage.StringConverter
+    header.converter: org.apache.kafka.connect.storage.SimpleHeaderConverter
     transforms: outbox
     transforms.outbox.type: io.debezium.transforms.outbox.EventRouter
     transforms.outbox.table.field.event.id: id

@@ -25,6 +25,11 @@ func TestEveryContractOperationHasAnOwner(t *testing.T) {
 	if got := owners.Service("gateway-v1", "searchPayments"); got != "dashboard-bff" {
 		t.Fatalf("gateway-v1 default owner %q", got)
 	}
+	for _, op := range []string{"streamEvents", "resendMerchantWebhook"} {
+		if got := owners.Service("gateway-v1", op); got != "notifications" {
+			t.Fatalf("%s owned by %q", op, got)
+		}
+	}
 }
 
 func TestOwnersRefusesAMissingOwnerOrABadName(t *testing.T) {
@@ -42,6 +47,9 @@ func TestOwnersRefusesAMissingOwnerOrABadName(t *testing.T) {
 	}
 	if _, err := LoadOwners(write("payment-v1:\n  \"*\": \"Payment Request!\"\n"), specs); err == nil {
 		t.Fatal("a bad service name was accepted")
+	}
+	if _, err := LoadOwners(write("payment-v1:\n  \"*\": payment-request\n  submitAproval: payment-request\n"), specs); err == nil {
+		t.Fatal("an operation the contract does not have was accepted")
 	}
 }
 
