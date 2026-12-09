@@ -1,6 +1,8 @@
 package example.facepal.trustengine.api
 
 import example.facepal.trustengine.approval.ApprovalVerifier
+import example.facepal.trustengine.approval.EvidenceJudge
+import example.facepal.trustengine.approval.LivenessEvidence
 import example.facepal.trustengine.approval.StoredRequest
 import example.facepal.trustengine.approval.Verdict
 import io.micrometer.core.instrument.MeterRegistry
@@ -63,8 +65,14 @@ data class VerificationResult(
  * and SPIFFE identity). A refusal is a normal answer (200 with `result: REFUSED`); errors mean the
  * check could not run and the caller must not treat the approval as verified.
  */
+/** The FPID vault asks at enrolment: does this face scan pass the bank's rules? */
+data class EvidenceCheckRequest(
+    @field:NotBlank val tenantId: String,
+    @field:NotBlank @field:Size(max = 16384) val livenessEvidence: String,
+)
+
 @RestController
-class VerificationController(private val verifier: ApprovalVerifier, private val meters: MeterRegistry) {
+class VerificationController(private val verifier: ApprovalVerifier, private val judge: EvidenceJudge, private val meters: MeterRegistry) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @PostMapping("/internal/v1/approval-verifications")
@@ -121,4 +129,19 @@ class VerificationController(private val verifier: ApprovalVerifier, private val
         ).increment()
         return result
     }
+
+    @PostMapping("/internal/v1/evidence-checks")
+    fun checkEvidence(@Valid @RequestBody body: EvidenceCheckRequest): VerificationResult {
+        val result =
+            when (val r = judge.judge(body.livenessEvidence, body.tenantId)) {
+                is EvidenceJudge.Result.Bad -> VerificationResult("REFUSED", code = r.code)
+                is EvidenceJudge.Result.Ok -> VerificationResult("ACCEPTED", faceCheck = summary(r.evidence))
+            }
+        log.info("evidence check tenant={} result={} code={}", body.tenantId, result.result, result.code ?: "-")
+        meters.counter("facepal.trust.evidence_checks", "result", result.result, "code", result.code ?: "OK").increment()
+        return result
+    }
+
+    private fun summary(e: LivenessEvidence) =
+        FaceCheckSummary(e.match, e.liveness, e.rppg, e.deepfake, e.modelVersion, e.sdkVersion, e.deviceModel, e.osVersion)
 }

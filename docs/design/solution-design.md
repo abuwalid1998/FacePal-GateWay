@@ -219,6 +219,12 @@ database dump must show no readable account reference [DP stage K]. Revoking a d
 next approval fail within 1 s. Switching FacePal off deletes the FPID's references and revokes
 every device and token.
 
+Decisions (ADR-0015): a derived Transit key with context `<tenant>/<fpid>`, so a ciphertext
+cannot be moved to another row; a Transit HMAC for "one FPID per customer"; device key ID is
+the key's RFC 7638 thumbprint; enrolment face scans are judged by the trust engine; sandbox
+attestations only for sandbox banks until stage P verifies Play Integrity and App Attest. The
+trust engine's device lookup gets account references decrypted, inside the cell only.
+
 ### 4.10 Contracts and the bank connector
 
 Contracts in `contracts/` [DP stage C]:

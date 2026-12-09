@@ -24,6 +24,9 @@
         <path>account_ref</path>
         <path>source_account_ref</path>
         <path>fpid_bank_ref</path>
+        <path>account_refs</path>
+        <path>customer_ref</path>
+        <path>reference</path>
         <path>merchant_iban</path>
         <path>iban</path>
         <path>phone</path>

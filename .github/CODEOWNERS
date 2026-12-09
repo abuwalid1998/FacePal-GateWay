@@ -12,6 +12,7 @@
 /services/*/src/main/kotlin/**/crypto/    @facepal/security @facepal/crypto-reviewers
 /services/trust-engine/                   @facepal/security @facepal/crypto-reviewers
 /libs/crypto-kit/                         @facepal/security @facepal/crypto-reviewers
+/services/fpid-vault/                     @facepal/security @facepal/data-protection
 /connector/                               @facepal/security @facepal/crypto-reviewers
 /sdk/android/                             @facepal/mobile @facepal/security
 /sdk/ios/                                 @facepal/mobile @facepal/security

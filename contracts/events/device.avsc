@@ -1,0 +1,107 @@
+{
+  "type": "record",
+  "name": "DeviceEvent",
+  "namespace": "example.facepal.events",
+  "doc": "Enrolment and device lifecycle in the FPID vault (ADR-0015). Never a face image, template, account reference or key material beyond the device's public key ID. Backward-compatible changes only (schema registry).",
+  "fields": [
+    {
+      "name": "id",
+      "type": "string",
+      "doc": "Event ID, evt_ prefix."
+    },
+    {
+      "name": "occurred_at",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "UTC."
+    },
+    {
+      "name": "tenant_id",
+      "type": "string",
+      "doc": "The customer's bank."
+    },
+    {
+      "name": "traceparent",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "W3C trace context."
+    },
+    {
+      "name": "type",
+      "type": {
+        "type": "enum",
+        "name": "DeviceEventType",
+        "symbols": [
+          "DEVICE_ENROLLED",
+          "DEVICE_REVOKED",
+          "FPID_SWITCHED_OFF"
+        ]
+      },
+      "doc": "Event type; wire names: device.enrolled, device.revoked, fpid.switched_off."
+    },
+    {
+      "name": "fpid",
+      "type": "string",
+      "doc": "fp_ prefixed FacePal ID."
+    },
+    {
+      "name": "device_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "dev_ prefixed device, absent for FPID_SWITCHED_OFF."
+    },
+    {
+      "name": "key_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "The device key's RFC 7638 thumbprint."
+    },
+    {
+      "name": "platform",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "android or ios."
+    },
+    {
+      "name": "key_storage",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "strongbox, tee, secure_enclave or software_sandbox."
+    },
+    {
+      "name": "attestation",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "The attestation type that was verified."
+    },
+    {
+      "name": "reason",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Why a device was revoked (contract enum) or switch_off."
+    }
+  ]
+}

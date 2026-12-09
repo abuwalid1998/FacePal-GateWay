@@ -88,6 +88,8 @@ class ApprovalVerifier(
     private val skew: Duration = Duration.ofSeconds(5),
     private val replayTtl: Duration = Duration.ofMinutes(10),
 ) {
+    private val judge = EvidenceJudge(thresholds)
+
     fun verify(payerTenantId: String, request: StoredRequest, approvalJws: String, livenessEvidence: String): Verdict {
         // 1. Well formed: strict compact JWS, alg exactly ES256, payload per the challenge schema.
         val jws: StrictJws
@@ -128,9 +130,9 @@ class ApprovalVerifier(
 
         // 8. Evidence: the bytes the phone hashed, attestation, real camera, tenant thresholds.
         val evidence =
-            when (val e = checkEvidence(livenessEvidence, challenge, payerTenantId)) {
-                is EvidenceCheck.Bad -> return refused(e.code)
-                is EvidenceCheck.Ok -> e.evidence
+            when (val e = judge.judge(livenessEvidence, payerTenantId, expectedSha256 = challenge.livenessEvidenceSha256)) {
+                is EvidenceJudge.Result.Bad -> return refused(e.code)
+                is EvidenceJudge.Result.Ok -> e.evidence
             }
 
         // Claimed last and atomically: two different approvals racing for one nonce, one wins.
@@ -156,49 +158,11 @@ class ApprovalVerifier(
         else -> null
     }
 
-    private sealed interface EvidenceCheck {
-        data class Ok(val evidence: LivenessEvidence) : EvidenceCheck
-
-        data class Bad(val code: String) : EvidenceCheck
-    }
-
-    private fun checkEvidence(encoded: String, c: Challenge, tenantId: String): EvidenceCheck {
-        fun bad(code: String) = EvidenceCheck.Bad(code)
-        if (encoded.length > 16384 || !BASE64URL.matches(encoded)) return bad("EVIDENCE_MALFORMED")
-        val bytes =
-            try {
-                Base64.getUrlDecoder().decode(encoded)
-            } catch (ex: IllegalArgumentException) {
-                return bad("EVIDENCE_MALFORMED")
-            }
-        if (Base64.getUrlEncoder().withoutPadding().encodeToString(bytes) != encoded) return bad("EVIDENCE_MALFORMED")
-        val hash = Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes))
-        if (!constantTimeEquals(hash, c.livenessEvidenceSha256)) return bad("EVIDENCE_HASH_MISMATCH")
-        val e =
-            try {
-                LivenessEvidence.parse(bytes)
-            } catch (ex: FormatException) {
-                return bad("EVIDENCE_MALFORMED")
-            }
-        if (e.attestation != "passed") return bad("EVIDENCE_ATTESTATION_FAILED")
-        if (e.cameraIntegrity != "real") return bad("EVIDENCE_CAMERA_NOT_REAL")
-        if (e.rooted) return bad("EVIDENCE_DEVICE_ROOTED")
-        val t = thresholds.forTenant(tenantId)
-        return when {
-            e.match < t.minMatch -> bad("EVIDENCE_MATCH_LOW")
-            e.liveness < t.minLiveness -> bad("EVIDENCE_LIVENESS_LOW")
-            e.rppg < t.minRppg -> bad("EVIDENCE_RPPG_LOW")
-            e.deepfake > t.maxDeepfake -> bad("EVIDENCE_DEEPFAKE_HIGH")
-            else -> EvidenceCheck.Ok(e)
-        }
-    }
-
     private fun refused(code: String) = Verdict.Refused(code)
 
     companion object {
         const val TYPE = "facepal-approval+jws"
         const val MALFORMED = "APPROVAL_MALFORMED"
-        private val BASE64URL = Regex("^[A-Za-z0-9_-]+$")
 
         /** Identifies one approval: a retry of the same bytes is the same approval, not a replay. */
         fun digest(approvalJws: String, livenessEvidence: String): String {
@@ -209,6 +173,6 @@ class ApprovalVerifier(
             return Base64.getUrlEncoder().withoutPadding().encodeToString(md.digest())
         }
 
-        private fun constantTimeEquals(a: String, b: String) = MessageDigest.isEqual(a.toByteArray(), b.toByteArray())
+        internal fun constantTimeEquals(a: String, b: String) = MessageDigest.isEqual(a.toByteArray(), b.toByteArray())
     }
 }

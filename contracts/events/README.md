@@ -17,6 +17,7 @@ family; the `type` enum lists the wire names (`iburaq.accepted` is `IBURAQ_ACCEP
 | `facepal.fraud.v1` | fraud.avsc | payment ID |
 | `facepal.integration.v1` | integration.avsc | service |
 | `facepal.sdk.v1` | sdk.avsc | device ID |
+| `facepal.device.v1` | device.avsc | FPID |
 
 Rules: backward-compatible changes only (new optional fields with defaults); every event is
 written through the transactional outbox; no event carries face data, card numbers, account

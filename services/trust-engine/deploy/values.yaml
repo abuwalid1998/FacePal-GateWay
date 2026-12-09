@@ -19,7 +19,8 @@ env:
 vault:
   database: { enabled: false }
 networkPolicy:
-  # Only the payment request service in the same cell asks for verifications.
+  # Only the payment request service (approvals) and the FPID vault (enrolment evidence) call it.
   allowFromNamespaces: []
-  allowFromServices: [payment-request]
+  allowFromServices: [payment-request, fpid-vault]
   allowEgressTo: [{ namespace: data, port: 6379 }]
+  allowEgressToServices: [fpid-vault]   # device keys, uncached (stage K)

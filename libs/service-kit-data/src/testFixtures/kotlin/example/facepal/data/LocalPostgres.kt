@@ -20,7 +20,7 @@ object LocalPostgres {
     private const val USER = "facepal"
     private val server: Server? by lazy { start() }
 
-    private class Server(val port: Int)
+    private class Server(val port: Int, val bin: File)
 
     /** Registers spring.datasource.* for a fresh database named after [name]. */
     fun register(registry: DynamicPropertyRegistry, name: String) {
@@ -42,6 +42,24 @@ object LocalPostgres {
             }
         }
         return "jdbc:postgresql://127.0.0.1:${srv.port}/$name"
+    }
+
+    /**
+     * Returns a plain-SQL export of database [name] (schema and data), as an operator's backup would
+     * hold it. Used by tests that prove no plaintext secret or reference reaches the database.
+     */
+    fun dump(name: String): String {
+        val srv = server ?: unavailable()
+        require(Regex("^[a-z][a-z0-9_]{0,40}$").matches(name)) { "database name: $name" }
+        val p =
+            ProcessBuilder(
+                "${srv.bin.path}/pg_dump", "-h", "127.0.0.1", "-p", "${srv.port}", "-U", USER,
+                "--no-owner", "--inserts", name,
+            ).start()
+        val out = p.inputStream.bufferedReader().readText()
+        val err = p.errorStream.bufferedReader().readText()
+        check(p.waitFor(60, TimeUnit.SECONDS) && p.exitValue() == 0) { "pg_dump failed: $err" }
+        return out
     }
 
     private fun unavailable(): Nothing {
@@ -84,7 +102,7 @@ object LocalPostgres {
                 dir.deleteRecursively()
             },
         )
-        return Server(port)
+        return Server(port, bin)
     }
 
     private fun run(cmd: List<String>) {

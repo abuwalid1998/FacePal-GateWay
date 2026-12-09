@@ -15,3 +15,8 @@ path "transit/encrypt/SERVICE" {
 path "transit/decrypt/SERVICE" {
   capabilities = ["update"]
 }
+
+# Keyed hashes for lookups (e.g. one FPID per bank customer) without storing the plaintext.
+path "transit/hmac/SERVICE" {
+  capabilities = ["update"]
+}

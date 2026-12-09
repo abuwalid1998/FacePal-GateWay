@@ -1,0 +1,18 @@
+# services/fpid-vault
+
+The FPID vault (design 4.9, ADR-0015): `createEnrolment`, `revokeDevice`, `switchOffFacePal`
+from `contracts/openapi/payment-v1.yaml`, plus in-cell `GET /internal/v1/devices/by-key/{keyId}`
+for the trust engine and `GET /internal/v1/tenants/{id}` (tenant service, from `tenants/`).
+
+- Customer and account references are encrypted with Vault Transit (derived key, context
+  `<tenant>/<fpid>`) before they reach SQL. Never add a plaintext reference column; the dump
+  test in `FieldEncryptionTest` fails if any reference is readable in a `pg_dump`.
+- "One FPID per customer" uses a Transit HMAC, never the plaintext.
+- Device key ID = RFC 7638 thumbprint. Public keys only; a `d` member is refused.
+- Enrolment face scans are judged by the trust engine (`/internal/v1/evidence-checks`).
+- Sandbox attestations only for synthetic banks; Play Integrity and App Attest from stage P.
+- No face images or templates, no card numbers, no references in events or logs.
+
+Commands: `./gradlew :services:fpid-vault:test` (PostgreSQL and a dev Vault; set `VAULT_BIN`
+if `vault` is not on PATH). Red zone: field encryption (`vault/`) and the device lookup; changes
+need the security lead and the data protection officer (`.github/CODEOWNERS`).

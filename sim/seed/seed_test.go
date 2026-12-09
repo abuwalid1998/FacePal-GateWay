@@ -86,8 +86,9 @@ func TestEventSchemasAreFoundForRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s) != 12 {
-		t.Fatalf("want 12 schemas, got %d", len(s))
+	files, _ := filepath.Glob(filepath.Join(repoRoot(t), "contracts", "events", "*.avsc"))
+	if len(s) != len(files) || len(s) < 12 {
+		t.Fatalf("want one subject per schema file (%d), got %d", len(files), len(s))
 	}
 	if _, ok := s["facepal.payment.v1-value"]; !ok {
 		t.Fatalf("payment subject missing: %v", keys(s))

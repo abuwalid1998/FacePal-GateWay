@@ -124,6 +124,26 @@ class ApplicationTest(@Autowired val mvc: MockMvc) {
     }
 
     @Test
+    fun `an enrolment face scan is judged by the same rules`() {
+        fun check(evidence: String) = mvc.post("/internal/v1/evidence-checks") {
+            header("Idempotency-Key", "ev-" + evidence.hashCode())
+            contentType = MediaType.APPLICATION_JSON
+            content = mapper.writeValueAsString(mapOf("tenant_id" to "sbkc", "liveness_evidence" to evidence))
+        }
+        check(world.encode(world.evidenceRecord())).andExpect {
+            jsonPath("$.result") { value("ACCEPTED") }
+            jsonPath("$.face_check.model_version") { value("facereader-2026.11") }
+        }
+        // Sandbox Bank C asks for a match of 0.92 (tenants/sbkc.yaml).
+        val weak = world.evidenceRecord()
+
+        @Suppress("UNCHECKED_CAST")
+        val scores = weak["scores"] as MutableMap<String, Any?>
+        scores["match"] = 0.91
+        check(world.encode(weak)).andExpect { jsonPath("$.code") { value("EVIDENCE_MATCH_LOW") } }
+    }
+
+    @Test
     fun `health, readiness with Redis, and metrics`() {
         mvc.get("/actuator/health/readiness").andExpect { status { isOk() } }
         verify(body("a.b.c", "e30"), key = "metrics").andExpect { jsonPath("$.code") { value("APPROVAL_MALFORMED") } }

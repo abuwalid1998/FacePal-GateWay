@@ -13,7 +13,8 @@ import (
 var MaskedFields = []string{
 	"authorization", "access_token", "refresh_token", "token", "client_secret", "secret",
 	"password", "signature", "approval", "approval_jws", "jws", "instruction_jwt", "nonce",
-	"account_ref", "source_account_ref", "fpid_bank_ref", "merchant_iban", "iban", "phone",
+	"account_ref", "source_account_ref", "fpid_bank_ref", "account_refs",
+	"customer_ref", "reference", "merchant_iban", "iban", "phone",
 	"email", "name", "customer_name", "card_number", "pan", "liveness_evidence",
 }
 

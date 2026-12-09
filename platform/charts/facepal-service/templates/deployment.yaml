@@ -17,6 +17,10 @@ spec:
         vault.hashicorp.com/agent-inject: "true"
         vault.hashicorp.com/agent-pre-populate-only: "false"
         vault.hashicorp.com/role: {{ .Values.vault.role | default (include "svc.name" .) | quote }}
+        {{- if .Values.vault.token }}
+        # The agent's renewed token at /vault/secrets/token, for services that call Vault (Transit).
+        vault.hashicorp.com/agent-inject-token: "true"
+        {{- end }}
         {{- if .Values.vault.database.enabled }}
         vault.hashicorp.com/agent-inject-secret-db: {{ required "vault.database.path is required" .Values.vault.database.path | quote }}
         vault.hashicorp.com/agent-inject-template-db: |

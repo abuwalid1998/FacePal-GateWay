@@ -2,6 +2,7 @@ package example.facepal.trustengine
 
 import example.facepal.trustengine.approval.ApprovalVerifier
 import example.facepal.trustengine.approval.DeviceDirectory
+import example.facepal.trustengine.approval.EvidenceJudge
 import example.facepal.trustengine.approval.ReplayStore
 import example.facepal.trustengine.approval.ThresholdSource
 import example.facepal.trustengine.devices.HttpDeviceDirectory
@@ -50,6 +51,9 @@ class Application {
 
     @Bean
     fun thresholds(p: TrustProperties): ThresholdSource = TenantThresholds.load(p.tenantsDir, p.defaultThresholds)
+
+    @Bean
+    fun evidenceJudge(thresholds: ThresholdSource) = EvidenceJudge(thresholds)
 
     @Bean
     fun approvalVerifier(devices: DeviceDirectory, replay: ReplayStore, thresholds: ThresholdSource, clock: Clock) =

@@ -30,6 +30,7 @@ env: {}                  # plain configuration only; secrets come from Vault bel
 vault:
   enabled: true
   role: ""               # defaults to the service name
+  token: false           # true: render the agent's token to /vault/secrets/token (Transit callers)
   # Dynamic database credentials: short-lived, rotated by Vault, rendered to a file.
   database:
     enabled: false

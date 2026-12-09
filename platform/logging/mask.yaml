@@ -19,6 +19,9 @@ fields:
   - account_ref
   - source_account_ref
   - fpid_bank_ref
+  - account_refs
+  - customer_ref
+  - reference
   - merchant_iban
   - iban
   - phone

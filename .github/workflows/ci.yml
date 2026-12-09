@@ -51,13 +51,20 @@ jobs:
           go-version-file: go.mod
       - name: Test dependencies (SoftHSM for PKCS#11 signing, Redis for the replay store)
         run: sudo apt-get update -q && sudo apt-get install -y -q softhsm2 redis-server && sudo systemctl stop redis-server || true
+      - name: Vault (dev server for the FPID vault's Transit field encryption tests)
+        run: |
+          V=1.18.3; F=vault_${V}_linux_amd64.zip
+          curl -fsSLO https://releases.hashicorp.com/vault/$V/$F
+          curl -fsSL https://releases.hashicorp.com/vault/$V/vault_${V}_SHA256SUMS | grep " $F$" | sha256sum -c -
+          unzip -q $F vault && sudo mv vault /usr/local/bin/ && rm $F
       - run: make lint-kotlin
-      - name: Kotlin tests (real PostgreSQL, SoftHSM and Redis from the runner's packages; never skipped in CI)
+      - name: Kotlin tests (real PostgreSQL, SoftHSM, Redis and Vault; never skipped in CI)
         run: make test-kotlin
         env:
           FACEPAL_REQUIRE_POSTGRES: '1'
           FACEPAL_REQUIRE_SOFTHSM: '1'
           FACEPAL_REQUIRE_REDIS: '1'
+          FACEPAL_REQUIRE_VAULT: '1'
       - name: Fuzz the approval parsers and the trust engine briefly (Jazzer)
         run: |
           for t in challengeParser jwsParser verifier; do
