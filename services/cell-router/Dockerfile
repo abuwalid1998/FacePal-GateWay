@@ -12,5 +12,6 @@ FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /cell-router /cell-router
 COPY tenants /etc/facepal/tenants
 COPY contracts/openapi /etc/facepal/contracts
+COPY services/cell-router/owners.yaml /etc/facepal/owners.yaml
 EXPOSE 8080
 ENTRYPOINT ["/cell-router"]

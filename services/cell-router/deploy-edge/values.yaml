@@ -11,7 +11,11 @@ env:
   ATTESTATION_MODE: stub          # sandbox only, until stage P
   OAUTH_ISSUER: https://auth.sandbox.facepal.example/realms/facepal-clients
   OAUTH_JWKS_URL: https://auth.sandbox.facepal.example/realms/facepal-clients/protocol/openid-connect/certs
-  CELL_URLS: cell-01=http://ingress.cell-01.svc.cluster.local,cell-02=http://ingress.cell-02.svc.cluster.local
+  # Cells this edge serves; each request then goes to the operation's owner (owners.yaml) in
+  # the tenant's cell: <service>.<cell>.svc.cluster.local:8080 (ADR-0014).
+  CELL_URLS: cell-01=http://cell-01.svc.cluster.local,cell-02=http://cell-02.svc.cluster.local
+  SERVICE_HOST: "{service}.{cell}.svc.cluster.local:8080"
+  OWNERS_FILE: /etc/facepal/owners.yaml
 vault:
   enabled: false
 networkPolicy:

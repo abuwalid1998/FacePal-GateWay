@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: payment-request
+  threads:
+    virtual:
+      enabled: true
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: non_null
+  # Database credentials come from Vault (dynamic, short-lived), rendered by the Vault agent to
+  # /vault/secrets/db. Locally they come from DB_* variables. One site-wide database (ADR-0014).
+  config:
+    import: optional:file:/vault/secrets/db[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/payment_request}
+    username: ${db.username:${DB_USERNAME:yugabyte}}
+    password: ${db.password:${DB_PASSWORD:}}
+    hikari:
+      maximum-pool-size: 10
+  flyway:
+    enabled: true
+payment-request:
+  link-base: ${LINK_BASE:https://pay.facepal.example}
+  merchants-file: ${MERCHANTS_FILE:/etc/facepal/merchants.yaml}
+  trust-engine-url: ${TRUST_ENGINE_URL:http://localhost:8096}
+  signing:
+    provider: ${SIGNING_PROVIDER:pkcs11}
+    library: ${PKCS11_LIBRARY:/usr/lib/softhsm/libsofthsm2.so}
+    pin-file: ${PKCS11_PIN_FILE:/run/facepal/softhsm-pin}
+    key-alias: ${LINK_KEY_ALIAS:link-key-1}
+    allow-key-creation: ${LINK_KEY_CREATE:false}
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+      transport: grpc
+  observations:
+    key-values:
+      facepal.cell: ${FACEPAL_CELL:local}

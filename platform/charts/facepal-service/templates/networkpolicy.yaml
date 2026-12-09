@@ -14,7 +14,13 @@ spec:
         {{- range .Values.networkPolicy.allowFromNamespaces }}
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ . }} } }
         {{- end }}
+        {{- if .Values.networkPolicy.allowFromServices }}
+        {{- range .Values.networkPolicy.allowFromServices }}
+        - podSelector: { matchLabels: { facepal.io/cell: {{ $.Values.cell | quote }}, app.kubernetes.io/name: {{ . | quote }} } }
+        {{- end }}
+        {{- else }}
         - podSelector: { matchLabels: { facepal.io/cell: {{ .Values.cell | quote }} } }
+        {{- end }}
       ports:
         - { port: {{ .Values.port }} }
     - from:
@@ -36,6 +42,12 @@ spec:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: vault } }
       ports:
         - { port: 8200 }
+    {{- range .Values.networkPolicy.allowEgressToServices }}
+    - to:
+        - podSelector: { matchLabels: { facepal.io/cell: {{ $.Values.cell | quote }}, app.kubernetes.io/name: {{ . | quote }} } }
+      ports:
+        - { port: {{ $.Values.port }} }
+    {{- end }}
     {{- range .Values.networkPolicy.allowEgressTo }}
     - to:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .namespace }} } }

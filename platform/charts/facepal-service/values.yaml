@@ -42,7 +42,9 @@ otel:
 networkPolicy:
   # Ingress allowed from these namespaces (the edge and same-cell services). Default deny otherwise.
   allowFromNamespaces: [edge]
+  allowFromServices: []  # when set, only these services of the same cell, not every pod in it
   allowEgressTo: []      # [{ namespace: data, port: 5433 }]
+  allowEgressToServices: []  # services of the same cell this one calls, e.g. [trust-engine]
 
 # Transactional outbox: a Debezium connector (Strimzi KafkaConnector) that publishes the
 # service's outbox table to Kafka with the outbox event router (ADR-0013).

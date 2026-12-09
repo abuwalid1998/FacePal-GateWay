@@ -42,6 +42,13 @@ func run(log interface {
 	if err != nil {
 		return err
 	}
+	var owners Owners
+	serviceHost := os.Getenv("SERVICE_HOST")
+	if serviceHost != "" {
+		if owners, err = LoadOwners(env("OWNERS_FILE", "services/cell-router/owners.yaml"), specs); err != nil {
+			return err
+		}
+	}
 	var att AttestationVerifier = RefuseAttestation{}
 	if os.Getenv("ATTESTATION_MODE") == "stub" {
 		att = StubAttestation{}
@@ -50,7 +57,7 @@ func run(log interface {
 	if u := os.Getenv("OAUTH_JWKS_URL"); u != "" {
 		jwt = NewJWTVerifier(u, os.Getenv("OAUTH_ISSUER"), env("OAUTH_AUDIENCE", "facepal-api"))
 	}
-	h, err := NewRouter(Config{Tenants: ts, Specs: specs, Cells: cells, JWT: jwt, Attestation: att,
+	h, err := NewRouter(Config{Tenants: ts, Specs: specs, Cells: cells, ServiceHost: serviceHost, Owners: owners, JWT: jwt, Attestation: att,
 		Log: logging.New(os.Stdout, "cell-router")})
 	if err != nil {
 		return err

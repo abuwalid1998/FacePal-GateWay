@@ -1,0 +1,25 @@
+# Which service serves each contract operation inside a cell (ADR-0014). The cell router sends
+# the request straight to that service: SERVICE_HOST "{service}.{cell}.svc.cluster.local:8080".
+# Every operation in contracts/openapi must be listed (tested); planned services are named by
+# their stage card, so an operation is routed once its service exists.
+payment-v1:
+  createPaymentRequest: payment-request
+  getPaymentRequest: payment-request
+  cancelPaymentRequest: payment-request
+  submitApproval: payment-request
+  getJwks: payment-request
+  getPayment: transaction-engine
+  createRefund: transaction-engine
+  getRefund: transaction-engine
+  createEnrolment: fpid-vault
+  revokeDevice: fpid-vault
+  switchOffFacePal: fpid-vault
+merchant-v1:
+  merchantCreatePaymentRequest: merchant-api
+  merchantWaitForResult: merchant-api
+  merchantCancel: merchant-api
+  merchantRefund: merchant-api
+  listTerminals: merchant-api
+  receivePaymentEvent: merchant-api
+gateway-v1:
+  "*": dashboard-bff

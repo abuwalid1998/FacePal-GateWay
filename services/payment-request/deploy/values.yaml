@@ -1,0 +1,37 @@
+# Deployment values for the payment request service; the base chart is platform/charts/facepal-service.
+# Its database is site-wide (ADR-0014): every cell's instance reads requests made in any cell.
+name: payment-request
+image:
+  repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/payment-request
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # set by the release pipeline
+resources:
+  requests: { cpu: 250m, memory: 512Mi }
+  limits: { cpu: "2", memory: 1Gi }
+probes:
+  liveness: /actuator/health/liveness
+  readiness: /actuator/health/readiness
+metricsPath: /actuator/prometheus
+env:
+  DB_URL: jdbc:postgresql://yugabytedb-tserver.data:5433/payment_request?sslmode=require
+  TRUST_ENGINE_URL: http://trust-engine:8080
+  MERCHANTS_FILE: /etc/facepal/merchants.yaml
+  LINK_BASE: https://pay.sandbox.facepal.example
+  # The link key sits in the site HSM, reached over PKCS#11 (infra/modules/hsm-link). The PIN
+  # is rendered by Vault; keys are made in a key ceremony, never by the service.
+  SIGNING_PROVIDER: pkcs11
+  PKCS11_LIBRARY: /opt/cloudhsm/lib/libcloudhsm_pkcs11.so
+  PKCS11_PIN_FILE: /vault/secrets/hsm-pin
+  LINK_KEY_ALIAS: link-key-1
+  LINK_KEY_CREATE: "false"
+vault:
+  database: { enabled: true, path: database/creds/payment-request }
+  secrets:
+    - name: hsm-pin
+      path: kv/data/facepal/payment-request/hsm
+      template: '{{ with secret "kv/data/facepal/payment-request/hsm" }}{{ .Data.data.pin }}{{ end }}'
+outbox:
+  enabled: true
+  database: payment_request
+networkPolicy:
+  allowEgressTo: [{ namespace: data, port: 5433 }, { namespace: hsm, port: 2223 }]
+  allowEgressToServices: [trust-engine]

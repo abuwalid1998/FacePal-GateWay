@@ -1,0 +1,128 @@
+package example.facepal.paymentrequest
+
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.nimbusds.jose.jwk.ECKey
+import example.facepal.crypto.JwsSigner
+import example.facepal.crypto.Pkcs11Config
+import example.facepal.crypto.Pkcs11Token
+import example.facepal.data.IdempotentResponses
+import example.facepal.data.Outbox
+import example.facepal.paymentrequest.links.LinkSigner
+import example.facepal.paymentrequest.links.QrPayloadFormat
+import example.facepal.paymentrequest.links.SignedLinkQr
+import example.facepal.paymentrequest.merchants.FileMerchantDirectory
+import example.facepal.paymentrequest.merchants.MerchantDirectory
+import example.facepal.paymentrequest.requests.PaymentRequests
+import example.facepal.paymentrequest.trust.HttpTrustEngine
+import example.facepal.paymentrequest.trust.TrustEngine
+import org.springframework.boot.autoconfigure.SpringBootApplication
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.boot.context.properties.ConfigurationProperties
+import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.boot.runApplication
+import org.springframework.context.annotation.Bean
+import org.springframework.http.client.SimpleClientHttpRequestFactory
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.web.client.RestClient
+import java.time.Clock
+import java.time.Duration
+
+@ConfigurationProperties("payment-request")
+data class PaymentRequestProperties(
+    val linkBase: String = "https://pay.facepal.example",
+    val validity: Duration = Duration.ofSeconds(120),
+    val merchantsFile: String = "/etc/facepal/merchants.yaml",
+    val trustEngineUrl: String = "http://trust-engine:8080",
+    val trustEngineTimeout: Duration = Duration.ofSeconds(2),
+    val signing: Signing = Signing(),
+) {
+    /**
+     * FacePal's link key through PKCS#11 (SoftHSM locally, the site HSM in the cloud). The PIN is
+     * a file rendered by Vault. [allowKeyCreation] is for the local stack only; in the sites keys
+     * come from a key ceremony.
+     */
+    data class Signing(
+        val provider: String = "pkcs11",
+        val library: String = "/usr/lib/softhsm/libsofthsm2.so",
+        val pinFile: String = "/run/facepal/softhsm-pin",
+        val slot: Long? = null,
+        val slotListIndex: Int? = null,
+        val keyAlias: String = "link-key-1",
+        val previousKeyAliases: List<String> = emptyList(),
+        val allowKeyCreation: Boolean = false,
+    )
+}
+
+/** Public keys for the JWKS: the current link key and earlier ones still within their links' life. */
+fun interface PublicKeys {
+    fun all(): List<ECKey>
+}
+
+@SpringBootApplication
+@EnableConfigurationProperties(PaymentRequestProperties::class)
+class Application {
+    @Bean
+    @ConditionalOnMissingBean
+    fun clock(): Clock = Clock.systemUTC()
+
+    @Bean
+    @ConditionalOnProperty("payment-request.signing.provider", havingValue = "pkcs11", matchIfMissing = true)
+    fun pkcs11Token(p: PaymentRequestProperties): Pkcs11Token {
+        val s = p.signing
+        val index = if (s.slot == null && s.slotListIndex == null) 0 else s.slotListIndex
+        return Pkcs11Token(Pkcs11Config(s.library, s.pinFile, s.slot, index))
+    }
+
+    @Bean
+    @ConditionalOnProperty("payment-request.signing.provider", havingValue = "pkcs11", matchIfMissing = true)
+    fun linkKey(token: Pkcs11Token, p: PaymentRequestProperties): JwsSigner =
+        token.signerOrCreate(p.signing.keyAlias, p.signing.allowKeyCreation)
+
+    @Bean
+    @ConditionalOnProperty("payment-request.signing.provider", havingValue = "pkcs11", matchIfMissing = true)
+    fun publicKeys(token: Pkcs11Token, current: JwsSigner, p: PaymentRequestProperties): PublicKeys {
+        val keys = listOf(current.publicJwk) + p.signing.previousKeyAliases.map { token.signer(it).publicJwk }
+        return PublicKeys { keys }
+    }
+
+    @Bean
+    fun linkSigner(key: JwsSigner, p: PaymentRequestProperties) = LinkSigner(key, p.linkBase)
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun qrPayloadFormat(): QrPayloadFormat = SignedLinkQr
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun merchantDirectory(p: PaymentRequestProperties): MerchantDirectory = FileMerchantDirectory(p.merchantsFile)
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun trustEngine(p: PaymentRequestProperties, builder: RestClient.Builder): TrustEngine {
+        val factory =
+            SimpleClientHttpRequestFactory().apply {
+                setConnectTimeout(Duration.ofMillis(500))
+                setReadTimeout(p.trustEngineTimeout)
+            }
+        return HttpTrustEngine(builder.baseUrl(p.trustEngineUrl).requestFactory(factory).build())
+    }
+
+    @Bean
+    fun paymentRequests(
+        jdbc: JdbcClient,
+        outbox: Outbox,
+        idempotency: IdempotentResponses,
+        links: LinkSigner,
+        qr: QrPayloadFormat,
+        merchants: MerchantDirectory,
+        trust: TrustEngine,
+        mapper: ObjectMapper,
+        clock: Clock,
+        p: PaymentRequestProperties,
+    ) = PaymentRequests(jdbc, outbox, idempotency, links, qr, merchants, trust, mapper, clock, p.validity)
+}
+
+fun main(args: Array<String>) {
+    runApplication<Application>(*args)
+}

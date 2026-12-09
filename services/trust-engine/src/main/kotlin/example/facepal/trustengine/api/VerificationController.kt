@@ -1,0 +1,124 @@
+package example.facepal.trustengine.api
+
+import example.facepal.trustengine.approval.ApprovalVerifier
+import example.facepal.trustengine.approval.StoredRequest
+import example.facepal.trustengine.approval.Verdict
+import io.micrometer.core.instrument.MeterRegistry
+import jakarta.validation.Valid
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Size
+import org.slf4j.LoggerFactory
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RestController
+import java.math.BigDecimal
+import java.time.Instant
+
+data class RequestSnapshot(
+    @field:NotBlank val id: String,
+    @field:NotBlank val tenantId: String,
+    @field:NotBlank val status: String,
+    @field:NotBlank val amount: String,
+    @field:NotBlank val currency: String,
+    @field:NotBlank val merchantId: String,
+    @field:NotBlank val merchantName: String,
+    @field:NotBlank val terminalId: String,
+    @field:NotBlank val nonce: String,
+    val issuedAt: Instant,
+    val stepUpRequired: Boolean = false,
+)
+
+/** The payment request service asks: is this approval good for this stored request? */
+data class VerificationRequest(
+    @field:NotBlank val payerTenantId: String,
+    @field:Valid val request: RequestSnapshot,
+    @field:NotBlank @field:Size(max = 8192) val approvalJws: String,
+    @field:NotBlank @field:Size(max = 16384) val livenessEvidence: String,
+)
+
+data class FaceCheckSummary(
+    val match: BigDecimal,
+    val liveness: BigDecimal,
+    val rppg: BigDecimal,
+    val deepfake: BigDecimal,
+    val modelVersion: String,
+    val sdkVersion: String,
+    val deviceModel: String,
+    val osVersion: String,
+)
+
+data class VerificationResult(
+    val result: String,
+    val code: String? = null,
+    val deviceId: String? = null,
+    val keyId: String? = null,
+    val fpid: String? = null,
+    val sourceAccountRef: String? = null,
+    val stepUp: Boolean? = null,
+    val faceCheck: FaceCheckSummary? = null,
+)
+
+/**
+ * Internal API, reached only from the payment request service in the same cell (network policy
+ * and SPIFFE identity). A refusal is a normal answer (200 with `result: REFUSED`); errors mean the
+ * check could not run and the caller must not treat the approval as verified.
+ */
+@RestController
+class VerificationController(private val verifier: ApprovalVerifier, private val meters: MeterRegistry) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    @PostMapping("/internal/v1/approval-verifications")
+    fun verify(@Valid @RequestBody body: VerificationRequest): VerificationResult {
+        val r = body.request
+        val stored =
+            StoredRequest(
+                r.id,
+                r.tenantId,
+                r.status,
+                r.amount,
+                r.currency,
+                r.merchantId,
+                r.merchantName,
+                r.terminalId,
+                r.nonce,
+                r.issuedAt,
+                r.stepUpRequired,
+            )
+        val result =
+            when (val v = verifier.verify(body.payerTenantId, stored, body.approvalJws, body.livenessEvidence)) {
+                is Verdict.Refused -> VerificationResult("REFUSED", code = v.code)
+                is Verdict.Accepted ->
+                    VerificationResult(
+                        "ACCEPTED",
+                        deviceId = v.deviceId,
+                        keyId = v.keyId,
+                        fpid = v.fpid,
+                        sourceAccountRef = v.sourceAccountRef,
+                        stepUp = v.stepUp,
+                        faceCheck =
+                        v.evidence.let {
+                            FaceCheckSummary(
+                                it.match,
+                                it.liveness,
+                                it.rppg,
+                                it.deepfake,
+                                it.modelVersion,
+                                it.sdkVersion,
+                                it.deviceModel,
+                                it.osVersion,
+                            )
+                        },
+                    )
+            }
+        // Never log the JWS, the evidence or the account reference (CLAUDE.md).
+        log.info("approval verification request={} result={} code={}", r.id, result.result, result.code ?: "-")
+        meters.counter(
+            "facepal.trust.verifications",
+            "result",
+            result.result,
+            "code",
+            (result.code ?: "OK").substringBefore(':'),
+        ).increment()
+        return result
+    }
+}

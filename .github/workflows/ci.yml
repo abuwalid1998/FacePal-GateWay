@@ -29,7 +29,7 @@ jobs:
         id: filter
         with:
           filters: |
-            kotlin: ['**/*.kt', '**/*.kts', 'gradle/**', 'libs/**', 'templates/**', 'scripts/new-service.sh', 'platform/logging/**', 'tenants/**']
+            kotlin: ['**/*.kt', '**/*.kts', 'gradle/**', 'libs/**', 'templates/**', 'services/**', 'scripts/new-service.sh', 'platform/logging/**', 'tenants/**', 'contracts/**', 'sim/seed/data/**']
             go: ['**/*.go', 'go.mod', 'go.sum', 'platform/logging/**', 'tenants/**', 'contracts/**']
             contracts: ['contracts/**', 'scripts/contracts.sh']
             policies: ['platform/security/**', 'scripts/policies.sh']
@@ -49,11 +49,20 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Test dependencies (SoftHSM for PKCS#11 signing, Redis for the replay store)
+        run: sudo apt-get update -q && sudo apt-get install -y -q softhsm2 redis-server && sudo systemctl stop redis-server || true
       - run: make lint-kotlin
-      - name: Kotlin tests (real PostgreSQL from the runner's packages; never skipped in CI)
+      - name: Kotlin tests (real PostgreSQL, SoftHSM and Redis from the runner's packages; never skipped in CI)
         run: make test-kotlin
         env:
           FACEPAL_REQUIRE_POSTGRES: '1'
+          FACEPAL_REQUIRE_SOFTHSM: '1'
+          FACEPAL_REQUIRE_REDIS: '1'
+      - name: Fuzz the approval parsers and the trust engine briefly (Jazzer)
+        run: |
+          for t in challengeParser jwsParser verifier; do
+            JAZZER_FUZZ=1 ./gradlew :services:trust-engine:test --tests "example.facepal.trustengine.approval.FuzzTest.$t" --rerun -q
+          done
       - name: make new-service produces services that pass their tests
         run: ./scripts/test-new-service.sh
         env:

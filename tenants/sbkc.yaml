@@ -17,3 +17,10 @@ clients:
   oauth_client_ids:
     - sbkc-dashboard
     - sbkc-connector
+# Face check thresholds the trust engine applies to the liveness evidence (design 4.6, 4.8).
+# A score exactly on a threshold passes. Changing them needs the bank's and FacePal's sign-off.
+face_check:
+  min_match: 0.92
+  min_liveness: 0.90
+  min_rppg: 0.60
+  max_deepfake: 0.10

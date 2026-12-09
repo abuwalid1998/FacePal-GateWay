@@ -1,0 +1,66 @@
+package example.facepal.paymentrequest.trust
+
+import org.springframework.web.client.RestClient
+import org.springframework.web.client.body
+import java.math.BigDecimal
+import java.time.Instant
+
+data class RequestSnapshot(
+    val id: String,
+    val tenantId: String,
+    val status: String,
+    val amount: String,
+    val currency: String,
+    val merchantId: String,
+    val merchantName: String,
+    val terminalId: String,
+    val nonce: String,
+    val issuedAt: Instant,
+    val stepUpRequired: Boolean,
+)
+
+data class VerificationRequest(
+    val payerTenantId: String,
+    val request: RequestSnapshot,
+    val approvalJws: String,
+    val livenessEvidence: String,
+)
+
+data class FaceCheckSummary(
+    val match: BigDecimal,
+    val liveness: BigDecimal,
+    val rppg: BigDecimal,
+    val deepfake: BigDecimal,
+    val modelVersion: String,
+    val sdkVersion: String,
+    val deviceModel: String? = null,
+    val osVersion: String? = null,
+)
+
+data class VerificationResult(
+    val result: String,
+    val code: String? = null,
+    val deviceId: String? = null,
+    val keyId: String? = null,
+    val fpid: String? = null,
+    val sourceAccountRef: String? = null,
+    val stepUp: Boolean? = null,
+    val faceCheck: FaceCheckSummary? = null,
+) {
+    val accepted: Boolean get() = result == "ACCEPTED"
+}
+
+/** The trust engine in the payer's cell (services/trust-engine). */
+fun interface TrustEngine {
+    fun verify(idempotencyKey: String, request: VerificationRequest): VerificationResult
+}
+
+class HttpTrustEngine(private val client: RestClient) : TrustEngine {
+    override fun verify(idempotencyKey: String, request: VerificationRequest): VerificationResult = client
+        .post()
+        .uri("/internal/v1/approval-verifications")
+        .header("Idempotency-Key", idempotencyKey)
+        .body(request)
+        .retrieve()
+        .body<VerificationResult>() ?: error("empty answer from the trust engine")
+}

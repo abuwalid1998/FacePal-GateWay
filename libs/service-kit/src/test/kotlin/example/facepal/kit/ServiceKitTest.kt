@@ -52,6 +52,18 @@ class ServiceKitTest(@Autowired val mvc: MockMvc) {
     }
 
     @Test
+    fun `an unknown path or a wrong method is a client error, not an internal one`() {
+        mvc.get("/no-such-thing").andExpect {
+            status { isNotFound() }
+            jsonPath("$.code") { value("NOT_FOUND") }
+        }
+        mvc.get("/things").andExpect {
+            status { isMethodNotAllowed() }
+            jsonPath("$.code") { value("METHOD_NOT_ALLOWED") }
+        }
+    }
+
+    @Test
     fun `a traceparent is echoed, or created when absent`() {
         val tp = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
         mvc.get("/refuse") { header("traceparent", tp) }.andExpect { header { string("traceparent", tp) } }

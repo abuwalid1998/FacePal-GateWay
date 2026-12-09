@@ -1,0 +1,44 @@
+spring:
+  application:
+    name: trust-engine
+  threads:
+    virtual:
+      enabled: true
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: non_null
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
+trust:
+  fpid-vault-url: ${FPID_VAULT_URL:http://localhost:8095}
+  tenants-dir: ${FACEPAL_TENANTS_DIR:/etc/facepal/tenants}
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,redis
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+      transport: grpc
+  observations:
+    key-values:
+      facepal.cell: ${FACEPAL_CELL:local}

@@ -1,0 +1,363 @@
+package example.facepal.paymentrequest
+
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
+import example.facepal.crypto.JwsSigner
+import example.facepal.crypto.StrictJws
+import example.facepal.crypto.TestKeys
+import example.facepal.data.LocalPostgres
+import example.facepal.paymentrequest.trust.FaceCheckSummary
+import example.facepal.paymentrequest.trust.TrustEngine
+import example.facepal.paymentrequest.trust.VerificationRequest
+import example.facepal.paymentrequest.trust.VerificationResult
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Primary
+import org.springframework.http.MediaType
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultActionsDsl
+import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
+import java.io.File
+import java.math.BigDecimal
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.concurrent.CopyOnWriteArrayList
+
+class TestClock(var now: Instant) : Clock() {
+    override fun getZone() = ZoneOffset.UTC
+
+    override fun withZone(zone: java.time.ZoneId?) = this
+
+    override fun instant() = now
+}
+
+/** A trust engine whose answer each test chooses; it records what it was asked. */
+class ScriptedTrustEngine : TrustEngine {
+    val calls = CopyOnWriteArrayList<VerificationRequest>()
+    var answer: (VerificationRequest) -> VerificationResult = { accept(it) }
+
+    override fun verify(idempotencyKey: String, request: VerificationRequest): VerificationResult {
+        calls += request
+        return answer(request)
+    }
+
+    companion object {
+        fun accept(r: VerificationRequest) = if (r.request.status != "CREATED") {
+            VerificationResult("REFUSED", code = "REQUEST_NOT_PENDING")
+        } else {
+            VerificationResult(
+                "ACCEPTED",
+                deviceId = "dev_01JF8Q2K9D4X7M5N3P2R6S8T0B",
+                keyId = "key-dev-1",
+                fpid = "fp_01JF8Q2K9D4X7M5N3P2R6S8T0C",
+                sourceAccountRef = "acct_tok_A1",
+                stepUp = false,
+                faceCheck = FaceCheckSummary(
+                    BigDecimal("0.97"),
+                    BigDecimal("0.99"),
+                    BigDecimal("0.81"),
+                    BigDecimal("0.02"),
+                    "facereader-2026.11",
+                    "1.0.0",
+                ),
+            )
+        }
+    }
+}
+
+@SpringBootTest(properties = ["management.server.port=", "management.tracing.enabled=false", "payment-request.signing.provider=test"])
+@AutoConfigureMockMvc
+class ApplicationTest(
+    @Autowired val mvc: MockMvc,
+    @Autowired val jdbc: JdbcClient,
+    @Autowired val clock: TestClock,
+    @Autowired val trust: ScriptedTrustEngine,
+) {
+    companion object {
+        val linkKey = TestKeys.signer("link-test-1")
+
+        @JvmStatic
+        @DynamicPropertySource
+        fun props(r: DynamicPropertyRegistry) {
+            LocalPostgres.register(r, "payment_request_test")
+            r.add("payment-request.merchants-file") {
+                File(System.getProperty("facepal.root") ?: "../..", "sim/seed/data/merchants.yaml").path
+            }
+        }
+    }
+
+    @TestConfiguration
+    class Fakes {
+        @Bean
+        @Primary
+        fun testClock() = TestClock(Instant.parse("2026-12-09T17:41:55.123Z"))
+
+        @Bean
+        @Primary
+        fun scriptedTrust() = ScriptedTrustEngine()
+
+        @Bean
+        fun testLinkKey(): JwsSigner = linkKey
+
+        @Bean
+        fun testPublicKeys() = PublicKeys { listOf(linkKey.publicJwk) }
+    }
+
+    private val mapper = ObjectMapper()
+
+    @BeforeEach
+    fun reset() {
+        clock.now = Instant.parse("2026-12-09T17:41:55.123Z")
+        trust.calls.clear()
+        trust.answer = { ScriptedTrustEngine.accept(it) }
+    }
+
+    private val createBody =
+        """{"merchant_id":"mer_001","terminal_id":"term_001_01","amount":"87.50","currency":"ILS",""" +
+            """"order_reference":"ORD-1","channel":"pos_nfc_qr"}"""
+
+    private fun create(body: String = createBody, tenant: String = "sbka", key: String = "create-" + System.nanoTime()) =
+        mvc.post("/v1/payment-requests") {
+            header("X-FacePal-Tenant", tenant)
+            header("Idempotency-Key", key)
+            contentType = MediaType.APPLICATION_JSON
+            content = body
+        }
+
+    private fun json(r: ResultActionsDsl): JsonNode = mapper.readTree(r.andReturn().response.contentAsString)
+
+    private fun newRequest(): JsonNode = json(create().andExpect { status { isCreated() } })
+
+    private fun approve(id: String, tenant: String = "sbkc", key: String = "approve-" + System.nanoTime()) =
+        mvc.post("/v1/payment-requests/$id/approval") {
+            header("X-FacePal-Tenant", tenant)
+            header("Idempotency-Key", key)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"approval_jws":"a.b.c","liveness_evidence":"e30"}"""
+        }
+
+    private fun events(type: String, aggregate: String) = jdbc
+        .sql("SELECT count(*) FROM outbox WHERE event_type = :t AND aggregate_id = :a")
+        .param("t", type)
+        .param("a", aggregate)
+        .query(Long::class.java)
+        .single()
+
+    @Test
+    fun `a POS creates a request for 120 seconds with a signed link for NFC and QR and an event`() {
+        val r = create().andExpect {
+            status { isCreated() }
+            header { string("Location", org.hamcrest.Matchers.startsWith("/v1/payment-requests/rq_")) }
+            jsonPath("$.status") { value("CREATED") }
+            jsonPath("$.merchant.name") { value("Sandbox Corner Grocery Ramallah") }
+            jsonPath("$.created_at") { value("2026-12-09T17:41:55.123Z") }
+            jsonPath("$.expires_at") { value("2026-12-09T17:43:55.123Z") }
+        }
+        val body = json(r)
+        val id = body["id"].asText()
+        assertEquals("pay_" + id.removePrefix("rq_"), body["payment_id"].asText())
+        val url = body["link"]["url"].asText()
+        assertTrue(url.startsWith("https://pay.facepal.example/r/$id?sig="), url)
+        assertEquals(url, body["qr_payload"].asText())
+        assertEquals(url, body["ndef_uri"].asText())
+
+        // The app checks the link with FacePal's published key before any payment screen opens.
+        val jwks = json(mvc.get("/.well-known/jwks.json").andExpect { status { isOk() } })
+        assertFalse(jwks.toString().contains("\"d\""), "a private key part was published")
+        val key = com.nimbusds.jose.jwk.JWKSet.parse(jwks.toString()).keys.single().toECKey()
+        val link = StrictJws.parse(body["link"]["jws"].asText(), "facepal-link+jws")
+        assertTrue(link.isSignedBy(key.toECPublicKey()))
+        val claims = mapper.readTree(link.payload)
+        assertEquals(id, claims["request_id"].asText())
+        assertEquals("87.50", claims["amount"].asText())
+        assertEquals("term_001_01", claims["terminal_id"].asText())
+        assertEquals("sbka", claims["tenant_id"].asText())
+        assertEquals(claims["iat"].asLong() + 120, claims["exp"].asLong())
+        assertEquals(1, events("PAYMENT_CREATED", body["payment_id"].asText()))
+    }
+
+    @Test
+    fun `a repeated create returns the first request, a different body with the same key is a conflict`() {
+        val first = json(create(key = "pos-04-0001"))
+        val again = json(create(key = "pos-04-0001").andExpect { status { isCreated() } })
+        assertEquals(first, again)
+        create(body = createBody.replace("87.50", "88.00"), key = "pos-04-0001").andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("IDEMPOTENCY_CONFLICT") }
+        }
+    }
+
+    @Test
+    fun `requests that break the contract or the merchant's set-up are refused`() {
+        create(tenant = "sbkb").andExpect { jsonPath("$.code") { value("MERCHANT_NOT_IN_TENANT") } }
+        create(body = createBody.replace("term_001_01", "term_002_01")).andExpect {
+            status { isUnprocessableEntity() }
+            jsonPath("$.code") { value("TERMINAL_UNKNOWN") }
+        }
+        create(body = createBody.replace("mer_001", "mer_999")).andExpect { jsonPath("$.code") { value("MERCHANT_UNKNOWN") } }
+        for (bad in listOf(
+            "\"87.50\"" to "87.5",
+            "\"87.50\"" to "\"87.5\"",
+            "\"ILS\"" to "\"ils\"",
+            "\"87.50\"" to "\"0.00\"",
+            "\"pos_nfc_qr\"" to "\"fax\"",
+        )) {
+            create(body = createBody.replace(bad.first, bad.second)).andExpect { status { is4xxClientError() } }
+        }
+        create(body = createBody.replace("}", ""","face_image":"x"}""")).andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("INVALID_REQUEST") }
+        }
+        mvc
+            .post("/v1/payment-requests") {
+                header("X-FacePal-Tenant", "sbka")
+                contentType = MediaType.APPLICATION_JSON
+                content = createBody
+            }.andExpect { jsonPath("$.code") { value("IDEMPOTENCY_KEY_REQUIRED") } }
+    }
+
+    @Test
+    fun `the customer's phone, at another bank, reads what it will sign, until the request expires`() {
+        val id = newRequest()["id"].asText()
+        mvc.get("/v1/payment-requests/$id") { header("X-FacePal-Tenant", "sbkc") }.andExpect {
+            status { isOk() }
+            jsonPath("$.tenant_id") { value("sbka") }
+            jsonPath("$.amount") { value("87.50") }
+            jsonPath("$.nonce") { value(org.hamcrest.Matchers.matchesPattern("^[A-Za-z0-9_-]{22}$")) }
+            jsonPath("$.issued_at") { value("2026-12-09T17:41:55.123Z") }
+            jsonPath("$.link") { doesNotExist() }
+        }
+        mvc.get("/v1/payment-requests/rq_01JF8Q2K9D4X7M5N3P2R6S8T0A").andExpect { status { isNotFound() } }
+        mvc.get("/v1/payment-requests/not-an-id").andExpect { status { isNotFound() } }
+        clock.now = clock.now.plus(Duration.ofSeconds(121))
+        mvc.get("/v1/payment-requests/$id").andExpect {
+            status { isGone() }
+            jsonPath("$.code") { value("EXPIRED") }
+        }
+    }
+
+    @Test
+    fun `an accepted approval authorises the payment once and a repeat gets the same answer`() {
+        val req = newRequest()
+        val id = req["id"].asText()
+        val payment = req["payment_id"].asText()
+        approve(id, key = "phone-1").andExpect {
+            status { isAccepted() }
+            jsonPath("$.id") { value(payment) }
+            jsonPath("$.status") { value("AUTHORISED") }
+            jsonPath("$.pos_result") { value("PENDING") }
+        }
+        val asked = trust.calls.single()
+        assertEquals("sbkc", asked.payerTenantId)
+        assertEquals("87.50", asked.request.amount)
+        assertEquals("term_001_01", asked.request.terminalId)
+        assertEquals(Instant.parse("2026-12-09T17:41:55.123Z"), asked.request.issuedAt)
+
+        approve(id, key = "phone-1").andExpect { status { isAccepted() } }
+        assertEquals(1, trust.calls.size, "a repeat must not be verified again")
+        approve(id, key = "phone-2").andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("REQUEST_NOT_PENDING") }
+        }
+        assertEquals(1, events("APPROVAL_SIGNED", payment))
+        assertEquals(1, events("FACE_CHECK_COMPLETED", "dev_01JF8Q2K9D4X7M5N3P2R6S8T0B"))
+        val payloads = jdbc.sql("SELECT payload FROM outbox").query(String::class.java).list().joinToString()
+        assertFalse(payloads.contains("acct_tok"), "an account reference reached an event")
+        assertFalse(payloads.contains(asked.request.nonce), "the nonce reached an event")
+    }
+
+    @Test
+    fun `a refused approval answers with its code and leaves the request open`() {
+        val req = newRequest()
+        val id = req["id"].asText()
+        trust.answer = { VerificationResult("REFUSED", code = "FIELD_MISMATCH:amount") }
+        approve(id).andExpect {
+            status { isForbidden() }
+            content { contentType("application/problem+json") }
+            jsonPath("$.code") { value("FIELD_MISMATCH:amount") }
+        }
+        assertEquals(1, events("APPROVAL_REFUSED", req["payment_id"].asText()))
+        trust.answer = { ScriptedTrustEngine.accept(it) }
+        approve(id).andExpect { status { isAccepted() } }
+    }
+
+    @Test
+    fun `refusal codes map to the contract's statuses`() {
+        val expected = mapOf(
+            "APPROVAL_MALFORMED" to 400,
+            "SIGNATURE_INVALID" to 403,
+            "DEVICE_REVOKED" to 403,
+            "EVIDENCE_LIVENESS_LOW" to 403,
+            "REPLAY" to 409,
+        )
+        for ((code, status) in expected) {
+            val id = newRequest()["id"].asText()
+            trust.answer = { VerificationResult("REFUSED", code = code) }
+            approve(id).andExpect {
+                status { isEqualTo(status) }
+                jsonPath("$.code") { value(code) }
+            }
+        }
+    }
+
+    @Test
+    fun `an approval after 120 seconds is gone and the request expires`() {
+        val req = newRequest()
+        val id = req["id"].asText()
+        clock.now = clock.now.plusSeconds(125)
+        trust.answer = { VerificationResult("REFUSED", code = "EXPIRED") }
+        approve(id).andExpect {
+            status { isGone() }
+            jsonPath("$.code") { value("EXPIRED") }
+        }
+        assertEquals(1, events("PAYMENT_EXPIRED", req["payment_id"].asText()))
+    }
+
+    @Test
+    fun `if the trust engine cannot answer, nothing is remembered and the phone can retry`() {
+        val id = newRequest()["id"].asText()
+        trust.answer = { error("connection refused") }
+        approve(id, key = "phone-retry").andExpect {
+            status { isInternalServerError() }
+            jsonPath("$.code") { value("INTERNAL") }
+        }
+        trust.answer = { ScriptedTrustEngine.accept(it) }
+        approve(id, key = "phone-retry").andExpect { status { isAccepted() } }
+    }
+
+    @Test
+    fun `only the merchant's bank cancels, and an approval after a cancellation is refused`() {
+        val req = newRequest()
+        val id = req["id"].asText()
+        fun cancel(tenant: String) = mvc.post("/v1/payment-requests/$id/cancellations") {
+            header("X-FacePal-Tenant", tenant)
+            header("Idempotency-Key", "cancel-$tenant")
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"reason":"customer left"}"""
+        }
+        cancel("sbkc").andExpect { status { isNotFound() } }
+        cancel("sbka").andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("CANCELLED") }
+            jsonPath("$.pos_result") { value("CANCELLED") }
+            jsonPath("$.customer_message") { value("The shop cancelled this payment. No money was taken.") }
+        }
+        assertEquals(1, events("PAYMENT_CANCELLED", req["payment_id"].asText()))
+        approve(id).andExpect { jsonPath("$.code") { value("REQUEST_NOT_PENDING") } }
+        assertEquals("CANCELLED", trust.calls.single().request.status)
+    }
+}

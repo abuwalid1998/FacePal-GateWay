@@ -19,9 +19,8 @@ copy() { # copy a template without build output
 
 if [ "$lang" = go ]; then
   copy go-service
-  grep -rl 'go-service' "$dest" | xargs sed -i "s/go-service/$name/g"
+  grep -rl 'go-service' "$dest" | xargs sed -i -e "s|templates/go-service|services/$name|g" -e "s/go-service/$name/g"
   sed -i "s/^const serviceName = .*/const serviceName = \"$name\"/" "$dest/main.go"
-  sed -i "s|templates/go-service|services/$name|g" "$dest/Dockerfile"
 else
   copy kotlin-service
   src="$dest/src/main/kotlin/example/facepal"
@@ -29,9 +28,8 @@ else
   mv "$src/template" "$src/$pkg"
   mv "$test_src/template" "$test_src/$pkg"
   grep -rl 'example.facepal.template\|kotlin-service\|kotlin_service' "$dest" | xargs sed -i \
-    -e "s/example\.facepal\.template/example.facepal.$pkg/g" \
+    -e "s|templates/kotlin-service|services/$name|g" -e "s/example\.facepal\.template/example.facepal.$pkg/g" \
     -e "s/kotlin-service/$name/g" -e "s/kotlin_service/$snake/g"
-  sed -i "s|templates/kotlin-service|services/$name|g" "$dest/Dockerfile" "$dest/CLAUDE.md" 2>/dev/null || true
   printf '\ninclude(":services:%s")\nproject(":services:%s").projectDir = file("services/%s")\n' "$name" "$name" "$name" >> settings.gradle.kts
   printf "SELECT 'CREATE DATABASE %s' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '%s')\\\\gexec\n" "$snake" "$snake" \
     >> platform/local/ysql/init.sql

@@ -1,0 +1,25 @@
+# Deployment values for the trust engine; the base chart is platform/charts/facepal-service.
+# Stateless apart from the cell's Redis (replay store). No database, no outbox: the payment
+# request service writes the approval events (ADR-0014).
+name: trust-engine
+image:
+  repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/trust-engine
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # set by the release pipeline
+resources:
+  requests: { cpu: 250m, memory: 512Mi }
+  limits: { cpu: "2", memory: 1Gi }
+probes:
+  liveness: /actuator/health/liveness
+  readiness: /actuator/health/readiness
+metricsPath: /actuator/prometheus
+env:
+  REDIS_HOST: redis.data.svc.cluster.local
+  FPID_VAULT_URL: http://fpid-vault:8080
+  FACEPAL_TENANTS_DIR: /etc/facepal/tenants
+vault:
+  database: { enabled: false }
+networkPolicy:
+  # Only the payment request service in the same cell asks for verifications.
+  allowFromNamespaces: []
+  allowFromServices: [payment-request]
+  allowEgressTo: [{ namespace: data, port: 6379 }]

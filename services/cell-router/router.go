@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/abuwalid1998/facepal-gateway/libs/go/httpkit"
@@ -17,9 +18,14 @@ import (
 
 // Config is everything the router needs; main.go builds it from files and the environment.
 type Config struct {
-	Tenants     []tenants.Tenant
-	Specs       map[string]*Spec    // by API name: payment-v1, merchant-v1, gateway-v1
-	Cells       map[string]*url.URL // cell name -> base URL of the cell's ingress
+	Tenants []tenants.Tenant
+	Specs   map[string]*Spec    // by API name: payment-v1, merchant-v1, gateway-v1
+	Cells   map[string]*url.URL // cell name -> base URL of the cell's ingress
+	// With ServiceHost set (e.g. "{service}.{cell}.svc.cluster.local:8080"), requests go
+	// straight to the service that Owners names for the operation, in the tenant's cell.
+	ServiceHost string
+	Owners      Owners
+	Transport   http.RoundTripper // optional, for tests
 	JWT         *JWTVerifier
 	Attestation AttestationVerifier
 	Now         func() time.Time
@@ -41,6 +47,8 @@ type router struct {
 	byClient  map[string]string
 	limiter   *Limiter
 	proxies   map[string]*httputil.ReverseProxy
+	mu        sync.Mutex
+	byHost    map[string]*httputil.ReverseProxy
 }
 
 type identity struct {
@@ -68,7 +76,11 @@ func NewRouter(cfg Config) (http.Handler, error) {
 		cfg.Attestation = RefuseAttestation{}
 	}
 	rt := &router{cfg: cfg, byID: map[string]tenants.Tenant{}, bySubject: map[string]string{},
-		byClient: map[string]string{}, limiter: NewLimiter(cfg.Tenants), proxies: map[string]*httputil.ReverseProxy{}}
+		byClient: map[string]string{}, limiter: NewLimiter(cfg.Tenants), proxies: map[string]*httputil.ReverseProxy{},
+		byHost: map[string]*httputil.ReverseProxy{}}
+	if cfg.ServiceHost != "" && cfg.Owners == nil {
+		return nil, errors.New("ServiceHost needs Owners")
+	}
 	for _, t := range cfg.Tenants {
 		if _, ok := cfg.Cells[t.Cell]; !ok {
 			return nil, fmt.Errorf("tenant %s is in cell %s, which has no address", t.ID, t.Cell)
@@ -82,13 +94,7 @@ func NewRouter(cfg Config) (http.Handler, error) {
 		}
 	}
 	for name, u := range cfg.Cells {
-		cell := name
-		p := httputil.NewSingleHostReverseProxy(u)
-		p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
-			cfg.Log.ErrorContext(r.Context(), "cell unreachable", "cell", cell, "error", err)
-			httpkit.Problem(w, http.StatusBadGateway, "CELL_UNAVAILABLE", "The tenant's cell did not answer; retry with the same Idempotency-Key.")
-		}
-		rt.proxies[cell] = p
+		rt.proxies[name] = rt.newProxy(u, name)
 	}
 	return httpkit.Chain(http.HandlerFunc(rt.serve), httpkit.Trace), nil
 }
@@ -116,6 +122,7 @@ func (rt *router) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cell := rt.byID[id.tenant].Cell
+	api := r.Header.Get("X-FacePal-API")
 	for _, h := range edgeOnlyHeaders {
 		r.Header.Del(h)
 	}
@@ -126,7 +133,52 @@ func (rt *router) serve(w http.ResponseWriter, r *http.Request) {
 	if op != nil {
 		r.Header.Set("X-FacePal-Operation", op.ID)
 	}
-	rt.proxies[cell].ServeHTTP(w, r)
+	if rt.cfg.ServiceHost == "" {
+		rt.proxies[cell].ServeHTTP(w, r)
+		return
+	}
+	svc := ""
+	if op != nil {
+		svc = rt.cfg.Owners.Service(api, op.ID)
+	}
+	p, err := rt.serviceProxy(rt.cfg.Cells[cell].Scheme, svc, cell)
+	if err != nil {
+		rt.cfg.Log.ErrorContext(r.Context(), "no service for operation", "api", api, "error", err)
+		httpkit.Problem(w, http.StatusNotFound, "OPERATION_UNKNOWN", "No service serves this operation.")
+		return
+	}
+	p.ServeHTTP(w, r)
+}
+
+func (rt *router) newProxy(u *url.URL, cell string) *httputil.ReverseProxy {
+	p := httputil.NewSingleHostReverseProxy(u)
+	if rt.cfg.Transport != nil {
+		p.Transport = rt.cfg.Transport
+	}
+	p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+		rt.cfg.Log.ErrorContext(r.Context(), "cell unreachable", "cell", cell, "host", u.Host, "error", err)
+		httpkit.Problem(w, http.StatusBadGateway, "CELL_UNAVAILABLE", "The tenant's cell did not answer; retry with the same Idempotency-Key.")
+	}
+	return p
+}
+
+// serviceProxy returns the (cached) proxy for one service in one cell.
+func (rt *router) serviceProxy(scheme, service, cell string) (*httputil.ReverseProxy, error) {
+	if service == "" {
+		return nil, errors.New("operation has no owner")
+	}
+	u, err := serviceURL(scheme, rt.cfg.ServiceHost, service, cell)
+	if err != nil {
+		return nil, err
+	}
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if p, ok := rt.byHost[u.Host]; ok {
+		return p, nil
+	}
+	p := rt.newProxy(u, cell)
+	rt.byHost[u.Host] = p
+	return p, nil
 }
 
 // admit runs the checks in a fixed order: route, identity, permission, tenant state, write

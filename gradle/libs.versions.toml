@@ -4,12 +4,16 @@ spring-boot = "3.4.5"
 spring-dependency-management = "1.1.7"
 nimbus-jose = "9.47"
 jqwik = "1.9.2"
+jazzer = "0.22.1"
 ktlint-gradle = "12.1.2"
 logstash-encoder = "8.0"
 flyway = "10.20.1"
+bouncycastle = "1.79"
 
 [libraries]
 nimbus-jose = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose" }
+bcpkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
+jazzer-junit = { module = "com.code-intelligence:jazzer-junit", version.ref = "jazzer" }
 jqwik = { module = "net.jqwik:jqwik", version.ref = "jqwik" }
 logstash-encoder = { module = "net.logstash.logback:logstash-logback-encoder", version.ref = "logstash-encoder" }
 

@@ -199,6 +199,16 @@ evidence hash. **Decision (ADR-0007)**: the approval is a compact JWS, `alg: ES2
 
 Signing keys are only reached through PKCS#11; services never handle raw private keys [DP].
 
+**Decisions (ADR-0014).** Payment requests live in a site-wide database so the payer's cell can
+read a request made in the merchant bank's cell; the device check's "same tenant" is the payer's
+bank. The nonce is claimed last, so a refused look does not use up the request. Further refusal
+codes: `FIELD_MISMATCH:source_account_ref` (not one of the customer's accounts),
+`FIELD_MISMATCH:device_id`, `FIELD_MISMATCH:key_id`, `FIELD_MISMATCH:step_up`,
+`EVIDENCE_HASH_MISMATCH`, `EVIDENCE_MALFORMED`, `EVIDENCE_ATTESTATION_FAILED`,
+`EVIDENCE_CAMERA_NOT_REAL`, `EVIDENCE_DEVICE_ROOTED`, `EVIDENCE_MATCH_LOW`,
+`EVIDENCE_LIVENESS_LOW`, `EVIDENCE_RPPG_LOW`, `EVIDENCE_DEEPFAKE_HIGH`. Thresholds are per bank
+in `tenants/<id>.yaml` (`face_check`).
+
 ### 4.9 FPID vault, tenants and device registry
 
 FPID record [SO, FPID table]: random 128-bit FPID number; identity link to iDplus; bank account

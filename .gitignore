@@ -29,3 +29,6 @@ softhsm/tokens/
 # terraform working files (modules carry no lock file; live stacks generate backend/provider)
 .terraform.lock.hcl
 .terragrunt-cache/
+
+# Jazzer working corpus (saved regression inputs live under src/test/resources)
+.cifuzz-corpus/
