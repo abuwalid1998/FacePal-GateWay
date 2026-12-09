@@ -1,6 +1,6 @@
 # Stage C: Contracts
 
-Status: Not started
+Status: Built, awaiting human review
 
 Goal: Every interface written down before anyone builds it
 
@@ -10,13 +10,13 @@ Build: OpenAPI 3.1 for the payment API v1 (payment requests, approvals, results,
 
 Tasks:
 
-- [ ] C.1 payment-v1.yaml
-- [ ] C.2 merchant-v1.yaml
-- [ ] C.3 gateway-v1.yaml from the BRD
-- [ ] C.4 Avro event schemas
-- [ ] C.5 challenge.schema.json
-- [ ] C.6 ISO 20022 mapping notes and samples
-- [ ] C.7 Spectral lint, oasdiff breaking-change check, Prism mocks in CI
+- [x] C.1 payment-v1.yaml
+- [x] C.2 merchant-v1.yaml
+- [x] C.3 gateway-v1.yaml from the BRD
+- [x] C.4 Avro event schemas
+- [x] C.5 challenge.schema.json
+- [x] C.6 ISO 20022 mapping notes and samples
+- [x] C.7 Spectral lint, oasdiff breaking-change check, Prism mocks in CI
 
 Agent prompt:
 
@@ -26,12 +26,22 @@ Read docs/design/ sections 4.10 and the BRD gateway contract. Write contracts/op
 
 Done when:
 
-- [ ] Contract linting passes
-- [ ] mock servers answer every endpoint
-- [ ] a breaking change fails CI
+- [x] Contract linting passes
+- [x] mock servers answer every endpoint
+- [x] a breaking change fails CI
 
 Human review: Solution architect, security lead for the challenge format
 
 What was built and what changed from the plan:
 
-_Filled in when the stage is done._
+- Spectral (`contracts/.spectral.yaml`, FacePal rules added) passes with no warnings.
+- `scripts/mock_check.py` starts Prism for each spec: 61 of 62 operations answer; the SSE
+  stream cannot be mocked by Prism.
+- oasdiff fails on a breaking change (verified locally: a newly required request field gives
+  `request-property-became-required`, exit 1). In CI this runs against the base branch.
+- `contracts/contracts_test.go` adds checks Spectral cannot express: refs resolve, shared
+  schemas identical, challenge refusals (ten mutations), Avro parses, every BRD event has a
+  schema.
+- Added `liveness-evidence.schema.json` (not in the plan) because the challenge signs its hash.
+- Generated clients are not built yet: `merchant-v1` clients for npm, PyPI and Maven come with
+  stage M. Decision record: ADR-0008.

@@ -1,0 +1,190 @@
+{
+  "type": "record",
+  "name": "PaymentEvent",
+  "namespace": "example.facepal.events",
+  "doc": "Payment lifecycle. Backward-compatible changes only (schema registry).",
+  "fields": [
+    {
+      "name": "id",
+      "type": "string",
+      "doc": "Event ID, evt_ prefix."
+    },
+    {
+      "name": "occurred_at",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "UTC."
+    },
+    {
+      "name": "tenant_id",
+      "type": "string",
+      "doc": "Bank tenant; the Kafka key is the account partition key, not this."
+    },
+    {
+      "name": "traceparent",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "W3C trace context."
+    },
+    {
+      "name": "type",
+      "type": {
+        "type": "enum",
+        "name": "PaymentEventType",
+        "symbols": [
+          "PAYMENT_CREATED",
+          "PAYMENT_HELD",
+          "PAYMENT_HOLD_DECIDED",
+          "PAYMENT_SUBMITTED_TO_BANK",
+          "PAYMENT_BLOCKED",
+          "PAYMENT_EXPIRED",
+          "PAYMENT_CANCELLED",
+          "PAYMENT_FINAL"
+        ]
+      },
+      "doc": "Event type; wire names: payment.created, payment.held, payment.hold_decided, payment.submitted_to_bank, payment.blocked, payment.expired, payment.cancelled, payment.final."
+    },
+    {
+      "name": "payment_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "pay_ prefixed ID."
+    },
+    {
+      "name": "end_to_end_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "iBURAQ end-to-end ID."
+    },
+    {
+      "name": "station",
+      "type": [
+        "null",
+        {
+          "type": "enum",
+          "name": "Station",
+          "symbols": [
+            "customer_phone",
+            "gateway",
+            "bank",
+            "iburaq",
+            "merchant",
+            "settled"
+          ]
+        }
+      ],
+      "default": null,
+      "doc": "Journey station (BRD)."
+    },
+    {
+      "name": "duration_ms",
+      "type": [
+        "null",
+        "long"
+      ],
+      "default": null,
+      "doc": "Time spent at the station."
+    },
+    {
+      "name": "amount",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Decimal string, two fraction digits. Never a float."
+    },
+    {
+      "name": "currency",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "ISO 4217."
+    },
+    {
+      "name": "request_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "rq_ prefixed request ID."
+    },
+    {
+      "name": "status",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Payment state after the event (solution design 4.5)."
+    },
+    {
+      "name": "merchant_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Merchant."
+    },
+    {
+      "name": "terminal_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Terminal."
+    },
+    {
+      "name": "channel",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "pos_nfc_qr, pos_push or online."
+    },
+    {
+      "name": "reason_code",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Why blocked, declined or decided."
+    },
+    {
+      "name": "hold_decision",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "release or decline, for payment.hold_decided."
+    },
+    {
+      "name": "fee",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "FacePal fee, for payment.final."
+    }
+  ]
+}

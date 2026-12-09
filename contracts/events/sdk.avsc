@@ -1,0 +1,56 @@
+{
+  "type": "record",
+  "name": "SdkEvent",
+  "namespace": "example.facepal.events",
+  "doc": "A device confirms new SDK settings. Backward-compatible changes only (schema registry).",
+  "fields": [
+    {
+      "name": "id",
+      "type": "string",
+      "doc": "Event ID, evt_ prefix."
+    },
+    {
+      "name": "occurred_at",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "UTC."
+    },
+    {
+      "name": "tenant_id",
+      "type": "string",
+      "doc": "Bank tenant; the Kafka key is the account partition key, not this."
+    },
+    {
+      "name": "traceparent",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "W3C trace context."
+    },
+    {
+      "name": "type",
+      "type": {
+        "type": "enum",
+        "name": "SdkEventType",
+        "symbols": [
+          "SDK_SETTINGS_APPLIED"
+        ]
+      },
+      "doc": "Event type; wire names: sdk.settings_applied."
+    },
+    {
+      "name": "device_id",
+      "type": "string",
+      "doc": "Device."
+    },
+    {
+      "name": "settings_version",
+      "type": "int",
+      "doc": "Applied settings version."
+    }
+  ]
+}

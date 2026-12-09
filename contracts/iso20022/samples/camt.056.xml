@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.056.001.08">
+  <FIToFIPmtCxlReq>
+    <Assgnmt>
+      <Id>RCL-20261209-0001</Id>
+      <CreDtTm>2026-12-10T09:00:00Z</CreDtTm>
+    </Assgnmt>
+    <Undrlyg>
+      <TxInf>
+        <OrgnlEndToEndId>FPL20261209174206A7</OrgnlEndToEndId>
+        <OrgnlTxId>pay_01JF8Q2K9D4X7M5N3P2R6S8T0A</OrgnlTxId>
+        <OrgnlIntrBkSttlmAmt Ccy="ILS">87.50</OrgnlIntrBkSttlmAmt>
+        <CxlRsnInf><Rsn><Cd>DUPL</Cd></Rsn></CxlRsnInf>
+      </TxInf>
+    </Undrlyg>
+  </FIToFIPmtCxlReq>
+</Document>

@@ -1,0 +1,10 @@
+{
+  "check_id": "fc_01JF8Q2M7Y3N",
+  "scores": { "match": 0.97, "liveness": 0.99, "rppg": 0.91, "deepfake": 0.02 },
+  "camera_integrity": "real",
+  "attestation": "passed",
+  "model_version": "facereader-0.1.0-mock",
+  "sdk_version": "1.0.0",
+  "device": { "model": "Pixel 8", "os_version": "15", "rooted": false },
+  "durations_ms": { "capture": 400, "geometry": 90, "rppg": 950, "deepfake": 210, "match": 60, "signing": 40 }
+}

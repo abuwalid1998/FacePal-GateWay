@@ -41,4 +41,4 @@ RUN set -eux; cd /tmp; \
     unzip vault_${VAULT_VERSION}_linux_amd64.zip -d /usr/local/bin; \
     chmod +x /usr/local/bin/*; rm -f /tmp/*.zip
 
-RUN GOBIN=/usr/local/bin go install github.com/oasdiff/oasdiff@v${OASDIFF_VERSION}
+RUN GOBIN=/usr/local/bin go install github.com/tufin/oasdiff@v${OASDIFF_VERSION}

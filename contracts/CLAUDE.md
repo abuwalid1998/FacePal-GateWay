@@ -1,0 +1,15 @@
+# contracts/ (red zone: solution architect; security lead for the challenge)
+
+Every interface is written here before anyone builds it. Services may not invent an API.
+
+- `openapi/`: payment-v1 (phones, POS, bank connectors), merchant-v1, gateway-v1 (dashboard).
+- `challenge.schema.json`: the signed approval payload (ADR-0007). Changing it changes what
+  the phone signs: security review required.
+- `liveness-evidence.schema.json`: scores only, never images.
+- `events/`: Avro, backward-compatible changes only.
+- `iso20022/`: mapping notes and samples used by `libs/go/iso20022` and the simulators.
+
+Commands: `./scripts/contracts.sh lint|test|mock-check|breaking origin/main|mock <spec>`.
+
+Rules: every change comes with an ADR in docs/adr/; no breaking change inside v1; money is a
+decimal string; every write has an Idempotency-Key; no field for face data or card numbers.

@@ -1,0 +1,309 @@
+// Package contracts checks the rules every FacePal contract must keep (CLAUDE.md and
+// docs/design/solution-design.md 4.10). Run with `make test-contracts`.
+package contracts
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/hamba/avro/v2"
+	"github.com/santhosh-tekuri/jsonschema/v6"
+	"gopkg.in/yaml.v3"
+)
+
+var specs = []string{"openapi/payment-v1.yaml", "openapi/merchant-v1.yaml", "openapi/gateway-v1.yaml"}
+
+func load(t *testing.T, path string) map[string]any {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := yaml.Unmarshal(b, &doc); err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	return doc
+}
+
+// lookup resolves a local JSON pointer such as #/components/schemas/Money.
+func lookup(doc map[string]any, ref string) (any, bool) {
+	if !strings.HasPrefix(ref, "#/") {
+		return nil, false
+	}
+	var cur any = doc
+	for _, part := range strings.Split(strings.TrimPrefix(ref, "#/"), "/") {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		cur, ok = m[strings.ReplaceAll(strings.ReplaceAll(part, "~1", "/"), "~0", "~")]
+		if !ok {
+			return nil, false
+		}
+	}
+	return cur, true
+}
+
+func walk(v any, path string, fn func(path string, m map[string]any)) {
+	switch x := v.(type) {
+	case map[string]any:
+		fn(path, x)
+		for k, c := range x {
+			walk(c, path+"/"+k, fn)
+		}
+	case []any:
+		for i, c := range x {
+			walk(c, path+"/"+string(rune('0'+i%10)), fn)
+		}
+	}
+}
+
+func TestEveryRefResolves(t *testing.T) {
+	for _, s := range specs {
+		doc := load(t, s)
+		walk(doc, "", func(p string, m map[string]any) {
+			if ref, ok := m["$ref"].(string); ok {
+				if _, found := lookup(doc, ref); !found {
+					t.Errorf("%s%s: unresolved $ref %s", s, p, ref)
+				}
+			}
+		})
+	}
+}
+
+func TestEveryWriteTakesAnIdempotencyKey(t *testing.T) {
+	for _, s := range specs {
+		doc := load(t, s)
+		paths, _ := doc["paths"].(map[string]any)
+		for p, item := range paths {
+			for method, op := range item.(map[string]any) {
+				if method != "post" && method != "put" && method != "patch" {
+					continue
+				}
+				found := false
+				params, _ := op.(map[string]any)["parameters"].([]any)
+				for _, prm := range params {
+					pm := prm.(map[string]any)
+					if ref, ok := pm["$ref"].(string); ok {
+						r, _ := lookup(doc, ref)
+						pm = r.(map[string]any)
+					}
+					if pm["name"] == "Idempotency-Key" && pm["in"] == "header" && pm["required"] == true {
+						found = true
+					}
+				}
+				if !found {
+					t.Errorf("%s %s %s: no required Idempotency-Key header", s, strings.ToUpper(method), p)
+				}
+			}
+		}
+	}
+}
+
+var moneyField = regexp.MustCompile(`^(amount|fee|per_payment|per_day|value)$`)
+
+func TestMoneyIsNeverANumber(t *testing.T) {
+	for _, s := range specs {
+		doc := load(t, s)
+		walk(doc, "", func(p string, m map[string]any) {
+			props, ok := m["properties"].(map[string]any)
+			if !ok {
+				return
+			}
+			for name, schema := range props {
+				if !moneyField.MatchString(name) {
+					continue
+				}
+				sm, _ := schema.(map[string]any)
+				if ref, ok := sm["$ref"].(string); ok {
+					if !strings.HasSuffix(ref, "/Amount") {
+						t.Errorf("%s%s/%s: money must reference Amount, got %s", s, p, name, ref)
+					}
+					continue
+				}
+				if sm["type"] != "string" {
+					t.Errorf("%s%s/%s: money must be a string, got %v", s, p, name, sm["type"])
+				}
+			}
+		})
+	}
+}
+
+// Face images, templates, embeddings and card numbers never reach a server (CLAUDE.md).
+var forbidden = regexp.MustCompile(`(?i)^(face_?image|face_?template|template|selfie|embedding|photo|image|card_?number|pan|cvv|cvc|expiry_?date)$`)
+
+func TestNoFaceOrCardFieldsAnywhere(t *testing.T) {
+	check := func(file string, doc any) {
+		walk(doc, "", func(p string, m map[string]any) {
+			if props, ok := m["properties"].(map[string]any); ok {
+				for name := range props {
+					if forbidden.MatchString(name) {
+						t.Errorf("%s%s: forbidden field %q", file, p, name)
+					}
+				}
+			}
+			if name, ok := m["name"].(string); ok && forbidden.MatchString(name) {
+				t.Errorf("%s%s: forbidden field %q", file, p, name)
+			}
+		})
+	}
+	for _, s := range specs {
+		check(s, load(t, s))
+	}
+	files, _ := filepath.Glob("events/*.avsc")
+	files = append(files, "challenge.schema.json", "liveness-evidence.schema.json")
+	for _, f := range files {
+		b, _ := os.ReadFile(f)
+		var doc any
+		if err := json.Unmarshal(b, &doc); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		check(f, doc)
+		if fields, ok := doc.(map[string]any)["fields"].([]any); ok {
+			for _, fl := range fields {
+				if n := fl.(map[string]any)["name"].(string); forbidden.MatchString(n) {
+					t.Errorf("%s: forbidden field %q", f, n)
+				}
+			}
+		}
+	}
+}
+
+func TestSharedSchemasAreIdentical(t *testing.T) {
+	var docs []map[string]any
+	for _, s := range specs {
+		docs = append(docs, load(t, s))
+	}
+	for _, name := range []string{"Amount", "Currency", "Problem"} {
+		first, _ := lookup(docs[0], "#/components/schemas/"+name)
+		for i, d := range docs[1:] {
+			other, _ := lookup(d, "#/components/schemas/"+name)
+			if !reflect.DeepEqual(first, other) {
+				t.Errorf("schema %s differs between %s and %s", name, specs[0], specs[i+1])
+			}
+		}
+	}
+}
+
+func compile(t *testing.T, file string) *jsonschema.Schema {
+	t.Helper()
+	c := jsonschema.NewCompiler()
+	c.AssertFormat()
+	s, err := c.Compile(file)
+	if err != nil {
+		t.Fatalf("%s: %v", file, err)
+	}
+	return s
+}
+
+func loadJSON(t *testing.T, file string) any {
+	t.Helper()
+	f, err := os.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	v, err := jsonschema.UnmarshalJSON(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestChallengeSchema(t *testing.T) {
+	s := compile(t, "challenge.schema.json")
+	valid := loadJSON(t, "examples/challenge.valid.json")
+	if err := s.Validate(valid); err != nil {
+		t.Fatalf("valid example refused: %v", err)
+	}
+	mutations := map[string]func(m map[string]any){
+		"amount as number":        func(m map[string]any) { m["amount"] = 87.5 },
+		"amount without decimals": func(m map[string]any) { m["amount"] = "87" },
+		"lowercase currency":      func(m map[string]any) { m["currency"] = "ils" },
+		"short nonce":             func(m map[string]any) { m["nonce"] = "abc" },
+		"missing terminal":        func(m map[string]any) { delete(m, "terminal_id") },
+		"missing evidence hash":   func(m map[string]any) { delete(m, "liveness_evidence_sha256") },
+		"extra face field":        func(m map[string]any) { m["face_template"] = "x" },
+		"bad request id":          func(m map[string]any) { m["request_id"] = "pay_123" },
+		"unknown version":         func(m map[string]any) { m["ver"] = 2 },
+		"bad timestamp":           func(m map[string]any) { m["signed_at"] = "yesterday" },
+	}
+	for name, mutate := range mutations {
+		b, _ := json.Marshal(valid)
+		var m map[string]any
+		_ = json.Unmarshal(b, &m)
+		mutate(m)
+		if err := s.Validate(m); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestLivenessEvidenceSchema(t *testing.T) {
+	s := compile(t, "liveness-evidence.schema.json")
+	if err := s.Validate(loadJSON(t, "examples/liveness-evidence.valid.json")); err != nil {
+		t.Fatalf("valid example refused: %v", err)
+	}
+}
+
+func TestAvroSchemasParse(t *testing.T) {
+	files, _ := filepath.Glob("events/*.avsc")
+	if len(files) < 10 {
+		t.Fatalf("expected at least ten event families, found %d", len(files))
+	}
+	for _, f := range files {
+		b, _ := os.ReadFile(f)
+		if _, err := avro.Parse(string(b)); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
+	}
+}
+
+// Every event named in the BRD gateway contract has a schema.
+func TestEveryBrdEventHasASchema(t *testing.T) {
+	brd := []string{
+		"payment.created", "face_check.started", "face_check.completed", "approval.signed", "risk.scored",
+		"payment.held", "payment.hold_decided", "payment.submitted_to_bank", "bank.accepted", "bank.rejected",
+		"iburaq.sent", "iburaq.accepted", "iburaq.rejected", "iburaq.status_unknown", "merchant.credited",
+		"merchant.notified", "payment.final", "payment.blocked", "exception.raised", "exception.updated",
+		"recall.requested", "recall.answered", "refund.created", "fraud.alert_raised", "fraud.case_updated",
+		"integration.status_changed", "sdk.settings_applied",
+	}
+	have := map[string]bool{}
+	files, _ := filepath.Glob("events/*.avsc")
+	for _, f := range files {
+		b, _ := os.ReadFile(f)
+		var doc struct {
+			Fields []struct {
+				Name string `json:"name"`
+				Type any    `json:"type"`
+			} `json:"fields"`
+		}
+		_ = json.Unmarshal(b, &doc)
+		for _, fl := range doc.Fields {
+			if fl.Name != "type" {
+				continue
+			}
+			for _, sym := range fl.Type.(map[string]any)["symbols"].([]any) {
+				have[sym.(string)] = true
+			}
+		}
+	}
+	var missing []string
+	for _, e := range brd {
+		if !have[strings.ToUpper(strings.ReplaceAll(e, ".", "_"))] {
+			missing = append(missing, e)
+		}
+	}
+	sort.Strings(missing)
+	if len(missing) > 0 {
+		t.Fatalf("events without a schema: %v", missing)
+	}
+}

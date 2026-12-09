@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.028.001.03">
+  <FIToFIPmtStsReq>
+    <GrpHdr>
+      <MsgId>MSG-BANKA-20261209-000002</MsgId>
+      <CreDtTm>2026-12-09T17:42:16Z</CreDtTm>
+    </GrpHdr>
+    <TxInf>
+      <OrgnlEndToEndId>FPL20261209174206A7</OrgnlEndToEndId>
+      <OrgnlTxId>pay_01JF8Q2K9D4X7M5N3P2R6S8T0A</OrgnlTxId>
+    </TxInf>
+  </FIToFIPmtStsReq>
+</Document>

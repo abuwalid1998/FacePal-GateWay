@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.facepal.example/liveness-evidence.schema.json",
+  "title": "FacePal liveness evidence record",
+  "description": "Scores and context from the on-phone face check (BRD 'What a face check record shows'). Never an image, template or embedding. Sent as base64url bytes beside the approval; the challenge carries its SHA-256.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["check_id", "scores", "camera_integrity", "attestation", "model_version", "sdk_version", "device", "durations_ms"],
+  "properties": {
+    "check_id": { "type": "string", "maxLength": 40 },
+    "scores": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["match", "liveness", "rppg", "deepfake"],
+      "properties": {
+        "match": { "type": "number", "minimum": 0, "maximum": 1, "description": "Similarity to the on-phone template; higher is a closer match." },
+        "liveness": { "type": "number", "minimum": 0, "maximum": 1, "description": "Probability of a live person; higher is better." },
+        "rppg": { "type": "number", "minimum": 0, "maximum": 1, "description": "Pulse signal quality; higher is better." },
+        "deepfake": { "type": "number", "minimum": 0, "maximum": 1, "description": "Probability the video is generated or replayed; lower is better." }
+      }
+    },
+    "camera_integrity": { "enum": ["real", "virtual", "unknown"] },
+    "attestation": { "enum": ["passed", "failed", "not_available"] },
+    "model_version": { "type": "string", "maxLength": 40 },
+    "sdk_version": { "type": "string", "maxLength": 20 },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model", "os_version", "rooted"],
+      "properties": {
+        "model": { "type": "string", "maxLength": 64 },
+        "os_version": { "type": "string", "maxLength": 20 },
+        "rooted": { "type": "boolean" }
+      }
+    },
+    "durations_ms": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "capture": { "type": "integer", "minimum": 0 },
+        "geometry": { "type": "integer", "minimum": 0 },
+        "rppg": { "type": "integer", "minimum": 0 },
+        "deepfake": { "type": "integer", "minimum": 0 },
+        "match": { "type": "integer", "minimum": 0 },
+        "signing": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

@@ -1,0 +1,54 @@
+# Spectral ruleset for FacePal contracts (stage C). Extends the OpenAPI recommended rules with
+# FacePal's own: money as strings, Idempotency-Key on writes, RFC 9457 errors, no face data.
+extends: [["spectral:oas", recommended]]
+rules:
+  facepal-money-is-string:
+    description: Money is a decimal string plus an ISO 4217 code, never a number.
+    severity: error
+    given: "$..properties[?(@property == 'amount' || @property == 'fee' || @property == 'per_payment' || @property == 'per_day')]"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          anyOf:
+            - required: ["$ref"]
+            - properties: { type: { const: string } }
+              required: [type]
+  facepal-write-needs-idempotency-key:
+    description: Every POST, PUT and PATCH carries an Idempotency-Key header.
+    severity: error
+    given: "$.paths[*][post,put,patch].parameters"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          type: array
+          contains:
+            anyOf:
+              - properties: { $ref: { pattern: "IdempotencyKey$" } }
+                required: ["$ref"]
+              - properties: { name: { const: Idempotency-Key } }
+                required: [name]
+  facepal-errors-are-problem-details:
+    description: Error responses use application/problem+json (RFC 9457).
+    severity: error
+    given: "$.paths[*][*].responses[?(@property >= '400' && @property < '600')].content"
+    then:
+      field: application/problem+json
+      function: truthy
+  facepal-no-face-data:
+    description: No server API has a field for face images, templates or embeddings, or card numbers.
+    severity: error
+    given: "$..properties"
+    then:
+      field: "@key"
+      function: pattern
+      functionOptions:
+        notMatch: "/^(face_?image|face_?template|template|selfie|embedding|photo|image|card_?number|pan|cvv|cvc)$/i"
+  facepal-operation-id-camel-case:
+    description: operationId is lowerCamelCase.
+    severity: warn
+    given: "$.paths[*][*].operationId"
+    then:
+      function: casing
+      functionOptions: { type: camel }

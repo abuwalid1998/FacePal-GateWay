@@ -1,0 +1,220 @@
+{
+  "type": "record",
+  "name": "FaceCheckEvent",
+  "namespace": "example.facepal.events",
+  "doc": "Face check on the phone: scores only, never images. Backward-compatible changes only (schema registry).",
+  "fields": [
+    {
+      "name": "id",
+      "type": "string",
+      "doc": "Event ID, evt_ prefix."
+    },
+    {
+      "name": "occurred_at",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "UTC."
+    },
+    {
+      "name": "tenant_id",
+      "type": "string",
+      "doc": "Bank tenant; the Kafka key is the account partition key, not this."
+    },
+    {
+      "name": "traceparent",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "W3C trace context."
+    },
+    {
+      "name": "type",
+      "type": {
+        "type": "enum",
+        "name": "FaceCheckEventType",
+        "symbols": [
+          "FACE_CHECK_STARTED",
+          "FACE_CHECK_COMPLETED"
+        ]
+      },
+      "doc": "Event type; wire names: face_check.started, face_check.completed."
+    },
+    {
+      "name": "payment_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "pay_ prefixed ID."
+    },
+    {
+      "name": "end_to_end_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "iBURAQ end-to-end ID."
+    },
+    {
+      "name": "station",
+      "type": [
+        "null",
+        {
+          "type": "enum",
+          "name": "Station",
+          "symbols": [
+            "customer_phone",
+            "gateway",
+            "bank",
+            "iburaq",
+            "merchant",
+            "settled"
+          ]
+        }
+      ],
+      "default": null,
+      "doc": "Journey station (BRD)."
+    },
+    {
+      "name": "duration_ms",
+      "type": [
+        "null",
+        "long"
+      ],
+      "default": null,
+      "doc": "Time spent at the station."
+    },
+    {
+      "name": "amount",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Decimal string, two fraction digits. Never a float."
+    },
+    {
+      "name": "currency",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "ISO 4217."
+    },
+    {
+      "name": "check_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Face check ID."
+    },
+    {
+      "name": "device_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Device."
+    },
+    {
+      "name": "result",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "passed, failed or step_up."
+    },
+    {
+      "name": "fraud_type",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "FF-01 to FF-09 when an attack is detected."
+    },
+    {
+      "name": "match_score",
+      "type": [
+        "null",
+        "double"
+      ],
+      "default": null,
+      "doc": "0..1."
+    },
+    {
+      "name": "liveness_score",
+      "type": [
+        "null",
+        "double"
+      ],
+      "default": null,
+      "doc": "0..1."
+    },
+    {
+      "name": "rppg_score",
+      "type": [
+        "null",
+        "double"
+      ],
+      "default": null,
+      "doc": "0..1."
+    },
+    {
+      "name": "deepfake_score",
+      "type": [
+        "null",
+        "double"
+      ],
+      "default": null,
+      "doc": "0..1."
+    },
+    {
+      "name": "camera_integrity",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "real, virtual or unknown."
+    },
+    {
+      "name": "attestation",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "passed, failed or not_available."
+    },
+    {
+      "name": "sdk_version",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "SDK version."
+    },
+    {
+      "name": "model_version",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "FaceReader model version."
+    }
+  ]
+}

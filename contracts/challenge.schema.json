@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.facepal.example/challenge.schema.json",
+  "title": "FacePal signed approval challenge",
+  "description": "The payload of the phone's ES256 compact JWS (ADR-0007). Every field is signed; the trust engine refuses the approval if any differs from the stored payment request (docs/design/solution-design.md 4.8, customer journey 'What the signature covers'). Header: {\"alg\":\"ES256\",\"kid\":\"<key_id>\",\"typ\":\"facepal-approval+jws\"}.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ver", "request_id", "tenant_id", "amount", "currency", "merchant_id", "merchant_name",
+    "terminal_id", "source_account_ref", "nonce", "issued_at", "signed_at", "device_id",
+    "key_id", "liveness_evidence_sha256"
+  ],
+  "properties": {
+    "ver": { "const": 1, "description": "Challenge format version." },
+    "request_id": { "type": "string", "pattern": "^rq_[0-9A-HJKMNP-TV-Z]{26}$" },
+    "tenant_id": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "amount": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,11})\\.[0-9]{2}$", "description": "Decimal string; changing it breaks the signature." },
+    "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+    "merchant_id": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "merchant_name": { "type": "string", "minLength": 1, "maxLength": 140 },
+    "terminal_id": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "source_account_ref": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Token reference of the account the customer saw; bank A debits only this account." },
+    "nonce": { "type": "string", "pattern": "^[A-Za-z0-9_-]{22}$", "description": "128-bit gateway nonce, base64url; accepted once." },
+    "issued_at": { "type": "string", "format": "date-time", "description": "The request's issue time; the approval expires 120 seconds after it." },
+    "signed_at": { "type": "string", "format": "date-time", "description": "When the phone signed." },
+    "device_id": { "type": "string", "pattern": "^dev_[0-9A-HJKMNP-TV-Z]{26}$" },
+    "key_id": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Must equal the JWS header kid." },
+    "liveness_evidence_sha256": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$", "description": "Base64url SHA-256 of the exact liveness evidence bytes sent beside the JWS." },
+    "step_up": { "type": "boolean", "description": "True when this approval answers a step-up request (Medium risk band)." }
+  }
+}

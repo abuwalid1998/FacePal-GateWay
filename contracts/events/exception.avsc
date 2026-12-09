@@ -1,0 +1,140 @@
+{
+  "type": "record",
+  "name": "ExceptionEvent",
+  "namespace": "example.facepal.events",
+  "doc": "Exception lifecycle (EX-01 to EX-10). Backward-compatible changes only (schema registry).",
+  "fields": [
+    {
+      "name": "id",
+      "type": "string",
+      "doc": "Event ID, evt_ prefix."
+    },
+    {
+      "name": "occurred_at",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "UTC."
+    },
+    {
+      "name": "tenant_id",
+      "type": "string",
+      "doc": "Bank tenant; the Kafka key is the account partition key, not this."
+    },
+    {
+      "name": "traceparent",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "W3C trace context."
+    },
+    {
+      "name": "type",
+      "type": {
+        "type": "enum",
+        "name": "ExceptionEventType",
+        "symbols": [
+          "EXCEPTION_RAISED",
+          "EXCEPTION_UPDATED"
+        ]
+      },
+      "doc": "Event type; wire names: exception.raised, exception.updated."
+    },
+    {
+      "name": "payment_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "pay_ prefixed ID."
+    },
+    {
+      "name": "end_to_end_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "iBURAQ end-to-end ID."
+    },
+    {
+      "name": "station",
+      "type": [
+        "null",
+        {
+          "type": "enum",
+          "name": "Station",
+          "symbols": [
+            "customer_phone",
+            "gateway",
+            "bank",
+            "iburaq",
+            "merchant",
+            "settled"
+          ]
+        }
+      ],
+      "default": null,
+      "doc": "Journey station (BRD)."
+    },
+    {
+      "name": "duration_ms",
+      "type": [
+        "null",
+        "long"
+      ],
+      "default": null,
+      "doc": "Time spent at the station."
+    },
+    {
+      "name": "amount",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Decimal string, two fraction digits. Never a float."
+    },
+    {
+      "name": "currency",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "ISO 4217."
+    },
+    {
+      "name": "exception_id",
+      "type": "string",
+      "doc": "ex_ prefixed ID."
+    },
+    {
+      "name": "exception_type",
+      "type": "string",
+      "doc": "EX-01 to EX-10."
+    },
+    {
+      "name": "exception_status",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "OPEN, IN_PROGRESS, AWAITING_APPROVAL, RESOLVED, WRITTEN_OFF."
+    },
+    {
+      "name": "owner",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Assigned staff user ID."
+    }
+  ]
+}

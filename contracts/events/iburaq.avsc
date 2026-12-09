@@ -1,0 +1,141 @@
+{
+  "type": "record",
+  "name": "IburaqEvent",
+  "namespace": "example.facepal.events",
+  "doc": "iBURAQ message outcomes. Backward-compatible changes only (schema registry).",
+  "fields": [
+    {
+      "name": "id",
+      "type": "string",
+      "doc": "Event ID, evt_ prefix."
+    },
+    {
+      "name": "occurred_at",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "UTC."
+    },
+    {
+      "name": "tenant_id",
+      "type": "string",
+      "doc": "Bank tenant; the Kafka key is the account partition key, not this."
+    },
+    {
+      "name": "traceparent",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "W3C trace context."
+    },
+    {
+      "name": "type",
+      "type": {
+        "type": "enum",
+        "name": "IburaqEventType",
+        "symbols": [
+          "IBURAQ_SENT",
+          "IBURAQ_ACCEPTED",
+          "IBURAQ_REJECTED",
+          "IBURAQ_STATUS_UNKNOWN"
+        ]
+      },
+      "doc": "Event type; wire names: iburaq.sent, iburaq.accepted, iburaq.rejected, iburaq.status_unknown."
+    },
+    {
+      "name": "payment_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "pay_ prefixed ID."
+    },
+    {
+      "name": "end_to_end_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "iBURAQ end-to-end ID."
+    },
+    {
+      "name": "station",
+      "type": [
+        "null",
+        {
+          "type": "enum",
+          "name": "Station",
+          "symbols": [
+            "customer_phone",
+            "gateway",
+            "bank",
+            "iburaq",
+            "merchant",
+            "settled"
+          ]
+        }
+      ],
+      "default": null,
+      "doc": "Journey station (BRD)."
+    },
+    {
+      "name": "duration_ms",
+      "type": [
+        "null",
+        "long"
+      ],
+      "default": null,
+      "doc": "Time spent at the station."
+    },
+    {
+      "name": "amount",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Decimal string, two fraction digits. Never a float."
+    },
+    {
+      "name": "currency",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "ISO 4217."
+    },
+    {
+      "name": "iso_message_type",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "pacs.008, pacs.002 or pacs.028."
+    },
+    {
+      "name": "status_code",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "pacs.002 TxSts (ACSC, RJCT, PDNG) or reason."
+    },
+    {
+      "name": "inquiry_attempt",
+      "type": [
+        "null",
+        "int"
+      ],
+      "default": null,
+      "doc": "1, 2 or 3 for pacs.028 at 10, 30 and 60 seconds."
+    }
+  ]
+}

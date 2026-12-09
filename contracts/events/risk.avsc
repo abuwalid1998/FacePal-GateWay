@@ -1,0 +1,144 @@
+{
+  "type": "record",
+  "name": "RiskEvent",
+  "namespace": "example.facepal.events",
+  "doc": "Fraud and risk decision. Backward-compatible changes only (schema registry).",
+  "fields": [
+    {
+      "name": "id",
+      "type": "string",
+      "doc": "Event ID, evt_ prefix."
+    },
+    {
+      "name": "occurred_at",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "UTC."
+    },
+    {
+      "name": "tenant_id",
+      "type": "string",
+      "doc": "Bank tenant; the Kafka key is the account partition key, not this."
+    },
+    {
+      "name": "traceparent",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "W3C trace context."
+    },
+    {
+      "name": "type",
+      "type": {
+        "type": "enum",
+        "name": "RiskEventType",
+        "symbols": [
+          "RISK_SCORED"
+        ]
+      },
+      "doc": "Event type; wire names: risk.scored."
+    },
+    {
+      "name": "payment_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "pay_ prefixed ID."
+    },
+    {
+      "name": "end_to_end_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "iBURAQ end-to-end ID."
+    },
+    {
+      "name": "station",
+      "type": [
+        "null",
+        {
+          "type": "enum",
+          "name": "Station",
+          "symbols": [
+            "customer_phone",
+            "gateway",
+            "bank",
+            "iburaq",
+            "merchant",
+            "settled"
+          ]
+        }
+      ],
+      "default": null,
+      "doc": "Journey station (BRD)."
+    },
+    {
+      "name": "duration_ms",
+      "type": [
+        "null",
+        "long"
+      ],
+      "default": null,
+      "doc": "Time spent at the station."
+    },
+    {
+      "name": "amount",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Decimal string, two fraction digits. Never a float."
+    },
+    {
+      "name": "currency",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "ISO 4217."
+    },
+    {
+      "name": "score",
+      "type": "int",
+      "doc": "0 to 100."
+    },
+    {
+      "name": "band",
+      "type": {
+        "type": "enum",
+        "name": "Band",
+        "symbols": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "CRITICAL"
+        ]
+      },
+      "doc": "Risk band."
+    },
+    {
+      "name": "model_version",
+      "type": "string",
+      "doc": "Model or rules version."
+    },
+    {
+      "name": "reasons",
+      "type": {
+        "type": "array",
+        "items": "string"
+      },
+      "default": [],
+      "doc": "Top five reasons."
+    }
+  ]
+}

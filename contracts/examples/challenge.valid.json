@@ -1,0 +1,17 @@
+{
+  "ver": 1,
+  "request_id": "rq_01JF8Q2K9D4X7M5N3P2R6S8T0A",
+  "tenant_id": "BANK-PS-001",
+  "amount": "87.50",
+  "currency": "ILS",
+  "merchant_id": "M-12345",
+  "merchant_name": "Al-Amal Supermarket",
+  "terminal_id": "POS-04",
+  "source_account_ref": "acct_tok_9f2c1e",
+  "nonce": "q83vEjRWeJq83vEjRWeJqw",
+  "issued_at": "2026-12-09T17:42:00Z",
+  "signed_at": "2026-12-09T17:42:05Z",
+  "device_id": "dev_01JF8Q2K9D4X7M5N3P2R6S8TB1",
+  "key_id": "key_01JF8Q2K9D4X7M5N3P2R6S8TB1",
+  "liveness_evidence_sha256": "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU"
+}

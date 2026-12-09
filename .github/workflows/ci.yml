@@ -85,11 +85,13 @@ jobs:
           node-version: '22'
       - run: make lint-contracts
       - run: make test-contracts
+      - name: Mock servers answer every endpoint (Prism)
+        run: pip install pyyaml && ./scripts/contracts.sh mock-check
       - name: Breaking-change check against the base branch
         if: github.event_name == 'pull_request'
         run: |
-          go install github.com/oasdiff/oasdiff@v1.10.25
-          ./scripts/contracts.sh breaking origin/${{ github.base_ref }}
+          go install github.com/tufin/oasdiff@v1.10.25
+          PATH="$(go env GOPATH)/bin:$PATH" ./scripts/contracts.sh breaking origin/${{ github.base_ref }}
       - name: Contract changes need an ADR
         if: github.event_name == 'pull_request'
         run: |

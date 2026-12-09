@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.029.001.09">
+  <RsltnOfInvstgtn>
+    <Assgnmt>
+      <Id>ANS-20261210-0001</Id>
+      <CreDtTm>2026-12-10T11:30:00Z</CreDtTm>
+    </Assgnmt>
+    <CxlDtls>
+      <TxInfAndSts>
+        <CxlStsId>RCL-20261209-0001</CxlStsId>
+        <OrgnlEndToEndId>FPL20261209174206A7</OrgnlEndToEndId>
+        <TxCxlSts>ACCR</TxCxlSts>
+      </TxInfAndSts>
+    </CxlDtls>
+  </RsltnOfInvstgtn>
+</Document>

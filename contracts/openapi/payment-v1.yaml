@@ -1,0 +1,635 @@
+openapi: 3.1.0
+info:
+  title: FacePal Payment API
+  version: 1.0.0
+  summary: Payment requests, approvals, results, refunds, enrolments and device revocations.
+  description: |
+    The payment path of FacePal (docs/design/solution-design.md sections 4.5, 4.8 to 4.10).
+    Callers: POS terminals and merchant back ends (create, cancel, result, refund), the FacePal
+    SDK inside the bank app (request details, approval), and bank connectors (enrolment,
+    revocation, switch-off).
+
+    Conventions: OAuth 2.0 client credentials over mutual TLS; every token is bound to one bank
+    tenant; every POST, PUT and PATCH carries an `Idempotency-Key` and a repeat within 24 hours
+    returns the first result; W3C `traceparent` on every call; money is a decimal string plus
+    an ISO 4217 code; errors are RFC 9457 problem details with a FacePal `code`.
+
+    This API has no field for face images, face templates or card numbers, by design.
+  contact:
+    name: FacePal solution architect
+    url: https://facepal.example/developers
+  license:
+    name: Proprietary
+    identifier: LicenseRef-FacePal-Proprietary
+servers:
+  - url: https://api.facepal.example
+    description: Production (placeholder domain)
+  - url: https://sandbox.api.facepal.example
+    description: Sandbox
+security:
+  - oauth2: []
+tags:
+  - name: Payment requests
+    description: Created by a POS or merchant, approved by the customer's phone.
+  - name: Payments
+    description: The outcome of an approved request.
+  - name: Refunds
+    description: Money returned to the customer after a credit.
+  - name: Enrolment
+    description: Customer setup and devices, forwarded by the customer's bank.
+  - name: Keys
+    description: FacePal's public signing keys.
+
+paths:
+  /v1/payment-requests:
+    post:
+      tags: [Payment requests]
+      operationId: createPaymentRequest
+      summary: Create a payment request
+      description: |
+        Creates a one-time request valid for 120 seconds, bound to the terminal and amount.
+        Returns the signed link the POS presents as NFC NDEF, QR and push.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePaymentRequest' }
+      responses:
+        '201':
+          description: Created
+          headers:
+            Location:
+              description: URL of the new request.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentRequest' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /v1/payment-requests/{requestId}:
+    get:
+      tags: [Payment requests]
+      operationId: getPaymentRequest
+      summary: Get the request details the phone shows before the look
+      description: |
+        Called by the SDK after it has verified the link signature. Returns the merchant
+        name, terminal, amount and the nonce the phone must sign.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: The request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayerPaymentRequest' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '410': { $ref: '#/components/responses/Problem' }
+
+  /v1/payment-requests/{requestId}/cancellations:
+    post:
+      tags: [Payment requests]
+      operationId: cancelPaymentRequest
+      summary: Cancel a request the customer has not approved yet
+      description: Any approval arriving after the cancellation is rejected.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: { type: string, maxLength: 140 }
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/payment-requests/{requestId}/approval:
+    post:
+      tags: [Payment requests]
+      operationId: submitApproval
+      summary: Submit the phone's signed approval
+      description: |
+        The SDK sends the compact JWS over the challenge (contracts/challenge.schema.json) and
+        the liveness evidence record. Never sent to the POS. The trust engine refuses a
+        tampered, replayed, late or mismatched approval with a specific problem code.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApprovalSubmission' }
+      responses:
+        '202':
+          description: Accepted; follow the payment for the outcome
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '410': { $ref: '#/components/responses/Problem' }
+
+  /v1/payments/{paymentId}:
+    get:
+      tags: [Payments]
+      operationId: getPayment
+      summary: Get a payment's current state
+      description: Returns the state from the transaction engine, the POS result to show and, for a decline, a reason code and plain-words message.
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: The payment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/refunds:
+    post:
+      tags: [Refunds]
+      operationId: createRefund
+      summary: Refund a credited payment
+      description: The merchant's bank sends a new iBURAQ credit back to the customer.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateRefund' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Refund' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/refunds/{refundId}:
+    get:
+      tags: [Refunds]
+      operationId: getRefund
+      summary: Get a refund
+      description: Returns the refund and its iBURAQ end-to-end ID once sent.
+      parameters:
+        - name: refundId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^ref_[0-9A-HJKMNP-TV-Z]{26}$' }
+      responses:
+        '200':
+          description: The refund
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Refund' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/enrolments:
+    post:
+      tags: [Enrolment]
+      operationId: createEnrolment
+      summary: Register a customer's device and create or extend their FPID
+      description: |
+        Forwarded by the customer's bank after the setup flow (customer journey Part A). Carries
+        the device public key, attestation and liveness evidence; never a face image or
+        template.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateEnrolment' }
+      responses:
+        '201':
+          description: Enrolled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Enrolment' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/devices/{deviceId}/revocations:
+    post:
+      tags: [Enrolment]
+      operationId: revokeDevice
+      summary: Revoke a device key
+      description: The device's next approval fails within one second.
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^dev_[0-9A-HJKMNP-TV-Z]{26}$' }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  enum: [lost_or_stolen, customer_request, bank_request, fraud, attestation_failed]
+      responses:
+        '200':
+          description: Revoked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Device' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/fpids/{fpid}:
+    delete:
+      tags: [Enrolment]
+      operationId: switchOffFacePal
+      summary: Switch FacePal off for a customer
+      description: Deletes the FPID's references and revokes every device and token.
+      parameters:
+        - name: fpid
+          in: path
+          required: true
+          schema: { type: string, pattern: '^fp_[0-9A-HJKMNP-TV-Z]{26}$' }
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '204': { description: Switched off }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /.well-known/jwks.json:
+    get:
+      tags: [Keys]
+      operationId: getJwks
+      summary: FacePal's public keys for links and bank instructions
+      description: Apps verify request links and bank connectors verify instructions with these keys. Rotated keys stay listed until every signature they made has expired.
+      security: []
+      responses:
+        '200':
+          description: JSON Web Key Set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys]
+                properties:
+                  keys:
+                    type: array
+                    items: { $ref: '#/components/schemas/PublicJwk' }
+
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      description: Client credentials over mutual TLS; tokens live 10 minutes and are bound to one tenant.
+      flows:
+        clientCredentials:
+          tokenUrl: https://auth.facepal.example/oauth2/token
+          scopes: {}
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Unique per logical operation; repeats within 24 hours return the first result.
+      schema: { type: string, minLength: 1, maxLength: 255 }
+    Traceparent:
+      name: traceparent
+      in: header
+      required: false
+      description: W3C trace context.
+      schema: { type: string, pattern: '^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$' }
+    RequestId:
+      name: requestId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^rq_[0-9A-HJKMNP-TV-Z]{26}$' }
+    PaymentId:
+      name: paymentId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^pay_[0-9A-HJKMNP-TV-Z]{26}$' }
+
+  responses:
+    Problem:
+      description: RFC 9457 problem details
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooManyRequests:
+      description: Rate limit reached
+      headers:
+        Retry-After:
+          description: Seconds to wait.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Amount:
+      type: string
+      description: Decimal string with exactly two fraction digits. Never a number.
+      pattern: '^(0|[1-9][0-9]{0,11})\.[0-9]{2}$'
+      example: '87.50'
+    Currency:
+      type: string
+      description: ISO 4217 code.
+      pattern: '^[A-Z]{3}$'
+      example: ILS
+    Problem:
+      type: object
+      description: RFC 9457 problem details with a FacePal error code.
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code:
+          type: string
+          description: Stable FacePal error code, e.g. SIGNATURE_INVALID, REPLAY, EXPIRED.
+          example: FIELD_MISMATCH:amount
+    Timestamp:
+      type: string
+      format: date-time
+      description: ISO 8601 in UTC.
+      example: '2026-12-09T17:42:05Z'
+
+    Channel:
+      type: string
+      enum: [pos_nfc_qr, pos_push, online]
+    CreatePaymentRequest:
+      type: object
+      additionalProperties: false
+      required: [merchant_id, terminal_id, amount, currency]
+      properties:
+        merchant_id: { type: string, maxLength: 40, example: M-12345 }
+        terminal_id: { type: string, maxLength: 40, example: POS-04 }
+        amount: { $ref: '#/components/schemas/Amount' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        order_reference: { type: string, maxLength: 35, example: ORD-2026-0001 }
+        channel: { $ref: '#/components/schemas/Channel' }
+        payer_alias:
+          type: string
+          maxLength: 64
+          description: For request-to-phone only; the customer's mobile number or iBURAQ alias. Never logged.
+    PaymentRequest:
+      type: object
+      required: [id, payment_id, status, merchant, terminal_id, amount, currency, link, expires_at, created_at]
+      properties:
+        id: { type: string, example: rq_01JF8Q2K9D4X7M5N3P2R6S8T0A }
+        payment_id: { type: string, example: pay_01JF8Q2K9D4X7M5N3P2R6S8T0A }
+        status: { $ref: '#/components/schemas/PaymentStatus' }
+        merchant: { $ref: '#/components/schemas/MerchantSummary' }
+        terminal_id: { type: string }
+        amount: { $ref: '#/components/schemas/Amount' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        order_reference: { type: string }
+        link: { $ref: '#/components/schemas/SignedLink' }
+        qr_payload:
+          type: string
+          description: Text to encode as the QR. Follows the PMA unified QR format once confirmed; until then the signed link URL.
+        ndef_uri:
+          type: string
+          description: URI record for the NFC NDEF tag; the signed link URL.
+        expires_at: { $ref: '#/components/schemas/Timestamp' }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    SignedLink:
+      type: object
+      required: [url, jws]
+      description: The short link and its ES256 signature by FacePal's link key; the app verifies it before opening any payment screen.
+      properties:
+        url: { type: string, format: uri, example: 'https://pay.facepal.example/r/rq_01JF8Q2K9D4X7M5N3P2R6S8T0A' }
+        jws:
+          type: string
+          description: Compact JWS (ES256) whose payload binds request ID, tenant, merchant, terminal, amount, currency and expiry.
+    MerchantSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string, example: Al-Amal Supermarket }
+        city: { type: string, example: Ramallah }
+        category_code: { type: string, example: '5411' }
+    PayerPaymentRequest:
+      type: object
+      description: What the phone shows and signs.
+      required: [id, tenant_id, merchant, terminal_id, amount, currency, nonce, issued_at, expires_at, status]
+      properties:
+        id: { type: string }
+        tenant_id: { type: string, example: BANK-PS-001 }
+        merchant: { $ref: '#/components/schemas/MerchantSummary' }
+        terminal_id: { type: string }
+        amount: { $ref: '#/components/schemas/Amount' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        order_reference: { type: string }
+        nonce:
+          type: string
+          description: 128-bit random value, base64url without padding; signed by the phone, accepted once.
+          pattern: '^[A-Za-z0-9_-]{22}$'
+        issued_at: { $ref: '#/components/schemas/Timestamp' }
+        expires_at: { $ref: '#/components/schemas/Timestamp' }
+        status: { $ref: '#/components/schemas/PaymentStatus' }
+    ApprovalSubmission:
+      type: object
+      additionalProperties: false
+      required: [approval_jws, liveness_evidence]
+      properties:
+        approval_jws:
+          type: string
+          description: 'Compact JWS, header {"alg":"ES256","kid":"<key id>","typ":"facepal-approval+jws"}, payload per contracts/challenge.schema.json.'
+          maxLength: 8192
+        liveness_evidence:
+          type: string
+          description: Base64url of the liveness evidence record bytes (scores and model versions, never an image). The challenge carries its SHA-256.
+          maxLength: 16384
+    PaymentStatus:
+      type: string
+      description: Payment state (docs/design/solution-design.md section 4.5).
+      enum: [CREATED, AUTHORISED, HELD, SUBMITTED, SENT, UNKNOWN, CREDITED, FINAL, DECLINED, REJECTED, EXPIRED, CANCELLED, REFUNDED]
+    Payment:
+      type: object
+      required: [id, request_id, tenant_id, status, merchant_id, terminal_id, amount, currency, created_at, updated_at]
+      properties:
+        id: { type: string }
+        request_id: { type: string }
+        tenant_id: { type: string }
+        status: { $ref: '#/components/schemas/PaymentStatus' }
+        merchant_id: { type: string }
+        terminal_id: { type: string }
+        amount: { $ref: '#/components/schemas/Amount' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        order_reference: { type: string }
+        end_to_end_id: { type: string, maxLength: 35, example: FPL20261209081401A7 }
+        reason_code:
+          type: string
+          description: Why a payment was declined or rejected, e.g. SIGNATURE_INVALID, RISK_CRITICAL, AM04 (insufficient funds), AC06 (blocked account).
+        customer_message:
+          type: string
+          description: Plain words for the customer (customer journey, "When something goes wrong").
+        pos_result:
+          type: string
+          enum: [WAITING, APPROVED, DECLINED, USE_ANOTHER_METHOD, PENDING, CANCELLED, EXPIRED]
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        updated_at: { $ref: '#/components/schemas/Timestamp' }
+    CreateRefund:
+      type: object
+      additionalProperties: false
+      required: [payment_id, amount, currency]
+      properties:
+        payment_id: { type: string }
+        amount: { $ref: '#/components/schemas/Amount' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        reason: { type: string, maxLength: 140 }
+    Refund:
+      type: object
+      required: [id, payment_id, status, amount, currency, created_at]
+      properties:
+        id: { type: string }
+        payment_id: { type: string }
+        status: { type: string, enum: [PENDING, COMPLETED, FAILED] }
+        amount: { $ref: '#/components/schemas/Amount' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        end_to_end_id: { type: string }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+
+    PublicJwk:
+      type: object
+      description: An EC P-256 public key. Private key fields (d) are never accepted or returned.
+      required: [kty, crv, x, y]
+      additionalProperties: false
+      properties:
+        kty: { const: EC }
+        crv: { const: P-256 }
+        x: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        y: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        kid: { type: string }
+        use: { type: string, enum: [sig] }
+        alg: { const: ES256 }
+    Attestation:
+      type: object
+      additionalProperties: false
+      required: [type, token]
+      properties:
+        type: { type: string, enum: [play_integrity, app_attest, sandbox] }
+        token:
+          type: string
+          maxLength: 16384
+          description: The platform attestation (Play Integrity verdict token, App Attest object, or a sandbox stub).
+    AccountLink:
+      type: object
+      additionalProperties: false
+      required: [type, reference]
+      properties:
+        type: { type: string, enum: [iburaq_alias, account_token, network_token, wallet] }
+        reference:
+          type: string
+          maxLength: 64
+          description: A reference resolvable only by the issuing bank, scheme or wallet. Never a card number. Encrypted at rest.
+        label: { type: string, maxLength: 40, example: Current account ••1234 }
+        default: { type: boolean }
+    Limits:
+      type: object
+      additionalProperties: false
+      required: [per_payment, per_day, currency]
+      properties:
+        per_payment: { $ref: '#/components/schemas/Amount' }
+        per_day: { $ref: '#/components/schemas/Amount' }
+        currency: { $ref: '#/components/schemas/Currency' }
+    Consent:
+      type: object
+      additionalProperties: false
+      required: [accepted_at, wording_version, app_version]
+      properties:
+        accepted_at: { $ref: '#/components/schemas/Timestamp' }
+        wording_version: { type: string, example: consent-ar-en-1.0 }
+        app_version: { type: string, example: 5.12.0 }
+    CreateEnrolment:
+      type: object
+      additionalProperties: false
+      required: [customer_ref, idplus_verified, device, liveness_evidence, consent, accounts, limits]
+      properties:
+        fpid:
+          type: string
+          description: Existing FPID when the customer adds a device; omitted for a first enrolment.
+          pattern: '^fp_[0-9A-HJKMNP-TV-Z]{26}$'
+        customer_ref:
+          type: string
+          maxLength: 64
+          description: The bank's own opaque customer reference.
+        idplus_verified:
+          type: boolean
+          description: The bank confirms the customer's iDplus identity and the logged-in session.
+        device:
+          type: object
+          additionalProperties: false
+          required: [platform, model, os_version, sdk_version, public_key, attestation]
+          properties:
+            platform: { type: string, enum: [android, ios] }
+            model: { type: string, maxLength: 64 }
+            os_version: { type: string, maxLength: 20 }
+            sdk_version: { type: string, maxLength: 20 }
+            public_key: { $ref: '#/components/schemas/PublicJwk' }
+            key_storage: { type: string, enum: [strongbox, tee, secure_enclave, software_sandbox] }
+            attestation: { $ref: '#/components/schemas/Attestation' }
+        liveness_evidence:
+          type: string
+          maxLength: 16384
+          description: Base64url liveness evidence record from the enrolment face scan (scores only).
+        consent: { $ref: '#/components/schemas/Consent' }
+        accounts:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: { $ref: '#/components/schemas/AccountLink' }
+        limits: { $ref: '#/components/schemas/Limits' }
+    Device:
+      type: object
+      required: [id, key_id, status, platform]
+      properties:
+        id: { type: string }
+        key_id: { type: string }
+        status: { type: string, enum: [ACTIVE, REVOKED, SUSPENDED] }
+        platform: { type: string, enum: [android, ios] }
+        revoked_at: { $ref: '#/components/schemas/Timestamp' }
+    Enrolment:
+      type: object
+      required: [fpid, device, status]
+      properties:
+        fpid: { type: string }
+        device: { $ref: '#/components/schemas/Device' }
+        status: { type: string, enum: [READY] }

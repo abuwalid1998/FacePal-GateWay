@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.008.001.08">
+  <FIToFICstmrCdtTrf>
+    <GrpHdr>
+      <MsgId>MSG-BANKA-20261209-000001</MsgId>
+      <CreDtTm>2026-12-09T17:42:06Z</CreDtTm>
+      <NbOfTxs>1</NbOfTxs>
+      <SttlmInf><SttlmMtd>CLRG</SttlmMtd></SttlmInf>
+    </GrpHdr>
+    <CdtTrfTxInf>
+      <PmtId>
+        <EndToEndId>FPL20261209174206A7</EndToEndId>
+        <TxId>pay_01JF8Q2K9D4X7M5N3P2R6S8T0A</TxId>
+      </PmtId>
+      <IntrBkSttlmAmt Ccy="ILS">87.50</IntrBkSttlmAmt>
+      <IntrBkSttlmDt>2026-12-09</IntrBkSttlmDt>
+      <Dbtr><Nm>SYNTHETIC CUSTOMER</Nm></Dbtr>
+      <DbtrAcct><Id><IBAN>PS92PALS000000000400123456702</IBAN></Id></DbtrAcct>
+      <DbtrAgt><FinInstnId><BICFI>BANKAPSXXXX</BICFI></FinInstnId></DbtrAgt>
+      <CdtrAgt><FinInstnId><BICFI>BANKBPSXXXX</BICFI></FinInstnId></CdtrAgt>
+      <Cdtr><Nm>AL-AMAL SUPERMARKET</Nm></Cdtr>
+      <CdtrAcct><Id><IBAN>PS15BANK000000000000099887766</IBAN></Id></CdtrAcct>
+      <Purp><Cd>GDDS</Cd></Purp>
+      <RmtInf><Ustrd>FACEPAL ORD-2026-0001 M-12345/POS-04</Ustrd></RmtInf>
+    </CdtTrfTxInf>
+  </FIToFICstmrCdtTrf>
+</Document>

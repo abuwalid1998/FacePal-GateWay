@@ -8,7 +8,7 @@ The full plan is in [docs/design/development-plan.md](../design/development-plan
 |-------|------|-----------|--------|
 | [A](A.md) | Architecture and repository | None | Built, awaiting review |
 | [B](B.md) | Tooling and CI | A | Built, awaiting review |
-| [C](C.md) | Contracts | A, B | Not started |
+| [C](C.md) | Contracts | A, B | Built, awaiting review |
 | [D](D.md) | Local dev stack | B | Not started |
 | [E](E.md) | Environment as code | B | Not started |
 | [F](F.md) | Security foundations | E | Not started |

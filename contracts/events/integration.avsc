@@ -1,0 +1,56 @@
+{
+  "type": "record",
+  "name": "IntegrationEvent",
+  "namespace": "example.facepal.events",
+  "doc": "A PMA service, connector, SDK or gateway changes state. Backward-compatible changes only (schema registry).",
+  "fields": [
+    {
+      "name": "id",
+      "type": "string",
+      "doc": "Event ID, evt_ prefix."
+    },
+    {
+      "name": "occurred_at",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "UTC."
+    },
+    {
+      "name": "tenant_id",
+      "type": "string",
+      "doc": "Bank tenant; the Kafka key is the account partition key, not this."
+    },
+    {
+      "name": "traceparent",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "W3C trace context."
+    },
+    {
+      "name": "type",
+      "type": {
+        "type": "enum",
+        "name": "IntegrationEventType",
+        "symbols": [
+          "INTEGRATION_STATUS_CHANGED"
+        ]
+      },
+      "doc": "Event type; wire names: integration.status_changed."
+    },
+    {
+      "name": "service",
+      "type": "string",
+      "doc": "iburaq, buraq, idplus, connector, sdk, gateway."
+    },
+    {
+      "name": "state",
+      "type": "string",
+      "doc": "OPERATIONAL, DEGRADED, DOWN or MAINTENANCE."
+    }
+  ]
+}

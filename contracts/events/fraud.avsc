@@ -1,0 +1,92 @@
+{
+  "type": "record",
+  "name": "FraudEvent",
+  "namespace": "example.facepal.events",
+  "doc": "Fraud workflow. Backward-compatible changes only (schema registry).",
+  "fields": [
+    {
+      "name": "id",
+      "type": "string",
+      "doc": "Event ID, evt_ prefix."
+    },
+    {
+      "name": "occurred_at",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "UTC."
+    },
+    {
+      "name": "tenant_id",
+      "type": "string",
+      "doc": "Bank tenant; the Kafka key is the account partition key, not this."
+    },
+    {
+      "name": "traceparent",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "W3C trace context."
+    },
+    {
+      "name": "type",
+      "type": {
+        "type": "enum",
+        "name": "FraudEventType",
+        "symbols": [
+          "FRAUD_ALERT_RAISED",
+          "FRAUD_CASE_UPDATED"
+        ]
+      },
+      "doc": "Event type; wire names: fraud.alert_raised, fraud.case_updated."
+    },
+    {
+      "name": "payment_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "pay_ prefixed ID."
+    },
+    {
+      "name": "alert_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Alert ID."
+    },
+    {
+      "name": "case_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Case ID."
+    },
+    {
+      "name": "priority",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "P1, P2 or P3."
+    },
+    {
+      "name": "fraud_status",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "Alert or case status."
+    }
+  ]
+}
