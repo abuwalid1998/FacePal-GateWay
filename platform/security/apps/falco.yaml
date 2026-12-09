@@ -1,0 +1,6 @@
+addon:
+  name: falco
+  namespace: falco
+  repoURL: https://falcosecurity.github.io/charts
+  chart: falco
+  version: 4.16.1

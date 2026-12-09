@@ -1,0 +1,27 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: facepal-policies
+policies:
+  - ../policies/disallow-privileged.yaml
+  - ../policies/require-limits.yaml
+  - ../policies/require-image-digest.yaml
+  - ../policies/default-deny-network.yaml
+resources:
+  - resources.yaml
+variables: values.yaml
+results:
+  - { policy: disallow-privileged, rule: no-privileged-or-host-access, kind: Pod, result: pass, resources: [good, no-limits, runs-as-root] }
+  - { policy: disallow-privileged, rule: no-privileged-or-host-access, kind: Pod, result: fail, resources: [privileged, host-path] }
+  - { policy: disallow-privileged, rule: no-escalation-and-non-root, kind: Pod, result: pass, resources: [good, host-path] }
+  - { policy: disallow-privileged, rule: no-escalation-and-non-root, kind: Pod, result: fail, resources: [runs-as-root] }
+  - { policy: require-limits, rule: requests-and-memory-limit, kind: Pod, result: pass, resources: [good, privileged] }
+  - { policy: require-limits, rule: requests-and-memory-limit, kind: Pod, result: fail, resources: [no-limits] }
+  - { policy: require-image-digest, rule: digest-from-facepal-registry, kind: Pod, result: pass, resources: [good] }
+  - { policy: require-image-digest, rule: digest-from-facepal-registry, kind: Pod, result: fail, resources: [tag-not-digest, foreign-registry] }
+  - policy: default-deny-network
+    rule: add-default-deny
+    kind: Namespace
+    resources: [cell-07]
+    generatedResource: generated-default-deny.yaml
+    result: pass

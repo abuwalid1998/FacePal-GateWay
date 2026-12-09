@@ -1,0 +1,14 @@
+# Zone labels drive the admission policies: cell and edge namespaces only run signed images, and
+# cell, edge and data namespaces get a default-deny NetworkPolicy (kyverno/policies).
+# Cell namespaces (cell-01, ...) are created by the services ApplicationSet with the same label.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: edge
+  labels: { facepal.io/zone: edge }
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: data
+  labels: { facepal.io/zone: data }

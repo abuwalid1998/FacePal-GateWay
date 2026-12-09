@@ -11,7 +11,7 @@ The full plan is in [docs/design/development-plan.md](../design/development-plan
 | [C](C.md) | Contracts | A, B | Built, awaiting review |
 | [D](D.md) | Local dev stack | B | Built, awaiting review |
 | [E](E.md) | Environment as code | B | Built, awaiting review |
-| [F](F.md) | Security foundations | E | Not started |
+| [F](F.md) | Security foundations | E | Built, awaiting review |
 | [G](G.md) | Edge and gateway | C, F | Not started |
 | [H](H.md) | Service template | D, E | Not started |
 | [I](I.md) | Simulators | C, H | Not started |

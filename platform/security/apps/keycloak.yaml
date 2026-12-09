@@ -1,0 +1,7 @@
+addon:
+  name: keycloak
+  namespace: keycloak
+  repoURL: https://codecentric.github.io/helm-charts
+  chart: keycloakx
+  version: 7.0.1
+  manifests: platform/security/keycloak

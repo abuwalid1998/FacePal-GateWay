@@ -1,0 +1,81 @@
+# A compliant pod and one pod per violation. Images are fictitious digests; nothing is pulled.
+apiVersion: v1
+kind: Pod
+metadata: { name: good, namespace: cell-01 }
+spec:
+  securityContext: { runAsNonRoot: true }
+  containers:
+    - name: app
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/trust-engine@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: privileged, namespace: cell-01 }
+spec:
+  securityContext: { runAsNonRoot: true }
+  containers:
+    - name: app
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/trust-engine@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { privileged: true, allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: host-path, namespace: cell-01 }
+spec:
+  securityContext: { runAsNonRoot: true }
+  volumes: [{ name: host, hostPath: { path: /etc } }]
+  containers:
+    - name: app
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/trust-engine@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: runs-as-root, namespace: cell-01 }
+spec:
+  containers:
+    - name: app
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/trust-engine@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: no-limits, namespace: cell-01 }
+spec:
+  securityContext: { runAsNonRoot: true }
+  containers:
+    - name: app
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/trust-engine@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { allowPrivilegeEscalation: false }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: tag-not-digest, namespace: cell-01 }
+spec:
+  securityContext: { runAsNonRoot: true }
+  containers:
+    - name: app
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/trust-engine:latest
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: foreign-registry, namespace: cell-01 }
+spec:
+  securityContext: { runAsNonRoot: true }
+  containers:
+    - name: app
+      image: docker.io/library/nginx@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cell-07
+  labels: { facepal.io/zone: cell }

@@ -1,0 +1,85 @@
+{
+  "realm": "facepal-staff",
+  "displayName": "FacePal staff",
+  "enabled": true,
+  "sslRequired": "all",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "loginWithEmailAllowed": false,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 28800,
+  "webAuthnPolicyPasswordlessRpEntityName": "FacePal",
+  "webAuthnPolicyPasswordlessSignatureAlgorithms": ["ES256"],
+  "webAuthnPolicyPasswordlessAttestationConveyancePreference": "direct",
+  "webAuthnPolicyPasswordlessAuthenticatorAttachment": "cross-platform",
+  "webAuthnPolicyPasswordlessRequireResidentKey": "Yes",
+  "webAuthnPolicyPasswordlessUserVerificationRequirement": "required",
+  "webAuthnPolicyPasswordlessAvoidSameAuthenticatorRegister": true,
+  "browserFlow": "hardware-key-only",
+  "requiredActions": [
+    {
+      "alias": "webauthn-register-passwordless",
+      "name": "Register a hardware key",
+      "providerId": "webauthn-register-passwordless",
+      "enabled": true,
+      "defaultAction": true,
+      "priority": 10
+    }
+  ],
+  "authenticationFlows": [
+    {
+      "alias": "hardware-key-only",
+      "description": "Staff sign in with a FIDO2 hardware key and its PIN; no passwords, no fallback.",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "auth-cookie", "requirement": "ALTERNATIVE", "priority": 10 },
+        { "authenticator": "webauthn-authenticator-passwordless", "requirement": "ALTERNATIVE", "priority": 20 }
+      ]
+    }
+  ],
+  "roles": {
+    "realm": [
+      { "name": "platform-engineer", "description": "Clusters, delivery, observability (read write through Git)" },
+      { "name": "security-engineer", "description": "Vault, PKI, policies, Falco alerts" },
+      { "name": "sre-oncall", "description": "Production read access and runbook actions during an incident" },
+      { "name": "support-breakglass", "description": "Time-limited bank dashboard access approved by the bank administrator (BRD rule 6)" },
+      { "name": "auditor", "description": "Read everything including audit logs; no actions" }
+    ]
+  },
+  "groups": [
+    { "name": "platform", "realmRoles": ["platform-engineer"] },
+    { "name": "security", "realmRoles": ["security-engineer"] },
+    { "name": "oncall", "realmRoles": ["sre-oncall"] },
+    { "name": "support", "realmRoles": [] },
+    { "name": "audit", "realmRoles": ["auditor"] }
+  ],
+  "clients": [
+    {
+      "clientId": "argocd",
+      "name": "Argo CD",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["https://argocd.sandbox.facepal.internal/auth/callback"],
+      "attributes": { "pkce.code.challenge.method": "S256" }
+    },
+    {
+      "clientId": "grafana",
+      "name": "Grafana",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["https://grafana.sandbox.facepal.internal/login/generic_oauth"],
+      "attributes": { "pkce.code.challenge.method": "S256" }
+    }
+  ],
+  "users": []
+}

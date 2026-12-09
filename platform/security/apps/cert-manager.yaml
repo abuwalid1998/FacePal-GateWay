@@ -1,0 +1,7 @@
+addon:
+  name: cert-manager
+  namespace: cert-manager
+  repoURL: https://charts.jetstack.io
+  chart: cert-manager
+  version: v1.16.2
+  manifests: platform/security/manifests/cert-manager

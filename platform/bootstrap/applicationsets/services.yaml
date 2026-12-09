@@ -42,3 +42,7 @@ spec:
       syncPolicy:
         automated: { prune: true, selfHeal: true }
         syncOptions: [CreateNamespace=true]
+        managedNamespaceMetadata:
+          labels:
+            facepal.io/zone: cell
+            facepal.io/cell: "{{ .cell }}"

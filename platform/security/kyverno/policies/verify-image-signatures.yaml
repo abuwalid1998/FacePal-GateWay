@@ -1,0 +1,34 @@
+# Only images built and signed by this repository's build-sign workflow may run in a cell or in
+# the edge (cosign keyless, GitHub OIDC). Unsigned or foreign-signed images are refused.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: verify-image-signatures
+  annotations:
+    policies.kyverno.io/title: Signed images only
+    policies.kyverno.io/severity: high
+spec:
+  validationFailureAction: Enforce
+  webhookTimeoutSeconds: 15
+  background: false
+  rules:
+    - name: facepal-images-are-signed
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaceSelector:
+                matchExpressions:
+                  - { key: facepal.io/zone, operator: In, values: [cell, edge] }
+      verifyImages:
+        - imageReferences: ["*"]
+          mutateDigest: false
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                - keyless:
+                    issuer: https://token.actions.githubusercontent.com
+                    subject: "https://github.com/abuwalid1998/FacePal-GateWay/.github/workflows/build-sign.yml@refs/heads/main"
+                    rekor:
+                      url: https://rekor.sigstore.dev

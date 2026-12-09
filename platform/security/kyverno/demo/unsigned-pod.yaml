@@ -1,0 +1,11 @@
+# A public image pinned by digest that was never signed by FacePal's build-sign workflow.
+apiVersion: v1
+kind: Pod
+metadata: { name: unsigned, namespace: cell-01 }
+spec:
+  securityContext: { runAsNonRoot: true }
+  containers:
+    - name: app
+      image: docker.io/library/busybox:1.37.0
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 32Mi } }

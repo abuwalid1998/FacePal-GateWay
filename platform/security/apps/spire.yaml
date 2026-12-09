@@ -1,0 +1,6 @@
+addon:
+  name: spire
+  namespace: spire-server
+  repoURL: https://spiffe.github.io/helm-charts-hardened
+  chart: spire
+  version: 0.24.0

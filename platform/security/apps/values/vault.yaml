@@ -1,0 +1,36 @@
+# Vault HA on Raft with auto-unseal from the HSM (PKCS#11: CloudHSM at Site B, Luna at Site A).
+# The HSM PIN reaches the pod from a Kubernetes secret created at the key ceremony, never Git.
+injector:
+  enabled: true
+server:
+  ha:
+    enabled: true
+    replicas: 3
+    raft:
+      enabled: true
+      config: |
+        ui = false
+        listener "tcp" {
+          address         = "[::]:8200"
+          tls_cert_file   = "/vault/tls/tls.crt"
+          tls_key_file    = "/vault/tls/tls.key"
+          tls_min_version = "tls13"
+        }
+        storage "raft" { path = "/vault/data" }
+        seal "pkcs11" {
+          lib         = "/vault/hsm/libcloudhsm_pkcs11.so"
+          slot        = "1"
+          key_label   = "facepal-vault-unseal"
+          hmac_key_label = "facepal-vault-hmac"
+          generate_key = "false"
+        }
+        service_registration "kubernetes" {}
+  extraSecretEnvironmentVars:
+    - { envName: VAULT_HSM_PIN, secretName: vault-hsm-pin, secretKey: pin }
+  volumes:
+    - { name: tls, secret: { secretName: vault-tls } }
+  volumeMounts:
+    - { name: tls, mountPath: /vault/tls, readOnly: true }
+  resources:
+    requests: { cpu: 250m, memory: 256Mi }
+    limits: { memory: 1Gi }

@@ -1,0 +1,16 @@
+# Each pod gets a short-lived SPIFFE ID: spiffe://facepal.<env>/ns/<namespace>/sa/<serviceaccount>.
+global:
+  spire:
+    trustDomain: facepal.sandbox
+    clusterName: sandbox-site-b
+spire-server:
+  ca_subject: { country: PS, organization: FacePal, common_name: facepal.sandbox }
+  controllerManager:
+    identities:
+      clusterSPIFFEIDs:
+        default:
+          spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+          namespaceSelector:
+            matchExpressions:
+              - { key: facepal.io/zone, operator: In, values: [cell, edge] }
+  defaultX509SvidTTL: 1h

@@ -1,0 +1,17 @@
+# Policy for one service (SERVICE is substituted by configure.sh). Least privilege: its own
+# database credentials, its own KV path, and the transit key named after it.
+path "database/creds/SERVICE" {
+  capabilities = ["read"]
+}
+
+path "kv/data/facepal/SERVICE/*" {
+  capabilities = ["read"]
+}
+
+path "transit/encrypt/SERVICE" {
+  capabilities = ["update"]
+}
+
+path "transit/decrypt/SERVICE" {
+  capabilities = ["update"]
+}

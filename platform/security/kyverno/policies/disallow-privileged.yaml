@@ -1,0 +1,56 @@
+# No privileged pods, no host namespaces or host paths, no privilege escalation, non-root only.
+# Applies everywhere except the few system namespaces that need host access (CNI, Falco).
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-privileged
+  annotations:
+    policies.kyverno.io/title: No privileged pods
+    policies.kyverno.io/severity: high
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: no-privileged-or-host-access
+      match:
+        any:
+          - resources: { kinds: [Pod] }
+      exclude:
+        any:
+          - resources: { namespaces: [kube-system, falco] }
+      validate:
+        message: "Privileged containers, host namespaces and hostPath volumes are not allowed."
+        pattern:
+          spec:
+            =(hostNetwork): false
+            =(hostPID): false
+            =(hostIPC): false
+            =(volumes):
+              - X(hostPath): "null"
+            =(initContainers):
+              - =(securityContext):
+                  =(privileged): false
+            containers:
+              - =(securityContext):
+                  =(privileged): false
+    - name: no-escalation-and-non-root
+      match:
+        any:
+          - resources: { kinds: [Pod] }
+      exclude:
+        any:
+          - resources: { namespaces: [kube-system, falco] }
+      validate:
+        message: "Containers must run as non-root with allowPrivilegeEscalation set to false."
+        anyPattern:
+          - spec:
+              securityContext:
+                runAsNonRoot: true
+              containers:
+                - securityContext:
+                    allowPrivilegeEscalation: false
+          - spec:
+              containers:
+                - securityContext:
+                    runAsNonRoot: true
+                    allowPrivilegeEscalation: false

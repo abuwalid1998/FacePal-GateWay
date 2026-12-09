@@ -1,0 +1,16 @@
+# Staff identity: FacePal staff sign in with hardware keys only (realm in platform/security/keycloak).
+replicas: 2
+command: ["/opt/keycloak/bin/kc.sh", "start", "--import-realm", "--optimized"]
+extraVolumes: |
+  - name: realm
+    configMap: { name: keycloak-realm-facepal-staff }
+extraVolumeMounts: |
+  - name: realm
+    mountPath: /opt/keycloak/data/import
+    readOnly: true
+database:
+  vendor: postgres
+  hostname: yugabytedb-tserver.data
+  port: 5433
+  database: keycloak
+  existingSecret: keycloak-db   # rendered by the Vault agent, never in Git

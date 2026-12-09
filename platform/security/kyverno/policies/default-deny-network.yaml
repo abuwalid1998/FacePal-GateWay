@@ -1,0 +1,29 @@
+# Every cell and edge namespace starts with a default-deny NetworkPolicy; services then open
+# exactly what they need (platform/charts/facepal-service/templates/networkpolicy.yaml).
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: default-deny-network
+  annotations:
+    policies.kyverno.io/title: Default-deny networking
+spec:
+  generateExisting: true
+  rules:
+    - name: add-default-deny
+      match:
+        any:
+          - resources:
+              kinds: [Namespace]
+              selector:
+                matchExpressions:
+                  - { key: facepal.io/zone, operator: In, values: [cell, edge, data] }
+      generate:
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        name: default-deny
+        namespace: "{{ request.object.metadata.name }}"
+        synchronize: true
+        data:
+          spec:
+            podSelector: {}
+            policyTypes: [Ingress, Egress]

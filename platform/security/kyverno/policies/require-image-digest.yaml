@@ -1,0 +1,33 @@
+# Images are deployed by digest from FacePal's registries, so a signature always matches what runs.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-image-digest
+  annotations:
+    policies.kyverno.io/title: Digests from FacePal registries
+    policies.kyverno.io/severity: high
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: digest-from-facepal-registry
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaceSelector:
+                matchExpressions:
+                  - { key: facepal.io/zone, operator: In, values: [cell, edge] }
+      validate:
+        message: "Images must come from a FacePal registry and be pinned by digest (image@sha256:...)."
+        foreach:
+          - list: "request.object.spec.[containers, initContainers, ephemeralContainers][]"
+            deny:
+              conditions:
+                any:
+                  - key: "{{ element.image }}"
+                    operator: NotEquals
+                    value: "*@sha256:*"
+                  - key: "{{ regex_match('^(harbor\\.site-a\\.facepal\\.internal|[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com)/facepal/', '{{ element.image }}') }}"
+                    operator: Equals
+                    value: false

@@ -16,6 +16,7 @@ spec:
     - https://prometheus-community.github.io/helm-charts
     - https://grafana.github.io/helm-charts
     - https://open-telemetry.github.io/opentelemetry-helm-charts
+    - https://codecentric.github.io/helm-charts
     - docker.io/envoyproxy
   destinations:
     - { server: "*", namespace: "*" }

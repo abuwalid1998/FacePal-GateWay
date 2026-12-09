@@ -1,0 +1,14 @@
+driver:
+  kind: modern_ebpf
+falcosidekick:
+  enabled: true
+  config:
+    # Alerts go to the observability stack; the SOC pulls from there.
+    loki: { hostport: http://loki-gateway.observability }
+customRules:
+  facepal.yaml: |
+    - rule: Shell in a FacePal cell
+      desc: An interactive shell started inside a payment service container
+      condition: spawned_process and container and proc.name in (bash, sh, ash) and k8s.ns.name startswith "cell-"
+      output: "Shell in cell (user=%user.name ns=%k8s.ns.name pod=%k8s.pod.name cmd=%proc.cmdline)"
+      priority: CRITICAL
