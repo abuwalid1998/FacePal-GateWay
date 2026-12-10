@@ -98,7 +98,7 @@ sandbox runs (part 2). Decisions are in ADR-0021.
     which the till and checkout.js require.
 - Checks run: POS core 33 tests, ktlint, Android lint (no findings), app and test APKs built;
   merchant-api 11 tests; checkout.js typecheck, 11 unit tests, 7 Chromium tests, build check;
-  shop 6 Go tests; end to end: see the next commit (the full run was in progress when this was committed).
+  shop 6 Go tests; end to end: `tests/e2e/run.sh` passes, 9 tests in 34 s, including TestTestTerminalSandboxPayment and TestTestWebsiteSandboxPayment.
 - Open:
   - The QR's PMA format check waits for the specification (done-when 2). The payload format
     and its check will change on the till and in checkout.js together.
