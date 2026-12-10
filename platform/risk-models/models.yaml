@@ -1,0 +1,7 @@
+# The risk models KServe serves (stage S.6, ADR-0023). Written by
+# `python -m facepal_risk promote`; every change is a reviewed pull request.
+# Empty until the first pipeline run registers the baseline: the risk engine then scores
+# with rules only and a Medium floor (step-up), as it does when the model is unavailable.
+live: null
+canary: null
+shadow: null

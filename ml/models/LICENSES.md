@@ -19,5 +19,14 @@ the rest: alignment, quality, pulse, replay and injection checks, matching and t
 | Pulse (rPPG) | Plane-orthogonal-to-skin method (Wang et al., 2017), implemented in the core | Published algorithm; no weights | Built in `core/src/rppg.cpp`; legal to run a patent search before production |
 | Replay and injection checks | FacePal heuristics in the core | Own code | Built in `core/src/liveness.cpp` |
 
+## Risk model (stage S)
+
+| Part | What | Licence | Status |
+|------|------|---------|--------|
+| Model | LightGBM gradient-boosted trees, `facepal-risk` | LightGBM: MIT | Built; trained on synthetic data only (`ml/risk`, card `risk-lgbm-baseline.md`) |
+| Feature store | Feast | Apache 2.0 | Definitions in `ml/features/feature_repo` |
+| Pipelines | Kubeflow Pipelines SDK (kfp) | Apache 2.0 | `ml/pipelines/risk_training.py` |
+| Training data | `facepal_risk.synthetic` | Own code | No public fraud dataset is used: none carries FacePal's signals, and several are for research or competitions only (ADR-0023) |
+
 Until the open rows are settled, the SDK keeps using the mock reader in sandbox and the native
 reader refuses to run without a signed model package (`MODEL_INVALID`).

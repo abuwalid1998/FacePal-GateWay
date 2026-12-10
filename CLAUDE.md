@@ -28,6 +28,7 @@ make sdk-ios       iOS SDK rules and FaceReader package (Swift; Linux or macOS)
 make pos           POS plug-in: core tests, Android lint, app, test terminal (needs ANDROID_HOME)
 make checkout      checkout.js: types, 30 KB and SRI check, unit and Chromium tests
 make facereader    FaceReader: evaluation harness, C++ core tests (also ASan/UBSan)
+make risk-ml       risk model: features, training, model server, rollout (Python)
 
 ## Always
 - Start from the stage card in docs/stages/ and the contracts in contracts/.

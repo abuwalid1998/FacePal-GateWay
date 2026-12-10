@@ -1,0 +1,20 @@
+# Feast for the risk engine's batch features (stage S.1, ADR-0023). Online on Redis, offline on
+# Iceberg tables read through Spark. Connection details come from the environment, which the
+# Vault agent fills in; nothing secret is written here.
+project: facepal_risk
+provider: local
+registry:
+  registry_type: sql
+  path: ${FEAST_REGISTRY_URL}
+  cache_ttl_seconds: 60
+online_store:
+  type: redis
+  connection_string: ${FEAST_REDIS}
+offline_store:
+  type: spark
+  spark_conf:
+    spark.sql.catalog.facepal: org.apache.iceberg.spark.SparkCatalog
+    spark.sql.catalog.facepal.type: rest
+    spark.sql.catalog.facepal.uri: ${ICEBERG_CATALOG_URL}
+    spark.sql.extensions: org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions
+entity_key_serialization_version: 3

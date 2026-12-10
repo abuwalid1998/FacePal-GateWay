@@ -1,0 +1,36 @@
+# The fraud and risk model (stage S, ADR-0023). Red zone: the fraud lead and the ML lead.
+name: risk
+
+on:
+  pull_request:
+    paths: ['ml/risk/**', 'ml/features/**', 'ml/pipelines/**', 'platform/risk-models/**', '.github/workflows/risk.yml']
+  push:
+    branches: [main]
+    paths: ['ml/risk/**', 'ml/features/**', 'ml/pipelines/**', 'platform/risk-models/**', '.github/workflows/risk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: risk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  model:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ml/risk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt -r requirements-platform.txt
+      - name: Features, training, model server, rollout, Feast, pipeline
+        run: python -m pytest -q
+      - name: Train the baseline and check its gates
+        run: python -m facepal_risk train --out "$RUNNER_TEMP/model"
+      - name: The rollout file parses
+        run: python -c "import yaml,sys; d=yaml.safe_load(open('../../platform/risk-models/models.yaml')); assert set(d)=={'live','canary','shadow'}"

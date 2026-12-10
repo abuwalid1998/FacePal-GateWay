@@ -1,0 +1,3 @@
+# The feature store and the pipeline SDK; their tests are skipped when these are absent.
+feast==0.69.0
+kfp==2.18.3

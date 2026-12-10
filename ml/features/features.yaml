@@ -1,0 +1,62 @@
+# The risk model's inputs (stage S, ADR-0023). This file is the single source of truth for the
+# feature names and their order: training (ml/risk), the model server and the risk engine
+# (services/risk-engine) all read it, and golden.jsonl checks that Python and Kotlin compute
+# the same numbers from the same events.
+#
+# "Prior" means before the payment being scored. Counts and sums cover payments that were
+# scored, whatever their outcome. Unknown values are -1 (the inference protocol carries no NaN).
+# No feature holds an identifier, an account reference, a name or a face score below the
+# threshold: the engine only sees checks that passed.
+feature_set: risk-features/1
+timezone: Asia/Hebron
+caps:
+  history_payments: 50        # amounts kept per FPID for the median
+  history_days: 30
+  payee_days: 180
+  device_age_hours: 720
+features:
+  - name: amount_log10
+    source: request
+    description: log10(1 + amount in major units). The amount itself stays a decimal string; only this derived value is a float.
+  - name: amount_vs_median_30d
+    source: realtime
+    description: Amount divided by the median of the FPID's prior amounts in 30 days (last 50 at most); -1 with no history.
+  - name: fpid_history_30d
+    source: realtime
+    description: Prior payments by the FPID in 30 days, capped at 50.
+  - name: device_age_hours
+    source: realtime
+    description: Hours since the risk engine first saw the device, capped at 720; 0 on first sight.
+  - name: payee_new
+    source: realtime
+    description: 1 if the FPID has not paid this merchant in 180 days, else 0.
+  - name: fpid_payments_10m
+    source: realtime
+    description: Prior payments by the FPID in the last 10 minutes.
+  - name: fpid_payments_24h
+    source: realtime
+    description: Prior payments by the FPID in the last 24 hours.
+  - name: fpid_amount_24h_log10
+    source: realtime
+    description: log10(1 + sum of the FPID's prior amounts in 24 hours).
+  - name: device_failed_checks_1h
+    source: realtime
+    description: Failed face checks or refused approvals on the device in the last hour.
+  - name: night
+    source: request
+    description: 1 if the local time (Asia/Hebron) is from 00:00 to 05:59, else 0.
+  - name: channel_online
+    source: request
+    description: 1 for the online channel, 0 for pos_nfc_qr and pos_push.
+  - name: match_margin
+    source: request
+    description: Match score minus the bank's min_match (zero or more, because only passed checks are scored).
+  - name: deepfake_score
+    source: request
+    description: The deepfake score from the liveness evidence, 0 to 1.
+  - name: merchant_fraud_rate_30d
+    source: batch
+    description: Share of the merchant's payments in 30 days confirmed as fraud (Feast, daily); -1 when unknown.
+  - name: merchant_age_days
+    source: batch
+    description: Days since the merchant's first FacePal payment (Feast, daily), capped at 365; -1 when unknown.

@@ -28,6 +28,10 @@
 /sdk/facereader-core/                     @facepal/ml @facepal/security
 /ml/                                      @facepal/ml @facepal/security
 
+# Risk models in live traffic: the fraud lead is the model risk owner (stage S, ADR-0023)
+/platform/risk-models/                    @facepal/fraud @facepal/ml
+/services/risk-engine/                    @facepal/fraud @facepal/ml
+
 # Infrastructure and policies: platform lead plus a second engineer
 /infra/                                   @facepal/platform
 /platform/security/                       @facepal/platform @facepal/security

@@ -78,6 +78,10 @@ facereader: ## FaceReader: evaluation harness tests, C++ core tests (also under 
 	cmake -S sdk/facereader-core/core -B build/facereader-asan -G Ninja -DFR_SANITIZE=ON && cmake --build build/facereader-asan
 	ctest --test-dir build/facereader-asan --output-on-failure
 
+.PHONY: risk-ml
+risk-ml: ## Risk model: features, synthetic data, LightGBM training, model server, rollout, Feast and pipeline
+	cd ml/risk && python3 -m pytest -q
+
 .PHONY: sdk-ios
 sdk-ios: ## iOS SDK rules (FacePalCore) and the FaceReader package, on any platform with Swift 5.9+
 	swift test --package-path sdk/facereader-core
