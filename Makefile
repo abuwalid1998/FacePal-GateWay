@@ -55,6 +55,11 @@ build: ## Build every service artefact
 e2e: ## End-to-end sandbox payment (milestone 1), services as local processes
 	./tests/e2e/run.sh
 
+.PHONY: sdk-android
+sdk-android: ## Android SDK and sample bank app: strings check, ktlint, unit and Robolectric tests, Android lint (needs ANDROID_HOME)
+	python3 scripts/sdk-strings.py --check
+	cd sdk/android && ./gradlew ktlintCheck test lintDebug :sample-bank-app:assembleDebugAndroidTest
+
 ## ---- local stack (stage D) ---------------------------------------------------
 .PHONY: dev dev-check dev-down
 dev: ## Start the local stack with simulators (Docker Compose) and load seed data

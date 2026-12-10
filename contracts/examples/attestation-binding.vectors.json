@@ -1,0 +1,7 @@
+{
+  "description": "Shared vectors for the enrolment attestation binding (ADR-0020). The FPID vault and both SDKs must compute these exact values.",
+  "key_id": "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs",
+  "key_attestation_challenge_base64url": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "play_integrity_nonce": "qRet8VN7KQALLlzarMCHWvmt9y57R--WlTjgxi6YTFs",
+  "app_attest_client_data_hash_base64url": "brC1y4qCrwzpddoFJIRrAr_Jn3dBMSCD9OrlTgVMwFs"
+}

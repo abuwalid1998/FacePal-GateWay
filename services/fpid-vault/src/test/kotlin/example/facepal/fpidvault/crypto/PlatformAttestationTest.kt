@@ -159,6 +159,19 @@ class PlatformAttestationTest {
     }
 
     @Test
+    fun `the binding matches the vectors the SDKs share`() {
+        val root = System.getProperty("facepal.root") ?: "../.."
+        val v = ObjectMapper().readTree(java.io.File(root, "contracts/examples/attestation-binding.vectors.json"))
+        val kid = v["key_id"].asText()
+        val challenge = Base64.getUrlDecoder().decode(v["key_attestation_challenge_base64url"].asText())
+        assertEquals(v["play_integrity_nonce"].asText(), PlatformAttestation.androidNonce(kid, challenge))
+        assertEquals(
+            v["app_attest_client_data_hash_base64url"].asText(),
+            Base64.getUrlEncoder().withoutPadding().encodeToString(PlatformAttestation.iosClientDataHash(kid)),
+        )
+    }
+
+    @Test
     fun `the status list parses Google's format`() {
         val list = HttpStatusList.parse("""{"entries":{"0aBc12":{"status":"REVOKED"},"ff":{"status":"SUSPENDED"}}}""")
         assertEquals(setOf("abc12", "ff"), list)

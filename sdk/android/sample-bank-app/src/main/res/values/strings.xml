@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sample_name">Sample Bank</string>
+    <string name="sample_setup">Set up FacePal</string>
+    <string name="sample_pay">Pay with a look</string>
+    <string name="sample_link_hint">Paste a FacePal payment link</string>
+    <string name="sample_switch_off">Switch FacePal off</string>
+    <string name="sample_not_configured">FacePal is not configured in this build: %1$s</string>
+    <string name="sample_enrolled">FacePal is on for this phone.</string>
+    <string name="sample_not_enrolled">FacePal is not set up yet.</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sample_name">البنك التجريبي</string>
+    <string name="sample_setup">إعداد FacePal</string>
+    <string name="sample_pay">ادفع بنظرة</string>
+    <string name="sample_link_hint">الصق رابط دفع FacePal</string>
+    <string name="sample_switch_off">إيقاف FacePal</string>
+    <string name="sample_not_configured">لم يتم إعداد FacePal في هذا الإصدار: %1$s</string>
+    <string name="sample_enrolled">FacePal مفعل على هذا الهاتف.</string>
+    <string name="sample_not_enrolled">لم يتم إعداد FacePal بعد.</string>
+</resources>

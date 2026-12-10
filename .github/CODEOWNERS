@@ -16,6 +16,7 @@
 /connector/                               @facepal/security @facepal/crypto-reviewers
 /sdk/android/                             @facepal/mobile @facepal/security
 /sdk/ios/                                 @facepal/mobile @facepal/security
+/sdk/strings/                             @facepal/mobile
 
 # Payment state machine: decides whether money moves once, twice or never
 /services/transaction-engine/src/main/kotlin/**/state/  @facepal/solution-architect @facepal/security

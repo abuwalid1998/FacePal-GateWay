@@ -1,0 +1,107 @@
+# The Android SDK and its sample bank app (stage P). Unit and Robolectric tests on every change;
+# the instrumented test on an emulator for pull requests and on real phones (Firebase Test Lab)
+# from main. The real phones are the stage's done-when: keys in StrongBox or the TEE, attested.
+name: sdk-android
+
+on:
+  pull_request:
+    paths: ['sdk/android/**', 'sdk/facereader-core/**', 'sdk/strings/**', 'contracts/examples/**', 'contracts/*.schema.json', 'contracts/openapi/payment-v1.yaml', 'scripts/sdk-strings.py', '.github/workflows/sdk-android.yml']
+  push:
+    branches: [main]
+    paths: ['sdk/android/**', 'sdk/facereader-core/**', 'sdk/strings/**', 'contracts/**', 'scripts/sdk-strings.py', '.github/workflows/sdk-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-android-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: sdk/android
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: SDK strings match sdk/strings/facepal-strings.json
+        run: python3 scripts/sdk-strings.py --check
+        working-directory: .
+      - name: Lint, unit and Robolectric tests, Android lint
+        run: ./gradlew ktlintCheck test lintDebug --continue
+      - name: Build the sample bank app and its instrumented test
+        run: ./gradlew :sample-bank-app:assembleDebug :sample-bank-app:assembleDebugAndroidTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-bank-app
+          path: |
+            sdk/android/sample-bank-app/build/outputs/apk/debug/sample-bank-app-debug.apk
+            sdk/android/sample-bank-app/build/outputs/apk/androidTest/debug/sample-bank-app-debug-androidTest.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sdk-android-reports
+          path: sdk/android/**/build/reports/
+
+  emulator:
+    needs: build
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Hardware acceleration for the emulator
+        working-directory: .
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Enrol and pay on an emulator (software keys, sandbox attestation)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          working-directory: sdk/android
+          script: ./gradlew :sample-bank-app:connectedDebugAndroidTest
+
+  device-farm:
+    needs: build
+    # Real phones from main, when the Test Lab project is configured (vars, no secrets: keyless auth).
+    if: github.event_name != 'pull_request' && vars.FIREBASE_TEST_LAB_PROJECT != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sample-bank-app
+          path: apks
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.FIREBASE_TEST_LAB_WIF_PROVIDER }}
+          service_account: ${{ vars.FIREBASE_TEST_LAB_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Enrol and pay on real phones (StrongBox and TEE keys)
+        working-directory: .
+        run: |
+          gcloud firebase test android run --project "${{ vars.FIREBASE_TEST_LAB_PROJECT }}" \
+            --type instrumentation \
+            --app apks/debug/sample-bank-app-debug.apk \
+            --test apks/androidTest/debug/sample-bank-app-debug-androidTest.apk \
+            --device model=shiba,version=34 \
+            --device model=a54x,version=34 \
+            --device model=oriole,version=33 \
+            --timeout 10m
