@@ -8,6 +8,8 @@ Every interface is written here before anyone builds it. Services may not invent
 - `liveness-evidence.schema.json`: scores only, never images.
 - `events/`: Avro, backward-compatible changes only.
 - `iso20022/`: mapping notes and samples used by `libs/go/iso20022` and the simulators.
+- `connector/`: the bank connector's own API (connector-v1) and the signed instruction claims
+  (ADR-0019). Changing the claims changes what FacePal signs and banks verify: security review.
 
 Commands: `./scripts/contracts.sh lint|test|mock-check|breaking origin/main|mock <spec>`.
 

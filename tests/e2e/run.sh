@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Milestone 1 (docs/stages/L.md), the merchant checkout (M.md) and notifications (N.md) end to
-# end, every service as a local process: no Docker needed.
+# Milestone 1 (docs/stages/L.md), the merchant checkout (M.md), notifications (N.md) and the bank
+# connector (O.md) end to end, every service as a local process: no Docker needed.
 # Starts PostgreSQL, Redis, a dev Vault (Transit), a SoftHSM token, the bank, iBURAQ and push
-# simulators, the five payment services and the notification service, then runs tests/e2e
+# simulators, the five payment services and the notification service, the cell router behind an
+# edge stand-in, and two bank connectors installed with their own installer (sbka, sbkb), with
+# keys made in SoftHSM and certificates from a CA made here; then runs tests/e2e
 # (build tag e2e) against them. Every secret (Vault token, HSM PINs, FCM and APNs keys) is
 # generated here, into a temporary directory that is deleted at exit.
 # Needs: java 21, go, PostgreSQL binaries, redis-server, vault, softhsm2-util, openssl.
@@ -51,12 +53,16 @@ secret() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 PG_PORT=55432 REDIS_PORT=56379 VAULT_PORT=58200
 BANK_PORT=8091 IBURAQ_PORT=8092 VAULT_SVC_PORT=8095 TRUST_PORT=8096 PR_PORT=8097 ENGINE_PORT=8098 MERCHANT_PORT=8099
 PUSH_PORT=8089 APNS_PORT=8443 NOTIFICATIONS_PORT=8094
+EDGE_PORT=8445 CELL_PORT=8446 ROUTER_PORT=8447
+CONN_A_PORT=18443 CONN_A_LOCAL=18080 CONN_A_MGMT=19080 CONN_B_PORT=18444 CONN_B_LOCAL=18081 CONN_B_MGMT=19081
 
 echo "== build"
 (cd "$ROOT" && ./gradlew -q :services:fpid-vault:bootJar :services:trust-engine:bootJar \
   :services:payment-request:bootJar :services:transaction-engine:bootJar :services:merchant-api:bootJar)
 (cd "$ROOT" && go build -o "$WORK/bin/bank" ./sim/bank/cmd/bank && go build -o "$WORK/bin/iburaq" ./sim/iburaq/cmd/iburaq \
-  && go build -o "$WORK/bin/push" ./sim/push/cmd/push && go build -o "$WORK/bin/notifications" ./services/notifications)
+  && go build -o "$WORK/bin/push" ./sim/push/cmd/push && go build -o "$WORK/bin/notifications" ./services/notifications \
+  && go build -o "$WORK/bin/cell-router" ./services/cell-router && go build -o "$WORK/bin/edge" ./tests/e2e/edge \
+  && go build -o "$WORK/bin/facepal-connector" ./connector/cmd/facepal-connector)
 
 wait_http() { # url, name
   for _ in $(seq 1 120); do curl -fsS -o /dev/null "$1" 2>/dev/null && return 0; sleep 0.5; done
@@ -96,6 +102,23 @@ umask 077
 echo -n "$HSM_PIN" >"$WORK/softhsm/pin"
 umask 022
 SLOT=$(softhsm2-util --init-token --free --label facepal-e2e --pin "$HSM_PIN" --so-pin "$(secret)" | sed -n 's/.*reassigned to slot \([0-9]*\).*/\1/p')
+
+# FacePal's connector CA (stage O, ADR-0019): it signs the engine's client certificate, the edge's
+# server certificate and each bank's connector certificate request. Made now, deleted at exit.
+mkdir -m 700 "$WORK/pki"
+PKI="$WORK/pki"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj "/CN=FacePal e2e connector CA" \
+  -keyout "$PKI/ca.key" -out "$PKI/ca.crt" 2>/dev/null
+# issue <name> <subject CN> <extensions>: a key and a certificate signed by the CA.
+issue() {
+  openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=$2" -keyout "$PKI/$1.key" -out "$PKI/$1.csr" 2>/dev/null
+  printf '%s\n' "$3" >"$PKI/$1.ext"
+  openssl x509 -req -in "$PKI/$1.csr" -CA "$PKI/ca.crt" -CAkey "$PKI/ca.key" -CAcreateserial -days 1 -extfile "$PKI/$1.ext" \
+    -out "$PKI/$1.crt" 2>/dev/null
+}
+issue engine transaction-engine.facepal.internal "extendedKeyUsage=clientAuth"
+issue edge 127.0.0.1 "subjectAltName=IP:127.0.0.1
+extendedKeyUsage=serverAuth"
 
 echo "== simulators"
 FACEPAL_ROOT="$ROOT" PORT=$BANK_PORT MANAGEMENT_PORT=9091 IBURAQ_URL=http://127.0.0.1:$IBURAQ_PORT \
@@ -174,7 +197,9 @@ echo $! >"$WORK/run/notifications.pid"
 start fpid-vault $VAULT_SVC_PORT 9095 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/fpid_vault
 start trust-engine $TRUST_PORT 9096
 start transaction-engine $ENGINE_PORT 9098 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/transaction_engine \
-  BANK_MODE=sim BANK_URL=http://127.0.0.1:$BANK_PORT BANK_CALLBACK_URL=http://127.0.0.1:$ENGINE_PORT/internal/v1/bank-results
+  BANK_MODE=connector CONNECTOR_URLS="sbka=https://127.0.0.1:$CONN_A_PORT,sbkb=https://127.0.0.1:$CONN_B_PORT" \
+  CONNECTOR_TLS_CERT_FILE="$PKI/engine.crt" CONNECTOR_TLS_KEY_FILE="$PKI/engine.key" CONNECTOR_CA_FILE="$PKI/ca.crt" \
+  PKCS11_LIBRARY="$SOFTHSM_LIB" PKCS11_PIN_FILE="$WORK/softhsm/pin" TRANSACTION_ENGINE_SIGNING_SLOT="$SLOT" INSTRUCTION_KEY_CREATE=true
 start payment-request $PR_PORT 9097 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/payment_request \
   SIGNING_PROVIDER=pkcs11 PKCS11_LIBRARY="$SOFTHSM_LIB" PKCS11_PIN_FILE="$WORK/softhsm/pin" \
   PAYMENT_REQUEST_SIGNING_SLOT="$SLOT" LINK_KEY_CREATE=true LINK_BASE=http://127.0.0.1:$PR_PORT
@@ -197,6 +222,47 @@ exit 1
 EOF
 chmod +x "$WORK/run/restart-engine.sh"
 
+echo "== edge and bank connectors"
+# The real cell router behind the edge stand-in; the cell side routes by operation (owners.yaml).
+TENANTS_DIR="$ROOT/tenants" CONTRACTS_DIR="$ROOT/contracts/openapi" CELL_URLS="cell-01=http://127.0.0.1:$CELL_PORT,cell-02=http://127.0.0.1:$CELL_PORT" \
+  PORT=$ROUTER_PORT MANAGEMENT_PORT=9447 "$WORK/bin/cell-router" >"$WORK/log/cell-router.log" 2>&1 &
+echo $! >"$WORK/run/cell-router.pid"
+FRONT_ADDR=127.0.0.1:$EDGE_PORT CELL_ADDR=127.0.0.1:$CELL_PORT CA_FILE="$PKI/ca.crt" TLS_CERT_FILE="$PKI/edge.crt" \
+  TLS_KEY_FILE="$PKI/edge.key" ROUTER_URL=http://127.0.0.1:$ROUTER_PORT OWNERS_FILE="$ROOT/services/cell-router/owners.yaml" \
+  SERVICE_URLS="transaction-engine=http://127.0.0.1:$ENGINE_PORT,fpid-vault=http://127.0.0.1:$VAULT_SVC_PORT,payment-request=http://127.0.0.1:$PR_PORT" \
+  "$WORK/bin/edge" >"$WORK/log/edge.log" 2>&1 &
+echo $! >"$WORK/run/edge.pid"
+wait_http http://127.0.0.1:9447/readyz cell-router
+# The engine makes its instruction key at start; FacePal's JWKS shows it once payment-request has found it.
+for _ in $(seq 1 60); do
+  curl -fsS --cacert "$PKI/ca.crt" "https://127.0.0.1:$EDGE_PORT/.well-known/jwks.json" | grep -q '"instruction-key-1"' && break
+  sleep 1
+done
+curl -fsS --cacert "$PKI/ca.crt" "https://127.0.0.1:$EDGE_PORT/.well-known/jwks.json" | grep -q '"instruction-key-1"' \
+  || { echo "the instruction key never reached the JWKS"; exit 1; }
+
+# A bank's path on a clean server (connector/README.md): install, make the key in the HSM, have
+# FacePal sign the request, run. Each connector lives under its own prefix.
+connector() { # <bank> <instructions port> <local port> <management port>
+  local bank=$1 prefix="$WORK/connectors/$1"
+  "$WORK/bin/facepal-connector" install --prefix "$prefix" --bank-id "$bank" --mode sandbox \
+    --hsm-library "$SOFTHSM_LIB" --hsm-slot "$SLOT" --key-label "connector-$bank" \
+    --orchestrator-url http://127.0.0.1:$BANK_PORT --gateway-url https://127.0.0.1:$EDGE_PORT --gateway-ca-file "$PKI/ca.crt" \
+    --listen-instructions 127.0.0.1:$2 --listen-local 127.0.0.1:$3 --listen-management 127.0.0.1:$4 >"$WORK/log/connector-$bank-install.log"
+  local etc="$prefix/etc/facepal-connector"
+  install -m 0400 "$WORK/softhsm/pin" "$etc/hsm-pin"
+  "$WORK/bin/facepal-connector" keygen --config "$etc/connector.yaml" --ip 127.0.0.1 >"$PKI/connector-$bank.csr" 2>/dev/null
+  printf 'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth,clientAuth\n' >"$PKI/connector-$bank.ext"
+  openssl x509 -req -in "$PKI/connector-$bank.csr" -CA "$PKI/ca.crt" -CAkey "$PKI/ca.key" -CAcreateserial -days 1 \
+    -extfile "$PKI/connector-$bank.ext" -out "$etc/connector.crt" 2>/dev/null
+  cp "$PKI/ca.crt" "$etc/facepal-ca.crt"
+  "$prefix/opt/facepal-connector/bin/facepal-connector" run --config "$etc/connector.yaml" >"$WORK/log/connector-$bank.log" 2>&1 &
+  echo $! >"$WORK/run/connector-$bank.pid"
+  wait_http "http://127.0.0.1:$4/readyz" "connector $bank"
+}
+connector sbka $CONN_A_PORT $CONN_A_LOCAL $CONN_A_MGMT
+connector sbkb $CONN_B_PORT $CONN_B_LOCAL $CONN_B_MGMT
+
 echo "== milestone 1, the merchant checkout and notifications"
 cd "$ROOT"
 PAYMENT_REQUEST_URL=http://127.0.0.1:$PR_PORT FPID_VAULT_URL=http://127.0.0.1:$VAULT_SVC_PORT \
@@ -204,4 +270,7 @@ PAYMENT_REQUEST_URL=http://127.0.0.1:$PR_PORT FPID_VAULT_URL=http://127.0.0.1:$V
   MERCHANT_API_URL=http://127.0.0.1:$MERCHANT_PORT NOTIFICATIONS_URL=http://127.0.0.1:$NOTIFICATIONS_PORT \
   PUSH_SIM_URL=http://127.0.0.1:$PUSH_PORT \
   E2E_RESTART_ENGINE="$WORK/run/restart-engine.sh" \
+  E2E_PAYER_CONNECTOR_LOCAL=http://127.0.0.1:$CONN_B_LOCAL E2E_PAYER_CONNECTOR=https://127.0.0.1:$CONN_B_PORT \
+  E2E_PAYER_CONNECTOR_MGMT=http://127.0.0.1:$CONN_B_MGMT E2E_MERCHANT_CONNECTOR_MGMT=http://127.0.0.1:$CONN_A_MGMT \
+  E2E_PKI="$PKI" E2E_EDGE_LOG="$WORK/log/edge.log" E2E_HSM_LIB="$SOFTHSM_LIB" E2E_HSM_SLOT="$SLOT" E2E_HSM_PIN_FILE="$WORK/softhsm/pin" \
   go test -tags e2e -count=1 -v ./tests/e2e/

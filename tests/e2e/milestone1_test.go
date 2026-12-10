@@ -28,7 +28,19 @@ var (
 	fpidVaultURL      = env("FPID_VAULT_URL", "http://localhost:8095")
 	engineURL         = env("TRANSACTION_ENGINE_URL", "http://localhost:8098")
 	bankURL           = env("BANK_URL", "http://localhost:8091")
+	// The payer bank's connector on the bank's network (stage O): enrolments and revocations go
+	// through it, the edge and the cell router, as a bank's would. Unset: straight to the vault.
+	payerConnectorLocal = os.Getenv("E2E_PAYER_CONNECTOR_LOCAL")
 )
+
+// toFPIDVault is where the bank sends an enrolment-side call (path under /v1) and the tenant
+// header the caller sets: none through the connector, whose certificate names the bank.
+func toFPIDVault(path string) (string, string) {
+	if payerConnectorLocal != "" {
+		return payerConnectorLocal + "/local" + path, ""
+	}
+	return fpidVaultURL + path, payerBank
+}
 
 // Sandbox parties (sim/seed/data): the customer banks with Sandbox Bank B, the merchant with A.
 const (
@@ -116,7 +128,8 @@ func (p *phone) enrol() {
 			KeyID string `json:"key_id"`
 		} `json:"device"`
 	}
-	call(p.t, "POST", fpidVaultURL+"/v1/enrolments", payerBank, body, 201, &out)
+	url, tenant := toFPIDVault("/v1/enrolments")
+	call(p.t, "POST", url, tenant, body, 201, &out)
 	if out.Device.KeyID != p.keyID {
 		p.t.Fatalf("key id %s, want the thumbprint %s", out.Device.KeyID, p.keyID)
 	}
@@ -260,7 +273,8 @@ func TestMilestone1SandboxPayment(t *testing.T) {
 	// (A new request with a replayed approval is refused by the trust engine: stage J tests.)
 
 	// Revoking the device makes its next approval fail within a second (stage K).
-	call(t, "POST", fpidVaultURL+"/v1/devices/"+ph.deviceID+"/revocations", payerBank, map[string]any{"reason": "lost_or_stolen"}, 200, nil)
+	url, tenant := toFPIDVault("/v1/devices/" + ph.deviceID + "/revocations")
+	call(t, "POST", url, tenant, map[string]any{"reason": "lost_or_stolen"}, 200, nil)
 	start := time.Now()
 	next, _ := posRequest(t, "10.00")
 	refused := ph.approve(next, 403)

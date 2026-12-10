@@ -254,8 +254,28 @@ cursor paging; RFC 9457 problem details; 429 with `Retry-After`.
 `aud` = bank ID, `jti` = idempotency key) over mutual TLS, verifies with the gateway's JWKS,
 rejects replays by `jti` from a local SQLite cache, and calls the bank orchestrator through an
 adapter. Claims: `fpid_bank_ref`, `merchant_iban`, `amount`, `currency`, `end_to_end_id`,
-`payment_id`. Until stage O, the transaction engine uses an in-process connector stub that calls
-the bank simulator directly.
+`payment_id`.
+
+**Decisions (ADR-0019).** Every message carries a new `jti`, which a connector accepts once; the
+engine's fixed idempotency key travels as its own signed claim (`idempotency_key`) and as the
+orchestrator's `Idempotency-Key`. The design's "`jti` = idempotency key" would have refused the
+engine's own retries. Claims follow `contracts/connector/instruction-claims.schema.json`. A
+refund names only the original transfer. Lifetime is at most 5 minutes.
+
+The engine:
+- signs with `instruction-key-1` in the HSM;
+- calls the instructed bank's connector (`connector.url` in its tenant file) over mutual TLS with
+  its own client certificate;
+- reads only 2xx and 404 as answers about the money.
+
+payment-request publishes the key in FacePal's JWKS. The connector:
+- makes its own key in the bank's HSM (`keygen` prints the CSR FacePal signs);
+- keeps its replay cache and result queue in SQLite;
+- delivers results to payment-v1 `submitBankResult`, which the cell router allows for connector
+  certificates only and the engine accepts only from the instructed bank.
+
+Releases are reproducible archives signed with cosign through a KMS key, so banks can verify
+offline. `contracts/connector/connector-v1.yaml` is the connector's own API.
 
 ### 4.11 Merchant webhooks
 

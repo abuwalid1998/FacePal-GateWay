@@ -7,7 +7,8 @@ start with docs/design/solution-design.md, which maps every component to its fol
 
 Where things live: the transaction engine is `services/transaction-engine/` (state
 machine in `.../state/`), the trust engine `services/trust-engine/`, payment requests
-`services/payment-request/`, the FPID vault `services/fpid-vault/`, simulators in `sim/`,
+`services/payment-request/`, the FPID vault `services/fpid-vault/`, the bank connector
+`connector/`, simulators in `sim/`,
 contracts in `contracts/`, stage cards in `docs/stages/`, decisions in `docs/adr/`.
 
 ## Stack
