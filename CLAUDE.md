@@ -27,6 +27,7 @@ make sdk-android   Android SDK and sample app (needs ANDROID_HOME)
 make sdk-ios       iOS SDK rules and FaceReader package (Swift; Linux or macOS)
 make pos           POS plug-in: core tests, Android lint, app, test terminal (needs ANDROID_HOME)
 make checkout      checkout.js: types, 30 KB and SRI check, unit and Chromium tests
+make facereader    FaceReader: evaluation harness, C++ core tests (also ASan/UBSan)
 
 ## Always
 - Start from the stage card in docs/stages/ and the contracts in contracts/.

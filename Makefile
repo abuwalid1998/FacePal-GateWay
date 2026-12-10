@@ -69,6 +69,14 @@ pos: ## POS plug-in: ktlint, core tests, Android lint, app and test terminal (ne
 checkout: ## checkout.js: types, build check (30 KB, SRI), unit tests, Chromium tests
 	cd web/checkout && npm ci --no-audit --no-fund && npm run typecheck && npm run check && npm test && npm run test:browser
 
+.PHONY: facereader
+facereader: ## FaceReader: evaluation harness tests, C++ core tests (also under sanitizers)
+	cd ml/eval && python3 -m pytest -q
+	cmake -S sdk/facereader-core/core -B build/facereader -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build/facereader
+	ctest --test-dir build/facereader --output-on-failure
+	cmake -S sdk/facereader-core/core -B build/facereader-asan -G Ninja -DFR_SANITIZE=ON && cmake --build build/facereader-asan
+	ctest --test-dir build/facereader-asan --output-on-failure
+
 .PHONY: sdk-ios
 sdk-ios: ## iOS SDK rules (FacePalCore) and the FaceReader package, on any platform with Swift 5.9+
 	swift test --package-path sdk/facereader-core

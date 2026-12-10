@@ -1,0 +1,59 @@
+# The FaceReader (stage R, ADR-0022): evaluation harness, C++ core under three toolchains.
+# Red zone: changes need the ML lead and the security lead.
+name: facereader
+
+on:
+  pull_request:
+    paths: ['sdk/facereader-core/**', 'ml/**', '.github/workflows/facereader.yml']
+  push:
+    branches: [main]
+    paths: ['sdk/facereader-core/**', 'ml/**', '.github/workflows/facereader.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: facereader-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ml/eval
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt
+      - name: Harness tests
+        run: python -m pytest -q
+
+  core:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gcc
+            cxx: g++
+            flags: -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          - name: clang
+            cxx: clang++
+            flags: -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          - name: sanitizers
+            cxx: clang++
+            flags: -DCMAKE_BUILD_TYPE=Debug -DFR_SANITIZE=ON
+    name: core (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -q ninja-build
+      - name: Build
+        env:
+          CXX: ${{ matrix.cxx }}
+        run: cmake -S sdk/facereader-core/core -B build/fr -G Ninja ${{ matrix.flags }} && cmake --build build/fr
+      - name: Tests
+        run: ctest --test-dir build/fr --output-on-failure
