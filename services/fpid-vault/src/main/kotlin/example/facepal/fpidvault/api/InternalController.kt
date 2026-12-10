@@ -1,5 +1,6 @@
 package example.facepal.fpidvault.api
 
+import example.facepal.fpidvault.enrolment.DeviceKey
 import example.facepal.fpidvault.enrolment.DeviceLookup
 import example.facepal.fpidvault.enrolment.Enrolments
 import example.facepal.fpidvault.tenants.Tenant
@@ -19,6 +20,11 @@ class InternalController(private val enrolments: Enrolments) {
     @GetMapping("/internal/v1/devices/by-key/{keyId}")
     fun byKey(@PathVariable keyId: String): DeviceLookup =
         enrolments.byKeyId(keyId) ?: throw ApiProblem(HttpStatus.NOT_FOUND, "DEVICE_NOT_FOUND", "no device holds this key")
+
+    /** For the cell router's phone check (ADR-0020): key and status only, no references. */
+    @GetMapping("/internal/v1/devices/by-key/{keyId}/public")
+    fun publicKey(@PathVariable keyId: String): DeviceKey =
+        enrolments.publicKeyById(keyId) ?: throw ApiProblem(HttpStatus.NOT_FOUND, "DEVICE_NOT_FOUND", "no device holds this key")
 
     /** Tenant service (K.4): what the platform knows about a bank, from tenants/. */
     @GetMapping("/internal/v1/tenants/{tenantId}")

@@ -68,6 +68,7 @@ class ApplicationTest(
             registry.add("fpid-vault.transit.address") { vault.address }
             registry.add("fpid-vault.transit.token-file") { vault.tokenFile }
             registry.add("fpid-vault.tenants-dir") { File(System.getProperty("facepal.root"), "tenants").path }
+            registry.add("fpid-vault.attestation.allow-sandbox") { "true" }
         }
     }
 
@@ -193,6 +194,12 @@ class ApplicationTest(
         assertEquals(setOf("kty", "crv", "x", "y"), r["public_jwk"].fieldNames().asSequence().toSet())
         assertEquals(device.keyId, ECKey.parse(mapper.writeValueAsString(r["public_jwk"])).computeThumbprint().toString())
         lookup("no-such-key").andExpect { status { isNotFound() } }
+
+        // The router's lookup: the key and its status, never a reference.
+        val edge = json(mvc.get("/internal/v1/devices/by-key/${device.keyId}/public").andExpect { status { isOk() } })
+        assertEquals(setOf("device_id", "key_id", "tenant_id", "status", "public_jwk"), edge.fieldNames().asSequence().toSet())
+        assertEquals("ACTIVE", edge["status"].asText())
+        mvc.get("/internal/v1/devices/by-key/no-such-key/public").andExpect { status { isNotFound() } }
     }
 
     @Test
@@ -241,7 +248,8 @@ class ApplicationTest(
         }
         enrol(enrolment(attestation = mapOf("type" to "play_integrity", "token" to "eyJhbGciOi.x.y"))).andExpect {
             status { isForbidden() }
-            jsonPath("$.code") { value("ATTESTATION_UNSUPPORTED") }
+            // Sandbox banks register no Play app, so a Play Integrity token has nothing to match.
+            jsonPath("$.code") { value("ATTESTATION_NOT_ALLOWED") }
         }
         evidence.answer = EvidenceVerdict(false, "EVIDENCE_LIVENESS_LOW")
         enrol(enrolment()).andExpect {
@@ -328,6 +336,7 @@ class ApplicationTest(
             }.single()
         assertEquals(listOf("SWITCHED_OFF", null, null), row)
         assertEquals("REVOKED", json(lookup(device.keyId))["status"].asText())
+        assertEquals("REVOKED", json(mvc.get("/internal/v1/devices/by-key/${device.keyId}/public"))["status"].asText())
         val withdrawn = jdbc.sql("SELECT count(*) FROM consents WHERE fpid = :f AND withdrawn_at IS NULL").param("f", fpid)
         assertEquals(0, withdrawn.query(Int::class.java).single())
         assertEquals(listOf("DEVICE_ENROLLED", "FPID_SWITCHED_OFF"), events(fpid))

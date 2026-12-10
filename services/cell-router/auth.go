@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"net/http"
 	"regexp"
 	"strings"
 )
@@ -24,15 +25,15 @@ const (
 	CallerOAuth    = "oauth"    // the dashboard BFF and banks' servers: client credentials
 	CallerMerchant = "merchant" // a merchant's server: client credentials, client "mer.<bank>.<merchant>"
 	CallerMTLS     = "mtls"     // bank connectors and POS terminals: client certificate
-	CallerPhone    = "phone"    // the bank's app on the customer's phone: app attestation
+	CallerPhone    = "phone"    // the bank's app on the customer's phone: device proof (ADR-0020)
 	CallerNone     = "none"     // public operations only (JWKS)
 )
 
-// AttestationVerifier checks the phone app's attestation token (Play Integrity / App Attest).
-// The real one arrives with the SDK in stage P.
+// AttestationVerifier checks the phone's X-FacePal-App-Attestation header. Since stage P it is
+// a device proof signed with the enrolled, hardware-attested device key (DeviceProof, ADR-0020).
 type AttestationVerifier interface {
 	// Verify returns the tenant whose app produced the token and an installation identifier.
-	Verify(token string) (tenant, install string, err error)
+	Verify(r *http.Request, token string) (tenant, install string, err error)
 }
 
 // StubAttestation accepts "stub.<tenant>.<install>". Sandbox and local only (ATTESTATION_MODE=stub).
@@ -40,7 +41,7 @@ type StubAttestation struct{}
 
 var stubToken = regexp.MustCompile(`^stub\.([a-z0-9-]+)\.([A-Za-z0-9_-]{1,64})$`)
 
-func (StubAttestation) Verify(token string) (string, string, error) {
+func (StubAttestation) Verify(_ *http.Request, token string) (string, string, error) {
 	m := stubToken.FindStringSubmatch(token)
 	if m == nil {
 		return "", "", errors.New("not a stub attestation token")
@@ -48,11 +49,11 @@ func (StubAttestation) Verify(token string) (string, string, error) {
 	return m[1], m[2], nil
 }
 
-// RefuseAttestation is the default outside sandbox until stage P: every phone call is refused.
+// RefuseAttestation refuses every phone call: the router's default when no device directory is configured.
 type RefuseAttestation struct{}
 
-func (RefuseAttestation) Verify(string) (string, string, error) {
-	return "", "", errors.New("app attestation is not available yet")
+func (RefuseAttestation) Verify(*http.Request, string) (string, string, error) {
+	return "", "", errors.New("no device directory is configured")
 }
 
 // subjectFromXFCC reads the client certificate subject that Envoy put in

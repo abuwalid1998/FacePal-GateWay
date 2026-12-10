@@ -22,6 +22,7 @@ spring:
 payment-request:
   link-base: ${LINK_BASE:https://pay.facepal.example}
   merchants-file: ${MERCHANTS_FILE:/etc/facepal/merchants.yaml}
+  tenants-dir: ${FACEPAL_TENANTS_DIR:/etc/facepal/tenants}
   trust-engine-url: ${TRUST_ENGINE_URL:http://localhost:8096}
   transaction-engine-url: ${TRANSACTION_ENGINE_URL:http://localhost:8098}
   signing:

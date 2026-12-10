@@ -27,3 +27,19 @@ face_check:
   min_liveness: 0.90
   min_rppg: 0.60
   max_deepfake: 0.10
+# What the FacePal SDK in this bank's app reads, signed, from getSdkSettings (ADR-0020; BRD
+# "Settings"). The SDK never goes below its built-in minimums whatever this says.
+sdk:
+  enabled: true              # false is the kill switch: every app falls back at once
+  rollout_percent: 100
+  min_version: 1.0.0
+  fallback: bank_confirmation
+  device_policy:
+    block_rooted: true
+    require_attestation: true
+    block_emulators: true
+# The bank's apps as attestations name them; sandbox banks enrol with sandbox attestations and
+# register none. A live bank lists them here (ADR-0020):
+# apps:
+#   android: { package: ps.example.bank, signing_cert_sha256: [<hex SHA-256 of the signing certificate>] }
+#   ios: { app_id: <team ID>.ps.example.bank }

@@ -35,6 +35,8 @@ data class DeviceLookup(
     val accountRefs: List<String>,
 )
 
+data class DeviceKey(val deviceId: String, val keyId: String, val tenantId: String, val status: String, val publicJwk: Map<String, Any>)
+
 /**
  * The FPID vault's writes (design 4.9, ADR-0015): enrolment, device revocation and switch-off.
  * Reference fields go through [FieldCipher] before they reach SQL; events and logs carry IDs only.
@@ -68,10 +70,28 @@ class Enrolments(
             throw ApiProblem(HttpStatus.FORBIDDEN, "KEY_STORAGE_NOT_ALLOWED", "software keys are for sandbox banks only")
         }
         return idempotency.execute("enrolment", key, tenantId, fingerprint) {
-            when (val a = attestation.verify(body.device.attestation.type, body.device.attestation.token, keyId, tenant)) {
-                is AttestationResult.Refused -> throw ApiProblem(HttpStatus.FORBIDDEN, a.code, a.detail)
-                is AttestationResult.Passed -> Unit
+            val attested =
+                when (val a = attestation.verify(body.device.attestation.type, body.device.attestation.token, keyId, tenant)) {
+                    is AttestationResult.Refused -> throw ApiProblem(HttpStatus.FORBIDDEN, a.code, a.detail)
+                    is AttestationResult.Passed -> a
+                }
+            val expectedPlatform = PLATFORM_OF_ATTESTATION[attested.type]
+            if (expectedPlatform != null && expectedPlatform != body.device.platform) {
+                throw ApiProblem(
+                    HttpStatus.FORBIDDEN,
+                    "ATTESTATION_FAILED",
+                    "${attested.type} attestation cannot vouch for a ${body.device.platform} device",
+                )
             }
+            if (attested.keyStorage != null && body.device.keyStorage != null && body.device.keyStorage != attested.keyStorage) {
+                throw ApiProblem(
+                    HttpStatus.FORBIDDEN,
+                    "KEY_STORAGE_MISMATCH",
+                    "the attestation shows the key in ${attested.keyStorage}, not ${body.device.keyStorage}",
+                )
+            }
+            // What the attestation proved, not what the phone declared, is what the record keeps.
+            val storage = attested.keyStorage ?: body.device.keyStorage
             val face =
                 try {
                     evidence.check(tenantId, body.livenessEvidence)
@@ -89,7 +109,7 @@ class Enrolments(
                 throw ApiProblem(HttpStatus.CONFLICT, "DEVICE_ALREADY_ENROLLED", "this device key is already enrolled")
             }
             try {
-                record(tenant, keyId, jwk, body)
+                record(tenant, keyId, jwk, body, storage)
             } catch (e: DuplicateKeyException) {
                 // Two enrolments for one customer or key at once: the second loses.
                 throw ApiProblem(HttpStatus.CONFLICT, "ENROLMENT_CONFLICT", "a concurrent enrolment won; retry with the FPID")
@@ -97,7 +117,7 @@ class Enrolments(
         }
     }
 
-    private fun record(tenant: Tenant, keyId: String, jwk: ECKey, body: CreateEnrolment): StoredResponse {
+    private fun record(tenant: Tenant, keyId: String, jwk: ECKey, body: CreateEnrolment, storage: String?): StoredResponse {
         val now = clock.instant()
         val customerHmac = cipher.hmac("customer\u0000${tenant.id}\u0000${body.customerRef}")
         val fpid =
@@ -144,7 +164,7 @@ class Enrolments(
             .param("model", d.model)
             .param("os", d.osVersion)
             .param("sdk", d.sdkVersion)
-            .param("storage", d.keyStorage)
+            .param("storage", storage)
             .param("jwk", jwk.toPublicJWK().toJSONString())
             .param("att", d.attestation.type)
             .param("attsha", sha256(d.attestation.token))
@@ -172,7 +192,7 @@ class Enrolments(
                 "device_id" to deviceId,
                 "key_id" to keyId,
                 "platform" to d.platform,
-                "key_storage" to d.keyStorage,
+                "key_storage" to storage,
                 "attestation" to d.attestation.type,
             ),
         )
@@ -308,6 +328,28 @@ class Enrolments(
      * For the trust engine (in-cell only): the device and, while device and FPID are active, the
      * FPID's account references in plaintext. A revoked device gets none.
      */
+    /**
+     * What the edge needs to check a phone's device proof (ADR-0020): the key and whether it may
+     * be used. No references are decrypted; the router never sees them.
+     */
+    fun publicKeyById(keyId: String): DeviceKey? {
+        if (keyId.isBlank() || keyId.length > 64) return null
+        val d =
+            jdbc
+                .sql("SELECT id, tenant_id FROM devices WHERE key_id = :kid")
+                .param("kid", keyId)
+                .query { rs, _ -> rs.getString(1) to rs.getString(2) }
+                .optional()
+                .orElse(null) ?: return null
+        val row = device(d.first, d.second, lock = false) ?: return null
+        val fpidActive =
+            jdbc.sql("SELECT status FROM fpids WHERE id = :id").param("id", row.fpid).query(String::class.java).single() == "ACTIVE"
+
+        @Suppress("UNCHECKED_CAST")
+        val jwk = mapper.readValue(row.publicJwk, Map::class.java) as Map<String, Any>
+        return DeviceKey(row.id, row.keyId, row.tenantId, if (fpidActive) row.status else "REVOKED", jwk)
+    }
+
     fun byKeyId(keyId: String): DeviceLookup? {
         if (keyId.isBlank() || keyId.length > 64) return null
         val d =
@@ -423,6 +465,7 @@ class Enrolments(
     private fun deviceNotFound() = ApiProblem(HttpStatus.NOT_FOUND, "DEVICE_NOT_FOUND", "no such device for this bank")
 
     companion object {
+        private val PLATFORM_OF_ATTESTATION = mapOf("play_integrity" to "android", "app_attest" to "ios")
         private const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
         private val random = SecureRandom()
 

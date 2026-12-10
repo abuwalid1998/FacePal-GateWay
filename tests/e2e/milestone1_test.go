@@ -71,6 +71,7 @@ type phone struct {
 	keyID    string
 	deviceID string
 	fpid     string
+	edge     *edgeClient // when set, the phone reaches FacePal through the edge with device proofs
 }
 
 func newPhone(t *testing.T) *phone {
@@ -151,7 +152,7 @@ func (p *phone) approve(requestID string, wantStatus int) map[string]any {
 		Nonce      string `json:"nonce"`
 		IssuedAt   string `json:"issued_at"`
 	}
-	call(p.t, "GET", paymentRequestURL+"/v1/payment-requests/"+requestID, payerBank, nil, 200, &rq)
+	p.call("GET", "/v1/payment-requests/"+requestID, nil, 200, &rq)
 	ev := evidence()
 	evRaw, _ := b64.DecodeString(ev)
 	evSum := sha256.Sum256(evRaw)
@@ -163,7 +164,7 @@ func (p *phone) approve(requestID string, wantStatus int) map[string]any {
 		"liveness_evidence_sha256": b64.EncodeToString(evSum[:]),
 	}
 	var out map[string]any
-	call(p.t, "POST", paymentRequestURL+"/v1/payment-requests/"+requestID+"/approval", payerBank,
+	p.call("POST", "/v1/payment-requests/"+requestID+"/approval",
 		map[string]any{"approval_jws": p.sign(challenge), "liveness_evidence": ev}, wantStatus, &out)
 	return out
 }

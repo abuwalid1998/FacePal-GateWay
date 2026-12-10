@@ -269,7 +269,7 @@ func (rt *router) identify(r *http.Request, op *Op) (identity, error) {
 		return identity{CallerOAuth, tenant, claims.Client()}, nil
 	}
 	if att := r.Header.Get("X-FacePal-App-Attestation"); att != "" {
-		tenant, install, err := rt.cfg.Attestation.Verify(att)
+		tenant, install, err := rt.cfg.Attestation.Verify(r, att)
 		if err != nil {
 			return identity{}, refuse(http.StatusUnauthorized, "ATTESTATION_INVALID", "The app attestation was not accepted.")
 		}

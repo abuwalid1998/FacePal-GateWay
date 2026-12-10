@@ -25,6 +25,11 @@ fpid-vault:
   transit:
     address: ${VAULT_ADDR:http://vault.vault:8200}
     token-file: ${VAULT_TOKEN_FILE:/vault/secrets/token}
+  # ADR-0020. Sandbox attestations stay off unless a local or sandbox deployment turns them on.
+  attestation:
+    allow-sandbox: ${ATTESTATION_ALLOW_SANDBOX:false}
+    integrity-keys-dir: ${PLAY_INTEGRITY_KEYS_DIR:/vault/secrets/play-integrity}
+    apple-root-file: ${APPLE_APP_ATTEST_ROOT_FILE:}
 server:
   port: ${PORT:8080}
   shutdown: graceful

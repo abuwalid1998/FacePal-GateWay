@@ -116,6 +116,7 @@ spec:
         - { method: GET, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+$" } }  # getPayment
         - { method: POST, path: { type: Exact, value: "/v1/refunds" } }  # createRefund
         - { method: GET, path: { type: RegularExpression, value: "^/v1/refunds/[A-Za-z0-9_.~-]+$" } }  # getRefund
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/sdk-settings/[A-Za-z0-9_.~-]+$" } }  # getSdkSettings
       filters:
         - type: RequestHeaderModifier
           requestHeaderModifier:

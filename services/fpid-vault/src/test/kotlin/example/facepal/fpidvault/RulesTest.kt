@@ -1,11 +1,8 @@
 package example.facepal.fpidvault
 
-import example.facepal.fpidvault.enrolment.AttestationResult
 import example.facepal.fpidvault.enrolment.Enrolments
-import example.facepal.fpidvault.enrolment.SandboxOnlyAttestation
 import example.facepal.fpidvault.enrolment.Validation
 import example.facepal.fpidvault.tenants.FileTenantDirectory
-import example.facepal.fpidvault.tenants.Tenant
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -13,16 +10,31 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 class RulesTest {
-    private val sandbox = Tenant("sbka", "Sandbox Bank A", synthetic = true, suspended = false, cell = "cell-01")
-    private val real = Tenant("bnka", "Bank A", synthetic = false, suspended = false, cell = "cell-02")
 
     @Test
-    fun `sandbox attestations are for sandbox banks and name the key`() {
-        val v = SandboxOnlyAttestation()
-        assertEquals(AttestationResult.Passed("sandbox"), v.verify("sandbox", "sandbox.k1", "k1", sandbox))
-        assertEquals("ATTESTATION_FAILED", (v.verify("sandbox", "sandbox.k2", "k1", sandbox) as AttestationResult.Refused).code)
-        assertEquals("ATTESTATION_NOT_ALLOWED", (v.verify("sandbox", "sandbox.k1", "k1", real) as AttestationResult.Refused).code)
-        assertEquals("ATTESTATION_UNSUPPORTED", (v.verify("app_attest", "x", "k1", real) as AttestationResult.Refused).code)
+    fun `a bank's apps are read from its file and checked`() {
+        val dir = kotlin.io.path.createTempDirectory("tenants").toFile()
+        File(dir, "bnka.yaml").writeText(
+            """
+            id: bnka
+            name: Bank A
+            apps:
+              android:
+                package: ps.example.banka
+                signing_cert_sha256: ["AB:CD:${"00:".repeat(28)}EF:01"]
+              ios:
+                app_id: ABCDE12345.ps.example.banka
+            """.trimIndent(),
+        )
+        val t = FileTenantDirectory(dir.path).find("bnka")!!
+        assertEquals("ps.example.banka", t.android!!.packageName)
+        assertEquals(setOf("abcd" + "00".repeat(28) + "ef01"), t.android!!.signingCertSha256)
+        assertEquals("ABCDE12345.ps.example.banka", t.ios!!.appId)
+        assertFalse(t.ios!!.allowDevelopment)
+
+        File(dir, "bnka.yaml").writeText("id: bnka\napps:\n  android:\n    package: x\n    signing_cert_sha256: [nothex]\n")
+        org.junit.jupiter.api.assertThrows<IllegalArgumentException> { FileTenantDirectory(dir.path) }
+        dir.deleteRecursively()
     }
 
     @Test

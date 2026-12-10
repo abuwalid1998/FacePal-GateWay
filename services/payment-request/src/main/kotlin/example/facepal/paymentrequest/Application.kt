@@ -16,6 +16,7 @@ import example.facepal.paymentrequest.links.SignedLinkQr
 import example.facepal.paymentrequest.merchants.FileMerchantDirectory
 import example.facepal.paymentrequest.merchants.MerchantDirectory
 import example.facepal.paymentrequest.requests.PaymentRequests
+import example.facepal.paymentrequest.settings.SdkSettings
 import example.facepal.paymentrequest.trust.HttpTrustEngine
 import example.facepal.paymentrequest.trust.TrustEngine
 import org.springframework.boot.autoconfigure.SpringBootApplication
@@ -36,6 +37,8 @@ data class PaymentRequestProperties(
     val linkBase: String = "https://pay.facepal.example",
     val validity: Duration = Duration.ofSeconds(120),
     val merchantsFile: String = "/etc/facepal/merchants.yaml",
+    /** tenants/ for the SDK settings each bank's app reads (ADR-0020). */
+    val tenantsDir: String = "/etc/facepal/tenants",
     val trustEngineUrl: String = "http://trust-engine:8080",
     val trustEngineTimeout: Duration = Duration.ofSeconds(2),
     val transactionEngineUrl: String = "http://transaction-engine:8080",
@@ -96,6 +99,9 @@ class Application {
 
     @Bean
     fun linkSigner(key: JwsSigner, p: PaymentRequestProperties) = LinkSigner(key, p.linkBase)
+
+    @Bean
+    fun sdkSettings(key: JwsSigner, p: PaymentRequestProperties, clock: Clock) = SdkSettings(SdkSettings.load(p.tenantsDir), key, clock)
 
     @Bean
     @ConditionalOnMissingBean

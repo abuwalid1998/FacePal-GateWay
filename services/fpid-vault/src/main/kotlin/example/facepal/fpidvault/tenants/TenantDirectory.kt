@@ -6,7 +6,21 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import java.io.File
 
 /** What the vault needs to know about a bank (K.4). A bank is a file in tenants/. */
-data class Tenant(val id: String, val name: String, val synthetic: Boolean, val suspended: Boolean, val cell: String?)
+data class Tenant(
+    val id: String,
+    val name: String,
+    val synthetic: Boolean,
+    val suspended: Boolean,
+    val cell: String?,
+    val android: AndroidApp? = null,
+    val ios: IosApp? = null,
+)
+
+/** The bank's Android app as attestations name it (ADR-0020). Digests are hex SHA-256 of the signing certificates. */
+data class AndroidApp(val packageName: String, val signingCertSha256: Set<String>)
+
+/** The bank's iOS app: `<team ID>.<bundle ID>`; development App Attest only for sandbox banks. */
+data class IosApp(val appId: String, val allowDevelopment: Boolean)
 
 fun interface TenantDirectory {
     fun find(id: String): Tenant?
@@ -25,6 +39,31 @@ class FileTenantDirectory(dir: String) : TenantDirectory {
     fun all(): Collection<Tenant> = tenants.values
 
     private companion object {
+        val PACKAGE = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$")
+        val DIGEST = Regex("^[0-9a-f]{64}$")
+        val APP_ID = Regex("^[A-Z0-9]{10}\\.[A-Za-z0-9.-]+$")
+
+        fun android(n: JsonNode): AndroidApp? {
+            if (n.isMissingNode || n.isNull) return null
+            val pkg = n.path("package").asText()
+            val digests = n.path("signing_cert_sha256").map { it.asText().lowercase().replace(":", "") }.toSet()
+            require(PACKAGE.matches(pkg)) { "apps.android.package is not a package name" }
+            require(
+                digests.isNotEmpty() &&
+                    digests.all {
+                        DIGEST.matches(it)
+                    },
+            ) { "apps.android.signing_cert_sha256 must list hex SHA-256 digests" }
+            return AndroidApp(pkg, digests)
+        }
+
+        fun ios(n: JsonNode): IosApp? {
+            if (n.isMissingNode || n.isNull) return null
+            val id = n.path("app_id").asText()
+            require(APP_ID.matches(id)) { "apps.ios.app_id must be <team ID>.<bundle ID>" }
+            return IosApp(id, n.path("allow_development").asBoolean(false))
+        }
+
         val ID = Regex("^[a-z][a-z0-9]{1,39}$")
 
         fun load(dir: File): Map<String, Tenant> {
@@ -41,6 +80,8 @@ class FileTenantDirectory(dir: String) : TenantDirectory {
                         synthetic = n.path("synthetic").asBoolean(false),
                         suspended = n.path("suspended").asBoolean(false),
                         cell = n.path("cell").textValue(),
+                        android = android(n.path("apps").path("android")),
+                        ios = ios(n.path("apps").path("ios")),
                     )
             }
         }

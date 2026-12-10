@@ -41,6 +41,8 @@ tags:
     description: Customer setup and devices, forwarded by the customer's bank.
   - name: Keys
     description: FacePal's public signing keys.
+  - name: SDK
+    description: What the FacePal SDK inside a bank's app reads before it shows anything (ADR-0020).
 
 paths:
   /v1/payment-requests:
@@ -83,6 +85,9 @@ paths:
       description: |
         Called by the SDK after it has verified the link signature. Returns the merchant
         name, terminal, amount and the nonce the phone must sign.
+      security:
+        - deviceProof: []
+        - oauth2: []
       parameters:
         - $ref: '#/components/parameters/RequestId'
         - $ref: '#/components/parameters/Traceparent'
@@ -132,6 +137,8 @@ paths:
         The SDK sends the compact JWS over the challenge (contracts/challenge.schema.json) and
         the liveness evidence record. Never sent to the POS. The trust engine refuses a
         tampered, replayed, late or mismatched approval with a specific problem code.
+      security:
+        - deviceProof: []
       parameters:
         - $ref: '#/components/parameters/RequestId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -314,6 +321,36 @@ paths:
         '204': { description: Switched off }
         '404': { $ref: '#/components/responses/Problem' }
 
+  /v1/sdk-settings/{tenantId}:
+    get:
+      tags: [SDK]
+      operationId: getSdkSettings
+      summary: Signed SDK settings for one bank's app
+      description: |
+        The kill switch, rollout share, minimum SDK version, fallback, device policy and face
+        check thresholds for a bank (contracts/sdk-settings.schema.json), as a compact JWS
+        (`typ facepal-settings+jws`) signed with FacePal's link key. The SDK verifies it against
+        the JWKS, keeps the newest copy until it expires, and never goes below its built-in
+        minimums. Public: the settings name no customer and reveal nothing the app does not.
+      security: []
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z][a-z0-9]{1,39}$' }
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: The signed settings
+          headers:
+            Cache-Control:
+              schema: { type: string }
+              description: Settings may be cached for five minutes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignedSdkSettings' }
+        '404': { $ref: '#/components/responses/Problem' }
+
   /.well-known/jwks.json:
     get:
       tags: [Keys]
@@ -336,6 +373,15 @@ paths:
 
 components:
   securitySchemes:
+    deviceProof:
+      type: apiKey
+      in: header
+      name: X-FacePal-App-Attestation
+      description: |
+        The bank's app on the customer's phone (ADR-0020): a compact JWS, header
+        {"alg":"ES256","typ":"facepal-device+jws","kid":"<device key ID>"}, payload
+        {"tenant_id","htm","htu","iat","jti"} with the request's method and path, signed with the
+        device key enrolled through createEnrolment. Valid two minutes either side of `iat`.
     oauth2:
       type: oauth2
       description: Client credentials over mutual TLS; tokens live 10 minutes and are bound to one tenant.
@@ -471,6 +517,15 @@ components:
         name: { type: string, example: Al-Amal Supermarket }
         city: { type: string, example: Ramallah }
         category_code: { type: string, example: '5411' }
+    SignedSdkSettings:
+      type: object
+      additionalProperties: false
+      required: [settings_jws]
+      properties:
+        settings_jws:
+          type: string
+          maxLength: 8192
+          description: Compact JWS (ES256, typ facepal-settings+jws) over contracts/sdk-settings.schema.json, signed with a key in the JWKS.
     PayerPaymentRequest:
       type: object
       description: What the phone shows and signs.
@@ -594,7 +649,14 @@ components:
         token:
           type: string
           maxLength: 16384
-          description: The platform attestation (Play Integrity verdict token, App Attest object, or a sandbox stub).
+          description: |
+            Base64url JSON written by the SDK (ADR-0020). `play_integrity`: `{"key_attestation":
+            [<base64 DER certificates, leaf first>], "integrity_token": "<Play Integrity token>"}`,
+            where the Play Integrity nonce is base64url(SHA-256("facepal-enrol-v1." + key ID + "."
+            + base64url(key attestation challenge))). `app_attest`: `{"key_id": <base64 App Attest
+            key ID>, "attestation": <base64 attestation object>}` with clientDataHash =
+            SHA-256("facepal-enrol-v1." + key ID). `sandbox`: "sandbox." + key ID, sandbox banks and
+            sandbox deployments only.
     AccountLink:
       type: object
       additionalProperties: false

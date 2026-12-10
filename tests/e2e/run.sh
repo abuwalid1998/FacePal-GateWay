@@ -194,7 +194,7 @@ DATABASE_URL="postgres://127.0.0.1:$PG_PORT/notifications?sslmode=disable" DB_US
   PORT=$NOTIFICATIONS_PORT MANAGEMENT_PORT=9094 \
   "$WORK/bin/notifications" >"$WORK/log/notifications.log" 2>&1 &
 echo $! >"$WORK/run/notifications.pid"
-start fpid-vault $VAULT_SVC_PORT 9095 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/fpid_vault
+start fpid-vault $VAULT_SVC_PORT 9095 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/fpid_vault ATTESTATION_ALLOW_SANDBOX=true
 start trust-engine $TRUST_PORT 9096
 start transaction-engine $ENGINE_PORT 9098 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/transaction_engine \
   BANK_MODE=connector CONNECTOR_URLS="sbka=https://127.0.0.1:$CONN_A_PORT,sbkb=https://127.0.0.1:$CONN_B_PORT" \
@@ -225,6 +225,7 @@ chmod +x "$WORK/run/restart-engine.sh"
 echo "== edge and bank connectors"
 # The real cell router behind the edge stand-in; the cell side routes by operation (owners.yaml).
 TENANTS_DIR="$ROOT/tenants" CONTRACTS_DIR="$ROOT/contracts/openapi" CELL_URLS="cell-01=http://127.0.0.1:$CELL_PORT,cell-02=http://127.0.0.1:$CELL_PORT" \
+  ATTESTATION_MODE=device DEVICE_DIRECTORY_URLS="cell-01=http://127.0.0.1:$VAULT_SVC_PORT,cell-02=http://127.0.0.1:$VAULT_SVC_PORT" \
   PORT=$ROUTER_PORT MANAGEMENT_PORT=9447 "$WORK/bin/cell-router" >"$WORK/log/cell-router.log" 2>&1 &
 echo $! >"$WORK/run/cell-router.pid"
 FRONT_ADDR=127.0.0.1:$EDGE_PORT CELL_ADDR=127.0.0.1:$CELL_PORT CA_FILE="$PKI/ca.crt" TLS_CERT_FILE="$PKI/edge.crt" \
@@ -272,5 +273,5 @@ PAYMENT_REQUEST_URL=http://127.0.0.1:$PR_PORT FPID_VAULT_URL=http://127.0.0.1:$V
   E2E_RESTART_ENGINE="$WORK/run/restart-engine.sh" \
   E2E_PAYER_CONNECTOR_LOCAL=http://127.0.0.1:$CONN_B_LOCAL E2E_PAYER_CONNECTOR=https://127.0.0.1:$CONN_B_PORT \
   E2E_PAYER_CONNECTOR_MGMT=http://127.0.0.1:$CONN_B_MGMT E2E_MERCHANT_CONNECTOR_MGMT=http://127.0.0.1:$CONN_A_MGMT \
-  E2E_PKI="$PKI" E2E_EDGE_LOG="$WORK/log/edge.log" E2E_HSM_LIB="$SOFTHSM_LIB" E2E_HSM_SLOT="$SLOT" E2E_HSM_PIN_FILE="$WORK/softhsm/pin" \
+  E2E_EDGE_URL=https://127.0.0.1:$EDGE_PORT E2E_PKI="$PKI" E2E_EDGE_LOG="$WORK/log/edge.log" E2E_HSM_LIB="$SOFTHSM_LIB" E2E_HSM_SLOT="$SLOT" E2E_HSM_PIN_FILE="$WORK/softhsm/pin" \
   go test -tags e2e -count=1 -v ./tests/e2e/

@@ -10,6 +10,7 @@ import example.facepal.paymentrequest.PublicKeys
 import example.facepal.paymentrequest.requests.ApprovalSubmission
 import example.facepal.paymentrequest.requests.CreateRequest
 import example.facepal.paymentrequest.requests.PaymentRequests
+import example.facepal.paymentrequest.settings.SdkSettings
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -22,11 +23,16 @@ import org.springframework.web.bind.annotation.RestController
 
 /**
  * payment-v1: createPaymentRequest, getPaymentRequest, cancelPaymentRequest, submitApproval,
- * getJwks. The caller's bank arrives in X-FacePal-Tenant, set by the cell router after it
+ * getSdkSettings, getJwks. The caller's bank arrives in X-FacePal-Tenant, set by the cell router after it
  * authenticated the caller (stage G); nothing else here decides who the caller is.
  */
 @RestController
-class PaymentRequestController(private val requests: PaymentRequests, private val keys: PublicKeys, mapper: ObjectMapper) {
+class PaymentRequestController(
+    private val requests: PaymentRequests,
+    private val keys: PublicKeys,
+    private val settings: SdkSettings,
+    mapper: ObjectMapper,
+) {
     // additionalProperties: false in the contract.
     private val strict = mapper.copy().enable(
         DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES,
@@ -75,6 +81,13 @@ class PaymentRequestController(private val requests: PaymentRequests, private va
         val body = read<ApprovalSubmission>(raw)
         check(body.approvalJws.length in 1..8192 && body.livenessEvidence.length in 1..16384, "approval_jws or liveness_evidence too long")
         return render(requests.approve(tenant, requestId, key, body, IdempotentResponses.fingerprint("approval", requestId, raw)))
+    }
+
+    /** getSdkSettings: public, signed with the link key; the SDK checks it against the JWKS (ADR-0020). */
+    @GetMapping("/v1/sdk-settings/{tenantId}")
+    fun sdkSettings(@PathVariable tenantId: String): ResponseEntity<Map<String, String>> {
+        val jws = settings.forTenant(tenantId) ?: throw ApiProblem(HttpStatus.NOT_FOUND, "TENANT_UNKNOWN", "no such bank")
+        return ResponseEntity.ok().header("Cache-Control", "public, max-age=300").body(mapOf("settings_jws" to jws))
     }
 
     @GetMapping("/.well-known/jwks.json")

@@ -6,6 +6,8 @@ Every interface is written here before anyone builds it. Services may not invent
 - `challenge.schema.json`: the signed approval payload (ADR-0007). Changing it changes what
   the phone signs: security review required.
 - `liveness-evidence.schema.json`: scores only, never images.
+- `sdk-settings.schema.json`: the signed settings the SDK reads (ADR-0020). Thresholds are
+  decimal strings; certificate pins never belong here.
 - `events/`: Avro, backward-compatible changes only.
 - `iso20022/`: mapping notes and samples used by `libs/go/iso20022` and the simulators.
 - `connector/`: the bank connector's own API (connector-v1) and the signed instruction claims

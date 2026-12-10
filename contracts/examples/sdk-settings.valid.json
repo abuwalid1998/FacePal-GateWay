@@ -1,0 +1,12 @@
+{
+  "ver": 1,
+  "tenant_id": "sbka",
+  "iat": 1765360800,
+  "exp": 1765447200,
+  "enabled": true,
+  "rollout_percent": 100,
+  "min_sdk_version": "1.0.0",
+  "fallback": "bank_confirmation",
+  "device_policy": { "block_rooted": true, "require_attestation": true, "block_emulators": true },
+  "face_check": { "min_match": "0.90", "min_liveness": "0.90", "min_rppg": "0.60", "max_deepfake": "0.10" }
+}

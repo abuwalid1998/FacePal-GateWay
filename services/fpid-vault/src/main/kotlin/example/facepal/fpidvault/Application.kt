@@ -5,13 +5,20 @@ import example.facepal.crypto.FieldCipher
 import example.facepal.crypto.VaultTransit
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
+import example.facepal.fpidvault.crypto.AndroidKeyAttestation
+import example.facepal.fpidvault.crypto.AppAttest
+import example.facepal.fpidvault.crypto.FileIntegrityKeys
+import example.facepal.fpidvault.crypto.HttpStatusList
+import example.facepal.fpidvault.crypto.PlatformAttestation
+import example.facepal.fpidvault.crypto.PlayIntegrity
+import example.facepal.fpidvault.crypto.TrustAnchors
 import example.facepal.fpidvault.enrolment.AttestationVerifier
 import example.facepal.fpidvault.enrolment.Enrolments
 import example.facepal.fpidvault.enrolment.EvidenceChecker
 import example.facepal.fpidvault.enrolment.HttpEvidenceChecker
-import example.facepal.fpidvault.enrolment.SandboxOnlyAttestation
 import example.facepal.fpidvault.tenants.FileTenantDirectory
 import example.facepal.fpidvault.tenants.TenantDirectory
+import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.ConfigurationProperties
@@ -22,6 +29,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.client.RestClient
+import java.io.File
 import java.time.Clock
 import java.time.Duration
 
@@ -31,7 +39,20 @@ data class FpidVaultProperties(
     val trustEngineUrl: String = "http://trust-engine:8080",
     val trustEngineTimeout: Duration = Duration.ofSeconds(2),
     val transit: Transit = Transit(),
+    val attestation: Attestation = Attestation(),
 ) {
+    /**
+     * Platform attestation (ADR-0020). [allowSandbox] is off unless a local or sandbox deployment
+     * turns it on; production refuses sandbox attestations whatever the bank's file says.
+     */
+    data class Attestation(
+        val allowSandbox: Boolean = false,
+        val googleRootsFile: String? = null,
+        val statusListUrl: String = "https://android.googleapis.com/attestation/status",
+        val integrityKeysDir: String = "/vault/secrets/play-integrity",
+        val appleRootFile: String? = null,
+    )
+
     /** Vault Transit (ADR-0015). The token file is rendered and renewed by the Vault agent. */
     data class Transit(
         val address: String = "http://vault.vault:8200",
@@ -61,7 +82,27 @@ class Application {
 
     @Bean
     @ConditionalOnMissingBean
-    fun attestationVerifier(): AttestationVerifier = SandboxOnlyAttestation()
+    fun attestationVerifier(p: FpidVaultProperties, clock: Clock): AttestationVerifier {
+        val a = p.attestation
+        val googleRoots = TrustAnchors.googleRoots(
+            a.googleRootsFile?.let { File(it).readText() } ?: TrustAnchors.classpath("/attestation/google-hardware-attestation-roots.json"),
+        )
+        // Apple's root is configured per deployment; without it App Attest is refused, not trusted.
+        val appleRoot = a.appleRootFile?.takeIf { it.isNotBlank() && File(it).isFile }?.let { TrustAnchors.pem(File(it).readText()) }
+        if (appleRoot ==
+            null
+        ) {
+            LoggerFactory.getLogger(Application::class.java).warn("no Apple App Attestation root: App Attest enrolments are refused")
+        }
+        return PlatformAttestation(
+            android = AndroidKeyAttestation(googleRoots, HttpStatusList(a.statusListUrl, clock)),
+            playIntegrity = PlayIntegrity(),
+            integrityKeys = FileIntegrityKeys(a.integrityKeysDir),
+            appAttest = appleRoot?.let { AppAttest(it) },
+            allowSandbox = a.allowSandbox,
+            clock = clock,
+        )
+    }
 
     @Bean
     @ConditionalOnMissingBean

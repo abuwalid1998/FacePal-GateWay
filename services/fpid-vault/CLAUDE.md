@@ -10,7 +10,10 @@ for the trust engine and `GET /internal/v1/tenants/{id}` (tenant service, from `
 - "One FPID per customer" uses a Transit HMAC, never the plaintext.
 - Device key ID = RFC 7638 thumbprint. Public keys only; a `d` member is refused.
 - Enrolment face scans are judged by the trust engine (`/internal/v1/evidence-checks`).
-- Sandbox attestations only for synthetic banks; Play Integrity and App Attest from stage P.
+- Enrolment attestation (`crypto/`, ADR-0020): Android key attestation bound to a Play Integrity
+  verdict, iOS App Attest bound to the key thumbprint. Sandbox attestations need a synthetic bank
+  and `attestation.allow-sandbox` (off in sites). The stored key storage is what the attestation
+  proved. `GET /internal/v1/devices/by-key/{keyId}/public` serves the router: no references.
 - No face images or templates, no card numbers, no references in events or logs.
 
 Commands: `./gradlew :services:fpid-vault:test` (PostgreSQL and a dev Vault; set `VAULT_BIN`

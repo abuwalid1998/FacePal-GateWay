@@ -292,6 +292,35 @@ func TestPublicKeysNeedNoCredentials(t *testing.T) {
 	if rec := h.do(call{"payment-v1", "GET", "/.well-known/jwks.json", nil}); rec.Code != 200 {
 		t.Fatalf("status %d", rec.Code)
 	}
+	// The app reads its bank's signed settings before it has enrolled anything.
+	if rec := h.do(call{"payment-v1", "GET", "/v1/sdk-settings/sbka", nil}); rec.Code != 200 {
+		t.Fatalf("settings: status %d", rec.Code)
+	}
+}
+
+func TestAPhoneSignsInWithItsDeviceKey(t *testing.T) {
+	dev := newTestDevice(t)
+	var h *harness
+	h = newHarness(t, func(c *Config) {
+		c.Attestation = &DeviceProof{
+			Directory: mapDirectory{dev.kid: {DeviceID: "dev_7", TenantID: "sbkc", Status: "ACTIVE", Public: &dev.key.PublicKey}},
+			Now:       func() time.Time { return h.now },
+		}
+	})
+	path := "/v1/payment-requests/rq_01JF8Q2K9D4X7M5N3P2R6S8T0A"
+	rec := h.do(call{"payment-v1", "GET", path, map[string]string{"X-FacePal-App-Attestation": dev.standard(t, "sbkc", "GET", path, h.now)}})
+	if rec.Code != 200 {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	got := h.seen["cell-02"][len(h.seen["cell-02"])-1]
+	if got.Header.Get("X-FacePal-Caller") != "phone" || got.Header.Get("X-FacePal-Tenant") != "sbkc" || got.Header.Get("X-FacePal-Client") != "dev_7" {
+		t.Fatalf("identity headers %v", got.Header)
+	}
+	// A proof made for reading cannot approve.
+	rec = h.do(call{"payment-v1", "POST", path + "/approval", map[string]string{"X-FacePal-App-Attestation": dev.standard(t, "sbkc", "GET", path, h.now)}})
+	if rec.Code != 401 || problemCode(t, rec) != "ATTESTATION_INVALID" {
+		t.Fatalf("status %d %s", rec.Code, rec.Body.String())
+	}
 }
 
 func TestRateLimitPerTenant(t *testing.T) {
@@ -340,14 +369,14 @@ func TestEveryContractOperationIsRouted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int{"payment-v1": 12, "merchant-v1": 5, "gateway-v1": 46}
+	want := map[string]int{"payment-v1": 13, "merchant-v1": 5, "gateway-v1": 46}
 	for api, n := range want {
 		if got := len(specs[api].Ops); got != n {
 			t.Fatalf("%s: %d operations, want %d", api, got, n)
 		}
 		for _, op := range specs[api].Ops {
 			path := op.Template
-			for _, p := range []string{"{requestId}", "{paymentId}", "{refundId}", "{deviceId}", "{fpid}", "{id}"} {
+			for _, p := range []string{"{requestId}", "{paymentId}", "{refundId}", "{deviceId}", "{fpid}", "{id}", "{tenantId}"} {
 				path = strings.ReplaceAll(path, p, "x1")
 			}
 			path = regexpParam.ReplaceAllString(path, "x1")

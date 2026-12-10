@@ -49,9 +49,9 @@ func run(log interface {
 			return err
 		}
 	}
-	var att AttestationVerifier = RefuseAttestation{}
-	if os.Getenv("ATTESTATION_MODE") == "stub" {
-		att = StubAttestation{}
+	att, err := attestation(os.Getenv("ATTESTATION_MODE"), ts, cells, serviceHost, os.Getenv("DEVICE_DIRECTORY_URLS"))
+	if err != nil {
+		return err
 	}
 	var jwt *JWTVerifier
 	if u := os.Getenv("OAUTH_JWKS_URL"); u != "" {
@@ -112,4 +112,46 @@ func env(k, d string) string {
 		return v
 	}
 	return d
+}
+
+// attestation picks how phones are authenticated (ADR-0020). "device" (the default) checks device
+// proofs against each cell's FPID vault: DEVICE_DIRECTORY_URLS ("cell-01=http://...,cell-02=...")
+// or, without it, the fpid-vault service in SERVICE_HOST. "stub" is for local tests only.
+func attestation(mode string, ts []tenants.Tenant, cells map[string]*url.URL, serviceHost, urls string) (AttestationVerifier, error) {
+	switch mode {
+	case "stub":
+		return StubAttestation{}, nil
+	case "", "device":
+	default:
+		return nil, fmt.Errorf("ATTESTATION_MODE %q is not stub or device", mode)
+	}
+	vaults := map[string]*url.URL{}
+	if urls != "" {
+		parsed, err := parseCells(urls)
+		if err != nil {
+			return nil, fmt.Errorf("DEVICE_DIRECTORY_URLS: %w", err)
+		}
+		vaults = parsed
+	} else if serviceHost != "" {
+		for cell := range cells {
+			host := strings.NewReplacer("{service}", "fpid-vault", "{cell}", cell).Replace(serviceHost)
+			vaults[cell] = &url.URL{Scheme: "http", Host: host}
+		}
+	} else {
+		return RefuseAttestation{}, nil
+	}
+	cellOf := map[string]string{}
+	for _, t := range ts {
+		cellOf[t.ID] = t.Cell
+	}
+	dir := &HTTPDeviceDirectory{
+		Base: func(tenant string) (*url.URL, bool) {
+			u, ok := vaults[cellOf[tenant]]
+			return u, ok
+		},
+		Client: &http.Client{Timeout: 2 * time.Second},
+		TTL:    10 * time.Second,
+		Now:    time.Now,
+	}
+	return &DeviceProof{Directory: dir, Now: time.Now}, nil
 }

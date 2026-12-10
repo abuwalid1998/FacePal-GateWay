@@ -43,6 +43,7 @@ class FieldEncryptionTest(@Autowired val mvc: MockMvc, @Autowired val mapper: Ob
             registry.add("fpid-vault.transit.address") { vault.address }
             registry.add("fpid-vault.transit.token-file") { vault.tokenFile }
             registry.add("fpid-vault.tenants-dir") { File(System.getProperty("facepal.root"), "tenants").path }
+            registry.add("fpid-vault.attestation.allow-sandbox") { "true" }
         }
     }
 

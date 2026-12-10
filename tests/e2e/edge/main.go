@@ -72,6 +72,10 @@ func run() error {
 	toRouter := httputil.NewSingleHostReverseProxy(router)
 	front := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for k := range r.Header { // nothing a caller sends may look like the edge's own word
+			// The phone's device proof is a credential the router checks (ADR-0020), not an identity header.
+			if strings.EqualFold(k, "X-FacePal-App-Attestation") {
+				continue
+			}
 			if strings.HasPrefix(strings.ToLower(k), "x-facepal-") || strings.EqualFold(k, "X-Forwarded-Client-Cert") {
 				r.Header.Del(k)
 			}

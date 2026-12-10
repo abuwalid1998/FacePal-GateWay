@@ -8,6 +8,7 @@ payment-v1:
   cancelPaymentRequest: payment-request
   submitApproval: payment-request
   getJwks: payment-request
+  getSdkSettings: payment-request       # stage P, ADR-0020
   getPayment: transaction-engine
   createRefund: transaction-engine
   getRefund: transaction-engine

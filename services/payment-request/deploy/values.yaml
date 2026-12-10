@@ -16,6 +16,7 @@ env:
   TRUST_ENGINE_URL: http://trust-engine:8080
   TRANSACTION_ENGINE_URL: http://transaction-engine:8080
   MERCHANTS_FILE: /etc/facepal/merchants.yaml
+  FACEPAL_TENANTS_DIR: /etc/facepal/tenants   # SDK settings per bank (ADR-0020)
   LINK_BASE: https://pay.sandbox.facepal.example
   # The link key sits in the site HSM, reached over PKCS#11 (infra/modules/hsm-link). The PIN
   # is rendered by Vault; keys are made in a key ceremony, never by the service.

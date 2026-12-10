@@ -18,6 +18,11 @@ env:
   VAULT_TOKEN_FILE: /vault/secrets/token
   TRUST_ENGINE_URL: http://trust-engine:8080
   FACEPAL_TENANTS_DIR: /etc/facepal/tenants
+  # Platform attestation (ADR-0020). Sandbox attestations are refused in every site deployment.
+  ATTESTATION_ALLOW_SANDBOX: "false"
+  PLAY_INTEGRITY_KEYS_DIR: /vault/secrets/play-integrity
+  # Apple's App Attestation root, mounted from the reviewed trust bundle; unset means App Attest is refused.
+  APPLE_APP_ATTEST_ROOT_FILE: /etc/facepal/trust/apple-app-attestation-root.pem
 vault:
   token: true                       # Transit encrypt, decrypt and hmac (policy service.hcl.tmpl)
   database: { enabled: true, path: database/creds/fpid-vault }

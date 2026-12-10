@@ -11,6 +11,10 @@ dependencies {
     implementation(project(":libs:service-kit-data"))
     implementation(project(":libs:crypto-kit"))
     implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml")
+    // Platform attestation (ADR-0020): ASN.1 key descriptions, App Attest CBOR, Play Integrity JWE.
+    implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-cbor")
+    implementation(libs.bcpkix)
+    implementation(libs.nimbus.jose)
     implementation("org.jetbrains.kotlin:kotlin-reflect")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")

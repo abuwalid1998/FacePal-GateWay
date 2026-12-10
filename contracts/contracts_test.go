@@ -158,7 +158,8 @@ func TestNoFaceOrCardFieldsAnywhere(t *testing.T) {
 		check(s, load(t, s))
 	}
 	files, _ := filepath.Glob("events/*.avsc")
-	files = append(files, "challenge.schema.json", "liveness-evidence.schema.json", "connector/instruction-claims.schema.json")
+	files = append(files, "challenge.schema.json", "liveness-evidence.schema.json", "connector/instruction-claims.schema.json",
+		"sdk-settings.schema.json")
 	for _, f := range files {
 		b, _ := os.ReadFile(f)
 		var doc any
@@ -237,6 +238,32 @@ func TestChallengeSchema(t *testing.T) {
 		"bad request id":          func(m map[string]any) { m["request_id"] = "pay_123" },
 		"unknown version":         func(m map[string]any) { m["ver"] = 2 },
 		"bad timestamp":           func(m map[string]any) { m["signed_at"] = "yesterday" },
+	}
+	for name, mutate := range mutations {
+		b, _ := json.Marshal(valid)
+		var m map[string]any
+		_ = json.Unmarshal(b, &m)
+		mutate(m)
+		if err := s.Validate(m); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestSdkSettingsSchema(t *testing.T) {
+	s := compile(t, "sdk-settings.schema.json")
+	valid := loadJSON(t, "examples/sdk-settings.valid.json")
+	if err := s.Validate(valid); err != nil {
+		t.Fatalf("valid example refused: %v", err)
+	}
+	mutations := map[string]func(m map[string]any){
+		"threshold as number":   func(m map[string]any) { m["face_check"].(map[string]any)["min_match"] = 0.9 },
+		"threshold above one":   func(m map[string]any) { m["face_check"].(map[string]any)["min_match"] = "1.50" },
+		"rollout above 100":     func(m map[string]any) { m["rollout_percent"] = 101 },
+		"unknown fallback":      func(m map[string]any) { m["fallback"] = "skip_face_check" },
+		"missing kill switch":   func(m map[string]any) { delete(m, "enabled") },
+		"missing device policy": func(m map[string]any) { delete(m, "device_policy") },
+		"extra field":           func(m map[string]any) { m["pins"] = []string{"sha256/x"} },
 	}
 	for name, mutate := range mutations {
 		b, _ := json.Marshal(valid)

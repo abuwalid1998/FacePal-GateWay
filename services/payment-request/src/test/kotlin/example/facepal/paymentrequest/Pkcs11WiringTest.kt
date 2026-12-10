@@ -40,6 +40,7 @@ class Pkcs11WiringTest(@Autowired val mvc: MockMvc) {
             r.add("payment-request.merchants-file") {
                 File(System.getProperty("facepal.root") ?: "../..", "sim/seed/data/merchants.yaml").path
             }
+            r.add("payment-request.tenants-dir") { File(System.getProperty("facepal.root") ?: "../..", "tenants").path }
             if (dir != null && File(dir, "pin").exists()) {
                 r.add("payment-request.signing.library") { File(dir, "library").readText() }
                 r.add("payment-request.signing.pin-file") { File(dir, "pin").path }

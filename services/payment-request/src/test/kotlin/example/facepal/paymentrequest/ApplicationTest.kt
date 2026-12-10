@@ -113,6 +113,7 @@ class ApplicationTest(
             r.add("payment-request.merchants-file") {
                 File(System.getProperty("facepal.root") ?: "../..", "sim/seed/data/merchants.yaml").path
             }
+            r.add("payment-request.tenants-dir") { File(System.getProperty("facepal.root") ?: "../..", "tenants").path }
         }
     }
 
@@ -210,6 +211,32 @@ class ApplicationTest(
         assertEquals("sbka", claims["tenant_id"].asText())
         assertEquals(claims["iat"].asLong() + 120, claims["exp"].asLong())
         assertEquals(1, events("PAYMENT_CREATED", body["payment_id"].asText()))
+    }
+
+    @Test
+    fun `each bank's app reads signed SDK settings from its tenant file`() {
+        val res = mvc.get("/v1/sdk-settings/sbka").andExpect {
+            status { isOk() }
+            header { string("Cache-Control", "public, max-age=300") }
+        }
+        val jws = json(res)["settings_jws"].asText()
+        val key = com.nimbusds.jose.jwk.JWKSet.parse(json(mvc.get("/.well-known/jwks.json")).toString()).keys.single().toECKey()
+        val parsed = StrictJws.parse(jws, "facepal-settings+jws")
+        assertTrue(parsed.isSignedBy(key.toECPublicKey()))
+        val c = mapper.readTree(parsed.payload)
+        assertEquals("sbka", c["tenant_id"].asText())
+        assertEquals(c["iat"].asLong() + 24 * 3600, c["exp"].asLong())
+        assertTrue(c["enabled"].asBoolean())
+        assertEquals("bank_confirmation", c["fallback"].asText())
+        assertEquals("0.90", c["face_check"]["min_match"].asText())
+        assertTrue(c["face_check"]["min_match"].isTextual, "thresholds are decimal strings")
+        assertTrue(c["device_policy"]["require_attestation"].asBoolean())
+        // The same signature is served again within the hour: the HSM is not a public endpoint's to spend.
+        assertEquals(jws, json(mvc.get("/v1/sdk-settings/sbka"))["settings_jws"].asText())
+        mvc.get("/v1/sdk-settings/nosuchbank").andExpect {
+            status { isNotFound() }
+            jsonPath("$.code") { value("TENANT_UNKNOWN") }
+        }
     }
 
     @Test
