@@ -4,6 +4,8 @@ build/
 out/
 bin/
 dist/
+# The released checkout.js is committed so its SRI hash is reviewed; npm run check rebuilds and compares.
+!web/checkout/dist/
 node_modules/
 *.class
 *.jar

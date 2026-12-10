@@ -1,0 +1,23 @@
+{
+  "name": "@facepal/checkout",
+  "version": "1.0.0",
+  "private": true,
+  "description": "checkout.js: the FacePal button for websites (stage Q, ADR-0021). TypeScript, no framework.",
+  "license": "LicenseRef-FacePal-Proprietary",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check",
+    "test": "node --test test/*.test.ts",
+    "test:browser": "node --test test/browser.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "esbuild": "0.28.2",
+    "jsqr": "1.4.0",
+    "playwright": "1.63.0",
+    "typescript": "5.9.3"
+  }
+}
