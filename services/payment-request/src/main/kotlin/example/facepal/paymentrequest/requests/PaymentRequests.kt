@@ -11,14 +11,21 @@ import example.facepal.kit.ApiProblem
 import example.facepal.kit.ProblemHandler
 import example.facepal.kit.TraceHolder
 import example.facepal.paymentrequest.engine.Handoff
+import example.facepal.paymentrequest.engine.RiskVerdict
 import example.facepal.paymentrequest.engine.TransactionEngine
 import example.facepal.paymentrequest.links.LinkSigner
 import example.facepal.paymentrequest.links.QrPayloadFormat
 import example.facepal.paymentrequest.merchants.MerchantDirectory
+import example.facepal.paymentrequest.risk.FaceCheckFailure
+import example.facepal.paymentrequest.risk.FaceCheckScores
+import example.facepal.paymentrequest.risk.RiskAssessment
+import example.facepal.paymentrequest.risk.RiskEngine
+import example.facepal.paymentrequest.risk.RiskRequest
 import example.facepal.paymentrequest.trust.RequestSnapshot
 import example.facepal.paymentrequest.trust.TrustEngine
 import example.facepal.paymentrequest.trust.VerificationRequest
 import example.facepal.paymentrequest.trust.VerificationResult
+import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.simple.JdbcClient
 import java.sql.ResultSet
@@ -79,10 +86,13 @@ class PaymentRequests(
     private val merchants: MerchantDirectory,
     private val trust: TrustEngine,
     private val engine: TransactionEngine,
+    private val risk: RiskEngine,
     private val mapper: ObjectMapper,
     private val clock: Clock,
     private val validity: Duration = Duration.ofSeconds(120),
 ) {
+    private val log = LoggerFactory.getLogger(PaymentRequests::class.java)
+
     fun create(tenantId: String, key: String, body: CreateRequest, fingerprint: String): StoredResponse =
         idempotency.execute("create", key, tenantId, fingerprint) {
             Money.of(body.amount, body.currency) // decimal string and ISO 4217, or 400
@@ -161,8 +171,10 @@ class PaymentRequests(
         }
 
     /**
-     * The phone's signed approval. The request row stays locked while the trust engine answers,
-     * so two approvals for one request are decided one after the other.
+     * The phone's signed approval. The request row stays locked while the trust engine and then
+     * the risk engine answer, so two approvals for one request are decided one after the other.
+     * Rules and model decide only once the approval is proven (ADR-0024): approve, ask for a
+     * second look, hold for the bank, or decline.
      */
     fun approve(payerTenantId: String, id: String, key: String, body: ApprovalSubmission, fingerprint: String): StoredResponse =
         idempotency.execute("approval:$id", key, payerTenantId, fingerprint) {
@@ -185,43 +197,119 @@ class PaymentRequests(
                 "approval-$id-$key",
                 VerificationRequest(payerTenantId, snapshot, body.approvalJws, body.livenessEvidence),
             )
-            if (verdict.accepted) {
-                authorised(row, payerTenantId, verdict)
-            } else {
-                refused(
-                    row,
-                    payerTenantId,
-                    verdict.code ?: "APPROVAL_REFUSED",
-                )
+            if (!verdict.accepted) {
+                val code = verdict.code ?: "APPROVAL_REFUSED"
+                reportFailedCheck(row, payerTenantId, verdict.deviceId, code, key)
+                return@execute refused(row, payerTenantId, code)
+            }
+            val assessment = risk.score("risk-$id-$key", riskRequest(row, payerTenantId, verdict))
+            when (assessment.action) {
+                "APPROVE", "HOLD" -> authorised(row, payerTenantId, verdict, assessment)
+                "STEP_UP" -> stepUp(row, payerTenantId, verdict)
+                "DECLINE" -> declined(row, payerTenantId, verdict, assessment)
+                else -> error("unknown risk action")
             }
         }
 
-    private fun authorised(row: Row, payerTenantId: String, v: VerificationResult): StoredResponse {
-        // The engine takes the payment first; if it cannot, this transaction rolls back and the
-        // approval is not recorded (ADR-0016).
-        engine.handOver(
-            Handoff(
-                paymentId = row.paymentId,
-                requestId = row.id,
-                payerTenantId = payerTenantId,
-                merchantTenantId = row.tenantId,
-                merchantId = row.merchantId,
-                terminalId = row.terminalId,
-                orderReference = row.orderReference,
-                amount = row.amount,
-                currency = row.currency,
-                sourceAccountRef = v.sourceAccountRef ?: error("an accepted approval names the account"),
-                deviceId = v.deviceId,
-                stepUpConfirmed = v.stepUp ?: false,
-            ),
+    private fun riskRequest(row: Row, payerTenantId: String, v: VerificationResult): RiskRequest {
+        val fc = v.faceCheck ?: error("an accepted approval carries its face check scores")
+        return RiskRequest(
+            paymentId = row.paymentId,
+            tenantId = payerTenantId,
+            merchantId = row.merchantId,
+            amount = row.amount,
+            currency = row.currency,
+            channel = row.channel ?: "pos_nfc_qr",
+            fpid = v.fpid ?: error("an accepted approval names the FPID"),
+            deviceId = v.deviceId ?: error("an accepted approval names the device"),
+            // What the phone signed and the trust engine checked, not what this row asked for.
+            stepUp = v.stepUp ?: false,
+            faceCheck = FaceCheckScores(fc.match, fc.deepfake),
         )
+    }
+
+    /**
+     * A refused face or device check counts against the device (FF-08), but only when the trust
+     * engine names it: that is, once the signature has proved which device it was. Best effort:
+     * the phone gets its answer even if the risk engine does not.
+     */
+    private fun reportFailedCheck(row: Row, payerTenantId: String, deviceId: String?, code: String, key: String) {
+        if (deviceId == null) return
+        try {
+            risk.recordFaceCheckFailure("fc-${row.id}-$key", FaceCheckFailure(payerTenantId, deviceId, row.paymentId, code))
+        } catch (e: Exception) {
+            log.warn("failed face check not reported payment_id={} error={}", row.paymentId, e.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * Medium band: the customer looks again and the phone signs `step_up`. The trust engine has
+     * claimed this request's nonce, so the second approval signs a new one.
+     */
+    private fun stepUp(row: Row, payerTenantId: String, v: VerificationResult): StoredResponse {
+        // The risk engine approves a Medium step-up; asking twice would loop the customer.
+        check(v.stepUp != true) { "the risk engine asked for a second step-up" }
+        jdbc
+            .sql("UPDATE payment_requests SET step_up_required = TRUE, nonce = :nonce, updated_at = :now WHERE id = :id")
+            .param("nonce", Ids.nonce())
+            .param("now", Timestamp.from(clock.instant()))
+            .param("id", row.id)
+            .update()
+        approvalEvent(row, payerTenantId, "APPROVAL_REFUSED", deviceId = v.deviceId, refusal = STEP_UP)
+        return problem(STEP_UP)
+    }
+
+    /** Critical, a limit or a blocked device. The engine records the decline; the bank is never asked. */
+    private fun declined(row: Row, payerTenantId: String, v: VerificationResult, a: RiskAssessment): StoredResponse {
+        val code = a.declineCode ?: error("a declined assessment names its code")
+        engine.handOver(handoff(row, payerTenantId, v, a))
         jdbc
             .sql(
                 """
-                UPDATE payment_requests SET status = 'AUTHORISED', payer_tenant_id = :payer, device_id = :device, updated_at = :now
+                UPDATE payment_requests SET status = 'DECLINED', reason_code = :code, payer_tenant_id = :payer, device_id = :device,
+                       updated_at = :now
                 WHERE id = :id
                 """.trimIndent(),
             )
+            .param("code", code)
+            .param("payer", payerTenantId)
+            .param("device", v.deviceId)
+            .param("now", Timestamp.from(clock.instant()))
+            .param("id", row.id)
+            .update()
+        approvalEvent(row, payerTenantId, "APPROVAL_REFUSED", deviceId = v.deviceId, refusal = code)
+        return problem(code)
+    }
+
+    private fun handoff(row: Row, payerTenantId: String, v: VerificationResult, a: RiskAssessment) = Handoff(
+        paymentId = row.paymentId,
+        requestId = row.id,
+        payerTenantId = payerTenantId,
+        merchantTenantId = row.tenantId,
+        merchantId = row.merchantId,
+        terminalId = row.terminalId,
+        orderReference = row.orderReference,
+        amount = row.amount,
+        currency = row.currency,
+        sourceAccountRef = v.sourceAccountRef ?: error("an accepted approval names the account"),
+        deviceId = v.deviceId,
+        stepUpConfirmed = v.stepUp ?: false,
+        risk = RiskVerdict(a.score, a.band, a.action, a.modelVersion, a.holdUntil, a.declineCode),
+    )
+
+    private fun authorised(row: Row, payerTenantId: String, v: VerificationResult, a: RiskAssessment): StoredResponse {
+        // The engine takes the payment first; if it cannot, this transaction rolls back and the
+        // approval is not recorded (ADR-0016).
+        engine.handOver(handoff(row, payerTenantId, v, a))
+        jdbc
+            .sql(
+                """
+                UPDATE payment_requests SET status = :status, payer_tenant_id = :payer, device_id = :device, updated_at = :now
+                WHERE id = :id
+                """.trimIndent(),
+            )
+            // High band: the engine holds the payment for the payer's bank.
+            .param("status", if (a.action == "HOLD") "HELD" else "AUTHORISED")
             .param("payer", payerTenantId)
             .param("device", v.deviceId)
             .param("now", Timestamp.from(clock.instant()))
@@ -256,6 +344,10 @@ class PaymentRequests(
     private fun refused(row: Row, payerTenantId: String, code: String): StoredResponse {
         approvalEvent(row, payerTenantId, "APPROVAL_REFUSED", refusal = code)
         if (code == "EXPIRED") expireIfDue(row)
+        return problem(code)
+    }
+
+    private fun problem(code: String): StoredResponse {
         val status = refusalStatus(code)
         val problem = ProblemHandler.problem(status, code, Views.refusalDetail(code)).body
         return StoredResponse(status.value(), mapper.writeValueAsString(problem))
@@ -343,6 +435,7 @@ class PaymentRequests(
 
     companion object {
         private val ID = Regex("^rq_[0-9A-HJKMNP-TV-Z]{26}$")
+        private const val STEP_UP = "STEP_UP_REQUIRED"
 
         fun refusalStatus(code: String): HttpStatus = when {
             code == "APPROVAL_MALFORMED" || code == "EVIDENCE_MALFORMED" -> HttpStatus.BAD_REQUEST

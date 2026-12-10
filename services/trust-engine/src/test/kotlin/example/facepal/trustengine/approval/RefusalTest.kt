@@ -58,7 +58,7 @@ class RefusalTest {
         DynamicTest.dynamicTest(field) {
             val w = World()
             val (verdict, _) = w.approve { c -> case.first(w, c) }
-            assertEquals(Verdict.Refused(case.second), verdict, field)
+            assertEquals(case.second, assertInstanceOf(Verdict.Refused::class.java, verdict).code, field)
             assertEquals(0, w.replay.used.size, "a refused approval must not use up the nonce")
         }
     }

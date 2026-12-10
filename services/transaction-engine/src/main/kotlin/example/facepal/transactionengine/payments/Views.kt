@@ -43,6 +43,10 @@ object Views {
                 "AC06" -> "Your bank could not use this account. Please contact your bank."
                 "STEP_UP_REQUIRED" -> "This amount needs your bank app PIN. Try again and confirm with the PIN."
                 "BANK_TIMEOUT" -> "Your bank did not answer. Nothing was taken; please try again."
+                "HOLD_EXPIRED" -> "Your bank could not confirm this payment in time. Nothing was taken."
+                "RISK_HOLD_DECLINED", "RISK_CRITICAL" -> "Your bank stopped this payment to protect you. Please contact your bank."
+                "LIMIT_EXCEEDED" -> "This is over your FacePal limit. Pay another way or ask your bank."
+                "DEVICE_BLOCKED" -> "FacePal is paused on this phone for your safety. Please contact your bank."
                 else -> "Your bank declined the payment."
             }
         else -> null

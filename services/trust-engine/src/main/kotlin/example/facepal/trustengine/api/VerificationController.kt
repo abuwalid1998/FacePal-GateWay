@@ -94,7 +94,7 @@ class VerificationController(private val verifier: ApprovalVerifier, private val
             )
         val result =
             when (val v = verifier.verify(body.payerTenantId, stored, body.approvalJws, body.livenessEvidence)) {
-                is Verdict.Refused -> VerificationResult("REFUSED", code = v.code)
+                is Verdict.Refused -> VerificationResult("REFUSED", code = v.code, deviceId = v.deviceId)
                 is Verdict.Accepted ->
                     VerificationResult(
                         "ACCEPTED",

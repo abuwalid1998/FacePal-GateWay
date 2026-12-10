@@ -137,6 +137,16 @@ paths:
         The SDK sends the compact JWS over the challenge (contracts/challenge.schema.json) and
         the liveness evidence record. Never sent to the POS. The trust engine refuses a
         tampered, replayed, late or mismatched approval with a specific problem code.
+
+        A proven approval is then scored by the risk engine (ADR-0023, ADR-0024):
+        - `202` with status `AUTHORISED`: Low band, or a Medium band after a step-up.
+        - `202` with status `HELD`: High band; the payer's bank decides within 15 minutes.
+        - `403 STEP_UP_REQUIRED`: Medium band. Read the request again: it now has
+          `step_up_required: true` and a new nonce. Look again and sign with `step_up: true`.
+        - `403 RISK_CRITICAL`, `LIMIT_EXCEEDED` or `DEVICE_BLOCKED`: declined before any money
+          moved; the payment shows `DECLINED` with that reason code.
+        - `503 RISK_UNAVAILABLE` or `ENGINE_UNAVAILABLE`: nothing was recorded; send the same
+          approval again with the same Idempotency-Key.
       security:
         - deviceProof: []
       parameters:
@@ -159,6 +169,7 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '410': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
 
   /v1/payments/{paymentId}:
     get:
@@ -545,6 +556,12 @@ components:
         issued_at: { $ref: '#/components/schemas/Timestamp' }
         expires_at: { $ref: '#/components/schemas/Timestamp' }
         status: { $ref: '#/components/schemas/PaymentStatus' }
+        step_up_required:
+          type: boolean
+          description: |
+            Present and true after the risk engine asked for a second look (Medium band,
+            ADR-0024). The phone checks the face again and signs `step_up: true` over the new
+            nonce. Absent otherwise.
     ApprovalSubmission:
       type: object
       additionalProperties: false

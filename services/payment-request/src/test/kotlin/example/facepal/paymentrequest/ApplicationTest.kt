@@ -9,6 +9,10 @@ import example.facepal.data.LocalPostgres
 import example.facepal.kit.ApiProblem
 import example.facepal.paymentrequest.engine.Handoff
 import example.facepal.paymentrequest.engine.TransactionEngine
+import example.facepal.paymentrequest.risk.FaceCheckFailure
+import example.facepal.paymentrequest.risk.RiskAssessment
+import example.facepal.paymentrequest.risk.RiskEngine
+import example.facepal.paymentrequest.risk.RiskRequest
 import example.facepal.paymentrequest.trust.FaceCheckSummary
 import example.facepal.paymentrequest.trust.TrustEngine
 import example.facepal.paymentrequest.trust.VerificationRequest
@@ -94,6 +98,40 @@ class ScriptedEngine : TransactionEngine {
     }
 }
 
+/** The risk engine; each test picks the verdict. It records scorings and reported failures. */
+class ScriptedRisk : RiskEngine {
+    val calls = CopyOnWriteArrayList<RiskRequest>()
+    val failures = CopyOnWriteArrayList<FaceCheckFailure>()
+    var answer: (RiskRequest) -> RiskAssessment = { verdict(it, 12, "LOW", "APPROVE") }
+    var down = false
+
+    override fun score(idempotencyKey: String, request: RiskRequest): RiskAssessment {
+        if (down) throw ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "RISK_UNAVAILABLE", "the payment could not be checked; try again")
+        calls += request
+        return answer(request)
+    }
+
+    override fun recordFaceCheckFailure(idempotencyKey: String, failure: FaceCheckFailure) {
+        if (down) error("risk engine down")
+        failures += failure
+    }
+
+    companion object {
+        fun verdict(r: RiskRequest, score: Int, band: String, action: String, decline: String? = null, holdUntil: Instant? = null) =
+            RiskAssessment(
+                paymentId = r.paymentId,
+                tenantId = r.tenantId,
+                score = score,
+                band = band,
+                action = action,
+                declineCode = decline,
+                holdUntil = holdUntil,
+                modelVersion = "lgbm-test",
+                rulesVersion = "rules/1+sbkc.000000",
+            )
+    }
+}
+
 @SpringBootTest(properties = ["management.server.port=", "management.tracing.enabled=false", "payment-request.signing.provider=test"])
 @AutoConfigureMockMvc
 class ApplicationTest(
@@ -102,6 +140,7 @@ class ApplicationTest(
     @Autowired val clock: TestClock,
     @Autowired val trust: ScriptedTrustEngine,
     @Autowired val engine: ScriptedEngine,
+    @Autowired val risk: ScriptedRisk,
 ) {
     companion object {
         val linkKey = TestKeys.signer("link-test-1")
@@ -132,6 +171,10 @@ class ApplicationTest(
         fun scriptedEngine() = ScriptedEngine()
 
         @Bean
+        @Primary
+        fun scriptedRisk() = ScriptedRisk()
+
+        @Bean
         fun testLinkKey(): JwsSigner = linkKey
 
         @Bean
@@ -147,6 +190,10 @@ class ApplicationTest(
         trust.answer = { ScriptedTrustEngine.accept(it) }
         engine.handoffs.clear()
         engine.down = false
+        risk.calls.clear()
+        risk.failures.clear()
+        risk.answer = { ScriptedRisk.verdict(it, 12, "LOW", "APPROVE") }
+        risk.down = false
     }
 
     private val createBody =
@@ -304,6 +351,8 @@ class ApplicationTest(
         val req = newRequest()
         val id = req["id"].asText()
         val payment = req["payment_id"].asText()
+        // Other tests approve with the same device: count this test's events only.
+        val checksBefore = events("FACE_CHECK_COMPLETED", "dev_01JF8Q2K9D4X7M5N3P2R6S8T0B")
         approve(id, key = "phone-1").andExpect {
             status { isAccepted() }
             jsonPath("$.id") { value(payment) }
@@ -333,7 +382,7 @@ class ApplicationTest(
             jsonPath("$.code") { value("REQUEST_NOT_PENDING") }
         }
         assertEquals(1, events("APPROVAL_SIGNED", payment))
-        assertEquals(1, events("FACE_CHECK_COMPLETED", "dev_01JF8Q2K9D4X7M5N3P2R6S8T0B"))
+        assertEquals(checksBefore + 1, events("FACE_CHECK_COMPLETED", "dev_01JF8Q2K9D4X7M5N3P2R6S8T0B"))
         val payloads = jdbc.sql("SELECT payload FROM outbox").query(String::class.java).list().joinToString()
         assertFalse(payloads.contains("acct_tok"), "an account reference reached an event")
         assertFalse(payloads.contains(asked.request.nonce), "the nonce reached an event")
@@ -434,5 +483,134 @@ class ApplicationTest(
         assertEquals(1, events("PAYMENT_CANCELLED", req["payment_id"].asText()))
         approve(id).andExpect { jsonPath("$.code") { value("REQUEST_NOT_PENDING") } }
         assertEquals("CANCELLED", trust.calls.single().request.status)
+    }
+
+    // ---- Stage S: the risk engine decides after the trust engine (ADR-0024) -----------------
+
+    private fun payerView(id: String): JsonNode = json(mvc.get("/v1/payment-requests/$id").andExpect { status { isOk() } })
+
+    @Test
+    fun `a low score approves, the risk engine sees scores and never faces, and the engine gets the verdict`() {
+        val req = newRequest()
+        approve(req["id"].asText()).andExpect { status { isAccepted() } }
+        val asked = risk.calls.single()
+        assertEquals(req["payment_id"].asText(), asked.paymentId)
+        assertEquals("sbkc", asked.tenantId, "the payer's bank, whose bands and limits apply")
+        assertEquals("mer_001", asked.merchantId)
+        assertEquals("87.50", asked.amount)
+        assertEquals("pos_nfc_qr", asked.channel)
+        assertEquals("fp_01JF8Q2K9D4X7M5N3P2R6S8T0C", asked.fpid)
+        assertEquals("dev_01JF8Q2K9D4X7M5N3P2R6S8T0B", asked.deviceId)
+        assertFalse(asked.stepUp)
+        assertEquals(BigDecimal("0.97"), asked.faceCheck.matchScore)
+        assertEquals(BigDecimal("0.02"), asked.faceCheck.deepfakeScore)
+        val verdict = engine.handoffs.single().risk!!
+        assertEquals("APPROVE", verdict.action)
+        assertEquals(12, verdict.score)
+        assertEquals("lgbm-test", verdict.modelVersion)
+    }
+
+    @Test
+    fun `a medium score asks for a second look with a new nonce, and the step-up approves`() {
+        val req = newRequest()
+        val id = req["id"].asText()
+        val firstNonce = payerView(id)["nonce"].asText()
+        risk.answer =
+            { if (it.stepUp) ScriptedRisk.verdict(it, 52, "MEDIUM", "APPROVE") else ScriptedRisk.verdict(it, 52, "MEDIUM", "STEP_UP") }
+        approve(id, key = "look-1").andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("STEP_UP_REQUIRED") }
+        }
+        approve(id, key = "look-1").andExpect { status { isForbidden() } } // a repeat: the same answer
+        assertEquals(1, risk.calls.size)
+        assertTrue(engine.handoffs.isEmpty())
+        val view = payerView(id)
+        assertEquals("CREATED", view["status"].asText())
+        assertTrue(view["step_up_required"].asBoolean())
+        assertTrue(view["nonce"].asText() != firstNonce, "the trust engine claimed the first nonce: the second look signs a new one")
+        assertEquals(22, view["nonce"].asText().length)
+
+        trust.answer = { r -> ScriptedTrustEngine.accept(r).copy(stepUp = r.request.stepUpRequired) }
+        approve(id, key = "look-2").andExpect { status { isAccepted() } }
+        assertTrue(trust.calls.last().request.stepUpRequired, "the trust engine checks the phone signed step_up")
+        assertTrue(risk.calls.last().stepUp)
+        assertTrue(engine.handoffs.single().stepUpConfirmed)
+        assertEquals(1, events("APPROVAL_REFUSED", req["payment_id"].asText()))
+    }
+
+    @Test
+    fun `a high score hands the payment over to be held for the bank's analyst`() {
+        val req = newRequest()
+        val until = clock.now.plus(Duration.ofMinutes(10))
+        risk.answer = { ScriptedRisk.verdict(it, 76, "HIGH", "HOLD", holdUntil = until) }
+        approve(req["id"].asText()).andExpect {
+            status { isAccepted() }
+            jsonPath("$.status") { value("HELD") }
+            jsonPath("$.pos_result") { value("PENDING") }
+        }
+        val verdict = engine.handoffs.single().risk!!
+        assertEquals("HOLD", verdict.action)
+        assertEquals(until, verdict.holdUntil)
+        assertEquals(1, events("APPROVAL_SIGNED", req["payment_id"].asText()))
+    }
+
+    @Test
+    fun `a critical score, a limit or a blocked device declines before any money moves`() {
+        for (code in listOf("RISK_CRITICAL", "LIMIT_EXCEEDED", "DEVICE_BLOCKED")) {
+            engine.handoffs.clear()
+            val req = newRequest()
+            val id = req["id"].asText()
+            risk.answer = { ScriptedRisk.verdict(it, 95, "CRITICAL", "DECLINE", decline = code) }
+            approve(id).andExpect {
+                status { isForbidden() }
+                jsonPath("$.code") { value(code) }
+                jsonPath("$.detail") { value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("score"))) }
+            }
+            assertEquals("DECLINED", payerView(id)["status"].asText())
+            // The engine records the decline, so the POS and the merchant see it; the bank is never asked.
+            val verdict = engine.handoffs.single().risk!!
+            assertEquals("DECLINE", verdict.action)
+            assertEquals(code, verdict.declineCode)
+            assertEquals(1, events("APPROVAL_REFUSED", req["payment_id"].asText()))
+            assertEquals(0, events("APPROVAL_SIGNED", req["payment_id"].asText()))
+            approve(id).andExpect { jsonPath("$.code") { value("REQUEST_NOT_PENDING") } }
+        }
+    }
+
+    @Test
+    fun `failed face checks are reported with the device the signature proved`() {
+        val req = newRequest()
+        val id = req["id"].asText()
+        trust.answer = { VerificationResult("REFUSED", code = "EVIDENCE_MATCH_LOW", deviceId = "dev_01JF8Q2K9D4X7M5N3P2R6S8T0B") }
+        approve(id, key = "weak-1").andExpect { jsonPath("$.code") { value("EVIDENCE_MATCH_LOW") } }
+        approve(id, key = "weak-1").andExpect { status { isForbidden() } } // a repeat is not counted twice
+        val f = risk.failures.single()
+        assertEquals("sbkc", f.tenantId)
+        assertEquals("dev_01JF8Q2K9D4X7M5N3P2R6S8T0B", f.deviceId)
+        assertEquals(req["payment_id"].asText(), f.paymentId)
+        assertEquals("EVIDENCE_MATCH_LOW", f.code)
+
+        trust.answer = { VerificationResult("REFUSED", code = "SIGNATURE_INVALID") }
+        approve(id).andExpect { status { isForbidden() } }
+        assertEquals(1, risk.failures.size, "no device is proven without a signature")
+
+        risk.down = true
+        trust.answer = { VerificationResult("REFUSED", code = "EVIDENCE_RPPG_LOW", deviceId = "dev_01JF8Q2K9D4X7M5N3P2R6S8T0B") }
+        approve(id).andExpect { jsonPath("$.code") { value("EVIDENCE_RPPG_LOW") } } // the phone still gets its answer
+    }
+
+    @Test
+    fun `if the risk engine cannot answer, nothing is remembered and the phone can retry`() {
+        val req = newRequest()
+        val id = req["id"].asText()
+        risk.down = true
+        approve(id, key = "phone-r").andExpect {
+            status { isServiceUnavailable() }
+            jsonPath("$.code") { value("RISK_UNAVAILABLE") }
+        }
+        assertTrue(engine.handoffs.isEmpty(), "never paid without a risk decision")
+        assertEquals(0, events("APPROVAL_SIGNED", req["payment_id"].asText()))
+        risk.down = false
+        approve(id, key = "phone-r").andExpect { status { isAccepted() } }
     }
 }

@@ -70,7 +70,11 @@ sealed interface Verdict {
         val evidence: LivenessEvidence,
     ) : Verdict
 
-    data class Refused(val code: String) : Verdict
+    /**
+     * [deviceId] is set only once the signature has proved the device (evidence checks), so the
+     * risk engine can count failed face checks per device (FF-08). Never for earlier refusals.
+     */
+    data class Refused(val code: String, val deviceId: String? = null) : Verdict
 }
 
 /**
@@ -131,7 +135,7 @@ class ApprovalVerifier(
         // 8. Evidence: the bytes the phone hashed, attestation, real camera, tenant thresholds.
         val evidence =
             when (val e = judge.judge(livenessEvidence, payerTenantId, expectedSha256 = challenge.livenessEvidenceSha256)) {
-                is EvidenceJudge.Result.Bad -> return refused(e.code)
+                is EvidenceJudge.Result.Bad -> return Verdict.Refused(e.code, device.deviceId)
                 is EvidenceJudge.Result.Ok -> e.evidence
             }
 

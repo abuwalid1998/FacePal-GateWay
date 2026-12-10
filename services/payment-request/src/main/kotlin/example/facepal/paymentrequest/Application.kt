@@ -16,6 +16,8 @@ import example.facepal.paymentrequest.links.SignedLinkQr
 import example.facepal.paymentrequest.merchants.FileMerchantDirectory
 import example.facepal.paymentrequest.merchants.MerchantDirectory
 import example.facepal.paymentrequest.requests.PaymentRequests
+import example.facepal.paymentrequest.risk.HttpRiskEngine
+import example.facepal.paymentrequest.risk.RiskEngine
 import example.facepal.paymentrequest.settings.SdkSettings
 import example.facepal.paymentrequest.trust.HttpTrustEngine
 import example.facepal.paymentrequest.trust.TrustEngine
@@ -42,6 +44,9 @@ data class PaymentRequestProperties(
     val trustEngineUrl: String = "http://trust-engine:8080",
     val trustEngineTimeout: Duration = Duration.ofSeconds(2),
     val transactionEngineUrl: String = "http://transaction-engine:8080",
+    /** The risk engine (stage S): p95 under 100 ms; past this the approval fails closed. */
+    val riskEngineUrl: String = "http://risk-engine:8080",
+    val riskEngineTimeout: Duration = Duration.ofMillis(500),
     val signing: Signing = Signing(),
 ) {
     /**
@@ -134,6 +139,17 @@ class Application {
     }
 
     @Bean
+    @ConditionalOnMissingBean
+    fun riskEngine(p: PaymentRequestProperties, builder: RestClient.Builder): RiskEngine {
+        val factory =
+            SimpleClientHttpRequestFactory().apply {
+                setConnectTimeout(Duration.ofMillis(200))
+                setReadTimeout(p.riskEngineTimeout)
+            }
+        return HttpRiskEngine(builder.clone().baseUrl(p.riskEngineUrl).requestFactory(factory).build())
+    }
+
+    @Bean
     fun paymentRequests(
         jdbc: JdbcClient,
         outbox: Outbox,
@@ -143,10 +159,11 @@ class Application {
         merchants: MerchantDirectory,
         trust: TrustEngine,
         engine: TransactionEngine,
+        risk: RiskEngine,
         mapper: ObjectMapper,
         clock: Clock,
         p: PaymentRequestProperties,
-    ) = PaymentRequests(jdbc, outbox, idempotency, links, qr, merchants, trust, engine, mapper, clock, p.validity)
+    ) = PaymentRequests(jdbc, outbox, idempotency, links, qr, merchants, trust, engine, risk, mapper, clock, p.validity)
 }
 
 fun main(args: Array<String>) {

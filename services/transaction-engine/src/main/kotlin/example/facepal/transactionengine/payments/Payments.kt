@@ -44,7 +44,22 @@ data class Handoff(
     val sourceAccountRef: String,
     val deviceId: String? = null,
     val stepUpConfirmed: Boolean = false,
+    /** The risk engine's verdict (stage S): APPROVE runs, HOLD waits, DECLINE is only recorded. */
+    val risk: RiskVerdict? = null,
 )
+
+/** risk-v1 `Assessment`, the part the engine needs. Scores only. */
+data class RiskVerdict(
+    val score: Int,
+    val band: String,
+    val action: String,
+    val modelVersion: String,
+    val holdUntil: Instant? = null,
+    val declineCode: String? = null,
+)
+
+/** A fraud analyst's decision on a held payment (gateway-v1 `HoldDecision`). */
+data class HoldDecision(val decision: String, val note: String? = null)
 
 /** The bank's result callback (pacs.002 relayed by the bank). Repeats are no-ops. */
 data class BankResult(val paymentId: String, val endToEndId: String? = null, val status: String, val reasonCode: String? = null)
@@ -120,9 +135,10 @@ class Payments(
                 .sql(
                     """
                     INSERT INTO payments (id, request_id, tenant_id, merchant_tenant_id, merchant_id, terminal_id, order_reference, amount,
-                                          currency, status, end_to_end_id, source_ref_enc, device_id, step_up_confirmed, created_at, updated_at)
+                                          currency, status, end_to_end_id, source_ref_enc, device_id, step_up_confirmed, risk_score,
+                                          risk_band, risk_model_version, created_at, updated_at)
                     VALUES (:id, :rq, :tenant, :mt, :merchant, :terminal, :order, :amount, :currency, 'CREATED', :e2e, :ref, :device, :stepup,
-                            :now, :now)
+                            :score, :band, :model, :now, :now)
                     """.trimIndent(),
                 ).param("id", h.paymentId)
                 .param("rq", h.requestId)
@@ -137,13 +153,62 @@ class Payments(
                 .param("ref", cipher.encrypt(h.sourceAccountRef, h.paymentId))
                 .param("device", h.deviceId)
                 .param("stepup", h.stepUpConfirmed)
+                .param("score", h.risk?.score, java.sql.Types.INTEGER)
+                .param("band", h.risk?.band, java.sql.Types.VARCHAR)
+                .param("model", h.risk?.modelVersion, java.sql.Types.VARCHAR)
                 .param("now", Timestamp.from(now))
                 .update()
             audit(h.paymentId, h.payerTenantId, null, State.CREATED, null, now)
             val created = load(h.paymentId, lock = true)!!
-            val authorised = transition(created, State.AUTHORISED, next = now)
-            log.info("payment accepted payment_id={} tenant={}", h.paymentId, h.payerTenantId)
-            StoredResponse(202, mapper.writeValueAsString(Views.payment(authorised)))
+            val next =
+                when (h.risk?.action) {
+                    "HOLD" -> {
+                        // High band: the payer's bank decides; no decision by the hold's end declines (BR-06).
+                        val until = minOf(h.risk.holdUntil!!, now + Transitions.TIMEOUTS.getValue(State.HELD))
+                        transition(created, State.HELD, next = until).also { paymentEvent(it, "PAYMENT_HELD", "risk") }
+                    }
+                    // Critical, a limit or a blocked device: recorded so the POS and the merchant see
+                    // the outcome; the bank is never asked and the account reference is dropped.
+                    "DECLINE" ->
+                        transition(created, State.DECLINED, next = null, reason = h.risk.declineCode)
+                            .also { paymentEvent(it, "PAYMENT_DECLINED", "risk") }
+                    else -> transition(created, State.AUTHORISED, next = now)
+                }
+            log.info("payment accepted payment_id={} tenant={} status={}", h.paymentId, h.payerTenantId, next.status)
+            StoredResponse(202, mapper.writeValueAsString(Views.payment(next)))
+        }
+    }
+
+    /**
+     * A fraud analyst of the payer's bank releases or declines a held payment (stage S). Other
+     * banks learn nothing, not even that the payment exists. Idempotent per key.
+     */
+    fun decideHold(id: String, tenant: String, d: HoldDecision, key: String, fingerprint: String): StoredResponse {
+        if (d.decision != "release" && d.decision != "decline") {
+            throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "decision is release or decline")
+        }
+        if ((d.note?.length ?: 0) > 500) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "note")
+        return idempotency.execute("hold:$id", key, tenant, fingerprint) {
+            val p = load(id, lock = true)?.takeIf { it.tenantId == tenant }
+                ?: throw ApiProblem(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "no such payment")
+            if (p.status !=
+                State.HELD
+            ) {
+                throw ApiProblem(HttpStatus.CONFLICT, "PAYMENT_NOT_HELD", "the payment is ${p.status.name.lowercase()}")
+            }
+            val now = clock.instant()
+            val after =
+                if (d.decision == "release") {
+                    transition(p, State.AUTHORISED, next = now).also { paymentEvent(it, "PAYMENT_HOLD_DECIDED", "risk", "release") }
+                } else {
+                    transition(p, State.DECLINED, next = null, reason = "RISK_HOLD_DECLINED").also {
+                        paymentEvent(it, "PAYMENT_HOLD_DECIDED", "risk", "decline")
+                        paymentEvent(it, "PAYMENT_DECLINED", "risk")
+                    }
+                }
+            // The note stays with the bank's case tool: it may name the customer.
+            log.info("hold decided payment_id={} tenant={} decision={}", id, tenant, d.decision)
+            StoredResponse(200, mapper.writeValueAsString(Views.payment(after)))
         }
     }
 
@@ -258,6 +323,12 @@ class Payments(
                     schedule(p, if (now >= exceptionDue(p)) null else exceptionDue(p))
                     null
                 }
+            }
+            State.HELD -> {
+                // BR-06: nobody decided before the hold ran out. Nothing was asked of the bank.
+                val d = transition(p, State.DECLINED, next = null, reason = "HOLD_EXPIRED")
+                paymentEvent(d, "PAYMENT_DECLINED", "risk")
+                null
             }
             else -> {
                 schedule(p, null)
@@ -457,7 +528,7 @@ class Payments(
 
     // ---- Events (contracts/events; IDs and amounts only, never account references) ----------
 
-    private fun paymentEvent(p: Payment, type: String, station: String) = event(
+    private fun paymentEvent(p: Payment, type: String, station: String, holdDecision: String? = null) = event(
         "facepal.payment.v1",
         p,
         type,
@@ -468,7 +539,7 @@ class Payments(
             "terminal_id" to p.terminalId,
             "channel" to null,
             "reason_code" to p.reasonCode,
-            "hold_decision" to null,
+            "hold_decision" to holdDecision,
             "fee" to null,
         ),
         station,
@@ -561,6 +632,11 @@ class Payments(
         updatedAt = rs.getTimestamp("updated_at").toInstant(),
     )
 
+    private companion object {
+        val BANDS = setOf("LOW", "MEDIUM", "HIGH", "CRITICAL")
+        val DECLINE_CODES = setOf("RISK_CRITICAL", "LIMIT_EXCEEDED", "DEVICE_BLOCKED")
+    }
+
     private fun validate(h: Handoff) {
         fun bad(detail: String): Nothing = throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", detail)
         if (!Regex("^pay_[0-9A-HJKMNP-TV-Z]{26}$").matches(h.paymentId)) bad("payment_id")
@@ -574,5 +650,14 @@ class Payments(
         if (listOf(h.payerTenantId, h.merchantTenantId, h.merchantId, h.terminalId).any { it.isBlank() || it.length > 40 }) bad("ids")
         val c = creditors.find(h.merchantId) ?: throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "MERCHANT_UNKNOWN", "unknown merchant")
         if (c.tenantId != h.merchantTenantId) throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "MERCHANT_NOT_IN_TENANT", "merchant's bank")
+        h.risk?.let { r ->
+            if (r.score !in 0..100 || r.band !in BANDS || r.modelVersion.isBlank() || r.modelVersion.length > 80) bad("risk")
+            when (r.action) {
+                "APPROVE" -> Unit
+                "HOLD" -> if (r.holdUntil == null) bad("risk.hold_until")
+                "DECLINE" -> if (r.declineCode !in DECLINE_CODES) bad("risk.decline_code")
+                else -> bad("risk.action: a step-up is the phone's to answer, not the engine's")
+            }
+        }
     }
 }

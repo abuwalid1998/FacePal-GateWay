@@ -141,6 +141,17 @@ class ApplicationTest(@Autowired val mvc: MockMvc) {
         val scores = weak["scores"] as MutableMap<String, Any?>
         scores["match"] = 0.91
         check(world.encode(weak)).andExpect { jsonPath("$.code") { value("EVIDENCE_MATCH_LOW") } }
+        // In an approval, a failed check names the device the signature proved (the risk engine counts it, FF-08).
+        scores["match"] = 0.5
+        val failed = world.encode(weak)
+        // A fresh request: the shared one's nonce went to an earlier test's approval.
+        val nonce = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(java.security.SecureRandom().generateSeed(16))
+        world.request = world.request.copy(nonce = nonce)
+        verify(body(world.sign(world.challenge(failed)), failed)).andExpect {
+            jsonPath("$.result") { value("REFUSED") }
+            jsonPath("$.code") { value("EVIDENCE_MATCH_LOW") }
+            jsonPath("$.device_id") { value(world.device.deviceId) }
+        }
     }
 
     @Test

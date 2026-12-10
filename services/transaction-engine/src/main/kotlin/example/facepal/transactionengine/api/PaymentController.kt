@@ -7,6 +7,7 @@ import example.facepal.data.IdempotentResponses
 import example.facepal.kit.ApiProblem
 import example.facepal.transactionengine.payments.BankResult
 import example.facepal.transactionengine.payments.Handoff
+import example.facepal.transactionengine.payments.HoldDecision
 import example.facepal.transactionengine.payments.Payments
 import example.facepal.transactionengine.payments.Views
 import example.facepal.transactionengine.refunds.RefundRequest
@@ -38,6 +39,22 @@ class PaymentController(private val payments: Payments, private val refunds: Ref
     @PostMapping("/internal/v1/payments")
     fun accept(@RequestHeader("Idempotency-Key") key: String, @RequestBody raw: String): ResponseEntity<String> {
         val answer = payments.accept(read<Handoff>(raw), key, IdempotentResponses.fingerprint("handoff", raw))
+        val type = if (answer.status >= 400) MediaType.APPLICATION_PROBLEM_JSON else MediaType.APPLICATION_JSON
+        return ResponseEntity.status(answer.status).contentType(type).body(answer.body)
+    }
+
+    /**
+     * A held payment's decision (stage S): the fraud centre of the payer's bank, behind the
+     * dashboard's `decideHold` (gateway-v1), routed in-cell with the bank in X-FacePal-Tenant.
+     */
+    @PostMapping("/internal/v1/payments/{paymentId}/hold-decisions")
+    fun decideHold(
+        @RequestHeader(TENANT) tenant: String,
+        @RequestHeader("Idempotency-Key") key: String,
+        @PathVariable paymentId: String,
+        @RequestBody raw: String,
+    ): ResponseEntity<String> {
+        val answer = payments.decideHold(paymentId, tenant, read<HoldDecision>(raw), key, IdempotentResponses.fingerprint("hold", raw))
         val type = if (answer.status >= 400) MediaType.APPLICATION_PROBLEM_JSON else MediaType.APPLICATION_JSON
         return ResponseEntity.status(answer.status).contentType(type).body(answer.body)
     }

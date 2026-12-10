@@ -417,4 +417,143 @@ class EngineTest(
         callback(id, "PAID").andExpect { status { isBadRequest() } }
         assertEquals("SENT", status(id))
     }
+
+    // ---- Stage S: the risk engine's hold queue (High band, BR-06) -----------------------------
+
+    fun held(holdFor: Duration = Duration.ofMinutes(10), amount: String = "2500.00"): Map<String, Any?> = handoff(amount) +
+        (
+            "risk" to mapOf(
+                "score" to 72,
+                "band" to "HIGH",
+                "action" to "HOLD",
+                "model_version" to "lgbm-test",
+                "hold_until" to clock.now.plus(holdFor).toString(),
+            )
+            )
+
+    fun decide(id: String, decision: String, tenant: String = "sbkb", key: String = "hold-$id-$decision") =
+        mvc.post("/internal/v1/payments/$id/hold-decisions") {
+            header("Idempotency-Key", key)
+            header("X-FacePal-Tenant", tenant)
+            contentType = MediaType.APPLICATION_JSON
+            content = mapper.writeValueAsString(mapOf("decision" to decision, "note" to "called the customer"))
+        }
+
+    @Test
+    fun `a high risk payment waits for the bank's analyst, then runs once released`() {
+        val body = held()
+        accept(body).andExpect {
+            status { isAccepted() }
+            jsonPath("$.status") { value("HELD") }
+            jsonPath("$.pos_result") { value("PENDING") }
+        }
+        val id = body["payment_id"] as String
+        drive(id)
+        assertTrue(bank.calls.isEmpty(), "nothing reaches the bank while the payment is held")
+        decide(id, "release", tenant = "sbka").andExpect { status { isNotFound() } } // only the payer's bank decides
+        decide(id, "approve").andExpect { status { isBadRequest() } }
+        decide(id, "release").andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("AUTHORISED") }
+        }
+        decide(id, "release").andExpect { status { isOk() } } // the same decision again: the first answer
+        decide(id, "decline", key = "late").andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("PAYMENT_NOT_HELD") }
+        }
+        drive(id)
+        assertEquals("SENT", status(id))
+        assertEquals(listOf("CREATED", "HELD", "AUTHORISED", "SUBMITTED", "SENT"), path(id))
+        assertEquals(
+            listOf(setOf("PAYMENT_HELD"), setOf("PAYMENT_HOLD_DECIDED"), setOf("PAYMENT_SUBMITTED_TO_BANK"), setOf("BANK_ACCEPTED")),
+            eventsByTransaction(id),
+        )
+        val decided = jdbc
+            .sql("SELECT payload FROM outbox WHERE aggregate_id = :id AND event_type = 'PAYMENT_HOLD_DECIDED'")
+            .param("id", id)
+            .query(String::class.java)
+            .single()
+        assertEquals("release", mapper.readTree(decided)["hold_decision"].asText())
+        val risk = jdbc.sql("SELECT risk_score, risk_band FROM payments WHERE id = :id").param("id", id)
+            .query { rs, _ -> rs.getInt(1) to rs.getString(2) }.single()
+        assertEquals(72 to "HIGH", risk)
+    }
+
+    @Test
+    fun `a held payment the analyst declines, or nobody decides in time, never reaches the bank`() {
+        val declined = held()
+        accept(declined).andExpect { status { isAccepted() } }
+        val a = declined["payment_id"] as String
+        decide(a, "decline").andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("DECLINED") }
+            jsonPath("$.reason_code") { value("RISK_HOLD_DECLINED") }
+            jsonPath("$.pos_result") { value("DECLINED") }
+        }
+        assertEquals(listOf(setOf("PAYMENT_HELD"), setOf("PAYMENT_HOLD_DECIDED", "PAYMENT_DECLINED")), eventsByTransaction(a))
+
+        // BR-06: no decision by hold_until declines; a hold never lasts more than 15 minutes.
+        val expiring = held(holdFor = Duration.ofHours(2))
+        accept(expiring).andExpect { status { isAccepted() } }
+        val b = expiring["payment_id"] as String
+        clock.advance(Duration.ofMinutes(14))
+        drive(b)
+        assertEquals("HELD", status(b))
+        clock.advance(Duration.ofMinutes(1))
+        drive(b)
+        assertEquals("DECLINED", status(b))
+        mvc.get("/v1/payments/$b") { header("X-FacePal-Tenant", "sbkb") }.andExpect {
+            jsonPath("$.reason_code") { value("HOLD_EXPIRED") }
+            jsonPath("$.customer_message") { value("Your bank could not confirm this payment in time. Nothing was taken.") }
+        }
+        decide(b, "release").andExpect { status { isConflict() } }
+        assertTrue(bank.calls.isEmpty())
+        for (id in listOf(a, b)) {
+            val ref = jdbc.sql("SELECT source_ref_enc FROM payments WHERE id = :id").param("id", id).query(String::class.java).optional()
+            assertTrue(ref.isEmpty, "a declined payment keeps no account reference")
+        }
+    }
+
+    @Test
+    fun `a payment the risk engine declined is recorded and never reaches the bank`() {
+        val approved = handoff() + ("risk" to mapOf("score" to 12, "band" to "LOW", "action" to "APPROVE", "model_version" to "lgbm-test"))
+        accept(approved).andExpect { jsonPath("$.status") { value("AUTHORISED") } }
+        val critical = mapOf(
+            "score" to 95,
+            "band" to "CRITICAL",
+            "action" to "DECLINE",
+            "model_version" to "m",
+            "decline_code" to "RISK_CRITICAL",
+        )
+        val declined = handoff() + ("risk" to critical)
+        accept(declined).andExpect {
+            status { isAccepted() }
+            jsonPath("$.status") { value("DECLINED") }
+            jsonPath("$.reason_code") { value("RISK_CRITICAL") }
+            jsonPath("$.pos_result") { value("DECLINED") }
+            jsonPath("$.customer_message") { value("Your bank stopped this payment to protect you. Please contact your bank.") }
+        }
+        val id = declined["payment_id"] as String
+        drive(id)
+        assertTrue(bank.calls.none { it.instruction?.paymentId == id })
+        assertEquals(listOf("CREATED", "DECLINED"), path(id))
+        assertEquals(listOf(setOf("PAYMENT_DECLINED")), eventsByTransaction(id))
+        val ref = jdbc.sql("SELECT source_ref_enc FROM payments WHERE id = :id").param("id", id).query(String::class.java).optional()
+        assertTrue(ref.isEmpty, "a declined payment keeps no account reference")
+        val limit = handoff() + ("risk" to critical + ("decline_code" to "LIMIT_EXCEEDED"))
+        accept(limit).andExpect {
+            jsonPath("$.customer_message") { value("This is over your FacePal limit. Pay another way or ask your bank.") }
+        }
+        val blocked = handoff() + ("risk" to critical + ("decline_code" to "DEVICE_BLOCKED"))
+        accept(blocked).andExpect {
+            jsonPath("$.customer_message") { value("FacePal is paused on this phone for your safety. Please contact your bank.") }
+        }
+
+        accept(handoff() + ("risk" to critical - "decline_code")).andExpect { status { isBadRequest() } }
+        accept(handoff() + ("risk" to critical + ("decline_code" to "AM04"))).andExpect { status { isBadRequest() } }
+        val stepUp = mapOf("score" to 50, "band" to "MEDIUM", "action" to "STEP_UP", "model_version" to "m")
+        accept(handoff() + ("risk" to stepUp)).andExpect { status { isBadRequest() } }
+        val noUntil = handoff() + ("risk" to mapOf("score" to 72, "band" to "HIGH", "action" to "HOLD", "model_version" to "m"))
+        accept(noUntil).andExpect { status { isBadRequest() } }
+    }
 }

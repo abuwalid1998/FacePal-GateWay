@@ -144,7 +144,8 @@ class ChecksTest {
         for ((name, change, code) in cases) {
             val w = World()
             val bad = w.encode(record(w, change))
-            assertEquals(Verdict.Refused(code), w.approve(evidence = bad).first, name)
+            // The signature has proved the device by now: the refusal names it, so failed checks count (FF-08).
+            assertEquals(Verdict.Refused(code, w.device.deviceId), w.approve(evidence = bad).first, name)
             assertInstanceOf(Verdict.Accepted::class.java, w.approve().first, "$name: a new look can still approve")
         }
     }
@@ -168,7 +169,7 @@ class ChecksTest {
         val w = World()
         for (bad in listOf("not base64!", "A", "")) {
             val jws = w.sign(w.challenge(w.encode(w.evidenceRecord())))
-            assertEquals(Verdict.Refused("EVIDENCE_MALFORMED"), w.verifier.verify("sbka", w.request, jws, bad), bad)
+            assertEquals(Verdict.Refused("EVIDENCE_MALFORMED", w.device.deviceId), w.verifier.verify("sbka", w.request, jws, bad), bad)
         }
     }
 

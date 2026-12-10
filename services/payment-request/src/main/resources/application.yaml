@@ -25,6 +25,7 @@ payment-request:
   tenants-dir: ${FACEPAL_TENANTS_DIR:/etc/facepal/tenants}
   trust-engine-url: ${TRUST_ENGINE_URL:http://localhost:8096}
   transaction-engine-url: ${TRANSACTION_ENGINE_URL:http://localhost:8098}
+  risk-engine-url: ${RISK_ENGINE_URL:http://localhost:8100}
   signing:
     provider: ${SIGNING_PROVIDER:pkcs11}
     library: ${PKCS11_LIBRARY:/usr/lib/softhsm/libsofthsm2.so}

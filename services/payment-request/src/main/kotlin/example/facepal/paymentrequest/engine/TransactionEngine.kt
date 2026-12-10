@@ -18,6 +18,18 @@ data class Handoff(
     val sourceAccountRef: String,
     val deviceId: String?,
     val stepUpConfirmed: Boolean,
+    /** The risk engine's verdict (stage S): APPROVE runs, HOLD waits for the bank, DECLINE is recorded. */
+    val risk: RiskVerdict? = null,
+)
+
+/** The part of the risk assessment the engine keeps: scores, never features. */
+data class RiskVerdict(
+    val score: Int,
+    val band: String,
+    val action: String,
+    val modelVersion: String,
+    val holdUntil: java.time.Instant? = null,
+    val declineCode: String? = null,
 )
 
 /**

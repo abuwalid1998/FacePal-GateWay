@@ -46,6 +46,8 @@ object Views {
         "issued_at" to r.issuedAt.toString(),
         "expires_at" to r.expiresAt.toString(),
         "status" to r.status,
+        // Medium risk: the phone asks for a second look and signs step_up (ADR-0024).
+        "step_up_required" to (if (r.stepUpRequired) true else null),
     ).filterValues { it != null }
 
     /** Payment: the state as this service knows it until the transaction engine takes over (stage L). */
@@ -60,7 +62,7 @@ object Views {
         "currency" to r.currency,
         "order_reference" to r.orderReference,
         "reason_code" to r.reasonCode,
-        "customer_message" to customerMessage(r.status),
+        "customer_message" to customerMessage(r.status, r.reasonCode),
         "pos_result" to posResult(r.status),
         "created_at" to r.createdAt.toString(),
         "updated_at" to r.updatedAt.toString(),
@@ -70,13 +72,15 @@ object Views {
         "CREATED" -> "WAITING"
         "CANCELLED" -> "CANCELLED"
         "EXPIRED" -> "EXPIRED"
+        "DECLINED" -> "DECLINED"
         else -> "PENDING"
     }
 
     // Plain words (customer journey, "When something goes wrong").
-    private fun customerMessage(status: String) = when (status) {
+    private fun customerMessage(status: String, reason: String?) = when (status) {
         "EXPIRED" -> "This payment request has expired. Ask the cashier to start again."
         "CANCELLED" -> "The shop cancelled this payment. No money was taken."
+        "DECLINED" -> reason?.let { refusalDetail(it) }
         else -> null
     }
 
@@ -85,6 +89,11 @@ object Views {
         code == "REPLAY" || code == "REQUEST_NOT_PENDING" -> "This payment has already been answered."
         code.startsWith("EVIDENCE_") -> "The face check did not pass. Please look at the camera again."
         code == "DEVICE_REVOKED" -> "FacePal is switched off on this phone. Contact your bank."
+        // Risk decisions (ADR-0024): plain words, never a score or a rule.
+        code == "STEP_UP_REQUIRED" -> "Please look at the camera once more to confirm this payment."
+        code == "RISK_CRITICAL" -> "Your bank stopped this payment to protect you. Please contact your bank."
+        code == "LIMIT_EXCEEDED" -> "This is over your FacePal limit. Pay another way or ask your bank."
+        code == "DEVICE_BLOCKED" -> "FacePal is paused on this phone for your safety. Please contact your bank."
         else -> "The approval could not be verified. No money was taken."
     }
 }

@@ -2,6 +2,9 @@ openapi: 3.1.0
 info:
   title: FacePal Risk API (internal)
   version: 1.0.0
+  contact:
+    name: FacePal fraud lead
+    url: https://facepal.example/developers
   summary: Fraud and risk scores for payments, and failed face checks.
   description: |
     The risk engine in each cell (docs/design/solution-design.md 4.7, stage S, ADR-0023). Only
@@ -69,6 +72,9 @@ paths:
       tags: [Assessments]
       operationId: getRiskAssessment
       summary: The latest assessment of a payment
+      description: |
+        The latest assessment of a payment: after a step-up, the one that decided it. Used by
+        the bank's fraud centre to show a held or declined payment's score and reasons.
       parameters:
         - $ref: '#/components/parameters/PaymentId'
         - $ref: '#/components/parameters/Traceparent'
