@@ -1,0 +1,61 @@
+// Package adapter is the boundary between the FacePal connector and a bank's payment
+// orchestrator (stage O, ADR-0019). The connector has verified the instruction (signature,
+// audience, expiry, replay) before an adapter sees it; the adapter only translates it for the
+// bank, which still runs its own limits, fraud checks and ledger.
+//
+// An adapter must be idempotent by IdempotencyKey: FacePal repeats an instruction it got no
+// answer to, with a new jti but the same key, and the bank must not move money twice.
+package adapter
+
+import (
+	"context"
+	"errors"
+)
+
+// Instruction is a payment, or a refund when OriginalEndToEndID is set (ADR-0017): then the bank
+// finds both accounts from the original transfer and the account fields are empty.
+type Instruction struct {
+	IdempotencyKey     string
+	PaymentID          string
+	EndToEndID         string
+	DebtorRef          string // the account token the bank issued at enrolment (fpid_bank_ref)
+	CreditorIBAN       string
+	CreditorBIC        string
+	CreditorName       string
+	Amount             string // decimal string, never a float
+	Currency           string // ISO 4217
+	StepUpConfirmed    bool
+	OriginalEndToEndID string
+}
+
+// Answer is what the bank says. Instruction: SENT, DECLINED or STEP_UP_REQUIRED. Inquiry: SENT,
+// CREDITED or REJECTED. Cancellation: CANCELLED or the instruction's current status.
+type Answer struct {
+	Status     string `json:"status"`
+	ReasonCode string `json:"reason_code,omitempty"`
+}
+
+var (
+	// ErrUnknownInstruction: the bank has never seen this payment.
+	ErrUnknownInstruction = errors.New("unknown instruction")
+	// ErrUnavailable: no answer, or the bank failed; nothing is known, FacePal asks again.
+	ErrUnavailable = errors.New("orchestrator unavailable")
+	// ErrRefused: the bank refused the request as malformed; a bug on one side, never retried.
+	ErrRefused = errors.New("orchestrator refused the request")
+)
+
+// Adapter is implemented once per orchestrator. Methods are called concurrently.
+type Adapter interface {
+	Instruct(ctx context.Context, in Instruction) (Answer, error)
+	Inquire(ctx context.Context, paymentID, idempotencyKey string) (Answer, error)
+	Cancel(ctx context.Context, paymentID, idempotencyKey string) (Answer, error)
+}
+
+// Result is the bank's final word on a transfer, reported to the connector's local API and
+// forwarded to FacePal.
+type Result struct {
+	PaymentID  string `json:"payment_id"`
+	EndToEndID string `json:"end_to_end_id,omitempty"`
+	Status     string `json:"status"` // CREDITED or REJECTED
+	ReasonCode string `json:"reason_code,omitempty"`
+}

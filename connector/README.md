@@ -1,0 +1,89 @@
+# FacePal bank connector
+
+The package a bank installs beside its payment core (design 4.10, stage O, ADR-0019). FacePal
+never holds the bank's money or its customers' accounts. The connector receives FacePal's signed
+payment instructions, checks them, and passes them to the bank's own payment orchestrator. It
+also carries the bank's results, enrolments and revocations back to FacePal.
+
+```text
+FacePal transaction engine ──mTLS, signed JWT──▶ connector :8443 ──adapter──▶ bank orchestrator
+                                                     │  ▲
+                 FacePal gateway ◀──mTLS (HSM key)───┘  └── bank network :8080 (results, enrolments)
+```
+
+## Check a release
+
+Releases are signed with FacePal's release key, which lives in a cloud KMS. Verify before installing:
+
+```bash
+cosign verify-blob --key facepal-release.pub --bundle facepal-connector-1.0.0-linux-amd64.tar.gz.bundle facepal-connector-1.0.0-linux-amd64.tar.gz
+```
+
+The bundle carries the transparency-log entry, so verification also works offline.
+
+## Install (Linux, systemd)
+
+```bash
+tar -xzf facepal-connector-1.0.0-linux-amd64.tar.gz
+sudo ./facepal-connector-1.0.0-linux-amd64/facepal-connector install --bank-id sbka --mode sandbox --hsm-slot 0 --orchestrator-url http://core.bank.internal:8085
+```
+
+The installer checks everything before it writes anything, then creates:
+
+| Path | Mode | What |
+|---|---|---|
+| `/opt/facepal-connector/bin/facepal-connector` | 0755 | the binary |
+| `/etc/facepal-connector/connector.yaml` | 0640 root:facepal-connector | configuration (unknown keys are refused) |
+| `/etc/facepal-connector/hsm-pin` | 0400 facepal-connector | the HSM user PIN; you place it |
+| `/var/lib/facepal-connector/` | 0700 facepal-connector | replay cache and result queue (SQLite) |
+| `/etc/systemd/system/facepal-connector.service` | 0644 | hardened unit: read-only system, no new privileges |
+
+It refuses to overwrite an existing configuration unless you pass `--force`.
+
+Then:
+
+1. Place the HSM user PIN in `/etc/facepal-connector/hsm-pin`.
+2. Run `facepal-connector keygen --config /etc/facepal-connector/connector.yaml --dns connector.bank.example`. This makes the connector's key inside the HSM, where it is sensitive and cannot be extracted, and prints a certificate request. Running it again reuses the key.
+3. Send the request to FacePal. Put the certificate FacePal returns in `connector.crt`, and FacePal's CA in `facepal-ca.crt`.
+4. Run `systemctl enable --now facepal-connector`.
+
+### Modes
+
+| | sandbox | live |
+|---|---|---|
+| gateway | `https://sandbox-api.facepal.example` | `https://api.facepal.example` only |
+| orchestrator, JWKS | http allowed | https only |
+| HSM | SoftHSM allowed (default module) | the bank's HSM; `--hsm-library` required, SoftHSM refused |
+| certificate subject | `connector.<bank>.sandbox.facepal.test` by default | `--subject` required |
+
+## What it accepts
+
+- **Instructions** (`POST /v1/instructions` on the mTLS port).
+  - The body is a compact ES256 JWT, `typ` `facepal-instruction+jwt`, signed by FacePal's engine.
+  - The connector checks five things:
+    - the signature, against FacePal's JWKS (refreshed every 10 minutes; a known key is kept while the gateway is down);
+    - issuer `facepal`;
+    - audience = this bank;
+    - lifetime at most 5 minutes, allowing 30 s of clock skew;
+    - the caller's certificate CN is in `tls.facepal_clients`.
+  - Each `jti` is accepted once. A replay gets `409 INSTRUCTION_REPLAYED`, and the bank never sees it.
+  - FacePal retries with a new `jti` and the same `idempotency_key`, which the orchestrator receives as its `Idempotency-Key`.
+- **On the bank network** (`listen.local`):
+  - `POST /local/v1/results`: the orchestrator's final answer. It is queued on disk and delivered to FacePal until FacePal confirms.
+  - `POST /local/v1/enrolments`, `POST /local/v1/devices/{id}/revocations` and `DELETE /local/v1/fpids/{id}`: forwarded to FacePal with the caller's `Idempotency-Key`.
+  - A body naming face images, templates, embeddings, card numbers or card security codes is refused with `400 FORBIDDEN_FIELD`.
+- **Management** (`listen.management`): `GET /healthz`, and `GET /readyz`, which reports the version and the count of pending results.
+
+## Adapters
+
+`adapter.Adapter` is the seam to the bank's orchestrator. Built in: `rest`, for orchestrators with a JSON instruction API like FacePal's bank simulators.
+
+A bank-specific adapter must pass the shared contract tests in `connector/adapter/adaptertest`, as `adapter/rest` does against FacePal's bank simulators:
+
+```go
+adaptertest.Run(t, adaptertest.Env{Adapter: myAdapter, ...})
+```
+
+## Logs
+
+Logs are JSON with trace IDs. They never contain tokens, signatures, account references, the PIN or the instruction itself.

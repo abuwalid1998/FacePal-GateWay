@@ -1,0 +1,304 @@
+// Package server is the connector's HTTP side (design 4.10, ADR-0019):
+//
+//   - the instruction API, over mutual TLS, for FacePal's engine only: verify, refuse replays,
+//     hand to the adapter, answer with the bank's answer;
+//   - the local API, on the bank's network: the orchestrator's results, and the bank app back
+//     end's enrolments, revocations and switch-offs, forwarded to FacePal;
+//   - the forwarder, which delivers results to FacePal until it has them.
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"math"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/abuwalid1998/facepal-gateway/connector/adapter"
+	"github.com/abuwalid1998/facepal-gateway/connector/adapter/rest"
+	"github.com/abuwalid1998/facepal-gateway/connector/internal/store"
+	"github.com/abuwalid1998/facepal-gateway/connector/internal/verify"
+	"github.com/abuwalid1998/facepal-gateway/libs/go/httpkit"
+)
+
+type Server struct {
+	Verifier *verify.Verifier
+	Store    *store.Store
+	Adapter  adapter.Adapter
+	// Gateway reaches FacePal over mutual TLS with the HSM key; GatewayURL is its base.
+	Gateway    *http.Client
+	GatewayURL string
+	Log        *slog.Logger
+	Now        func() time.Time
+	// FacePalClients are the client certificate common names allowed to send instructions.
+	// Empty only in tests that call the handler without TLS.
+	FacePalClients map[string]bool
+	// ReplayKeep is how long a jti is kept after it expired (default 10 minutes).
+	ReplayKeep time.Duration
+}
+
+var (
+	paymentID = regexp.MustCompile(`^(pay|rf)_[0-9A-HJKMNP-TV-Z]{26}$`)
+	deviceID  = regexp.MustCompile(`^dev_[0-9A-HJKMNP-TV-Z]{26}$`)
+	fpidForm  = regexp.MustCompile(`^fp_[0-9A-HJKMNP-TV-Z]{26}$`)
+	e2eForm   = regexp.MustCompile(`^[A-Za-z0-9]{1,35}$`)
+	reason    = regexp.MustCompile(`^[A-Za-z0-9_]{1,35}$`)
+	// The same rule as contracts/contracts_test.go: no field for face data or card numbers.
+	forbidden = regexp.MustCompile(`(?i)^(face_?image|face_?template|template|selfie|embedding|photo|image|card_?number|pan|cvv|cvc|expiry_?date)$`)
+)
+
+// Instruction API --------------------------------------------------------------------------
+
+func (s *Server) InstructionRoutes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/instructions", s.instruction)
+	return httpkit.Chain(mux, httpkit.Trace)
+}
+
+func (s *Server) instruction(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if len(s.FacePalClients) > 0 {
+		if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || !s.FacePalClients[r.TLS.VerifiedChains[0][0].Subject.CommonName] {
+			httpkit.Problem(w, http.StatusForbidden, "CLIENT_NOT_ALLOWED", "instructions come from FacePal's engine only")
+			return
+		}
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 8193))
+	if err != nil || len(raw) > 8192 {
+		httpkit.Problem(w, http.StatusRequestEntityTooLarge, "INSTRUCTION_INVALID", "at most 8 KiB")
+		return
+	}
+	claims, err := s.Verifier.Verify(ctx, strings.TrimSpace(string(raw)))
+	switch {
+	case errors.Is(err, verify.ErrKeysUnavailable):
+		s.Log.WarnContext(ctx, "FacePal's keys unavailable", "error", err.Error())
+		httpkit.Problem(w, http.StatusServiceUnavailable, "KEYS_UNAVAILABLE", "try again")
+		return
+	case err != nil:
+		s.Log.WarnContext(ctx, "instruction refused", "reason", err.Error())
+		httpkit.Problem(w, http.StatusUnauthorized, "INSTRUCTION_INVALID", "not a valid FacePal instruction for this bank")
+		return
+	}
+	if err := s.Store.Accept(ctx, claims.ID, time.Unix(claims.Expires, 0)); errors.Is(err, store.ErrReplay) {
+		s.Log.WarnContext(ctx, "replayed instruction refused", "payment_id", claims.PaymentID, "act", claims.Action)
+		httpkit.Problem(w, http.StatusConflict, "INSTRUCTION_REPLAYED", "each instruction is accepted once")
+		return
+	} else if err != nil {
+		s.Log.ErrorContext(ctx, "replay cache", "error", err.Error())
+		httpkit.Problem(w, http.StatusServiceUnavailable, "CONNECTOR_UNAVAILABLE", "try again")
+		return
+	}
+	actx := rest.WithTraceparent(ctx, r.Header.Get("traceparent"))
+	var ans adapter.Answer
+	switch claims.Action {
+	case "instruct":
+		ans, err = s.Adapter.Instruct(actx, claims.Instruction())
+	case "inquire":
+		ans, err = s.Adapter.Inquire(actx, claims.PaymentID, claims.IdempotencyKey)
+	case "cancel":
+		ans, err = s.Adapter.Cancel(actx, claims.PaymentID, claims.IdempotencyKey)
+	}
+	switch {
+	case errors.Is(err, adapter.ErrUnknownInstruction):
+		httpkit.Problem(w, http.StatusNotFound, "UNKNOWN_INSTRUCTION", "the bank has never seen this payment")
+	case errors.Is(err, adapter.ErrRefused):
+		s.Log.ErrorContext(ctx, "orchestrator refused", "payment_id", claims.PaymentID, "act", claims.Action, "error", err.Error())
+		httpkit.Problem(w, http.StatusBadGateway, "ORCHESTRATOR_REFUSED", "the bank refused the request")
+	case err != nil:
+		s.Log.WarnContext(ctx, "orchestrator unavailable", "payment_id", claims.PaymentID, "act", claims.Action, "error", err.Error())
+		httpkit.Problem(w, http.StatusServiceUnavailable, "ORCHESTRATOR_UNAVAILABLE", "nothing is known; ask again")
+	default:
+		s.Log.InfoContext(ctx, "instruction answered", "payment_id", claims.PaymentID, "act", claims.Action, "status", ans.Status)
+		httpkit.JSON(w, http.StatusOK, ans)
+	}
+}
+
+// Local API --------------------------------------------------------------------------------
+
+func (s *Server) LocalRoutes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /local/v1/results", s.result)
+	mux.HandleFunc("POST /local/v1/enrolments", func(w http.ResponseWriter, r *http.Request) {
+		s.forward(w, r, http.MethodPost, "/v1/enrolments", true)
+	})
+	mux.HandleFunc("POST /local/v1/devices/{id}/revocations", func(w http.ResponseWriter, r *http.Request) {
+		if !deviceID.MatchString(r.PathValue("id")) {
+			httpkit.Problem(w, http.StatusNotFound, "DEVICE_NOT_FOUND", "")
+			return
+		}
+		s.forward(w, r, http.MethodPost, "/v1/devices/"+r.PathValue("id")+"/revocations", true)
+	})
+	mux.HandleFunc("DELETE /local/v1/fpids/{fpid}", func(w http.ResponseWriter, r *http.Request) {
+		if !fpidForm.MatchString(r.PathValue("fpid")) {
+			httpkit.Problem(w, http.StatusNotFound, "FPID_NOT_FOUND", "")
+			return
+		}
+		s.forward(w, r, http.MethodDelete, "/v1/fpids/"+r.PathValue("fpid"), false)
+	})
+	return httpkit.Chain(mux, httpkit.Trace)
+}
+
+// result takes the orchestrator's final word on a transfer and queues it for FacePal; the
+// orchestrator may repeat it, which changes nothing.
+func (s *Server) result(w http.ResponseWriter, r *http.Request) {
+	var res adapter.Result
+	dec := json.NewDecoder(io.LimitReader(r.Body, 16<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&res); err != nil || !paymentID.MatchString(res.PaymentID) ||
+		(res.Status != "CREDITED" && res.Status != "REJECTED") ||
+		(res.EndToEndID != "" && !e2eForm.MatchString(res.EndToEndID)) || (res.ReasonCode != "" && !reason.MatchString(res.ReasonCode)) {
+		httpkit.Problem(w, http.StatusBadRequest, "INVALID_RESULT", "payment_id, status CREDITED or REJECTED, end_to_end_id, reason_code")
+		return
+	}
+	body, _ := json.Marshal(res)
+	if err := s.Store.AddResult(r.Context(), res.PaymentID+":"+res.Status, string(body)); err != nil {
+		s.Log.ErrorContext(r.Context(), "result not stored", "error", err.Error())
+		httpkit.Problem(w, http.StatusServiceUnavailable, "CONNECTOR_UNAVAILABLE", "report it again")
+		return
+	}
+	s.Log.InfoContext(r.Context(), "bank result queued", "payment_id", res.PaymentID, "status", res.Status)
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// forward sends an enrolment, revocation or switch-off to FacePal and returns FacePal's answer.
+func (s *Server) forward(w http.ResponseWriter, r *http.Request, method, path string, withBody bool) {
+	ctx := r.Context()
+	key := r.Header.Get("Idempotency-Key")
+	if method != http.MethodDelete && (key == "" || len(key) > 255) {
+		httpkit.Problem(w, http.StatusBadRequest, "IDEMPOTENCY_KEY_REQUIRED", "every write takes an Idempotency-Key")
+		return
+	}
+	var body io.Reader
+	if withBody {
+		raw, err := io.ReadAll(io.LimitReader(r.Body, 64<<10+1))
+		if err != nil || len(raw) > 64<<10 {
+			httpkit.Problem(w, http.StatusRequestEntityTooLarge, "INVALID_REQUEST", "at most 64 KiB")
+			return
+		}
+		var doc any
+		if json.Unmarshal(raw, &doc) != nil {
+			httpkit.Problem(w, http.StatusBadRequest, "INVALID_REQUEST", "not JSON")
+			return
+		}
+		if name := forbiddenField(doc); name != "" {
+			s.Log.WarnContext(ctx, "forbidden field refused", "path", path)
+			httpkit.Problem(w, http.StatusBadRequest, "FORBIDDEN_FIELD", "face images, templates and card data never leave the bank")
+			return
+		}
+		body = bytes.NewReader(raw)
+	}
+	req, _ := http.NewRequestWithContext(ctx, method, s.GatewayURL+path, body)
+	if withBody {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
+	req.Header.Set("traceparent", r.Header.Get("traceparent"))
+	resp, err := s.Gateway.Do(req)
+	if err != nil {
+		s.Log.WarnContext(ctx, "FacePal unreachable", "path", path, "error", err.Error())
+		httpkit.Problem(w, http.StatusBadGateway, "FACEPAL_UNREACHABLE", "try again with the same Idempotency-Key")
+		return
+	}
+	defer func() { _ = resp.Body.Close() }()
+	out, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if ct := resp.Header.Get("Content-Type"); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
+	w.WriteHeader(resp.StatusCode)
+	_, _ = w.Write(out)
+	s.Log.InfoContext(ctx, "forwarded to FacePal", "path", strings.SplitN(path, "/", 4)[2], "status", resp.StatusCode)
+}
+
+func forbiddenField(v any) string {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, child := range t {
+			if forbidden.MatchString(k) {
+				return k
+			}
+			if n := forbiddenField(child); n != "" {
+				return n
+			}
+		}
+	case []any:
+		for _, child := range t {
+			if n := forbiddenField(child); n != "" {
+				return n
+			}
+		}
+	}
+	return ""
+}
+
+// Forwarder --------------------------------------------------------------------------------
+
+// Forward delivers due results once; Run calls it every second.
+func (s *Server) Forward(ctx context.Context) error {
+	due, err := s.Store.DueResults(ctx, 50)
+	if err != nil {
+		return err
+	}
+	for _, res := range due {
+		h := sha256.Sum256([]byte(res.ID))
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, s.GatewayURL+"/v1/bank-results", strings.NewReader(res.Body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Idempotency-Key", "res-"+hex.EncodeToString(h[:16]))
+		req.Header.Set("traceparent", httpkit.NewTraceparent())
+		status := 0
+		if resp, err := s.Gateway.Do(req); err == nil {
+			status = resp.StatusCode
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+			_ = resp.Body.Close()
+		}
+		pid, _, _ := strings.Cut(res.ID, ":")
+		switch {
+		case status >= 200 && status < 300:
+			_ = s.Store.Delivered(ctx, res.ID, status)
+			s.Log.InfoContext(ctx, "bank result delivered", "payment_id", pid)
+		case status == 400 || status == 404 || status == 409 || status == 422:
+			// FacePal will never take it: a bug or a result for a transfer it does not know.
+			_ = s.Store.Delivered(ctx, res.ID, status)
+			s.Log.ErrorContext(ctx, "bank result refused by FacePal", "payment_id", pid, "status", status)
+		default:
+			wait := time.Duration(math.Min(math.Pow(2, float64(res.Attempts)), 60)) * time.Second
+			_ = s.Store.Retry(ctx, res.ID, status, wait)
+			s.Log.WarnContext(ctx, "bank result not delivered", "payment_id", pid, "status", status, "retry_in", wait.String())
+		}
+	}
+	return nil
+}
+
+// Run forwards results every second and purges the replay cache hourly until ctx ends.
+func (s *Server) Run(ctx context.Context) {
+	keep := s.ReplayKeep
+	if keep == 0 {
+		keep = 10 * time.Minute
+	}
+	tick, purge := time.NewTicker(time.Second), time.NewTicker(time.Hour)
+	defer tick.Stop()
+	defer purge.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if err := s.Forward(ctx); err != nil && ctx.Err() == nil {
+				s.Log.ErrorContext(ctx, "forwarder", "error", err.Error())
+			}
+		case <-purge.C:
+			if err := s.Store.Purge(ctx, keep); err != nil {
+				s.Log.ErrorContext(ctx, "purge", "error", err.Error())
+			}
+		}
+	}
+}

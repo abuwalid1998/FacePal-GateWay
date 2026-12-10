@@ -30,7 +30,7 @@ jobs:
         with:
           filters: |
             kotlin: ['**/*.kt', '**/*.kts', 'gradle/**', 'libs/**', 'templates/**', 'services/**', 'scripts/new-service.sh', 'platform/logging/**', 'tenants/**', 'contracts/**', 'sim/**', 'tests/e2e/**']
-            go: ['**/*.go', 'go.mod', 'go.sum', 'platform/logging/**', 'tenants/**', 'contracts/**']
+            go: ['**/*.go', 'go.mod', 'go.sum', 'platform/logging/**', 'tenants/**', 'contracts/**', 'connector/**', 'scripts/test-connector-release.sh']
             contracts: ['contracts/**', 'scripts/contracts.sh']
             policies: ['platform/security/**', 'scripts/policies.sh']
             infra: ['infra/**', 'platform/**']
@@ -92,18 +92,24 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make lint-go
-      - name: Test dependencies (PostgreSQL and Vault for the notification service)
+      - uses: sigstore/cosign-installer@v3
+      - name: Test dependencies (PostgreSQL and Vault for the notification service, SoftHSM for the connector)
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q postgresql
+          sudo apt-get update -q && sudo apt-get install -y -q postgresql softhsm2
           V=1.18.3; F=vault_${V}_linux_amd64.zip
           curl -fsSLO https://releases.hashicorp.com/vault/$V/$F
           curl -fsSL https://releases.hashicorp.com/vault/$V/vault_${V}_SHA256SUMS | grep " $F$" | sha256sum -c -
           unzip -q $F vault && sudo mv vault /usr/local/bin/ && rm $F
-      - name: Go tests (real PostgreSQL and Vault; never skipped in CI)
+      - name: Go tests (real PostgreSQL, Vault and SoftHSM; never skipped in CI)
         env:
           FACEPAL_REQUIRE_POSTGRES: '1'
           FACEPAL_REQUIRE_VAULT: '1'
+          FACEPAL_REQUIRE_SOFTHSM: '1'
         run: make test-go
+      - name: Connector releases are signed, verify and install
+        env:
+          FACEPAL_REQUIRE_COSIGN: '1'
+        run: ./scripts/test-connector-release.sh
       - name: Fuzz parsers briefly
         run: |
           go test ./libs/go/money -run '^$' -fuzz FuzzParse -fuzztime 20s

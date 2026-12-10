@@ -1,0 +1,46 @@
+# Builds, signs and publishes the bank connector (stage O.5, ADR-0019). A tag connector/vX.Y.Z
+# releases X.Y.Z. The release key lives in the cloud KMS: the workflow signs through it and never
+# holds the private key. Banks verify with FacePal's published public key, offline if they must.
+name: connector-release
+
+on:
+  push:
+    tags: ['connector/v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    environment: connector-release # protected: the security lead approves each release
+    permissions:
+      contents: write # the GitHub release
+      id-token: write # federated login to the KMS
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: sigstore/cosign-installer@v3
+      - name: Test the connector and the release path
+        run: |
+          sudo apt-get update && sudo apt-get install -y softhsm2
+          FACEPAL_REQUIRE_SOFTHSM=1 go test -race ./connector/...
+          FACEPAL_REQUIRE_COSIGN=1 ./scripts/test-connector-release.sh
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.RELEASE_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.RELEASE_SERVICE_ACCOUNT }}
+      - name: Build and sign
+        env:
+          COSIGN_KEY: ${{ vars.CONNECTOR_RELEASE_KMS_KEY }} # gcpkms://projects/.../cryptoKeyVersions/N
+        run: |
+          version=${GITHUB_REF_NAME#connector/v}
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) ./connector/release.sh "$version" dist
+          cosign public-key --key "$COSIGN_KEY" >dist/facepal-release.pub
+          cosign verify-blob --key dist/facepal-release.pub --bundle dist/*.tar.gz.bundle dist/*.tar.gz
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "FacePal connector ${GITHUB_REF_NAME#connector/v}" --notes-file connector/README.md

@@ -1,0 +1,256 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/abuwalid1998/facepal-gateway/connector/adapter"
+	"github.com/abuwalid1998/facepal-gateway/connector/internal/store"
+	"github.com/abuwalid1998/facepal-gateway/connector/internal/verify"
+	"github.com/abuwalid1998/facepal-gateway/libs/go/logging"
+)
+
+type fakeAdapter struct {
+	mu    sync.Mutex
+	calls []string
+	err   error
+}
+
+func (f *fakeAdapter) record(s string) (adapter.Answer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, s)
+	return adapter.Answer{Status: "SENT"}, f.err
+}
+func (f *fakeAdapter) Instruct(_ context.Context, in adapter.Instruction) (adapter.Answer, error) {
+	return f.record("instruct " + in.IdempotencyKey + " " + in.DebtorRef + " " + in.Amount)
+}
+func (f *fakeAdapter) Inquire(_ context.Context, id, key string) (adapter.Answer, error) {
+	return f.record("inquire " + key)
+}
+func (f *fakeAdapter) Cancel(_ context.Context, id, key string) (adapter.Answer, error) {
+	return f.record("cancel " + key)
+}
+
+type gateway struct {
+	mu     sync.Mutex
+	got    []string
+	bodies []string
+	status []int
+}
+
+func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	b, _ := io.ReadAll(r.Body)
+	g.got = append(g.got, r.Method+" "+r.URL.Path+" key="+r.Header.Get("Idempotency-Key"))
+	g.bodies = append(g.bodies, string(b))
+	st := 201
+	if len(g.status) > 0 {
+		st, g.status = g.status[0], g.status[1:]
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(st)
+	_, _ = w.Write([]byte(`{"ok":true}`))
+}
+
+type world struct {
+	s    *Server
+	ad   *fakeAdapter
+	gw   *gateway
+	key  *ecdsa.PrivateKey
+	now  time.Time
+	logs *bytes.Buffer
+}
+
+type staticKey struct{ k *ecdsa.PublicKey }
+
+func (s staticKey) Key(context.Context, string) (*ecdsa.PublicKey, error) { return s.k, nil }
+
+func newWorld(t *testing.T) *world {
+	dir := filepath.Join(t.TempDir(), "data")
+	_ = os.Mkdir(dir, 0o700)
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	w := &world{ad: &fakeAdapter{}, gw: &gateway{}, key: k, now: time.Now().Truncate(time.Second), logs: &bytes.Buffer{}}
+	gws := httptest.NewServer(w.gw)
+	t.Cleanup(gws.Close)
+	w.s = &Server{
+		Verifier: &verify.Verifier{Keys: staticKey{&k.PublicKey}, Issuer: "facepal", Audience: "sbkb",
+			Now: func() time.Time { return w.now }, MaxLifetime: 5 * time.Minute, Skew: 30 * time.Second},
+		Store: st, Adapter: w.ad, Gateway: gws.Client(), GatewayURL: gws.URL,
+		Log: logging.New(w.logs, "connector"), Now: func() time.Time { return w.now },
+	}
+	return w
+}
+
+var seq int
+
+func (w *world) token(act string, extra map[string]any) string {
+	seq++
+	c := map[string]any{"iss": "facepal", "aud": "sbkb", "iat": w.now.Unix(), "exp": w.now.Add(time.Minute).Unix(),
+		"jti": "jti_" + strings.Repeat("0", 20) + string(rune('A'+seq%26)) + time.Now().Format("150405.000000")[7:],
+		"act": act, "idempotency_key": "ins-pay_01JF8Q2K9D4X7M5N3P2R6S8T0A", "payment_id": "pay_01JF8Q2K9D4X7M5N3P2R6S8T0A"}
+	for k, v := range extra {
+		c[k] = v
+	}
+	p, _ := json.Marshal(c)
+	in := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ES256","kid":"k1","typ":"facepal-instruction+jwt"}`)) + "." +
+		base64.RawURLEncoding.EncodeToString(p)
+	d := sha256.Sum256([]byte(in))
+	r, s, _ := ecdsa.Sign(rand.Reader, w.key, d[:])
+	sig := make([]byte, 64)
+	r.FillBytes(sig[:32])
+	s.FillBytes(sig[32:])
+	return in + "." + base64.RawURLEncoding.EncodeToString(sig)
+}
+
+func instructClaims() map[string]any {
+	return map[string]any{"end_to_end_id": "FPL20261209100000ABCDEFGHJKMNPQRS", "amount": "87.50", "currency": "ILS",
+		"fpid_bank_ref": "acct_tok_cus_002_1", "merchant_iban": "PS92SBKA000000000000000000101", "merchant_bic": "SBKAPS22",
+		"merchant_name": "Coffee Corner"}
+}
+
+func post(h http.Handler, path, body string, headers ...string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	for i := 0; i+1 < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+// O done-when: a replayed instruction is refused, and the bank sees it once.
+func TestAReplayedInstructionIsRefusedAndNeverReachesTheBankTwice(t *testing.T) {
+	w := newWorld(t)
+	h := w.s.InstructionRoutes()
+	tok := w.token("instruct", instructClaims())
+	if rec := post(h, "/v1/instructions", tok); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"status":"SENT"`) {
+		t.Fatalf("first: %d %s", rec.Code, rec.Body)
+	}
+	rec := post(h, "/v1/instructions", tok)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "INSTRUCTION_REPLAYED") {
+		t.Fatalf("replay: %d %s", rec.Code, rec.Body)
+	}
+	// FacePal's own retry is a new instruction (new jti) with the same idempotency key: the bank
+	// answers it from its idempotency record.
+	if rec := post(h, "/v1/instructions", w.token("instruct", instructClaims())); rec.Code != 200 {
+		t.Fatalf("a retry: %d", rec.Code)
+	}
+	if len(w.ad.calls) != 2 || w.ad.calls[0] != "instruct ins-pay_01JF8Q2K9D4X7M5N3P2R6S8T0A acct_tok_cus_002_1 87.50" || w.ad.calls[0] != w.ad.calls[1] {
+		t.Fatalf("adapter calls %v", w.ad.calls)
+	}
+	if rec := post(h, "/v1/instructions", w.token("inquire", map[string]any{"idempotency_key": "inq-1"})); rec.Code != 200 {
+		t.Fatalf("inquiry %d", rec.Code)
+	}
+	for _, secret := range []string{tok, "acct_tok_cus_002_1", "PS92SBKA000000000000000000101"} {
+		if strings.Contains(w.logs.String(), secret) {
+			t.Fatalf("logs contain %q", secret)
+		}
+	}
+}
+
+func TestBadInstructionsAndBankFailuresMapToTheirAnswers(t *testing.T) {
+	w := newWorld(t)
+	h := w.s.InstructionRoutes()
+	if rec := post(h, "/v1/instructions", "not.a.jwt"); rec.Code != 401 {
+		t.Fatalf("garbage: %d", rec.Code)
+	}
+	if rec := post(h, "/v1/instructions", w.token("instruct", map[string]any{"aud": "sbka"})); rec.Code != 401 {
+		t.Fatalf("another bank: %d", rec.Code)
+	}
+	if len(w.ad.calls) != 0 {
+		t.Fatal("the adapter saw a refused instruction")
+	}
+	for err, code := range map[error]int{adapter.ErrUnknownInstruction: 404, adapter.ErrUnavailable: 503, adapter.ErrRefused: 502} {
+		w.ad.err = err
+		if rec := post(h, "/v1/instructions", w.token("cancel", map[string]any{"idempotency_key": "cxl-1"})); rec.Code != code {
+			t.Errorf("%v: %d, want %d", err, rec.Code, code)
+		}
+	}
+	w.s.FacePalClients = map[string]bool{"transaction-engine.facepal.internal": true}
+	if rec := post(h, "/v1/instructions", w.token("inquire", nil)); rec.Code != 403 {
+		t.Fatalf("without a client certificate: %d", rec.Code)
+	}
+}
+
+func TestResultsReachFacePalOnceAndAreRetriedUntilTaken(t *testing.T) {
+	w := newWorld(t)
+	h := w.s.LocalRoutes()
+	res := `{"payment_id":"pay_01JF8Q2K9D4X7M5N3P2R6S8T0A","end_to_end_id":"FPL20261209100000ABCDEFGHJKMNPQRS","status":"CREDITED"}`
+	for range 2 {
+		if rec := post(h, "/local/v1/results", res); rec.Code != 202 {
+			t.Fatalf("result: %d", rec.Code)
+		}
+	}
+	if rec := post(h, "/local/v1/results", `{"payment_id":"pay_x","status":"PAID"}`); rec.Code != 400 {
+		t.Fatalf("a bad result: %d", rec.Code)
+	}
+	clock := time.Now()
+	w.s.Store.Now = func() time.Time { return clock }
+	w.gw.status = []int{503, 204}
+	ctx := context.Background()
+	_ = w.s.Forward(ctx)
+	_ = w.s.Forward(ctx) // not due yet
+	clock = clock.Add(2 * time.Second)
+	_ = w.s.Forward(ctx)
+	_ = w.s.Forward(ctx)
+	if len(w.gw.got) != 2 || w.gw.got[0] != w.gw.got[1] || !strings.HasPrefix(w.gw.got[0], "POST /v1/bank-results key=res-") {
+		t.Fatalf("gateway saw %v", w.gw.got)
+	}
+	var got map[string]any
+	_ = json.Unmarshal([]byte(w.gw.bodies[1]), &got)
+	if got["status"] != "CREDITED" || got["end_to_end_id"] != "FPL20261209100000ABCDEFGHJKMNPQRS" {
+		t.Fatalf("body %v", got)
+	}
+	if n, _ := w.s.Store.Pending(ctx); n != 0 {
+		t.Fatalf("%d pending", n)
+	}
+}
+
+func TestEnrolmentsAreForwardedButFaceDataNeverLeavesTheBank(t *testing.T) {
+	w := newWorld(t)
+	h := w.s.LocalRoutes()
+	body := `{"customer_ref":"c-1","device":{"platform":"android"},"liveness_evidence":"abc"}`
+	rec := post(h, "/local/v1/enrolments", body, "Idempotency-Key", "enrol-1")
+	if rec.Code != 201 || w.gw.got[0] != "POST /v1/enrolments key=enrol-1" || w.gw.bodies[0] != body {
+		t.Fatalf("forward: %d %v", rec.Code, w.gw.got)
+	}
+	for _, bad := range []string{`{"customer_ref":"c-1","face_template":"AAAA"}`, `{"accounts":[{"card_number":"4111"}]}`, `{"device":{"selfie":"x"}}`} {
+		if rec := post(h, "/local/v1/enrolments", bad, "Idempotency-Key", "enrol-2"); rec.Code != 400 {
+			t.Errorf("%s: %d", bad, rec.Code)
+		}
+	}
+	if rec := post(h, "/local/v1/enrolments", body); rec.Code != 400 {
+		t.Fatalf("without an Idempotency-Key: %d", rec.Code)
+	}
+	if rec := post(h, "/local/v1/devices/dev_01JF8Q2K9D4X7M5N3P2R6S8T0A/revocations", `{"reason":"lost_or_stolen"}`, "Idempotency-Key", "rv-1"); rec.Code != 201 {
+		t.Fatalf("revocation: %d", rec.Code)
+	}
+	if rec := post(h, "/local/v1/devices/../../admin/revocations", `{}`, "Idempotency-Key", "rv-2"); rec.Code == 201 {
+		t.Fatal("a path outside the contract was forwarded")
+	}
+	if len(w.gw.got) != 2 {
+		t.Fatalf("gateway saw %v", w.gw.got)
+	}
+}
