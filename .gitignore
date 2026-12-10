@@ -33,6 +33,7 @@ softhsm/tokens/
 # Jazzer working corpus (saved regression inputs live under src/test/resources)
 .cifuzz-corpus/
 !sdk/android/gradle/wrapper/gradle-wrapper.jar
+!pos/gradle/wrapper/gradle-wrapper.jar
 # Android: the SDK path is per machine
 local.properties
 # Swift

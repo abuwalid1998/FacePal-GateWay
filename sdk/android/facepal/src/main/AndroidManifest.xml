@@ -11,12 +11,12 @@
             android:name=".ui.ApprovalActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|locale|layoutDirection|uiMode"
             android:exported="false"
-            android:theme="@android:style/Theme.DeviceDefault.DayNight" />
+            android:theme="@style/FacePal.Theme" />
         <activity
             android:name=".ui.SetupActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|locale|layoutDirection|uiMode"
             android:exported="false"
-            android:theme="@android:style/Theme.DeviceDefault.DayNight" />
+            android:theme="@style/FacePal.Theme" />
 
         <!-- Payment links (P.3): verified App Links on FacePal's link host only. The link's own
              signature is checked before any screen opens (LinkVerifier). -->

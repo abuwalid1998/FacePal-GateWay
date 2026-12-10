@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The NFC Forum Type 4 Tag application (NDEF Tag Application, AID D2760000850101). Category
+     "other": this is not a payment card and must never be chosen as one. -->
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/pos_tag_service"
+    android:requireDeviceUnlock="false">
+    <aid-group android:category="other" android:description="@string/pos_tag_service">
+        <aid-filter android:name="D2760000850101" />
+    </aid-group>
+</host-apdu-service>

@@ -306,6 +306,44 @@ class ApplicationTest(
     }
 
     @Test
+    fun `a sandbox terminal certificate lets the terminal act for itself only`() {
+        val subject = "CN=term_001_02.mer_001.sbka.sandbox"
+        fun register(terminal: String, body: String) = mvc.post("/internal/v1/sandbox/terminals/$terminal/certificates") {
+            header("Idempotency-Key", UUID.randomUUID().toString())
+            contentType = MediaType.APPLICATION_JSON
+            content = body
+        }
+        register("term_001_02", """{"subject":"$subject"}""").andExpect {
+            status { isCreated() }
+            jsonPath("$.terminal_id") { value("term_001_02") }
+            jsonPath("$.merchant_id") { value("mer_001") }
+        }
+        register("term_001_02", """{"subject":"$subject"}""").andExpect { status { isCreated() } } // the same again is fine
+        register("term_001_01", """{"subject":"$subject"}""").andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("SUBJECT_TAKEN") }
+        }
+        register("term_404", """{"subject":"CN=x"}""").andExpect { status { isNotFound() } }
+        register("term_001_02", """{"subject":""}""").andExpect { status { isBadRequest() } }
+        register("term_001_02", """{"subject":"CN=y","extra":1}""").andExpect { status { isBadRequest() } }
+
+        mvc.get("/v1/terminals") { asMerchant(caller = "mtls", client = subject) }.andExpect {
+            status { isOk() }
+            jsonPath("$.items.length()") { value(1) }
+            jsonPath("$.items[0].id") { value("term_001_02") }
+        }
+        mvc.post("/v1/payment-requests") {
+            asMerchant(caller = "mtls", client = subject)
+            header("Idempotency-Key", UUID.randomUUID().toString())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"terminal_id":"term_001_01","amount":"87.50","currency":"ILS"}"""
+        }.andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("TERMINAL_MISMATCH") }
+        }
+    }
+
+    @Test
     fun `only a registered merchant credential of the same bank gets in`() {
         create(client = "mer.sbka.nobody").andExpect {
             status { isForbidden() }

@@ -39,4 +39,26 @@ class SandboxController(private val registry: Registry, private val mapper: Obje
             ),
         )
     }
+
+    /**
+     * A test terminal's client certificate subject (Q.4). The subject is not a secret; the key
+     * behind the certificate never leaves the terminal. Sandbox banks only. Registering the same
+     * subject again changes nothing, so the Idempotency-Key needs no record of its own.
+     */
+    @PostMapping("/internal/v1/sandbox/terminals/{terminalId}/certificates")
+    fun terminalCertificate(
+        @PathVariable terminalId: String,
+        @Suppress("UNUSED_PARAMETER") @RequestHeader("Idempotency-Key") key: String,
+        @RequestBody raw: String,
+    ): ResponseEntity<Map<String, String>> {
+        val body = runCatching { mapper.readTree(raw) }.getOrNull()
+        val subject = body?.path("subject")?.asText("").orEmpty()
+        if (body == null || body.size() != 1 || subject.isBlank() || subject.length > 255) {
+            throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "only subject, 1 to 255 characters")
+        }
+        val merchant = registry.registerSandboxTerminalCertificate(terminalId, subject)
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+            linkedMapOf("terminal_id" to terminalId, "merchant_id" to merchant, "subject" to subject),
+        )
+    }
 }

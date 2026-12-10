@@ -132,6 +132,29 @@ class Registry(
         }!!
     }
 
+    /**
+     * Registers a test terminal's certificate subject for a merchant of a sandbox bank (Q.4: the
+     * POS test terminal). Production terminals are registered by the acquirer's terminal
+     * management, never through this. Returns the terminal's merchant.
+     */
+    fun registerSandboxTerminalCertificate(terminalId: String, subject: String): String {
+        val t = terminal(terminalId) ?: throw ApiProblem(HttpStatus.NOT_FOUND, "TERMINAL_UNKNOWN", "no such terminal")
+        val m = merchant(t.merchantId)!!
+        if (!synthetic(m.tenantId)) {
+            throw ApiProblem(HttpStatus.FORBIDDEN, "NOT_SANDBOX", "test terminals are for merchants of sandbox banks only")
+        }
+        registerTerminalCertificate(terminalId, subject)
+        val owner =
+            jdbc
+                .sql("SELECT terminal_id FROM merchant_credentials WHERE kind = 'mtls' AND credential = :c")
+                .param("c", subject)
+                .query(String::class.java)
+                .single()
+        if (owner != terminalId) throw ApiProblem(HttpStatus.CONFLICT, "SUBJECT_TAKEN", "this subject belongs to another terminal")
+        log.info("sandbox terminal certificate registered terminal_id={}", terminalId)
+        return t.merchantId
+    }
+
     /** Registers a terminal's client certificate subject; the terminal then acts only for itself. */
     fun registerTerminalCertificate(terminalId: String, subject: String) {
         val t = terminal(terminalId) ?: throw ApiProblem(HttpStatus.NOT_FOUND, "TERMINAL_UNKNOWN", "no such terminal")

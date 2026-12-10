@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Screen and slip words come from the POS core (Texts), so screens and slips always agree. -->
+<resources>
+    <string name="pos_name">FacePal POS</string>
+    <string name="pos_tag_service">FacePal payment request</string>
+    <string name="pos_amount_hint">Amount in agorot, e.g. 8750</string>
+    <string name="pos_order_hint">Order reference (optional)</string>
+    <string name="pos_not_configured">This terminal is not set up: %1$s</string>
+    <string name="pos_payment_hint">Payment ID from the slip (pay_…)</string>
+    <string name="pos_reason_hint">Reason (optional)</string>
+    <string name="pos_refund_refused">Refund refused: %1$s</string>
+    <string name="pos_back">Back</string>
+    <string name="pos_prompt">%1$s\n%2$s</string>
+    <string name="pos_prompt_inline">%1$s → %2$s</string>
+</resources>

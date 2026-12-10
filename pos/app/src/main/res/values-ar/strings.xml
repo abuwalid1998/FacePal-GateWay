@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pos_name">نقطة بيع فيس بال</string>
+    <string name="pos_tag_service">طلب دفع فيس بال</string>
+    <string name="pos_amount_hint">المبلغ بالأغورات، مثل 8750</string>
+    <string name="pos_order_hint">رقم الطلب (اختياري)</string>
+    <string name="pos_not_configured">هذا الجهاز غير مهيأ: %1$s</string>
+    <string name="pos_payment_hint">رقم الدفعة من الإيصال (pay_…)</string>
+    <string name="pos_reason_hint">السبب (اختياري)</string>
+    <string name="pos_refund_refused">رُفض الاسترداد: %1$s</string>
+    <string name="pos_back">رجوع</string>
+    <string name="pos_prompt">%1$s\n%2$s</string>
+    <string name="pos_prompt_inline">%1$s → %2$s</string>
+</resources>
