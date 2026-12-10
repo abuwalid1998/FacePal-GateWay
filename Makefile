@@ -58,7 +58,13 @@ e2e: ## End-to-end sandbox payment (milestone 1), services as local processes
 .PHONY: sdk-android
 sdk-android: ## Android SDK and sample bank app: strings check, ktlint, unit and Robolectric tests, Android lint (needs ANDROID_HOME)
 	python3 scripts/sdk-strings.py --check
+	python3 scripts/app-links.py --check
 	cd sdk/android && ./gradlew ktlintCheck test lintDebug :sample-bank-app:assembleDebugAndroidTest
+
+.PHONY: sdk-ios
+sdk-ios: ## iOS SDK rules (FacePalCore) and the FaceReader package, on any platform with Swift 5.9+
+	swift test --package-path sdk/facereader-core
+	swift test --package-path sdk/ios
 
 ## ---- local stack (stage D) ---------------------------------------------------
 .PHONY: dev dev-check dev-down

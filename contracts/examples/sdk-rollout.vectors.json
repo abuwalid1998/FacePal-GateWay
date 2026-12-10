@@ -1,0 +1,7 @@
+{
+  "description": "Rollout buckets (ADR-0020): bucket = ((b[0] << 8) | b[1]) mod 100, b = SHA-256(\"facepal-rollout.\" + tenant_id + \".\" + install_id). Both SDKs must compute these exact values, so a bank's rollout percentage means the same on Android and iOS.",
+  "vectors": [
+    { "tenant_id": "sbka", "install_id": "install-1", "bucket": 37 },
+    { "tenant_id": "sbkb", "install_id": "KQq0f3l2Yb9c8hZ1xVt7Ww", "bucket": 73 }
+  ]
+}

@@ -1,0 +1,61 @@
+# The iOS sample bank app (stage P.7). Generate the Xcode project with `xcodegen` (sdk/ios/README.md).
+name: SampleBankApp
+options:
+  bundleIdPrefix: example.facepal
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  FacePal:
+    path: ..
+  FaceReader:
+    path: ../../facereader-core
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  SampleBankApp:
+    type: application
+    platform: iOS
+    sources: [SampleBankApp]
+    dependencies:
+      - package: FacePal
+        product: FacePal
+      - package: FaceReader
+        product: MockFaceReader
+    entitlements:
+      path: SampleBankApp/SampleBankApp.entitlements
+      properties:
+        # Universal Links on FacePal's sandbox link host (assetlinks / apple-app-site-association: platform/edge/link-host).
+        com.apple.developer.associated-domains: ["applinks:pay.sandbox.facepal.example"]
+        com.apple.developer.devicecheck.appattest-environment: development
+    info:
+      path: SampleBankApp/Info.plist
+      properties:
+        CFBundleDisplayName: Sample Bank
+        UILaunchScreen: {}
+        NSCameraUsageDescription: FacePal checks it is you before a payment. Your face picture never leaves this phone.
+        CFBundleLocalizations: [en, ar]
+        FacePalAPI: $(FACEPAL_API)
+        FacePalLinkHost: $(FACEPAL_LINK_HOST)
+        SampleBankBackend: $(SAMPLE_BANK_BACKEND)
+    settings:
+      base:
+        FACEPAL_API: ""
+        FACEPAL_LINK_HOST: pay.sandbox.facepal.example
+        SAMPLE_BANK_BACKEND: https://bank.sandbox.facepal.example
+  SampleBankAppUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [SampleBankAppUITests]
+    dependencies:
+      - target: SampleBankApp
+schemes:
+  SampleBankApp:
+    build:
+      targets:
+        SampleBankApp: all
+        SampleBankAppUITests: [test]
+    test:
+      targets: [SampleBankAppUITests]

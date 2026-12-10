@@ -1,0 +1,93 @@
+# The iOS SDK and its sample bank app (stage P). FacePalCore (every rule) is tested on Linux on
+# every change; the iOS layer and the sample app's UI test run on a macOS simulator; real iPhones
+# (Secure Enclave, App Attest) run in Firebase Test Lab from main when signing is configured.
+name: sdk-ios
+
+on:
+  pull_request:
+    paths: ['sdk/ios/**', 'sdk/facereader-core/**', 'sdk/strings/**', 'contracts/examples/**', 'contracts/*.schema.json', 'contracts/openapi/payment-v1.yaml', 'scripts/sdk-strings.py', 'scripts/app-links.py', 'tenants/**', '.github/workflows/sdk-ios.yml']
+  push:
+    branches: [main]
+    paths: ['sdk/ios/**', 'sdk/facereader-core/**', 'sdk/strings/**', 'contracts/**', 'scripts/sdk-strings.py', 'scripts/app-links.py', 'tenants/**', '.github/workflows/sdk-ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    container: swift:6.0-jammy
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generated files match their sources (SDK strings, link host associations)
+        run: |
+          apt-get update -q && apt-get install -y -q python3-yaml
+          python3 scripts/sdk-strings.py --check
+          python3 scripts/app-links.py --check
+      - name: FaceReader interface and mock
+        run: swift test --package-path sdk/facereader-core
+      - name: FacePalCore (links, challenge, settings, setup, approval) on Linux
+        run: swift test --package-path sdk/ios
+
+  simulator:
+    needs: core
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift package on the iOS simulator (iOS layer included)
+        working-directory: sdk/ios
+        run: |
+          xcodebuild test -scheme FacePal-Package -destination 'platform=iOS Simulator,name=iPhone 15' -skipPackagePluginValidation
+      - name: Sample bank app UI test (enrol and pay, sandbox, software key on the simulator)
+        working-directory: sdk/ios/sample-bank-app
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild test -project SampleBankApp.xcodeproj -scheme SampleBankApp \
+            -destination 'platform=iOS Simulator,name=iPhone 15' CODE_SIGNING_ALLOWED=NO
+
+  device-farm:
+    needs: simulator
+    # Real iPhones from main, when Test Lab and signing are configured (keyless Google auth;
+    # the signing certificate and profile come from repository secrets, never from the code).
+    if: github.event_name != 'pull_request' && vars.FIREBASE_TEST_LAB_PROJECT != '' && vars.IOS_DEVELOPMENT_TEAM != ''
+    runs-on: macos-14
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: apple-actions/import-codesign-certs@v3
+        with:
+          p12-file-base64: ${{ secrets.IOS_SIGNING_CERT_P12 }}
+          p12-password: ${{ secrets.IOS_SIGNING_CERT_PASSWORD }}
+      - uses: apple-actions/download-provisioning-profiles@v3
+        with:
+          bundle-id: example.facepal.SampleBankApp
+          issuer-id: ${{ vars.APPSTORE_ISSUER_ID }}
+          api-key-id: ${{ vars.APPSTORE_KEY_ID }}
+          api-private-key: ${{ secrets.APPSTORE_PRIVATE_KEY }}
+      - name: Build for testing on devices
+        working-directory: sdk/ios/sample-bank-app
+        run: |
+          brew install xcodegen && xcodegen generate
+          xcodebuild build-for-testing -project SampleBankApp.xcodeproj -scheme SampleBankApp -sdk iphoneos \
+            -derivedDataPath build DEVELOPMENT_TEAM=${{ vars.IOS_DEVELOPMENT_TEAM }}
+          cd build/Build/Products && zip -qr ../../../tests.zip *-iphoneos *.xctestrun
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.FIREBASE_TEST_LAB_WIF_PROVIDER }}
+          service_account: ${{ vars.FIREBASE_TEST_LAB_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Enrol and pay on real iPhones (Secure Enclave)
+        run: |
+          gcloud firebase test ios run --project "${{ vars.FIREBASE_TEST_LAB_PROJECT }}" \
+            --test sdk/ios/sample-bank-app/tests.zip \
+            --device model=iphone15pro,version=17.5 \
+            --device model=iphone13pro,version=16.6 \
+            --timeout 10m

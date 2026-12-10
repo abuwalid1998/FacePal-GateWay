@@ -108,3 +108,34 @@ Four questions needed an answer on the server before the SDKs could be built aga
 - Device-farm runs (Firebase Test Lab for Android, a macOS runner and device farm for iOS) cannot
   run in the build container used for this stage: it has no KVM, no Mac and no phone. The
   workflows are written; their first green run is the stage's remaining done-when.
+
+## Addendum: choices made while building the SDKs (stage P, parts 2 and 3)
+
+- **Public API names.** Android: `FacePal.init(context, config)`, `FacePal.enrol`, `FacePal.approve`
+  on a singleton. iOS: `FacePal(config)` (Swift's `FacePal.init`), then `enrol` and `approve` on
+  the instance. The alternative, a Swift singleton with a static `start`, was rejected: Swift
+  reserves `init` for initialisers, and an instance is easier to replace in tests. `FacePal.shared`
+  keeps the last instance for Universal Links.
+- **Screens.** Android uses framework activities with views built in code, not AppCompat or
+  Compose. The alternatives were rejected because they add androidx dependencies to every bank
+  app and need a theme the bank must align with. iOS uses SwiftUI hosted in a
+  `UIHostingController`. On both, the flow runs on a worker thread and asks the screen through a
+  blocking question. A dismissed screen answers "cancel", never "yes".
+- **Platform-neutral cores.** The Android rules (`sdk/android/core`) are plain JVM and the iOS rules
+  (`FacePalCore`) build on Linux with swift-crypto, so both run in CI without a phone. Values that
+  must agree across the servers and both SDKs are shared vectors in `contracts/examples`. These
+  cover the attestation binding and, new here, the rollout buckets (`sdk-rollout.vectors.json`).
+- **Words.** `sdk/strings/facepal-strings.json` is the single bilingual source.
+  `scripts/sdk-strings.py` generates the Android resources, the iOS `Localizable.strings` and the
+  Android string-ID table; CI fails on drift. The alternative, per-platform files edited by hand,
+  was rejected because the two languages drifted in review.
+- **Sandbox keys.** A sandbox configuration (`AttestationMode.Sandbox`, refused for non-sandbox
+  environments) allows a software key on emulators and simulators. It reports `software_sandbox`,
+  which the vault accepts only from synthetic banks with `allow-sandbox`. Production
+  configurations delete a key that is not in StrongBox, the TEE or the Secure Enclave, and stop.
+- **Link host associations.** `assetlinks.json` and `apple-app-site-association` are generated from
+  each bank's `apps:` block by `scripts/app-links.py` into `platform/edge/link-host/`. Synthetic
+  banks go to the sandbox host and real banks to production.
+- **Lost approval answers.** The SDK retries the same signed approval up to three times with one
+  Idempotency-Key. After that it returns `Pending`, so the bank's app follows the payment instead
+  of asking the customer again.

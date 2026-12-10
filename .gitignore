@@ -35,3 +35,8 @@ softhsm/tokens/
 !sdk/android/gradle/wrapper/gradle-wrapper.jar
 # Android: the SDK path is per machine
 local.properties
+# Swift
+.build/
+.swiftpm/
+*.xcodeproj/
+xcuserdata/

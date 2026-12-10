@@ -104,6 +104,18 @@ class SettingsTest {
     }
 
     @Test
+    fun `rollout buckets match the vectors the iOS SDK shares`() {
+        val file = File(System.getProperty("facepal.contracts")!!, "examples/sdk-rollout.vectors.json")
+        val v = kotlinx.serialization.json.Json.parseToJsonElement(file.readText())
+        val list = (v as kotlinx.serialization.json.JsonObject)["vectors"] as kotlinx.serialization.json.JsonArray
+        list.forEach {
+            val o = it as kotlinx.serialization.json.JsonObject
+            assertEquals(o.long("bucket")!!.toInt(), Availability.bucket(o.str("tenant_id")!!, o.str("install_id")!!))
+        }
+        assertEquals(2, list.size)
+    }
+
+    @Test
     fun `published environments refuse to start without at least two pins`() {
         // This module's pins.properties is empty until release: both published environments fail closed.
         assertThrows<IllegalStateException> { FacePalEnvironment.production() }

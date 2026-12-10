@@ -8,6 +8,8 @@ Every interface is written here before anyone builds it. Services may not invent
 - `liveness-evidence.schema.json`: scores only, never images.
 - `sdk-settings.schema.json`: the signed settings the SDK reads (ADR-0020). Thresholds are
   decimal strings; certificate pins never belong here.
+- `examples/*.vectors.json`: values the servers and both SDKs must compute identically
+  (attestation binding, rollout buckets; ADR-0020). Each side tests against the same file.
 - `events/`: Avro, backward-compatible changes only.
 - `iso20022/`: mapping notes and samples used by `libs/go/iso20022` and the simulators.
 - `connector/`: the bank connector's own API (connector-v1) and the signed instruction claims

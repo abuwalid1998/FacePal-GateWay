@@ -1,0 +1,6 @@
+"setup" = "Set up FacePal";
+"pay" = "Pay with a look";
+"link_hint" = "Paste a FacePal payment link";
+"switch_off" = "Switch FacePal off";
+"not_configured" = "FacePal is not configured in this build: %@";
+"not_enrolled" = "FacePal is not set up yet.";

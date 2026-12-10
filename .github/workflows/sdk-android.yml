@@ -5,7 +5,7 @@ name: sdk-android
 
 on:
   pull_request:
-    paths: ['sdk/android/**', 'sdk/facereader-core/**', 'sdk/strings/**', 'contracts/examples/**', 'contracts/*.schema.json', 'contracts/openapi/payment-v1.yaml', 'scripts/sdk-strings.py', '.github/workflows/sdk-android.yml']
+    paths: ['sdk/android/**', 'sdk/facereader-core/**', 'sdk/strings/**', 'contracts/examples/**', 'contracts/*.schema.json', 'contracts/openapi/payment-v1.yaml', 'scripts/sdk-strings.py', 'scripts/app-links.py', 'tenants/**', '.github/workflows/sdk-android.yml']
   push:
     branches: [main]
     paths: ['sdk/android/**', 'sdk/facereader-core/**', 'sdk/strings/**', 'contracts/**', 'scripts/sdk-strings.py', '.github/workflows/sdk-android.yml']
@@ -32,8 +32,10 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - name: SDK strings match sdk/strings/facepal-strings.json
-        run: python3 scripts/sdk-strings.py --check
+      - name: Generated files match their sources (SDK strings, link host associations)
+        run: |
+          python3 scripts/sdk-strings.py --check
+          python3 scripts/app-links.py --check
         working-directory: .
       - name: Lint, unit and Robolectric tests, Android lint
         run: ./gradlew ktlintCheck test lintDebug --continue

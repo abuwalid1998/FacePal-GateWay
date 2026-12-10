@@ -1,0 +1,6 @@
+"setup" = "إعداد FacePal";
+"pay" = "ادفع بنظرة";
+"link_hint" = "الصق رابط دفع FacePal";
+"switch_off" = "إيقاف FacePal";
+"not_configured" = "لم يتم إعداد FacePal في هذا الإصدار: %@";
+"not_enrolled" = "لم يتم إعداد FacePal بعد.";

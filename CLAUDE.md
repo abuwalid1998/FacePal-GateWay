@@ -8,7 +8,8 @@ start with docs/design/solution-design.md, which maps every component to its fol
 Where things live: the transaction engine is `services/transaction-engine/` (state
 machine in `.../state/`), the trust engine `services/trust-engine/`, payment requests
 `services/payment-request/`, the FPID vault `services/fpid-vault/`, the bank connector
-`connector/`, simulators in `sim/`,
+`connector/`, the phone SDKs `sdk/android/` and `sdk/ios/` (FaceReader in `sdk/facereader-core/`),
+simulators in `sim/`,
 contracts in `contracts/`, stage cards in `docs/stages/`, decisions in `docs/adr/`.
 
 ## Stack
@@ -22,6 +23,8 @@ make test          unit and contract tests (Kotlin, Go, contracts, policies)
 make e2e           end-to-end sandbox payment (milestone 1)
 make lint          formatters and static analysis
 make new-service NAME=x LANG=kotlin|go   create a service from the template
+make sdk-android   Android SDK and sample app (needs ANDROID_HOME)
+make sdk-ios       iOS SDK rules and FaceReader package (Swift; Linux or macOS)
 
 ## Always
 - Start from the stage card in docs/stages/ and the contracts in contracts/.
