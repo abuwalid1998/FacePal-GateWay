@@ -28,9 +28,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: python -m pip install -r requirements.txt
+      - run: python -m pip install -r requirements.txt -r ../packaging/requirements.txt
       - name: Harness tests
         run: python -m pytest -q
+      - name: Model package tool tests
+        working-directory: ml/packaging
+        run: python -m pytest -q test_fr_package.py
 
   core:
     runs-on: ubuntu-24.04
@@ -57,3 +60,31 @@ jobs:
         run: cmake -S sdk/facereader-core/core -B build/fr -G Ninja ${{ matrix.flags }} && cmake --build build/fr
       - name: Tests
         run: ctest --test-dir build/fr --output-on-failure
+
+  kotlin-binding:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: sdk/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r ../../ml/packaging/requirements.txt
+      - uses: gradle/actions/setup-gradle@v4
+      - name: JNI bridge against the real core, sealed vault, model packages (signed by the release tool)
+        run: ./gradlew :facereader-native:ktlintCheck :facereader-native:test
+
+  swift-binding:
+    # Linux runs the C++ core through Swift in sdk-ios.yml; macOS adds the CryptoKit package
+    # check and compiles the Secure Enclave vault.
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift package tests (mock, native reader, model packages)
+        run: swift test --package-path sdk/facereader-core

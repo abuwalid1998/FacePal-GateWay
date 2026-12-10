@@ -72,6 +72,7 @@ checkout: ## checkout.js: types, build check (30 KB, SRI), unit tests, Chromium 
 .PHONY: facereader
 facereader: ## FaceReader: evaluation harness tests, C++ core tests (also under sanitizers)
 	cd ml/eval && python3 -m pytest -q
+	cd ml/packaging && python3 -m pytest -q test_fr_package.py
 	cmake -S sdk/facereader-core/core -B build/facereader -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build/facereader
 	ctest --test-dir build/facereader --output-on-failure
 	cmake -S sdk/facereader-core/core -B build/facereader-asan -G Ninja -DFR_SANITIZE=ON && cmake --build build/facereader-asan

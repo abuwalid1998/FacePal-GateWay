@@ -27,9 +27,11 @@ target_include_directories(facereader PUBLIC include PRIVATE src)
 target_compile_options(facereader PRIVATE ${FR_WARNINGS})
 
 if(FR_JNI)
-  find_package(JNI REQUIRED)
   add_library(facereader_jni SHARED ../bindings/kotlin/src/main/cpp/facereader_jni.cpp)
-  target_include_directories(facereader_jni PRIVATE ${JNI_INCLUDE_DIRS})
+  if(NOT ANDROID)  # the NDK's sysroot already has jni.h
+    find_package(JNI REQUIRED COMPONENTS JVM)
+    target_include_directories(facereader_jni PRIVATE ${JNI_INCLUDE_DIRS})
+  endif()
   target_link_libraries(facereader_jni PRIVATE facereader)
   target_compile_options(facereader_jni PRIVATE ${FR_WARNINGS})
 endif()

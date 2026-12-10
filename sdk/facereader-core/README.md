@@ -7,7 +7,7 @@ The face check that runs on the phone (design 4.6, component 03; stage R; ADR-00
 | `api/kotlin`, `api/swift` | The `FaceReader` interface that the Android and iOS SDKs call |
 | `mock/kotlin`, `mock/swift` | `MockFaceReader`: scripted outcomes, no camera, no model. Sandbox uses it |
 | `core/` | The C++17 core and its C interface, `core/include/facereader/facereader.h` |
-| `bindings/` | Kotlin (JNI) and Swift bindings that implement `FaceReader` on top of the core (stage R part 3) |
+| `bindings/` | `NativeFaceReader` for Kotlin (JNI) and Swift, model package checks, and the hardware-sealed template vault |
 
 ## What the core does
 The platform hands the core camera frames, plus two callback tables:
@@ -35,6 +35,15 @@ What comes out is the liveness evidence record, which holds scores and context o
 returns a frame, crop, embedding, template or heart rate. The core writes no file and no log, and
 wipes its copies when a check ends. A check that cannot run comes back as `FR_UNAVAILABLE`,
 never as a pass. Examples: no camera, a virtual camera, no template, or no valid model package.
+
+## Bindings
+- **Kotlin** (`bindings/kotlin`, Gradle module `:facereader-native` in `sdk/android`).
+  `NativeFaceReader` drives the core through JNI. `ModelPackage` verifies a signed package.
+  `SealedTemplateVault` seals with AES-256-GCM; the Android SDK gives it a StrongBox or TEE key
+  (`HardwareTemplateKey`).
+- **Swift** (`bindings/swift`, target `FaceReaderNative`). The same reader through the core's C
+  interface, `ModelPackage` with CryptoKit, and `SecureEnclaveTemplateVault`.
+- Packages are signed with `ml/packaging/fr_package.py`.
 
 ```bash
 make facereader    # harness tests, core tests, and core tests under ASan/UBSan

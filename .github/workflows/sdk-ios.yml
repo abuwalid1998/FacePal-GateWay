@@ -29,7 +29,7 @@ jobs:
           apt-get update -q && apt-get install -y -q python3-yaml
           python3 scripts/sdk-strings.py --check
           python3 scripts/app-links.py --check
-      - name: FaceReader interface and mock
+      - name: FaceReader interface, mock and native reader (the C++ core through Swift)
         run: swift test --package-path sdk/facereader-core
       - name: FacePalCore (links, challenge, settings, setup, approval) on Linux
         run: swift test --package-path sdk/ios

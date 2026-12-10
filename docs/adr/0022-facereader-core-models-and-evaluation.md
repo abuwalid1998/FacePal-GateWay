@@ -95,6 +95,12 @@ No embedding, presentation attack or deepfake model has a licence we can use yet
   the attack kit.
 - **Per-platform model code.** Each platform runs its own model calls, so model I/O code exists
   twice (Kotlin and Swift). The core's contract for it is a single C header.
+- **JNI and the garbage collector.** On Android the template passes through JVM byte and float
+  arrays. They are zeroed after use, but the garbage collector may have copied them first. The
+  sealed blob is safe; the plain template may linger in memory until it is overwritten. The
+  check-time window is short and the phone is the customer's own.
+- **Native library packaging.** The Android SDK needs `libfacereader_jni.so` for each ABI,
+  built with the NDK. The JVM build and tests use a host build of the same sources.
 - **What needs revisiting.**
   - The thresholds and pulse calibration, once lab data exists.
   - Capture length, if the pulse score proves too weak at 1.2 s.

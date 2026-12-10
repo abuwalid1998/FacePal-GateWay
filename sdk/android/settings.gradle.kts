@@ -23,6 +23,8 @@ include(":facereader-api")
 project(":facereader-api").projectDir = file("../facereader-core/api/kotlin")
 include(":facereader-mock")
 project(":facereader-mock").projectDir = file("../facereader-core/mock/kotlin")
+include(":facereader-native")
+project(":facereader-native").projectDir = file("../facereader-core/bindings/kotlin")
 
 include(":core")            // platform-neutral rules, plain JVM: links, challenge, signing, settings, API
 include(":facepal")         // the Android library banks add: keys, attestation, links, screens

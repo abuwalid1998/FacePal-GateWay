@@ -42,6 +42,7 @@ kotlin {
 
 dependencies {
     api(project(":core"))
+    api(project(":facereader-native")) // NativeFaceReader and the template vault; the core .so is packaged with the NDK (stage R open item)
     implementation(libs.play.integrity)
 
     testImplementation(testFixtures(project(":core")))
