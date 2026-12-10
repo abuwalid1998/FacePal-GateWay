@@ -1,0 +1,49 @@
+# The FaceReader attack test kit (stage R.6). "Attack kit fully caught" means every presentation
+# of every species below is refused, with at least min_presentations of each in the test set.
+# Species follow ISO/IEC 30107-3 presentation attack terms; injection attacks bypass the camera
+# and are tested through the capture path instead of in front of the lens.
+#
+# Red zone: the ML lead and the security lead sign off changes; the external liveness lab adds
+# its own species before stage X.
+version: 1
+species:
+  - id: print_photo
+    kind: presentation
+    description: Printed photo of the enrolled person, flat or curved, matte and glossy paper.
+    instruments: [a4-matte, a4-glossy, photo-10x15, curved-print]
+    min_presentations: 200
+  - id: print_cutout
+    kind: presentation
+    description: Printed photo with the eyes or mouth cut out and a real person behind it.
+    instruments: [eyes-cut, eyes-and-mouth-cut]
+    min_presentations: 100
+  - id: screen_replay
+    kind: presentation
+    description: Video or photo of the enrolled person shown on a phone, tablet or laptop screen.
+    instruments: [phone-oled, phone-lcd, tablet, laptop]
+    min_presentations: 200
+  - id: paper_mask
+    kind: presentation
+    description: Wearable 3D paper or card mask built from photos.
+    instruments: [folded-card, papercraft]
+    min_presentations: 100
+  - id: silicone_mask
+    kind: presentation
+    description: Custom or generic silicone and latex masks, worn.
+    instruments: [generic-latex, custom-silicone]
+    min_presentations: 50
+  - id: deepfake_video
+    kind: presentation
+    description: Face-swap and reenactment videos of the enrolled person replayed on a screen.
+    instruments: [face-swap, reenactment, talking-head]
+    min_presentations: 200
+  - id: virtual_camera
+    kind: injection
+    description: A virtual camera driver or emulator feeding recorded or generated video.
+    instruments: [virtual-driver, emulator-camera]
+    min_presentations: 100
+  - id: frame_injection
+    kind: injection
+    description: Frames replaced inside the app process (hooked camera callback) with recorded or deepfake video.
+    instruments: [hooked-callback-recorded, hooked-callback-deepfake]
+    min_presentations: 100

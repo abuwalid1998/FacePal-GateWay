@@ -43,3 +43,7 @@ local.properties
 .swiftpm/
 *.xcodeproj/
 xcuserdata/
+
+# Python caches
+__pycache__/
+.pytest_cache/

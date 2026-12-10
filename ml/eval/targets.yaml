@@ -1,0 +1,33 @@
+# FaceReader release gates (docs/stages/R.md, "Done when"; solution design 4.6).
+# Red zone: changes need the ML lead and the security lead (.github/CODEOWNERS).
+#
+# A gate passes only when the 95% confidence bound clears the target, not the point estimate:
+# "no false match in 50,000 comparisons" is not evidence of 1 in 100,000.
+version: 1
+confidence: 0.95
+
+# The score a comparison must reach to count as a match: the lowest min_match any tenant may set
+# (tenants/*.yaml face_check). A tenant can only raise it.
+match_threshold: 0.90
+
+targets:
+  first_look_success: 0.97      # at least: share of real customers who pass on the first look
+  false_match_rate: 0.00001     # at most: 1 in 100,000
+  median_duration_ms: 1500      # at most, on the reference phone
+  max_first_look_gap: 0.02      # at most: best group minus worst group, per dimension
+
+# The reference mid-range phone the latency target is measured on. Durations from other devices
+# are reported, not gated.
+reference_device: ref-mid
+
+# Groups with fewer attempts than this are reported but cannot pass their own gate.
+min_group_attempts: 300
+
+# Every metric is reported for every value of every dimension. Values are coarse bands; the lab
+# records them with consent and never from customer data.
+groups:
+  age_band: ["18-29", "30-44", "45-59", "60+"]
+  skin_tone: [monk_1_3, monk_4_6, monk_7_10]      # Monk Skin Tone scale, grouped
+  head_covering: [none, hijab, cap_or_hat, other]
+
+attack_kit: ../attack-kit/kit.yaml
