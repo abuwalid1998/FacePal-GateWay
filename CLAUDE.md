@@ -9,7 +9,7 @@ Where things live: the transaction engine is `services/transaction-engine/` (sta
 machine in `.../state/`), the trust engine `services/trust-engine/`, payment requests
 `services/payment-request/`, the FPID vault `services/fpid-vault/`, the bank connector
 `connector/`, the phone SDKs `sdk/android/` and `sdk/ios/` (FaceReader in `sdk/facereader-core/`),
-simulators in `sim/`,
+the POS plug-in `pos/`, checkout.js `web/checkout/`, simulators in `sim/`,
 contracts in `contracts/`, stage cards in `docs/stages/`, decisions in `docs/adr/`.
 
 ## Stack
@@ -25,6 +25,8 @@ make lint          formatters and static analysis
 make new-service NAME=x LANG=kotlin|go   create a service from the template
 make sdk-android   Android SDK and sample app (needs ANDROID_HOME)
 make sdk-ios       iOS SDK rules and FaceReader package (Swift; Linux or macOS)
+make pos           POS plug-in: core tests, Android lint, app, test terminal (needs ANDROID_HOME)
+make checkout      checkout.js: types, 30 KB and SRI check, unit and Chromium tests
 
 ## Always
 - Start from the stage card in docs/stages/ and the contracts in contracts/.

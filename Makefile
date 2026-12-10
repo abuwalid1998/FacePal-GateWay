@@ -61,6 +61,14 @@ sdk-android: ## Android SDK and sample bank app: strings check, ktlint, unit and
 	python3 scripts/app-links.py --check
 	cd sdk/android && ./gradlew ktlintCheck test lintDebug :sample-bank-app:assembleDebugAndroidTest
 
+.PHONY: pos
+pos: ## POS plug-in: ktlint, core tests, Android lint, app and test terminal (needs ANDROID_HOME)
+	cd pos && ./gradlew ktlintCheck test lintDebug :app:assembleDebug :test-terminal:installDist
+
+.PHONY: checkout
+checkout: ## checkout.js: types, build check (30 KB, SRI), unit tests, Chromium tests
+	cd web/checkout && npm ci --no-audit --no-fund && npm run typecheck && npm run check && npm test && npm run test:browser
+
 .PHONY: sdk-ios
 sdk-ios: ## iOS SDK rules (FacePalCore) and the FaceReader package, on any platform with Swift 5.9+
 	swift test --package-path sdk/facereader-core

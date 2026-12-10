@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Milestone 1 (docs/stages/L.md), the merchant checkout (M.md), notifications (N.md) and the bank
-# connector (O.md) end to end, every service as a local process: no Docker needed.
+# Milestone 1 (docs/stages/L.md), the merchant checkout (M.md), notifications (N.md), the bank
+# connector (O.md), and the POS test terminal and test website (Q.md) end to end, every service
+# as a local process: no Docker needed.
 # Starts PostgreSQL, Redis, a dev Vault (Transit), a SoftHSM token, the bank, iBURAQ and push
 # simulators, the five payment services and the notification service, the cell router behind an
 # edge stand-in, and two bank connectors installed with their own installer (sbka, sbkb), with
 # keys made in SoftHSM and certificates from a CA made here; then runs tests/e2e
 # (build tag e2e) against them. Every secret (Vault token, HSM PINs, FCM and APNs keys) is
 # generated here, into a temporary directory that is deleted at exit.
-# Needs: java 21, go, PostgreSQL binaries, redis-server, vault, softhsm2-util, openssl.
+# Needs: java 21, go, PostgreSQL binaries, redis-server, vault, softhsm2-util, openssl; node 22
+# with Playwright's Chromium for the test website (skipped without npm).
 #
 #   ./tests/e2e/run.sh            build, start, test, stop
 #   KEEP=1 ./tests/e2e/run.sh     leave everything running afterwards (logs in $WORK/log)
@@ -63,6 +65,15 @@ echo "== build"
   && go build -o "$WORK/bin/push" ./sim/push/cmd/push && go build -o "$WORK/bin/notifications" ./services/notifications \
   && go build -o "$WORK/bin/cell-router" ./services/cell-router && go build -o "$WORK/bin/edge" ./tests/e2e/edge \
   && go build -o "$WORK/bin/facepal-connector" ./connector/cmd/facepal-connector)
+# Stage Q: the POS test terminal (plain JVM, no Android SDK) and checkout.js, checked against dist/.
+(cd "$ROOT/pos" && ./gradlew -q -Ppos.jvmOnly=true :test-terminal:installDist)
+E2E_TEST_TERMINAL=$ROOT/pos/test-terminal/build/install/facepal-test-terminal/bin/facepal-test-terminal
+E2E_CHECKOUT_DIR=""
+if command -v npm >/dev/null 2>&1; then
+  (cd "$ROOT/web/checkout" && npm ci --no-audit --no-fund --silent && npm run --silent check) && E2E_CHECKOUT_DIR=$ROOT/web/checkout
+else
+  echo "npm not found: the test website (checkout.js) is skipped"
+fi
 
 wait_http() { # url, name
   for _ in $(seq 1 120); do curl -fsS -o /dev/null "$1" 2>/dev/null && return 0; sleep 0.5; done
@@ -202,7 +213,7 @@ start transaction-engine $ENGINE_PORT 9098 DB_URL=jdbc:postgresql://127.0.0.1:$P
   PKCS11_LIBRARY="$SOFTHSM_LIB" PKCS11_PIN_FILE="$WORK/softhsm/pin" TRANSACTION_ENGINE_SIGNING_SLOT="$SLOT" INSTRUCTION_KEY_CREATE=true
 start payment-request $PR_PORT 9097 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/payment_request \
   SIGNING_PROVIDER=pkcs11 PKCS11_LIBRARY="$SOFTHSM_LIB" PKCS11_PIN_FILE="$WORK/softhsm/pin" \
-  PAYMENT_REQUEST_SIGNING_SLOT="$SLOT" LINK_KEY_CREATE=true LINK_BASE=http://127.0.0.1:$PR_PORT
+  PAYMENT_REQUEST_SIGNING_SLOT="$SLOT" LINK_KEY_CREATE=true LINK_BASE=https://pay.sandbox.facepal.example
 # http:// webhook URLs are accepted only here (the receiver is local).
 start merchant-api $MERCHANT_PORT 9099 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/merchant_api \
   SEED_MERCHANTS_FILE=$ROOT/sim/seed/data/merchants.yaml WEBHOOKS_ALLOW_LOCAL=true
@@ -264,13 +275,14 @@ connector() { # <bank> <instructions port> <local port> <management port>
 connector sbka $CONN_A_PORT $CONN_A_LOCAL $CONN_A_MGMT
 connector sbkb $CONN_B_PORT $CONN_B_LOCAL $CONN_B_MGMT
 
-echo "== milestone 1, the merchant checkout and notifications"
+echo "== milestone 1, the merchant checkout, notifications, the test terminal and the test website"
 cd "$ROOT"
 PAYMENT_REQUEST_URL=http://127.0.0.1:$PR_PORT FPID_VAULT_URL=http://127.0.0.1:$VAULT_SVC_PORT \
   TRANSACTION_ENGINE_URL=http://127.0.0.1:$ENGINE_PORT BANK_URL=http://127.0.0.1:$BANK_PORT \
   MERCHANT_API_URL=http://127.0.0.1:$MERCHANT_PORT NOTIFICATIONS_URL=http://127.0.0.1:$NOTIFICATIONS_PORT \
   PUSH_SIM_URL=http://127.0.0.1:$PUSH_PORT \
   E2E_RESTART_ENGINE="$WORK/run/restart-engine.sh" \
+  E2E_TEST_TERMINAL="$E2E_TEST_TERMINAL" E2E_CHECKOUT_DIR="$E2E_CHECKOUT_DIR" \
   E2E_PAYER_CONNECTOR_LOCAL=http://127.0.0.1:$CONN_B_LOCAL E2E_PAYER_CONNECTOR=https://127.0.0.1:$CONN_B_PORT \
   E2E_PAYER_CONNECTOR_MGMT=http://127.0.0.1:$CONN_B_MGMT E2E_MERCHANT_CONNECTOR_MGMT=http://127.0.0.1:$CONN_A_MGMT \
   E2E_EDGE_URL=https://127.0.0.1:$EDGE_PORT E2E_PKI="$PKI" E2E_EDGE_LOG="$WORK/log/edge.log" E2E_HSM_LIB="$SOFTHSM_LIB" E2E_HSM_SLOT="$SLOT" E2E_HSM_PIN_FILE="$WORK/softhsm/pin" \

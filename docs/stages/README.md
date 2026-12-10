@@ -22,7 +22,7 @@ The full plan is in [docs/design/development-plan.md](../design/development-plan
 | [N](N.md) | Notifications | H, L | Built, awaiting review |
 | [O](O.md) | Bank connector | J, L | Built, awaiting review |
 | [P](P.md) | Phone SDK | J, K | Built, awaiting review |
-| [Q](Q.md) | POS and checkout | M, P | Not started |
+| [Q](Q.md) | POS and checkout | M, P | Built, awaiting review |
 | [R](R.md) | FaceReader | B | Not started |
 | [S](S.md) | Risk engine and ML | H, L | Not started |
 | [T](T.md) | Card tokens | K, L | Not started |
