@@ -51,8 +51,8 @@ func TestEnvoyRoutesAreCurrent(t *testing.T) {
 			total += len(r.Matches)
 		}
 	}
-	if total != 11+5+46 {
-		t.Fatalf("%d matches, want 62", total)
+	if total != 12+5+46 {
+		t.Fatalf("%d matches, want 63", total)
 	}
 	if !strings.Contains(string(got), `sectionName: partners`) {
 		t.Fatal("no API is served on the mTLS listener")

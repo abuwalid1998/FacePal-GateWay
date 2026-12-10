@@ -130,8 +130,21 @@ func instructClaims() map[string]any {
 		"merchant_name": "Coffee Corner"}
 }
 
+// post sends a write. Without headers it adds the Idempotency-Key the contract requires: for an
+// instruction the key signed inside it, as FacePal's engine does.
 func post(h http.Handler, path, body string, headers ...string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	if len(headers) == 0 {
+		req.Header.Set("Idempotency-Key", "key-1")
+		if parts := strings.Split(body, "."); path == "/v1/instructions" && len(parts) == 3 {
+			var c struct {
+				Key string `json:"idempotency_key"`
+			}
+			if raw, err := base64.RawURLEncoding.DecodeString(parts[1]); err == nil && json.Unmarshal(raw, &c) == nil {
+				req.Header.Set("Idempotency-Key", c.Key)
+			}
+		}
+	}
 	for i := 0; i+1 < len(headers); i += 2 {
 		req.Header.Set(headers[i], headers[i+1])
 	}
@@ -179,9 +192,18 @@ func TestBadInstructionsAndBankFailuresMapToTheirAnswers(t *testing.T) {
 	if rec := post(h, "/v1/instructions", w.token("instruct", map[string]any{"aud": "sbka"})); rec.Code != 401 {
 		t.Fatalf("another bank: %d", rec.Code)
 	}
+	mismatched := w.token("instruct", instructClaims())
+	if rec := post(h, "/v1/instructions", mismatched, "Idempotency-Key", "ins-other"); rec.Code != 400 ||
+		!strings.Contains(rec.Body.String(), "IDEMPOTENCY_KEY_MISMATCH") {
+		t.Fatalf("a header that is not the signed key: %d %s", rec.Code, rec.Body)
+	}
 	if len(w.ad.calls) != 0 {
 		t.Fatal("the adapter saw a refused instruction")
 	}
+	if rec := post(h, "/v1/instructions", mismatched); rec.Code != 200 {
+		t.Fatalf("a refused request must not spend the jti: %d", rec.Code)
+	}
+	w.ad.calls = nil
 	for err, code := range map[error]int{adapter.ErrUnknownInstruction: 404, adapter.ErrUnavailable: 503, adapter.ErrRefused: 502} {
 		w.ad.err = err
 		if rec := post(h, "/v1/instructions", w.token("cancel", map[string]any{"idempotency_key": "cxl-1"})); rec.Code != code {
@@ -202,6 +224,9 @@ func TestResultsReachFacePalOnceAndAreRetriedUntilTaken(t *testing.T) {
 		if rec := post(h, "/local/v1/results", res); rec.Code != 202 {
 			t.Fatalf("result: %d", rec.Code)
 		}
+	}
+	if rec := post(h, "/local/v1/results", res, "Idempotency-Key", ""); rec.Code != 400 {
+		t.Fatalf("a result without an Idempotency-Key: %d", rec.Code)
 	}
 	if rec := post(h, "/local/v1/results", `{"payment_id":"pay_x","status":"PAID"}`); rec.Code != 400 {
 		t.Fatalf("a bad result: %d", rec.Code)
@@ -241,7 +266,7 @@ func TestEnrolmentsAreForwardedButFaceDataNeverLeavesTheBank(t *testing.T) {
 			t.Errorf("%s: %d", bad, rec.Code)
 		}
 	}
-	if rec := post(h, "/local/v1/enrolments", body); rec.Code != 400 {
+	if rec := post(h, "/local/v1/enrolments", body, "Idempotency-Key", ""); rec.Code != 400 {
 		t.Fatalf("without an Idempotency-Key: %d", rec.Code)
 	}
 	if rec := post(h, "/local/v1/devices/dev_01JF8Q2K9D4X7M5N3P2R6S8T0A/revocations", `{"reason":"lost_or_stolen"}`, "Idempotency-Key", "rv-1"); rec.Code != 201 {

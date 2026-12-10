@@ -174,7 +174,7 @@ echo $! >"$WORK/run/notifications.pid"
 start fpid-vault $VAULT_SVC_PORT 9095 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/fpid_vault
 start trust-engine $TRUST_PORT 9096
 start transaction-engine $ENGINE_PORT 9098 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/transaction_engine \
-  BANK_URL=http://127.0.0.1:$BANK_PORT BANK_CALLBACK_URL=http://127.0.0.1:$ENGINE_PORT/internal/v1/bank-results
+  BANK_MODE=sim BANK_URL=http://127.0.0.1:$BANK_PORT BANK_CALLBACK_URL=http://127.0.0.1:$ENGINE_PORT/internal/v1/bank-results
 start payment-request $PR_PORT 9097 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/payment_request \
   SIGNING_PROVIDER=pkcs11 PKCS11_LIBRARY="$SOFTHSM_LIB" PKCS11_PIN_FILE="$WORK/softhsm/pin" \
   PAYMENT_REQUEST_SIGNING_SLOT="$SLOT" LINK_KEY_CREATE=true LINK_BASE=http://127.0.0.1:$PR_PORT

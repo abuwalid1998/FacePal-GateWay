@@ -2,10 +2,15 @@ package example.facepal.transactionengine
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import example.facepal.crypto.FieldCipher
+import example.facepal.crypto.Pkcs11Config
+import example.facepal.crypto.Pkcs11Token
 import example.facepal.crypto.VaultTransit
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
 import example.facepal.transactionengine.bank.BankConnector
+import example.facepal.transactionengine.bank.ConnectorBankConnector
+import example.facepal.transactionengine.bank.ConnectorDirectory
+import example.facepal.transactionengine.bank.InstructionKey
 import example.facepal.transactionengine.bank.SimBankConnector
 import example.facepal.transactionengine.notify.HttpMerchantEvents
 import example.facepal.transactionengine.notify.MerchantEvents
@@ -22,12 +27,17 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.runApplication
+import org.springframework.boot.ssl.SslBundle
+import org.springframework.boot.ssl.pem.PemSslStoreBundle
+import org.springframework.boot.ssl.pem.PemSslStoreDetails
 import org.springframework.context.annotation.Bean
+import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.client.RestClient
+import java.net.http.HttpClient
 import java.time.Clock
 import java.time.Duration
 
@@ -35,12 +45,34 @@ import java.time.Duration
 data class EngineProperties(
     val merchantsFile: String = "/etc/facepal/merchants.yaml",
     val tenantsDir: String = "/etc/facepal/tenants",
+    /** `connector` (signed instructions to each bank's connector, ADR-0019) or `sim` (the bank simulator, tests). */
+    val bankMode: String = "connector",
     val bankUrl: String = "http://bank-sim:8091",
+    val connectorUrls: String = "",
+    val connectorTls: ConnectorTls = ConnectorTls(),
+    val signing: Signing = Signing(),
     val bankTimeout: Duration = Duration.ofSeconds(5),
     val callbackUrl: String = "http://transaction-engine:8080/internal/v1/bank-results",
     val merchantApiUrl: String = "http://merchant-api:8080",
     val transit: Transit = Transit(),
 ) {
+    /** The engine's client certificate for connectors and FacePal's connector CA, PEM files rendered by Vault PKI. */
+    data class ConnectorTls(
+        val certificateFile: String = "/vault/secrets/connector-client.crt",
+        val privateKeyFile: String = "/vault/secrets/connector-client.key",
+        val caFile: String = "/vault/secrets/connector-ca.crt",
+    )
+
+    /** FacePal's instruction key in the HSM (PKCS#11). [allowKeyCreation] is for local runs only. */
+    data class Signing(
+        val library: String = "/usr/lib/softhsm/libsofthsm2.so",
+        val pinFile: String = "/run/facepal/softhsm-pin",
+        val slot: Long? = null,
+        val slotListIndex: Int? = null,
+        val keyAlias: String = "instruction-key-1",
+        val allowKeyCreation: Boolean = false,
+    )
+
     data class Transit(
         val address: String = "http://vault.vault:8200",
         val tokenFile: String = "/vault/secrets/token",
@@ -66,13 +98,39 @@ class Application {
 
     @Bean
     @ConditionalOnMissingBean
-    fun bankConnector(p: EngineProperties, builder: RestClient.Builder): BankConnector {
-        val factory =
-            SimpleClientHttpRequestFactory().apply {
-                setConnectTimeout(Duration.ofMillis(500))
-                setReadTimeout(p.bankTimeout)
-            }
-        return SimBankConnector(builder.clone().baseUrl(p.bankUrl).requestFactory(factory).build())
+    fun bankConnector(p: EngineProperties, builder: RestClient.Builder, mapper: ObjectMapper, clock: Clock): BankConnector {
+        if (p.bankMode == "sim") {
+            val factory =
+                SimpleClientHttpRequestFactory().apply {
+                    setConnectTimeout(Duration.ofMillis(500))
+                    setReadTimeout(p.bankTimeout)
+                }
+            return SimBankConnector(builder.clone().baseUrl(p.bankUrl).requestFactory(factory).build())
+        }
+        require(p.bankMode == "connector") { "transaction-engine.bank-mode must be connector or sim" }
+        val s = p.signing
+        val index = if (s.slot == null && s.slotListIndex == null) 0 else s.slotListIndex
+        val key = InstructionKey({ Pkcs11Token(Pkcs11Config(s.library, s.pinFile, s.slot, index)) }, s.keyAlias, s.allowKeyCreation)
+        key.warmUp()
+        val tls =
+            SslBundle
+                .of(
+                    PemSslStoreBundle(
+                        PemSslStoreDetails.forCertificate("file:" + p.connectorTls.certificateFile).withPrivateKey(
+                            "file:" + p.connectorTls.privateKeyFile,
+                        ),
+                        PemSslStoreDetails.forCertificate("file:" + p.connectorTls.caFile),
+                    ),
+                ).createSslContext()
+        val http = HttpClient.newBuilder().sslContext(tls).connectTimeout(Duration.ofSeconds(2)).build()
+        val factory = JdkClientHttpRequestFactory(http).apply { setReadTimeout(p.bankTimeout) }
+        return ConnectorBankConnector(
+            key::get,
+            ConnectorDirectory.load(p.tenantsDir, p.connectorUrls),
+            builder.clone().requestFactory(factory).build(),
+            mapper,
+            clock,
+        )
     }
 
     @Bean

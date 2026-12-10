@@ -17,7 +17,9 @@ func allowed(api string, op *Op, caller string) bool {
 		case CallerMTLS:
 			return true
 		case CallerOAuth:
-			return op.ID != "submitApproval"
+			// Approvals come from the phone; bank results only from the bank's connector, whose
+			// HSM-held certificate is the bank's word that money moved (ADR-0019).
+			return op.ID != "submitApproval" && op.ID != "submitBankResult"
 		case CallerPhone:
 			return op.ID == "getPaymentRequest" || op.ID == "submitApproval"
 		}

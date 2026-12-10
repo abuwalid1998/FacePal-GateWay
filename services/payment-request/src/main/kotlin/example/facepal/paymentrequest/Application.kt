@@ -9,6 +9,7 @@ import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
 import example.facepal.paymentrequest.engine.HttpTransactionEngine
 import example.facepal.paymentrequest.engine.TransactionEngine
+import example.facepal.paymentrequest.keys.PublishedKeys
 import example.facepal.paymentrequest.links.LinkSigner
 import example.facepal.paymentrequest.links.QrPayloadFormat
 import example.facepal.paymentrequest.links.SignedLinkQr
@@ -53,6 +54,8 @@ data class PaymentRequestProperties(
         val slotListIndex: Int? = null,
         val keyAlias: String = "link-key-1",
         val previousKeyAliases: List<String> = emptyList(),
+        /** Keys of other services in the same HSM that belong in FacePal's JWKS: the engine's instruction key (ADR-0019). */
+        val publishedKeyAliases: List<String> = listOf("instruction-key-1"),
         val allowKeyCreation: Boolean = false,
     )
 }
@@ -84,9 +87,11 @@ class Application {
 
     @Bean
     @ConditionalOnProperty("payment-request.signing.provider", havingValue = "pkcs11", matchIfMissing = true)
-    fun publicKeys(token: Pkcs11Token, current: JwsSigner, p: PaymentRequestProperties): PublicKeys {
-        val keys = listOf(current.publicJwk) + p.signing.previousKeyAliases.map { token.signer(it).publicJwk }
-        return PublicKeys { keys }
+    fun publicKeys(token: Pkcs11Token, current: JwsSigner, p: PaymentRequestProperties, clock: Clock): PublicKeys {
+        val own = listOf(current.publicJwk) + p.signing.previousKeyAliases.map { token.signer(it).publicJwk }
+        return PublishedKeys(own, p.signing.publishedKeyAliases, { a ->
+            if (token.has(a)) token.signer(a).publicJwk else null
+        }, token::reload, clock)
     }
 
     @Bean

@@ -1,0 +1,18 @@
+{
+  "iss": "facepal",
+  "aud": "sbka",
+  "iat": 1797066000,
+  "exp": 1797066300,
+  "jti": "Q2hhbGxlbmdlLWV4YW1wbGUtMDE",
+  "act": "instruct",
+  "idempotency_key": "ins-pay_01JF8Q2K9D4X7M5N3P2R6S8T0A",
+  "payment_id": "pay_01JF8Q2K9D4X7M5N3P2R6S8T0A",
+  "end_to_end_id": "FPL20261209100000ABCDEFGHJKMNPQRS",
+  "amount": "87.50",
+  "currency": "ILS",
+  "fpid_bank_ref": "acct_tok_cus_002_1",
+  "merchant_iban": "PS92SBKA000000000000000000101",
+  "merchant_bic": "SBKAPS22",
+  "merchant_name": "Coffee Corner",
+  "step_up_confirmed": false
+}

@@ -18,10 +18,15 @@ env:
   VAULT_TOKEN_FILE: /vault/secrets/token
   FACEPAL_TENANTS_DIR: /etc/facepal/tenants
   MERCHANTS_FILE: /etc/facepal/merchants.yaml
-  # Temporary connector stub (stage L): the bank simulator in the sandbox site's `sim` namespace
-  # (its in-cluster deployment is still open, see docs/stages/L.md); the real connector replaces it.
-  BANK_URL: http://bank-sim.sim:8091
-  BANK_CALLBACK_URL: http://transaction-engine:8080/internal/v1/bank-results
+  # Signed instructions to each bank's connector over mTLS (stage O, ADR-0019). Addresses come
+  # from `connector.url` in the tenant files; results arrive through the edge (submitBankResult).
+  BANK_MODE: connector
+  CONNECTOR_TLS_CERT_FILE: /vault/secrets/connector-client.crt   # Vault PKI, CN transaction-engine.facepal.internal
+  CONNECTOR_TLS_KEY_FILE: /vault/secrets/connector-client.key
+  CONNECTOR_CA_FILE: /vault/secrets/connector-ca.crt
+  PKCS11_LIBRARY: /usr/lib/softhsm/libsofthsm2.so                # the site HSM's module in the sites
+  PKCS11_PIN_FILE: /vault/secrets/hsm-pin
+  INSTRUCTION_KEY_ALIAS: instruction-key-1                         # made at the key ceremony
   MERCHANT_API_URL: http://merchant-api:8080   # payment facts for webhooks and long-poll (ADR-0017)
 vault:
   token: true                       # Transit encrypt and decrypt (policy service.hcl.tmpl)
@@ -30,9 +35,10 @@ outbox:
   enabled: true
   database: transaction_engine
 networkPolicy:
-  # Payment requests hand approved payments over; the merchant API asks for refunds; the bank
-  # (simulator for now) calls back.
+  # Payment requests hand approved payments over; the merchant API asks for refunds; banks'
+  # results arrive through the edge's cell router. Egress to banks' connectors (outside the
+  # cluster, port 8443) goes through the site's egress gateway (ADR-0019 follow-up).
+  allowFromNamespaces: [edge]
   allowFromServices: [payment-request, merchant-api]
-  allowFromNamespaces: [sim]
-  allowEgressTo: [{ namespace: data, port: 5433 }, { namespace: sim, port: 8091 }]
+  allowEgressTo: [{ namespace: data, port: 5433 }, { namespace: hsm, port: 2223 }]
   allowEgressToServices: [merchant-api]

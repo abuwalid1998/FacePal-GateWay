@@ -123,10 +123,13 @@ class Refunds(
     }
 
     /** The bank's callback for a refund; repeats and late results change nothing. */
-    fun bankResult(id: String, status: String, reasonCode: String?) {
+    /** [callerTenant]: the reporting bank, which must be the merchant's bank (the one instructed); null for the in-cell simulator. */
+    fun bankResult(id: String, status: String, reasonCode: String?, callerTenant: String? = null) {
         if (status != "CREDITED" && status != "REJECTED") throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "status")
         tx.executeWithoutResult {
-            val r = load(id, lock = true) ?: throw ApiProblem(HttpStatus.NOT_FOUND, "REFUND_NOT_FOUND", "no such refund")
+            val r =
+                load(id, lock = true)?.takeIf { callerTenant == null || it.merchantTenantId == callerTenant }
+                    ?: throw ApiProblem(HttpStatus.NOT_FOUND, "REFUND_NOT_FOUND", "no such refund")
             settle(r, BankAnswer(status, reasonCode))
         }
     }

@@ -1,6 +1,7 @@
 package verify
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -11,6 +12,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -196,5 +198,31 @@ func TestTheKeySetIsFetchedSparinglyAndKeepsOnlyPublicSigningKeys(t *testing.T) 
 	clock = clock.Add(time.Minute)
 	if _, err := j.Key(ctx, "new-kid"); err == nil || errors.Is(err, errUnknownKey) {
 		t.Fatalf("an unknown kid while the gateway is away should be 'unavailable': %v", err)
+	}
+}
+
+// The contract's example (contracts/examples/instruction-claims.valid.json) passes this verifier,
+// so the schema and the code cannot drift apart unnoticed.
+func TestTheContractExampleVerifies(t *testing.T) {
+	raw, err := os.ReadFile("../../../contracts/examples/instruction-claims.valid.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var claims map[string]any
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&claims); err != nil {
+		t.Fatal(err)
+	}
+	fp := newSigner(t, "k1")
+	iat, _ := claims["iat"].(json.Number).Int64()
+	v := &Verifier{Keys: keys{fp.kid: &fp.key.PublicKey}, Issuer: "facepal", Audience: claims["aud"].(string),
+		Now: func() time.Time { return time.Unix(iat+10, 0) }, MaxLifetime: 5 * time.Minute, Skew: 30 * time.Second}
+	got, err := v.Verify(context.Background(), fp.sign(claims))
+	if err != nil {
+		t.Fatalf("the contract's example is refused: %v", err)
+	}
+	if in := got.Instruction(); in.Amount != "87.50" || in.DebtorRef != "acct_tok_cus_002_1" || in.CreditorIBAN != claims["merchant_iban"] {
+		t.Fatalf("%+v", in)
 	}
 }

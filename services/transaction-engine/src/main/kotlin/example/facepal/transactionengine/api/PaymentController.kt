@@ -51,15 +51,40 @@ class PaymentController(private val payments: Payments, private val refunds: Ref
     }
 
     /** One callback for both: a refund is a transfer of its own, named by its rf_ ID. */
+    /**
+     * `submitBankResult` (payment-v1, ADR-0019): a bank's connector reports the final status, routed
+     * by the cell router only for the connector's certificate. The bank must be the one that was
+     * instructed; any other bank learns nothing, not even that the payment exists.
+     */
+    @PostMapping("/v1/bank-results")
+    fun submitBankResult(
+        @RequestHeader(TENANT) tenant: String,
+        @RequestHeader("Idempotency-Key") key: String,
+        @RequestBody raw: String,
+    ): ResponseEntity<Void> {
+        if (key.isBlank() ||
+            key.length > 255
+        ) {
+            throw ApiProblem(HttpStatus.BAD_REQUEST, "IDEMPOTENCY_KEY_REQUIRED", "every write takes an Idempotency-Key")
+        }
+        apply(read(raw), tenant)
+        return ResponseEntity.noContent().build()
+    }
+
+    /** In-cell callback of the bank simulator (bank-mode sim): no tenant to check. */
     @PostMapping("/internal/v1/bank-results")
     fun bankResult(@RequestBody raw: String): ResponseEntity<Void> {
-        val result = read<BankResult>(raw)
-        if (result.paymentId.startsWith("rf_")) {
-            refunds.bankResult(result.paymentId, result.status, result.reasonCode)
-        } else {
-            payments.bankResult(result)
-        }
+        apply(read(raw), null)
         return ResponseEntity.noContent().build()
+    }
+
+    private fun apply(result: BankResult, tenant: String?) {
+        if (!RESULT_ID.matches(result.paymentId)) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "payment_id")
+        if (result.paymentId.startsWith("rf_")) {
+            refunds.bankResult(result.paymentId, result.status, result.reasonCode, tenant)
+        } else {
+            payments.bankResult(result, tenant)
+        }
     }
 
     private inline fun <reified T> read(raw: String): T = try {
@@ -70,5 +95,6 @@ class PaymentController(private val payments: Payments, private val refunds: Ref
 
     companion object {
         const val TENANT = "X-FacePal-Tenant"
+        private val RESULT_ID = Regex("^(pay|rf)_[0-9A-HJKMNP-TV-Z]{26}$")
     }
 }

@@ -11,6 +11,7 @@ payment-v1:
   getPayment: transaction-engine
   createRefund: transaction-engine
   getRefund: transaction-engine
+  submitBankResult: transaction-engine   # stage O, ADR-0019
   createEnrolment: fpid-vault
   revokeDevice: fpid-vault
   switchOffFacePal: fpid-vault

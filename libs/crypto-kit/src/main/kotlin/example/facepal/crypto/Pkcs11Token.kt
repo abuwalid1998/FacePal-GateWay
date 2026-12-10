@@ -66,6 +66,12 @@ class Pkcs11Token(config: Pkcs11Config) {
 
     fun has(alias: String): Boolean = keyStore.isKeyEntry(alias)
 
+    /** Lists the token's keys again: another process may have created one since (local runs). */
+    @Synchronized
+    fun reload() {
+        keyStore.load(null, pin)
+    }
+
     fun aliases(): List<String> = keyStore.aliases().toList().filter { keyStore.isKeyEntry(it) }.sorted()
 
     /** The signer for an existing key. */

@@ -30,6 +30,8 @@ payment-request:
     pin-file: ${PKCS11_PIN_FILE:/run/facepal/softhsm-pin}
     key-alias: ${LINK_KEY_ALIAS:link-key-1}
     allow-key-creation: ${LINK_KEY_CREATE:false}
+    # Other services' keys in the same HSM published in the JWKS (ADR-0019).
+    published-key-aliases: ${PUBLISHED_KEY_ALIASES:instruction-key-1}
 server:
   port: ${PORT:8080}
   shutdown: graceful

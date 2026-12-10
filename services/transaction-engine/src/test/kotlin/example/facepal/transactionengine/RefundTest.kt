@@ -45,7 +45,14 @@ class RecordingMerchantEvents : MerchantEvents {
     }
 }
 
-@SpringBootTest(properties = ["management.server.port=", "management.tracing.enabled=false", "transaction-engine.worker.enabled=false"])
+@SpringBootTest(
+    properties = [
+        "management.server.port=",
+        "management.tracing.enabled=false",
+        "transaction-engine.worker.enabled=false",
+        "transaction-engine.bank-mode=sim",
+    ],
+)
 @AutoConfigureMockMvc
 class RefundTest(
     @Autowired val mvc: MockMvc,
@@ -187,7 +194,18 @@ class RefundTest(
         assertEquals("SENT", refundStatus(rf))
         assertEquals("CREDITED", paymentStatus(pay), "not refunded until the money arrived")
 
-        callback(rf, "CREDITED").andExpect { status { isNoContent() } }
+        // Through the connector only the merchant's bank, the one instructed, may report it (ADR-0019).
+        val fromBank = { tenant: String ->
+            mvc.post("/v1/bank-results") {
+                header("X-FacePal-Tenant", tenant)
+                header("Idempotency-Key", "res-$rf")
+                contentType = MediaType.APPLICATION_JSON
+                content = mapper.writeValueAsString(mapOf("payment_id" to rf, "status" to "CREDITED"))
+            }
+        }
+        fromBank("sbkb").andExpect { status { isNotFound() } }
+        assertEquals("SENT", refundStatus(rf))
+        fromBank("sbka").andExpect { status { isNoContent() } }
         callback(rf, "CREDITED").andExpect { status { isNoContent() } }
         assertEquals("COMPLETED", refundStatus(rf))
         assertEquals("REFUNDED", paymentStatus(pay))

@@ -7,7 +7,7 @@ info:
     The payment path of FacePal (docs/design/solution-design.md sections 4.5, 4.8 to 4.10).
     Callers: POS terminals and merchant back ends (create, cancel, result, refund), the FacePal
     SDK inside the bank app (request details, approval), and bank connectors (enrolment,
-    revocation, switch-off).
+    revocation, switch-off, bank results).
 
     Conventions: OAuth 2.0 client credentials over mutual TLS; every token is bound to one bank
     tenant; every POST, PUT and PATCH carries an `Idempotency-Key` and a repeat within 24 hours
@@ -35,6 +35,8 @@ tags:
     description: The outcome of an approved request.
   - name: Refunds
     description: Money returned to the customer after a credit.
+  - name: Bank results
+    description: A bank's final answer for a transfer FacePal instructed, sent by its connector.
   - name: Enrolment
     description: Customer setup and devices, forwarded by the customer's bank.
   - name: Keys
@@ -211,6 +213,30 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Refund' }
         '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/bank-results:
+    post:
+      tags: [Bank results]
+      operationId: submitBankResult
+      summary: Report a bank's final answer for an instructed transfer
+      description: |
+        Sent by the bank's connector (ADR-0019) once the bank's payment core has the iBURAQ
+        status report (pacs.002) for a payment or refund FacePal instructed. The caller's bank
+        must be the bank that was instructed: the payer's bank for a payment, the merchant's
+        bank for a refund. A repeat of the same answer changes nothing.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BankResult' }
+      responses:
+        '204': { description: Taken }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
 
   /v1/enrolments:
     post:
@@ -526,6 +552,25 @@ components:
         currency: { $ref: '#/components/schemas/Currency' }
         end_to_end_id: { type: string }
         created_at: { $ref: '#/components/schemas/Timestamp' }
+
+    BankResult:
+      type: object
+      additionalProperties: false
+      required: [payment_id, status]
+      properties:
+        payment_id:
+          type: string
+          description: The payment (pay_) or refund transfer (rf_) FacePal instructed.
+          pattern: '^(pay|rf)_[0-9A-HJKMNP-TV-Z]{26}$'
+        end_to_end_id: { type: string, pattern: '^[A-Za-z0-9]{1,35}$' }
+        status:
+          type: string
+          description: CREDITED (the payee's bank accepted the credit) or REJECTED.
+          enum: [CREDITED, REJECTED]
+        reason_code:
+          type: string
+          description: ISO 20022 status reason for a rejection, e.g. AC04 (closed account).
+          pattern: '^[A-Za-z0-9_]{1,35}$'
 
     PublicJwk:
       type: object

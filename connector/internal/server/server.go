@@ -87,6 +87,12 @@ func (s *Server) instruction(w http.ResponseWriter, r *http.Request) {
 		httpkit.Problem(w, http.StatusUnauthorized, "INSTRUCTION_INVALID", "not a valid FacePal instruction for this bank")
 		return
 	}
+	// The header repeats the signed key so every write carries one (contracts/connector); only the
+	// signed copy counts, and a mismatch is refused before the jti is spent.
+	if r.Header.Get("Idempotency-Key") != claims.IdempotencyKey {
+		httpkit.Problem(w, http.StatusBadRequest, "IDEMPOTENCY_KEY_MISMATCH", "Idempotency-Key must equal the instruction's idempotency_key")
+		return
+	}
 	if err := s.Store.Accept(ctx, claims.ID, time.Unix(claims.Expires, 0)); errors.Is(err, store.ErrReplay) {
 		s.Log.WarnContext(ctx, "replayed instruction refused", "payment_id", claims.PaymentID, "act", claims.Action)
 		httpkit.Problem(w, http.StatusConflict, "INSTRUCTION_REPLAYED", "each instruction is accepted once")
@@ -149,6 +155,10 @@ func (s *Server) LocalRoutes() http.Handler {
 // result takes the orchestrator's final word on a transfer and queues it for FacePal; the
 // orchestrator may repeat it, which changes nothing.
 func (s *Server) result(w http.ResponseWriter, r *http.Request) {
+	if k := r.Header.Get("Idempotency-Key"); k == "" || len(k) > 255 {
+		httpkit.Problem(w, http.StatusBadRequest, "IDEMPOTENCY_KEY_REQUIRED", "every write takes an Idempotency-Key")
+		return
+	}
 	var res adapter.Result
 	dec := json.NewDecoder(io.LimitReader(r.Body, 16<<10))
 	dec.DisallowUnknownFields()

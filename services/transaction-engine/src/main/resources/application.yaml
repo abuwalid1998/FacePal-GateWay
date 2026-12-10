@@ -22,7 +22,20 @@ spring:
 transaction-engine:
   merchants-file: ${MERCHANTS_FILE:/etc/facepal/merchants.yaml}
   tenants-dir: ${FACEPAL_TENANTS_DIR:/etc/facepal/tenants}
+  # connector: signed instructions to each bank's connector over mTLS (ADR-0019); sim: the bank simulator.
+  bank-mode: ${BANK_MODE:connector}
   bank-url: ${BANK_URL:http://bank-sim:8091}
+  connector-urls: ${CONNECTOR_URLS:}
+  connector-tls:
+    certificate-file: ${CONNECTOR_TLS_CERT_FILE:/vault/secrets/connector-client.crt}
+    private-key-file: ${CONNECTOR_TLS_KEY_FILE:/vault/secrets/connector-client.key}
+    ca-file: ${CONNECTOR_CA_FILE:/vault/secrets/connector-ca.crt}
+  signing:
+    library: ${PKCS11_LIBRARY:/usr/lib/softhsm/libsofthsm2.so}
+    pin-file: ${PKCS11_PIN_FILE:/run/facepal/softhsm-pin}
+    # slot: TRANSACTION_ENGINE_SIGNING_SLOT (default: the first token)
+    key-alias: ${INSTRUCTION_KEY_ALIAS:instruction-key-1}
+    allow-key-creation: ${INSTRUCTION_KEY_CREATE:false}
   callback-url: ${BANK_CALLBACK_URL:http://transaction-engine:8080/internal/v1/bank-results}
   merchant-api-url: ${MERCHANT_API_URL:http://merchant-api:8080}
   transit:

@@ -123,7 +123,14 @@ class ChaosBank(private val random: Random, private val payments: () -> Payments
     }
 }
 
-@SpringBootTest(properties = ["management.server.port=", "management.tracing.enabled=false", "transaction-engine.worker.enabled=false"])
+@SpringBootTest(
+    properties = [
+        "management.server.port=",
+        "management.tracing.enabled=false",
+        "transaction-engine.worker.enabled=false",
+        "transaction-engine.bank-mode=sim",
+    ],
+)
 class ChaosTest(
     @Autowired val payments: Payments,
     @Autowired val bank: ChaosBank,

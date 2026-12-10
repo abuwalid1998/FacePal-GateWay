@@ -1,0 +1,261 @@
+openapi: 3.1.0
+info:
+  title: FacePal Bank Connector API
+  version: 1.0.0
+  summary: What a bank's FacePal connector accepts, from FacePal and from the bank's own systems.
+  description: |
+    The connector is FacePal's package that runs inside the bank (connector/, design 4.10,
+    ADR-0019). It serves three listeners:
+
+    - instructions: mutual TLS, reachable by FacePal's transaction engine only. The body is a
+      signed JWT whose claims follow contracts/connector/instruction-claims.schema.json; the
+      connector verifies it with FacePal's JWKS, accepts each jti once and calls the bank's
+      payment orchestrator.
+    - local: the bank's network. The orchestrator reports results; the bank app's back end
+      forwards enrolments, revocations and switch-offs, which the connector sends to FacePal's
+      payment-v1 API over mutual TLS with the bank's HSM-held key.
+    - management: health.
+
+    Every write carries an Idempotency-Key. Money is a decimal string. There is no field for face
+    images, templates or card numbers: the connector refuses a body that names one.
+  contact:
+    name: FacePal solution architect
+    url: https://facepal.example/developers
+  license:
+    name: Proprietary
+    identifier: LicenseRef-FacePal-Proprietary
+servers:
+  - url: https://connector.bank.example:8443
+    description: Instructions (mutual TLS, FacePal's engine only)
+  - url: http://127.0.0.1:8080
+    description: Local (the bank's network)
+  - url: http://127.0.0.1:9090
+    description: Management
+tags:
+  - name: Instructions
+    description: Signed payment, inquiry and cancellation instructions from FacePal.
+  - name: Local
+    description: Calls from the bank's own systems, carried to FacePal.
+  - name: Management
+    description: Health of the connector.
+
+paths:
+  /v1/instructions:
+    post:
+      tags: [Instructions]
+      operationId: submitInstruction
+      summary: Carry out a FacePal instruction
+      description: |
+        The body is the compact JWT. The Idempotency-Key header repeats the signed
+        idempotency_key; a mismatch is refused before the jti is spent. The answer is the
+        bank's own: for an instruction SENT, DECLINED or STEP_UP_REQUIRED; for an inquiry SENT,
+        CREDITED or REJECTED; for a cancellation CANCELLED or the instruction's status.
+      security:
+        - facepalEngine: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/jwt:
+            schema: { type: string, maxLength: 8192, pattern: '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$' }
+      responses:
+        '200':
+          description: The bank's answer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InstructionAnswer' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+
+  /local/v1/results:
+    post:
+      tags: [Local]
+      operationId: reportResult
+      summary: The orchestrator reports a transfer's final status
+      description: Queued on disk and delivered to FacePal's submitBankResult until FacePal takes it. A repeat changes nothing.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BankResult' }
+      responses:
+        '202': { description: Queued for FacePal }
+        '400': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+
+  /local/v1/enrolments:
+    post:
+      tags: [Local]
+      operationId: forwardEnrolment
+      summary: Forward an enrolment to FacePal
+      description: The body is payment-v1 CreateEnrolment; FacePal's answer is returned as it came.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: payment-v1 CreateEnrolment }
+      responses:
+        '201': { description: FacePal enrolled the device (payment-v1 Enrolment) }
+        '400': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+
+  /local/v1/devices/{deviceId}/revocations:
+    post:
+      tags: [Local]
+      operationId: forwardDeviceRevocation
+      summary: Forward a device revocation to FacePal
+      description: The body is payment-v1 revokeDevice's; FacePal's answer is returned as it came.
+      security: []
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^dev_[0-9A-HJKMNP-TV-Z]{26}$' }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: payment-v1 revokeDevice body }
+      responses:
+        '200': { description: Revoked (payment-v1 Device) }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+
+  /local/v1/fpids/{fpid}:
+    delete:
+      tags: [Local]
+      operationId: forwardSwitchOff
+      summary: Forward a switch-off to FacePal
+      description: FacePal deletes the FPID's references and revokes every device and token.
+      security: []
+      parameters:
+        - name: fpid
+          in: path
+          required: true
+          schema: { type: string, pattern: '^fp_[0-9A-HJKMNP-TV-Z]{26}$' }
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '204': { description: Switched off }
+        '404': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+
+  /healthz:
+    get:
+      tags: [Management]
+      operationId: getHealth
+      summary: The process is alive
+      description: 200 while the process runs.
+      security: []
+      responses:
+        '200': { description: Alive }
+
+  /readyz:
+    get:
+      tags: [Management]
+      operationId: getReadiness
+      summary: The connector is ready
+      description: Its store answers; reports the version and how many results wait for FacePal.
+      security: []
+      responses:
+        '200':
+          description: Ready
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [bank_id, mode, version, results_pending]
+                properties:
+                  bank_id: { type: string }
+                  mode: { type: string, enum: [sandbox, live] }
+                  version: { type: string }
+                  results_pending: { type: integer, minimum: 0 }
+        '503': { description: Not ready }
+
+components:
+  securitySchemes:
+    facepalEngine:
+      type: mutualTLS
+      description: A client certificate from FacePal's connector CA whose CN is in tls.facepal_clients.
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Unique per logical operation; for an instruction, the signed idempotency_key.
+      schema: { type: string, minLength: 1, maxLength: 255 }
+    Traceparent:
+      name: traceparent
+      in: header
+      required: false
+      description: W3C trace context.
+      schema: { type: string, pattern: '^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$' }
+
+  responses:
+    Problem:
+      description: RFC 9457 problem details
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 problem details with a FacePal error code.
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code:
+          type: string
+          description: Stable FacePal error code, e.g. SIGNATURE_INVALID, REPLAY, EXPIRED.
+          example: FIELD_MISMATCH:amount
+    BankResult:
+      type: object
+      additionalProperties: false
+      required: [payment_id, status]
+      properties:
+        payment_id:
+          type: string
+          description: The payment (pay_) or refund transfer (rf_) FacePal instructed.
+          pattern: '^(pay|rf)_[0-9A-HJKMNP-TV-Z]{26}$'
+        end_to_end_id: { type: string, pattern: '^[A-Za-z0-9]{1,35}$' }
+        status:
+          type: string
+          description: CREDITED (the payee's bank accepted the credit) or REJECTED.
+          enum: [CREDITED, REJECTED]
+        reason_code:
+          type: string
+          description: ISO 20022 status reason for a rejection, e.g. AC04 (closed account).
+          pattern: '^[A-Za-z0-9_]{1,35}$'
+    InstructionAnswer:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [SENT, DECLINED, STEP_UP_REQUIRED, CREDITED, REJECTED, CANCELLED]
+        reason_code: { type: string, pattern: '^[A-Za-z0-9_]{1,35}$' }

@@ -148,11 +148,14 @@ class Payments(
     }
 
     /** The bank's callback. Unknown payments are 404; anything already applied is a no-op. */
-    fun bankResult(r: BankResult) {
+    /** [callerTenant]: the reporting bank, which must be the payer's bank (the one instructed); null for the in-cell simulator. */
+    fun bankResult(r: BankResult, callerTenant: String? = null) {
         val outcome = r.status
         if (outcome != "CREDITED" && outcome != "REJECTED") throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "status")
         tx.executeWithoutResult {
-            val p = load(r.paymentId, lock = true) ?: throw ApiProblem(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "no such payment")
+            val p =
+                load(r.paymentId, lock = true)?.takeIf { callerTenant == null || it.tenantId == callerTenant }
+                    ?: throw ApiProblem(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "no such payment")
             if (r.endToEndId != null && r.endToEndId != p.endToEndId) {
                 throw ApiProblem(HttpStatus.CONFLICT, "END_TO_END_MISMATCH", "the result names another transfer")
             }

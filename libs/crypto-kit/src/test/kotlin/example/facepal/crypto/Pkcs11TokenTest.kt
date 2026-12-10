@@ -54,6 +54,16 @@ class Pkcs11TokenTest {
         assertTrue(jws.isSignedBy(first.publicJwk.toECPublicKey()))
     }
 
+    // The JWKS publishes the engine's instruction key, which another process may create later.
+    @Test
+    fun `a token sees a key created elsewhere after a reload`() {
+        val reader = Pkcs11Token(config)
+        val created = Pkcs11Token(config).create("instruction-reload-test")
+        reader.reload()
+        assertTrue(reader.has("instruction-reload-test"))
+        assertEquals(created.publicJwk.toPublicJWK(), reader.signer("instruction-reload-test").publicJwk.toPublicJWK())
+    }
+
     @Test
     fun `keys are created only when allowed and never twice`() {
         val token = Pkcs11Token(config)

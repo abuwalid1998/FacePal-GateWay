@@ -9,6 +9,9 @@ site: site-b
 rate_limits:
   per_second: 20
   burst: 40
+# Where FacePal's engine sends this bank's signed instructions over mTLS (stage O, ADR-0019).
+connector:
+  url: https://connector.sbkc.sandbox.facepal.test:8443
 clients:
   # mTLS: the connector's certificate subject (issued by the sandbox CA at test time).
   mtls_subjects:

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://facepal.example/contracts/connector/instruction-claims.schema.json",
+  "title": "FacePal bank instruction claims",
+  "description": "Claims of the ES256 JWT (typ facepal-instruction+jwt, header exactly alg, kid, typ) that FacePal's transaction engine sends to a bank's connector (ADR-0019). Changing it changes what FacePal signs and what banks verify: security review required.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["iss", "aud", "iat", "exp", "jti", "act", "idempotency_key", "payment_id"],
+  "properties": {
+    "iss": { "const": "facepal" },
+    "aud": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,30}$", "description": "The instructed bank's tenant ID." },
+    "iat": { "type": "integer", "minimum": 1 },
+    "exp": { "type": "integer", "minimum": 1, "description": "At most 300 seconds after iat." },
+    "jti": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,80}$", "description": "New for every message, retries included; a connector accepts each once." },
+    "act": { "enum": ["instruct", "inquire", "cancel"] },
+    "idempotency_key": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,120}$", "description": "Stable across retries of one operation; the orchestrator's Idempotency-Key." },
+    "payment_id": { "type": "string", "pattern": "^(pay|rf)_[0-9A-HJKMNP-TV-Z]{26}$" },
+    "end_to_end_id": { "type": "string", "pattern": "^[A-Za-z0-9]{1,35}$" },
+    "amount": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,14})\\.[0-9]{2}$", "description": "Decimal string. Never a number." },
+    "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+    "fpid_bank_ref": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,80}$", "description": "The bank's own token for the payer's account; never an IBAN." },
+    "merchant_iban": { "type": "string", "pattern": "^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$" },
+    "merchant_bic": { "type": "string", "pattern": "^[A-Z0-9]{8}([A-Z0-9]{3})?$" },
+    "merchant_name": { "type": "string", "minLength": 1, "maxLength": 140 },
+    "step_up_confirmed": { "type": "boolean" },
+    "original_end_to_end_id": { "type": "string", "pattern": "^[A-Za-z0-9]{1,35}$", "description": "A refund: the transfer being returned. The bank finds both accounts." }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "act": { "enum": ["inquire", "cancel"] } } },
+      "then": {
+        "not": {
+          "anyOf": [
+            { "required": ["end_to_end_id"] }, { "required": ["amount"] }, { "required": ["currency"] },
+            { "required": ["fpid_bank_ref"] }, { "required": ["merchant_iban"] }, { "required": ["merchant_bic"] },
+            { "required": ["merchant_name"] }, { "required": ["step_up_confirmed"] }, { "required": ["original_end_to_end_id"] }
+          ]
+        }
+      }
+    },
+    {
+      "if": { "properties": { "act": { "const": "instruct" } }, "not": { "required": ["original_end_to_end_id"] } },
+      "then": { "required": ["end_to_end_id", "amount", "currency", "fpid_bank_ref", "merchant_iban", "merchant_bic", "merchant_name"] }
+    },
+    {
+      "if": { "properties": { "act": { "const": "instruct" } }, "required": ["original_end_to_end_id"] },
+      "then": {
+        "required": ["end_to_end_id", "amount", "currency"],
+        "properties": { "payment_id": { "pattern": "^rf_" } },
+        "not": {
+          "anyOf": [
+            { "required": ["fpid_bank_ref"] }, { "required": ["merchant_iban"] }, { "required": ["merchant_bic"] },
+            { "required": ["merchant_name"] }, { "properties": { "step_up_confirmed": { "const": true } }, "required": ["step_up_confirmed"] }
+          ]
+        }
+      }
+    }
+  ]
+}

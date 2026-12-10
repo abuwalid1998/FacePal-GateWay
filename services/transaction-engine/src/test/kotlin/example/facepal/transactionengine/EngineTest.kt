@@ -80,7 +80,14 @@ class ScriptedBank : BankConnector {
     }
 }
 
-@SpringBootTest(properties = ["management.server.port=", "management.tracing.enabled=false", "transaction-engine.worker.enabled=false"])
+@SpringBootTest(
+    properties = [
+        "management.server.port=",
+        "management.tracing.enabled=false",
+        "transaction-engine.worker.enabled=false",
+        "transaction-engine.bank-mode=sim",
+    ],
+)
 @AutoConfigureMockMvc
 class EngineTest(
     @Autowired val mvc: MockMvc,
@@ -374,6 +381,27 @@ class EngineTest(
         drive(id)
         assertEquals("CREDITED", status(id))
         assertEquals(listOf("CREATED", "AUTHORISED", "SUBMITTED", "SENT", "CREDITED"), path(id))
+    }
+
+    fun connectorResult(id: String, tenant: String, key: String? = "res-$id") = mvc.post("/v1/bank-results") {
+        header("X-FacePal-Tenant", tenant)
+        key?.let { header("Idempotency-Key", it) }
+        contentType = MediaType.APPLICATION_JSON
+        content = """{"payment_id":"$id","status":"CREDITED"}"""
+    }
+
+    // ADR-0019: only the bank that was instructed (the payer's) may report the result.
+    @Test
+    fun `a bank result through the connector counts only from the instructed bank`() {
+        val id = start()
+        drive(id)
+        connectorResult(id, "sbka").andExpect { status { isNotFound() } }
+        connectorResult(id, "sbkb", key = null).andExpect { status { isBadRequest() } }
+        assertEquals("SENT", status(id))
+        connectorResult(id, "sbkb").andExpect { status { isNoContent() } }
+        assertEquals("CREDITED", status(id))
+        connectorResult(id, "sbkb").andExpect { status { isNoContent() } }
+        connectorResult("pay_bad", "sbkb").andExpect { status { isBadRequest() } }
     }
 
     @Test

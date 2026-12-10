@@ -105,6 +105,7 @@ spec:
   rules:
     - matches:
         - { method: GET, path: { type: Exact, value: "/.well-known/jwks.json" } }  # getJwks
+        - { method: POST, path: { type: Exact, value: "/v1/bank-results" } }  # submitBankResult
         - { method: POST, path: { type: RegularExpression, value: "^/v1/devices/[A-Za-z0-9_.~-]+/revocations$" } }  # revokeDevice
         - { method: POST, path: { type: Exact, value: "/v1/enrolments" } }  # createEnrolment
         - { method: DELETE, path: { type: RegularExpression, value: "^/v1/fpids/[A-Za-z0-9_.~-]+$" } }  # switchOffFacePal

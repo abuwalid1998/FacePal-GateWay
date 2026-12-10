@@ -17,7 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var specs = []string{"openapi/payment-v1.yaml", "openapi/merchant-v1.yaml", "openapi/gateway-v1.yaml"}
+var specs = []string{"openapi/payment-v1.yaml", "openapi/merchant-v1.yaml", "openapi/gateway-v1.yaml", "connector/connector-v1.yaml"}
 
 func load(t *testing.T, path string) map[string]any {
 	t.Helper()
@@ -158,7 +158,7 @@ func TestNoFaceOrCardFieldsAnywhere(t *testing.T) {
 		check(s, load(t, s))
 	}
 	files, _ := filepath.Glob("events/*.avsc")
-	files = append(files, "challenge.schema.json", "liveness-evidence.schema.json")
+	files = append(files, "challenge.schema.json", "liveness-evidence.schema.json", "connector/instruction-claims.schema.json")
 	for _, f := range files {
 		b, _ := os.ReadFile(f)
 		var doc any
@@ -184,7 +184,10 @@ func TestSharedSchemasAreIdentical(t *testing.T) {
 	for _, name := range []string{"Amount", "Currency", "Problem"} {
 		first, _ := lookup(docs[0], "#/components/schemas/"+name)
 		for i, d := range docs[1:] {
-			other, _ := lookup(d, "#/components/schemas/"+name)
+			other, found := lookup(d, "#/components/schemas/"+name)
+			if !found && name != "Problem" { // every API has errors; not every API carries money
+				continue
+			}
 			if !reflect.DeepEqual(first, other) {
 				t.Errorf("schema %s differs between %s and %s", name, specs[0], specs[i+1])
 			}
@@ -305,5 +308,58 @@ func TestEveryBrdEventHasASchema(t *testing.T) {
 	sort.Strings(missing)
 	if len(missing) > 0 {
 		t.Fatalf("events without a schema: %v", missing)
+	}
+}
+
+func TestInstructionClaimsSchema(t *testing.T) {
+	s := compile(t, "connector/instruction-claims.schema.json")
+	valid := loadJSON(t, "examples/instruction-claims.valid.json")
+	if err := s.Validate(valid); err != nil {
+		t.Fatalf("valid example refused: %v", err)
+	}
+	refund := func(m map[string]any) {
+		m["payment_id"] = "rf_01JF8Q2K9D4X7M5N3P2R6S8T0A"
+		m["original_end_to_end_id"] = "FPL20261209100000ABCDEFGHJKMNPQRS"
+		for _, k := range []string{"fpid_bank_ref", "merchant_iban", "merchant_bic", "merchant_name", "step_up_confirmed"} {
+			delete(m, k)
+		}
+	}
+	inquiry := func(m map[string]any) {
+		m["act"] = "inquire"
+		m["idempotency_key"] = "inq-1-pay_01JF8Q2K9D4X7M5N3P2R6S8T0A"
+		for _, k := range []string{"end_to_end_id", "amount", "currency", "fpid_bank_ref", "merchant_iban", "merchant_bic", "merchant_name", "step_up_confirmed"} {
+			delete(m, k)
+		}
+	}
+	mutate := func(fns ...func(map[string]any)) map[string]any {
+		b, _ := json.Marshal(valid)
+		var m map[string]any
+		_ = json.Unmarshal(b, &m)
+		for _, f := range fns {
+			f(m)
+		}
+		return m
+	}
+	for name, m := range map[string]map[string]any{"a refund": mutate(refund), "an inquiry": mutate(inquiry)} {
+		if err := s.Validate(m); err != nil {
+			t.Errorf("%s refused: %v", name, err)
+		}
+	}
+	bad := map[string]map[string]any{
+		"amount as number":           mutate(func(m map[string]any) { m["amount"] = 87.5 }),
+		"another issuer":             mutate(func(m map[string]any) { m["iss"] = "someone" }),
+		"short jti":                  mutate(func(m map[string]any) { m["jti"] = "abc" }),
+		"unknown act":                mutate(func(m map[string]any) { m["act"] = "transfer" }),
+		"payment without account":    mutate(func(m map[string]any) { delete(m, "fpid_bank_ref") }),
+		"IBAN for the payer":         mutate(func(m map[string]any) { m["debtor_iban"] = "PS92SBKA000000000000000000101" }),
+		"face field":                 mutate(func(m map[string]any) { m["face_template"] = "x" }),
+		"refund naming an account":   mutate(refund, func(m map[string]any) { m["merchant_iban"] = "PS92SBKA000000000000000000101" }),
+		"refund with a payment id":   mutate(refund, func(m map[string]any) { m["payment_id"] = "pay_01JF8Q2K9D4X7M5N3P2R6S8T0A" }),
+		"inquiry carrying an amount": mutate(inquiry, func(m map[string]any) { m["amount"] = "1.00" }),
+	}
+	for name, m := range bad {
+		if err := s.Validate(m); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 }
