@@ -1,0 +1,26 @@
+{
+  "type": "record",
+  "name": "RiskDecisionLogEvent",
+  "namespace": "example.facepal.events",
+  "doc": "Every risk decision with the feature vector the engine computed, and shadow scores (ADR-0023). Lands in the Iceberg table facepal.risk.payment_decisions for training and the shadow report. Counts, ratios and scores only: no identifier beyond the payment ID. Backward-compatible changes only.",
+  "fields": [
+    {"name": "id", "type": "string", "doc": "Event ID, evt_ prefix."},
+    {"name": "occurred_at", "type": {"type": "long", "logicalType": "timestamp-millis"}, "doc": "UTC."},
+    {"name": "tenant_id", "type": "string", "doc": "The payer's bank."},
+    {"name": "traceparent", "type": ["null", "string"], "default": null, "doc": "W3C trace context."},
+    {"name": "type", "type": {"type": "enum", "name": "RiskDecisionLogType", "symbols": ["DECISION_LOGGED", "SHADOW_SCORED"]}, "doc": "Wire names: risk.decision_logged, risk.shadow_scored."},
+    {"name": "payment_id", "type": "string", "doc": "pay_ prefixed ID."},
+    {"name": "feature_set", "type": "string", "doc": "For example risk-features/1."},
+    {"name": "features", "type": {"type": "array", "items": "double"}, "default": [], "doc": "In the order of ml/features/features.yaml; unknown is -1."},
+    {"name": "score", "type": "int", "doc": "The live score, 0 to 100."},
+    {"name": "band", "type": "string", "doc": "LOW, MEDIUM, HIGH or CRITICAL."},
+    {"name": "action", "type": ["null", "string"], "default": null, "doc": "APPROVE, STEP_UP, HOLD or DECLINE."},
+    {"name": "model_version", "type": "string", "doc": "The version that answered, or rules-only."},
+    {"name": "model_latency_ms", "type": ["null", "long"], "default": null, "doc": "Live model call."},
+    {"name": "shadow_model_version", "type": ["null", "string"], "default": null, "doc": "SHADOW_SCORED only."},
+    {"name": "shadow_score", "type": ["null", "int"], "default": null, "doc": "SHADOW_SCORED only."},
+    {"name": "shadow_band", "type": ["null", "string"], "default": null, "doc": "SHADOW_SCORED only."},
+    {"name": "shadow_latency_ms", "type": ["null", "long"], "default": null, "doc": "SHADOW_SCORED only."},
+    {"name": "shadow_error", "type": ["null", "string"], "default": null, "doc": "SHADOW_SCORED only: timeout, http_<status> or bad_answer."}
+  ]
+}

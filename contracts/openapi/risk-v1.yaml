@@ -1,0 +1,250 @@
+openapi: 3.1.0
+info:
+  title: FacePal Risk API (internal)
+  version: 1.0.0
+  summary: Fraud and risk scores for payments, and failed face checks.
+  description: |
+    The risk engine in each cell (docs/design/solution-design.md 4.7, stage S, ADR-0023). Only
+    the payment request service calls it, inside the cell (network policy and SPIFFE
+    identity); there is no public route.
+
+    A score runs from 0 to 100 with a band, the model version and at most five reasons:
+    - Low: approve.
+    - Medium: step-up liveness, then approve.
+    - High: hold for an analyst.
+    - Critical: decline and block FacePal on the device for 24 hours.
+
+    Each bank sets its bands within FacePal's limits (tenants/<bank>.yaml, `risk`).
+
+    Conventions: every POST carries an `Idempotency-Key` and a repeat within 24 hours returns the
+    first answer; W3C `traceparent`; money is a decimal string plus an ISO 4217 code; errors
+    are RFC 9457 problem details with a FacePal `code`. No field holds a face image, a
+    template, an account reference or a card number.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-FacePal-Proprietary
+servers:
+  - url: http://risk-engine:8080
+    description: Inside a cell
+security:
+  - spiffe: []
+tags:
+  - name: Assessments
+    description: The score, band and action for one approval of one payment.
+  - name: Face check failures
+    description: Refused approvals and failed checks, counted per device and classified FF-01 to FF-09.
+paths:
+  /internal/v1/risk/assessments:
+    post:
+      tags: [Assessments]
+      operationId: scoreRisk
+      summary: Score a payment the trust engine accepted
+      description: |
+        Rules run first, then the model; the answer comes within 100 ms (p95). A second call for
+        the same payment, after a step-up, is a new assessment with a new Idempotency-Key.
+        When the model is unavailable, the score comes from the rules alone, is at least
+        Medium, and `model_version` is `rules-only`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssessmentRequest' }
+      responses:
+        '201':
+          description: Scored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Assessment' }
+        '400':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+  /internal/v1/risk/assessments/{paymentId}:
+    get:
+      tags: [Assessments]
+      operationId: getRiskAssessment
+      summary: The latest assessment of a payment
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Assessment' }
+        '404':
+          $ref: '#/components/responses/Problem'
+  /internal/v1/risk/face-check-failures:
+    post:
+      tags: [Face check failures]
+      operationId: recordFaceCheckFailure
+      summary: Record a refused approval or a failed face check on a device
+      description: |
+        Counts towards the device's failed checks in the last hour; the third in an hour
+        classifies as FF-08 and adds points to the device's next payment.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FaceCheckFailure' }
+      responses:
+        '202':
+          description: Recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FaceCheckFailureResult' }
+        '400':
+          $ref: '#/components/responses/Problem'
+components:
+  securitySchemes:
+    spiffe:
+      type: mutualTLS
+      description: SPIFFE workload identity of the payment request service in the same cell.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Unique per logical operation; repeats within 24 hours return the first result.
+      schema: { type: string, minLength: 1, maxLength: 255 }
+    Traceparent:
+      name: traceparent
+      in: header
+      required: false
+      description: W3C trace context.
+      schema: { type: string, pattern: '^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$' }
+    PaymentId:
+      name: paymentId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^pay_[0-9A-HJKMNP-TV-Z]{26}$' }
+  responses:
+    Problem:
+      description: RFC 9457 problem details
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    Amount:
+      type: string
+      description: Decimal string with exactly two fraction digits. Never a number.
+      pattern: '^(0|[1-9][0-9]{0,11})\.[0-9]{2}$'
+      example: '87.50'
+    Currency:
+      type: string
+      description: ISO 4217 code.
+      pattern: '^[A-Z]{3}$'
+      example: ILS
+    Problem:
+      type: object
+      description: RFC 9457 problem details with a FacePal error code.
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code:
+          type: string
+          description: Stable FacePal error code, e.g. SIGNATURE_INVALID, REPLAY, EXPIRED.
+          example: FIELD_MISMATCH:amount
+    Band:
+      type: string
+      enum: [LOW, MEDIUM, HIGH, CRITICAL]
+    FraudType:
+      type: string
+      description: The BRD's face fraud attempt types.
+      enum: [FF-01, FF-02, FF-03, FF-04, FF-05, FF-06, FF-07, FF-08, FF-09]
+    Channel:
+      type: string
+      enum: [pos_nfc_qr, pos_push, online]
+    AssessmentRequest:
+      type: object
+      additionalProperties: false
+      required: [payment_id, tenant_id, merchant_id, amount, currency, channel, fpid, device_id, step_up, face_check]
+      properties:
+        payment_id: { type: string, pattern: '^pay_[0-9A-HJKMNP-TV-Z]{26}$' }
+        tenant_id: { type: string, description: The payer's bank, whose bands and limits apply. }
+        merchant_id: { type: string, maxLength: 40 }
+        amount: { $ref: '#/components/schemas/Amount' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        channel: { $ref: '#/components/schemas/Channel' }
+        fpid: { type: string, pattern: '^fp_[0-9A-Za-z_]{1,64}$' }
+        device_id: { type: string, pattern: '^dev_[0-9A-Za-z_]{1,64}$' }
+        step_up:
+          type: boolean
+          description: True when this approval answers a step-up the risk engine asked for.
+        face_check:
+          type: object
+          additionalProperties: false
+          required: [match_score, deepfake_score]
+          description: Scores of a check that passed the bank's thresholds. Scores only, never images.
+          properties:
+            match_score: { type: number, minimum: 0, maximum: 1 }
+            deepfake_score: { type: number, minimum: 0, maximum: 1 }
+    Reason:
+      type: object
+      required: [code, text, points]
+      properties:
+        code: { type: string, description: 'A rule code (e.g. VELOCITY_10M) or a model feature name.', example: device_age_hours }
+        text: { type: string, example: New device }
+        points: { type: integer, minimum: 0, maximum: 100, example: 22 }
+    Assessment:
+      type: object
+      required: [payment_id, tenant_id, score, band, action, model_version, rules_version, reasons, assessed_at]
+      properties:
+        payment_id: { type: string }
+        tenant_id: { type: string }
+        score: { type: integer, minimum: 0, maximum: 100 }
+        band: { $ref: '#/components/schemas/Band' }
+        action:
+          type: string
+          enum: [APPROVE, STEP_UP, HOLD, DECLINE]
+          description: What the payment path does now. HOLD waits for an analyst until hold_until.
+        decline_code:
+          type: string
+          enum: [RISK_CRITICAL, LIMIT_EXCEEDED, DEVICE_BLOCKED]
+        hold_until: { type: string, format: date-time }
+        device_blocked_until:
+          type: string
+          format: date-time
+          description: Set on Critical; FacePal payments from the device are declined until then.
+        fraud_type: { $ref: '#/components/schemas/FraudType' }
+        model_version: { type: string, example: lgbm-8628b8768cbc }
+        rules_version: { type: string, example: rules/1+sbka.3f9a1c }
+        reasons:
+          type: array
+          maxItems: 5
+          items: { $ref: '#/components/schemas/Reason' }
+        assessed_at: { type: string, format: date-time }
+    FaceCheckFailure:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, device_id, code]
+      properties:
+        tenant_id: { type: string }
+        device_id: { type: string, pattern: '^dev_[0-9A-Za-z_]{1,64}$' }
+        payment_id: { type: string, pattern: '^pay_[0-9A-HJKMNP-TV-Z]{26}$' }
+        code:
+          type: string
+          description: The trust engine's refusal code, e.g. EVIDENCE_MATCH_LOW, EVIDENCE_CAMERA_NOT_REAL.
+          example: EVIDENCE_MATCH_LOW
+    FaceCheckFailureResult:
+      type: object
+      required: [counted, failed_checks_1h]
+      properties:
+        counted:
+          type: boolean
+          description: False for refusals that are not face or device checks (e.g. EXPIRED, REPLAY).
+        fraud_type: { $ref: '#/components/schemas/FraudType' }
+        failed_checks_1h: { type: integer, minimum: 0 }

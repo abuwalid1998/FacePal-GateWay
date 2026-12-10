@@ -9,6 +9,7 @@ family; the `type` enum lists the wire names (`iburaq.accepted` is `IBURAQ_ACCEP
 | `facepal.face_check.v1` | face_check.avsc | device ID |
 | `facepal.approval.v1` | approval.avsc | account partition key |
 | `facepal.risk.v1` | risk.avsc | account partition key |
+| `facepal.risk_decision_log.v1` | risk_decision_log.avsc | payment ID |
 | `facepal.bank.v1` | bank.avsc | account partition key |
 | `facepal.iburaq.v1` | iburaq.avsc | account partition key |
 | `facepal.merchant.v1` | merchant.avsc | merchant ID |

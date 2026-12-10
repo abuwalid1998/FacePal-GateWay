@@ -17,7 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var specs = []string{"openapi/payment-v1.yaml", "openapi/merchant-v1.yaml", "openapi/gateway-v1.yaml", "connector/connector-v1.yaml"}
+var specs = []string{"openapi/payment-v1.yaml", "openapi/merchant-v1.yaml", "openapi/gateway-v1.yaml", "openapi/risk-v1.yaml", "connector/connector-v1.yaml"}
 
 func load(t *testing.T, path string) map[string]any {
 	t.Helper()

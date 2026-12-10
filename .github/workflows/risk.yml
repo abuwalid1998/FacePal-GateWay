@@ -3,10 +3,10 @@ name: risk
 
 on:
   pull_request:
-    paths: ['ml/risk/**', 'ml/features/**', 'ml/pipelines/**', 'platform/risk-models/**', '.github/workflows/risk.yml']
+    paths: ['ml/risk/**', 'ml/features/**', 'ml/pipelines/**', 'platform/risk-models/**', 'services/risk-engine/**', 'tenants/**', '.github/workflows/risk.yml']
   push:
     branches: [main]
-    paths: ['ml/risk/**', 'ml/features/**', 'ml/pipelines/**', 'platform/risk-models/**', '.github/workflows/risk.yml']
+    paths: ['ml/risk/**', 'ml/features/**', 'ml/pipelines/**', 'platform/risk-models/**', 'services/risk-engine/**', 'tenants/**', '.github/workflows/risk.yml']
   workflow_dispatch:
 
 permissions:
@@ -34,3 +34,25 @@ jobs:
         run: python -m facepal_risk train --out "$RUNNER_TEMP/model"
       - name: The rollout file parses
         run: python -c "import yaml,sys; d=yaml.safe_load(open('../../platform/risk-models/models.yaml')); assert set(d)=={'live','canary','shadow'}"
+
+  engine:
+    # The Kotlin engine against the real Python model server: the golden feature vectors and the
+    # V2 protocol, end to end, so training and serving cannot drift apart.
+    runs-on: ubuntu-24.04
+    env:
+      FACEPAL_REQUIRE_REDIS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r ml/risk/requirements.txt
+      - name: Test dependencies
+        run: sudo apt-get update -q && sudo apt-get install -y -q postgresql redis-server && sudo systemctl stop redis-server || true
+      - name: Risk engine tests, with the real model server
+        run: RISK_PYTHON="$(command -v python)" ./gradlew :services:risk-engine:ktlintCheck :services:risk-engine:test

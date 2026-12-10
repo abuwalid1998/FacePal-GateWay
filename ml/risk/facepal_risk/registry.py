@@ -190,17 +190,18 @@ def _need(version: str | None) -> str:
 
 
 def shadow_report(lines: list[dict]) -> dict:
-    """Judges shadow scoring from the risk engine's decision log (live and shadow side by side)."""
+    """Judges shadow scoring from the risk engine's SHADOW_SCORED decision log events
+    (contracts/events/risk_decision_log.avsc): `band` is the live band beside `shadow_band`."""
     n = len(lines)
     errors = sum(1 for r in lines if r.get("shadow_error"))
     ok = [r for r in lines if not r.get("shadow_error")]
     lat = sorted(float(r["shadow_latency_ms"]) for r in ok)
     p95 = lat[min(len(lat) - 1, int(0.95 * len(lat)))] if lat else float("inf")
     alert = {"HIGH", "CRITICAL"}
-    live_alerts = sum(1 for r in ok if r["live_band"] in alert)
+    live_alerts = sum(1 for r in ok if r["band"] in alert)
     shadow_alerts = sum(1 for r in ok if r["shadow_band"] in alert)
     ratio = (shadow_alerts / live_alerts) if live_alerts else (0.0 if shadow_alerts == 0 else float("inf"))
-    agree = sum(1 for r in ok if r["live_band"] == r["shadow_band"]) / len(ok) if ok else 0.0
+    agree = sum(1 for r in ok if r["band"] == r["shadow_band"]) / len(ok) if ok else 0.0
     checks = {
         "payments": {"value": n, "target": f">= {SHADOW_MIN_PAYMENTS}", "pass": n >= SHADOW_MIN_PAYMENTS},
         "error_rate": {"value": errors / n if n else 1.0, "target": f"<= {SHADOW_MAX_ERROR_RATE}",

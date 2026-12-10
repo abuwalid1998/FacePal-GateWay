@@ -105,6 +105,10 @@ def handler_for(model: RiskModel) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         server_version = "facepal-risk-model"
+        # Headers and body leave as one segment, without waiting for Nagle and delayed ACKs
+        # (otherwise a kept-alive call costs about 40 ms).
+        disable_nagle_algorithm = True
+        wbufsize = -1
 
         def log_message(self, fmt: str, *args) -> None:  # method, path, status only; never bodies
             sys.stderr.write(json.dumps({"path": self.path.split("?")[0], "status": args[1] if len(args) > 1 else None}) + "\n")
@@ -116,6 +120,7 @@ def handler_for(model: RiskModel) -> type[BaseHTTPRequestHandler]:
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
+            self.wfile.flush()
 
         def do_GET(self) -> None:  # noqa: N802
             path = self.path.split("?")[0]

@@ -43,3 +43,19 @@ sdk:
 # apps:
 #   android: { package: ps.example.bank, signing_cert_sha256: [<hex SHA-256 of the signing certificate>] }
 #   ios: { app_id: <team ID>.ps.example.bank }
+# Fraud and risk (stage S, ADR-0023). A bank may only make FacePal stricter: bands lower
+# (Medium 30-40, High 55-70, Critical 80-90), holds of 5 to 15 minutes, lower limits, more
+# points. Sandbox Bank A keeps FacePal's defaults, written out here as the example.
+risk:
+  bands: { medium_from: 40, high_from: 70, critical_from: 90 }
+  hold_minutes: 15
+  block_hours: 24
+  rules:
+    velocity_max_10m: 3
+    velocity_points: 20
+    failed_checks_from: 3
+    failed_checks_points: 25
+    takeover_points: 30
+    night_points: 10
+  limits:
+    ILS: { max_payment: "5000.00", max_daily: "10000.00", high_value_from: "1000.00", new_device_hold_from: "2000.00", night_review_from: "500.00" }

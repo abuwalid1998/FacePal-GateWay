@@ -2,7 +2,8 @@
 
 Every interface is written here before anyone builds it. Services may not invent an API.
 
-- `openapi/`: payment-v1 (phones, POS, bank connectors), merchant-v1, gateway-v1 (dashboard).
+- `openapi/`: payment-v1 (phones, POS, bank connectors), merchant-v1, gateway-v1 (dashboard),
+  risk-v1 (internal: the payment request service calls the risk engine; ADR-0023).
 - `challenge.schema.json`: the signed approval payload (ADR-0007). Changing it changes what
   the phone signs: security review required.
 - `liveness-evidence.schema.json`: scores only, never images.

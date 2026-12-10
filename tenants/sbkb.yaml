@@ -43,3 +43,9 @@ sdk:
 # apps:
 #   android: { package: ps.example.bank, signing_cert_sha256: [<hex SHA-256 of the signing certificate>] }
 #   ios: { app_id: <team ID>.ps.example.bank }
+# Fraud and risk (stage S, ADR-0023): stricter than FacePal's defaults.
+risk:
+  bands: { medium_from: 35, high_from: 65, critical_from: 85 }
+  hold_minutes: 10
+  limits:
+    ILS: { max_payment: "3000.00", max_daily: "6000.00" }

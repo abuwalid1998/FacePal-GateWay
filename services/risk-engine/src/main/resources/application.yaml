@@ -1,0 +1,62 @@
+spring:
+  application:
+    name: risk-engine
+  threads:
+    virtual:
+      enabled: true
+  # Database credentials come from Vault (dynamic, short-lived), rendered by the Vault agent to
+  # /vault/secrets/db. Locally they come from DB_* variables.
+  config:
+    import: optional:file:/vault/secrets/db[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/risk_engine}
+    username: ${db.username:${DB_USERNAME:yugabyte}}
+    password: ${db.password:${DB_PASSWORD:}}
+    hikari:
+      maximum-pool-size: 10
+  flyway:
+    enabled: true
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: non_null
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 200ms
+risk:
+  features-file: ${RISK_FEATURES_FILE:/etc/facepal/risk/features.yaml}
+  tenants-dir: ${FACEPAL_TENANTS_DIR:/etc/facepal/tenants}
+  # The live and shadow KServe InferenceServices and the Feast feature server. Empty means
+  # rules only (with a Medium floor), no shadow, and unknown merchant features (ADR-0023).
+  model-url: ${RISK_MODEL_URL:}
+  model-timeout: ${RISK_MODEL_TIMEOUT:40ms}
+  shadow-model-url: ${RISK_SHADOW_MODEL_URL:}
+  feast-url: ${FEAST_URL:}
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,redis
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+      transport: grpc
+  observations:
+    key-values:
+      facepal.cell: ${FACEPAL_CELL:local}

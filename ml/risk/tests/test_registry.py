@@ -128,18 +128,18 @@ def test_rollback_drops_only_the_canary(mlflow, model_dir, tmp_path):
 
 
 def _log(n, **kw):
-    base = {"live_band": "LOW", "shadow_band": "LOW", "shadow_latency_ms": 8}
+    base = {"type": "SHADOW_SCORED", "band": "LOW", "shadow_band": "LOW", "shadow_latency_ms": 8}
     return [dict(base, **kw) for _ in range(n)]
 
 
 def test_shadow_report():
-    good = _log(990) + _log(10, live_band="HIGH", shadow_band="HIGH")
+    good = _log(990) + _log(10, band="HIGH", shadow_band="HIGH")
     r = shadow_report(good)
     assert r["pass"] and r["band_agreement"] == 1.0
     assert not shadow_report(good[:500])["pass"]  # too few payments
     assert not shadow_report(_log(1000, shadow_latency_ms=45))["checks"]["p95_ms"]["pass"]
     assert not shadow_report(_log(990) + _log(10, shadow_error="timeout"))["pass"]
-    flood = _log(970) + _log(10, live_band="HIGH", shadow_band="HIGH") + _log(20, shadow_band="HIGH")
+    flood = _log(970) + _log(10, band="HIGH", shadow_band="HIGH") + _log(20, shadow_band="HIGH")
     assert not shadow_report(flood)["checks"]["alert_ratio"]["pass"]
 
 

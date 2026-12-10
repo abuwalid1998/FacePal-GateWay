@@ -67,7 +67,7 @@ No real fraud labels exist yet, and the bank keeps the customer data.
   with TTLs) and computes them in a few milliseconds. The daily features (merchant fraud rate and
   age) come from the Feast feature server with a 15 ms budget; a slow or missing answer is
   read as unknown (-1). Every decision is logged with its feature vector to the
-  `facepal.risk.decision_log.v1` topic, which lands in the Iceberg table
+  `facepal.risk_decision_log.v1` topic, which lands in the Iceberg table
   `facepal.risk.payment_decisions`, Feast's offline `payment_decisions` view. Training joins it
   to fraud labels point in time ("log and wait"). Flink (1c) can replace the counters later
   without changing the features.
