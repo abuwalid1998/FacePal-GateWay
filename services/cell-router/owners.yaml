@@ -13,6 +13,9 @@ payment-v1:
   createRefund: transaction-engine
   getRefund: transaction-engine
   submitBankResult: transaction-engine   # stage O, ADR-0019
+  createReconciliationFile: reconciliation      # stage V, ADR-0035
+  uploadReconciliationFilePart: reconciliation  # stage V, ADR-0035
+  completeReconciliationFile: reconciliation    # stage V, ADR-0035
   createEnrolment: fpid-vault
   revokeDevice: fpid-vault
   switchOffFacePal: fpid-vault

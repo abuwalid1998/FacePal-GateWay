@@ -505,3 +505,60 @@ func TestOnlyACreditedPaymentCanBeRefunded(t *testing.T) {
 		t.Fatalf("rejected original %+v", res)
 	}
 }
+
+func TestReconciliationRecordsListWhatTheBankDebited(t *testing.T) {
+	w := newWorld(t)
+	debtor := w.customer(rich)
+	bic := ""
+	for _, tn := range w.data.Tenants {
+		if tn.BankCode == debtor.IBAN[4:8] {
+			bic = tn.BIC
+		}
+	}
+	paid := w.instruction(debtor, "87.50")
+	if _, res, _ := w.send(paid, "k1", "", 2*time.Second); res.Status != Sent {
+		t.Fatalf("%+v", res)
+	}
+	w.settle()
+	arm(t, w.ibURL, debtor.IBAN, "reject")
+	returned := w.instruction(debtor, "40.00")
+	if _, res, _ := w.send(returned, "k2", "", 2*time.Second); res.Status != Sent {
+		t.Fatalf("%+v", res)
+	}
+	w.settle()
+	declined := w.instruction(debtor, "999999.00") // never sent: not a record
+	_, _, _ = w.send(declined, "k3", "", 2*time.Second)
+
+	get := func(path string) (int, string) {
+		resp, err := http.Get(w.bankURL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	today := time.Now().UTC().Format("2006-01-02")
+	code, body := get("/v1/reconciliation/records/" + today + "?bic=" + bic)
+	lines := strings.Split(strings.TrimSpace(body), "\n")
+	if code != 200 || len(lines) != 3 || lines[0] != "end_to_end_id,amount,currency,status,booked_at" {
+		t.Fatalf("%d %q", code, body)
+	}
+	want := map[string]string{paid.EndToEndID: "87.50,ILS,BOOKED", returned.EndToEndID: "40.00,ILS,REJECTED"}
+	for _, l := range lines[1:] {
+		f := strings.Split(l, ",")
+		if len(f) != 5 || want[f[0]] != strings.Join(f[1:4], ",") || !strings.HasPrefix(f[4], today+"T") {
+			t.Fatalf("record %q", l)
+		}
+		delete(want, f[0])
+	}
+	if code, body := get("/v1/reconciliation/records/" + today + "?bic=NOTMYBIC"); code != 200 || strings.Count(body, "\n") != 1 {
+		t.Fatalf("another bank's records: %d %q", code, body)
+	}
+	if code, _ := get("/v1/reconciliation/records/" + today); code != 400 {
+		t.Fatalf("without a BIC: %d", code)
+	}
+	if code, _ := get("/v1/reconciliation/records/12-09-2026?bic=" + bic); code != 400 {
+		t.Fatalf("bad date: %d", code)
+	}
+}

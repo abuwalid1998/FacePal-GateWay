@@ -25,8 +25,8 @@ import java.util.Base64
 data class RunRequest(@JsonProperty("business_date") val businessDate: String)
 
 /**
- * In-cell API (ADR-0034); the bank is in X-FacePal-Tenant. Files arrive here until the
- * connector forwards them through payment-v1 (stage V part 2).
+ * In-cell API (ADR-0034); the bank is in X-FacePal-Tenant. Banks' connectors send files through
+ * payment-v1 in parts ([UploadsController], ADR-0035); the PUT here is for operators and tests.
  */
 @RestController
 @RequestMapping("/internal/v1/reconciliation")

@@ -29,6 +29,10 @@ data class ReconciliationProperties(
     /** Start a run as soon as both files of a date are in. */
     val autoRun: Boolean = true,
     val maxFileBytes: Long = 512L * 1024 * 1024,
+    /** Bytes per part of a connector's upload (ADR-0035); the last part is shorter. */
+    val partSize: Int = 1 shl 20,
+    /** An upload not completed in this time is deleted. */
+    val uploadExpiry: Duration = Duration.ofHours(24),
 ) {
     val zoneId: ZoneId get() = ZoneId.of(zone)
 }

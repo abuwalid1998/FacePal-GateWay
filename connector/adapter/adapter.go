@@ -10,6 +10,7 @@ package adapter
 import (
 	"context"
 	"errors"
+	"io"
 )
 
 // Instruction is a payment, or a refund when OriginalEndToEndID is set (ADR-0017): then the bank
@@ -50,6 +51,19 @@ type Adapter interface {
 	Inquire(ctx context.Context, paymentID, idempotencyKey string) (Answer, error)
 	Cancel(ctx context.Context, paymentID, idempotencyKey string) (Answer, error)
 }
+
+// Records is optional (ADR-0035): an adapter whose orchestrator lists the FacePal transfers the
+// bank debited on a business date implements it, and the connector forwards the list to FacePal
+// for reconciliation. The list is CSV with the header
+// end_to_end_id,amount,currency,status,booked_at; status BOOKED or REJECTED; booked_at RFC 3339
+// with an offset. bic names the bank, for an orchestrator that serves more than one. Errors are
+// ErrUnavailable (try later) or ErrRefused.
+type Records interface {
+	Records(ctx context.Context, date, bic string) (io.ReadCloser, error)
+}
+
+// RecordsHeader is the first line of a Records list.
+const RecordsHeader = "end_to_end_id,amount,currency,status,booked_at"
 
 // Result is the bank's final word on a transfer, reported to the connector's local API and
 // forwarded to FacePal.

@@ -118,6 +118,9 @@ spec:
         - { method: POST, path: { type: RegularExpression, value: "^/v1/payment-requests/[A-Za-z0-9_.~-]+/approval$" } }  # submitApproval
         - { method: POST, path: { type: RegularExpression, value: "^/v1/payment-requests/[A-Za-z0-9_.~-]+/cancellations$" } }  # cancelPaymentRequest
         - { method: GET, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+$" } }  # getPayment
+        - { method: POST, path: { type: Exact, value: "/v1/reconciliation-files" } }  # createReconciliationFile
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/reconciliation-files/[A-Za-z0-9_.~-]+/completion$" } }  # completeReconciliationFile
+        - { method: PUT, path: { type: RegularExpression, value: "^/v1/reconciliation-files/[A-Za-z0-9_.~-]+/parts/[A-Za-z0-9_.~-]+$" } }  # uploadReconciliationFilePart
         - { method: POST, path: { type: Exact, value: "/v1/refunds" } }  # createRefund
         - { method: GET, path: { type: RegularExpression, value: "^/v1/refunds/[A-Za-z0-9_.~-]+$" } }  # getRefund
         - { method: GET, path: { type: RegularExpression, value: "^/v1/sdk-settings/[A-Za-z0-9_.~-]+$" } }  # getSdkSettings

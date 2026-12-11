@@ -8,8 +8,9 @@ records, the bank's records and iBURAQ's file by end-to-end ID, amount and curre
   records (`end_to_end_id,amount,currency,status,booked_at`) and the engine's export. A bad line
   refuses the whole file. Only FacePal transfers (`FPL` IDs) the bank paid are kept.
 - `FileStore.kt`: `PUT /internal/v1/reconciliation/files/{date}/{iburaq|bank}` (Idempotency-Key,
-  the bank in X-FacePal-Tenant). Spooled, hashed, parsed and `COPY`ed in one transaction. The
-  same bytes again are a repeat (200); a different file for a reconciled date is refused.
+  the bank in X-FacePal-Tenant; operators and tests), and the loader behind the uploads.
+  Spooled, hashed, parsed and `COPY`ed in one transaction. The same bytes again are a repeat
+  (200); a different file for a reconciled date is refused.
 - `Runner.kt`: a run per bank and date, started when both files are in (or
   `POST /internal/v1/reconciliation/runs`). FacePal's records stream from the engine
   (`GET /internal/v1/reconciliation/records`) into `COPY`; one FULL JOIN is read through a
@@ -18,6 +19,11 @@ records, the bank's records and iBURAQ's file by end-to-end ID, amount and curre
   FINAL, breaks raise EX-07. Reruns replace the run's breaks; the engine ignores repeats.
 - `Matcher.kt`: the rules table of ADR-0034, pure and unit tested. Change the table and the ADR
   together.
+- `Uploads.kt`, `UploadsController.kt` (ADR-0035): payment-v1 `createReconciliationFile`,
+  `uploadReconciliationFilePart` and `completeReconciliationFile`, the bank's connector's way in
+  (mTLS caller only, checked again here). Parts (1 MiB, `Content-Digest`) wait in
+  `recon_upload_parts`; completion streams them into `FileStore.load`, which checks size and
+  SHA-256 before anything is kept, then deletes them. Uploads expire after 24 hours.
 - Reads: `GET /internal/v1/reconciliation/runs[/{id}]`, `GET /internal/v1/reconciliation/breaks`.
 
 Rules:

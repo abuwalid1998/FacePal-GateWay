@@ -36,8 +36,8 @@ gateway-api, for the payer's bank only. Read-only: the journey is derived from
   refunds are refused with `CARD_REFUND_NOT_SUPPORTED` until acquirer refunds exist.
 - Reconciliation (ADR-0034, `reconciliation/ReconciliationRecords.kt`): in-cell, for the
   reconciliation service only. `GET /internal/v1/reconciliation/records` streams a bank's
-  payments and the refunds it sent as CSV (IDs, amounts, codes); `POST
-  /internal/v1/reconciliation/outcomes` moves matched payments CREDITED to FINAL
+  account payments (card payments never cross iBURAQ, ADR-0035) and the refunds it sent as CSV
+  (IDs, amounts, codes); `POST /internal/v1/reconciliation/outcomes` moves matched payments CREDITED to FINAL
   (`Payments.reconciled`, `payment.final`) and raises EX-07 for breaks
   (`Payments.reconciliationBreak`, the break kind as the reason). Both are repeat-safe and only
   touch the named bank's payments.

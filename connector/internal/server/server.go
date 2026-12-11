@@ -4,7 +4,8 @@
 //     hand to the adapter, answer with the bank's answer;
 //   - the local API, on the bank's network: the orchestrator's results, and the bank app back
 //     end's enrolments, revocations and switch-offs, forwarded to FacePal;
-//   - the forwarder, which delivers results to FacePal until it has them.
+//   - the forwarder, which delivers results to FacePal until it has them;
+//   - reconciliation files, iBURAQ's and the bank's, forwarded in parts once a day (ADR-0035).
 package server
 
 import (
@@ -43,6 +44,8 @@ type Server struct {
 	FacePalClients map[string]bool
 	// ReplayKeep is how long a jti is kept after it expired (default 10 minutes).
 	ReplayKeep time.Duration
+	// Recon forwards reconciliation files (ADR-0035); off without a BIC.
+	Recon ReconSettings
 }
 
 var (
@@ -133,6 +136,7 @@ func (s *Server) instruction(w http.ResponseWriter, r *http.Request) {
 func (s *Server) LocalRoutes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /local/v1/results", s.result)
+	mux.HandleFunc("POST /local/v1/reconciliation-files", s.reconciliationFile)
 	mux.HandleFunc("POST /local/v1/enrolments", func(w http.ResponseWriter, r *http.Request) {
 		s.forward(w, r, http.MethodPost, "/v1/enrolments", true)
 	})
@@ -313,19 +317,23 @@ func (s *Server) Forward(ctx context.Context) error {
 	return nil
 }
 
-// Run forwards results every second and purges the replay cache hourly until ctx ends.
+// Run forwards results every second, looks for due reconciliation files every minute and purges
+// the replay cache hourly until ctx ends.
 func (s *Server) Run(ctx context.Context) {
 	keep := s.ReplayKeep
 	if keep == 0 {
 		keep = 10 * time.Minute
 	}
-	tick, purge := time.NewTicker(time.Second), time.NewTicker(time.Hour)
+	tick, purge, recon := time.NewTicker(time.Second), time.NewTicker(time.Hour), time.NewTicker(time.Minute)
 	defer tick.Stop()
 	defer purge.Stop()
+	defer recon.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-recon.C:
+			go s.ReconcileDue(ctx) // a big file must not hold up results
 		case <-tick.C:
 			if err := s.Forward(ctx); err != nil && ctx.Err() == nil {
 				s.Log.ErrorContext(ctx, "forwarder", "error", err.Error())

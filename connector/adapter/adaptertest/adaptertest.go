@@ -8,6 +8,8 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,6 +30,8 @@ type Env struct {
 	CreditorName       string
 	// ResultWithin bounds how long a sent transfer may take to be credited.
 	ResultWithin time.Duration
+	// PayerBIC is the payer's bank, named to an adapter with adapter.Records.
+	PayerBIC string
 }
 
 // NewIDs returns a payment ID and an end-to-end ID in FacePal's formats (ADR-0016).
@@ -87,6 +91,36 @@ func Run(t *testing.T, env Env) {
 		if err != nil || st.Status != "CREDITED" {
 			t.Fatalf("inquiry after the credit: %+v %v", st, err)
 		}
+	})
+
+	t.Run("the bank's records list the credited payment as BOOKED", func(t *testing.T) {
+		rec, ok := env.Adapter.(adapter.Records)
+		if !ok {
+			t.Skip("this adapter does not list records (adapter.Records); reconciliation needs the bank's file another way")
+		}
+		body, err := rec.Records(ctx, time.Now().UTC().Format("2006-01-02"), env.PayerBIC)
+		if err != nil {
+			t.Fatalf("records: %v", err)
+		}
+		defer func() { _ = body.Close() }()
+		raw, err := io.ReadAll(body)
+		lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+		if err != nil || lines[0] != adapter.RecordsHeader {
+			t.Fatalf("records: %v, header %q", err, lines[0])
+		}
+		for _, l := range lines[1:] {
+			f := strings.Split(l, ",")
+			if len(f) == 5 && f[0] == e2e {
+				if f[1] != env.Amount || f[2] != env.Currency || f[3] != "BOOKED" {
+					t.Fatalf("record %q", l)
+				}
+				if _, err := time.Parse(time.RFC3339Nano, f[4]); err != nil {
+					t.Fatalf("booked_at %q: %v", f[4], err)
+				}
+				return
+			}
+		}
+		t.Fatalf("payment %s not among %d records", e2e, len(lines)-1)
 	})
 
 	t.Run("cancelling a sent payment reports it, never undoes it", func(t *testing.T) {

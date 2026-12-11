@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Milestone 1 (docs/stages/L.md), the merchant checkout (M.md), notifications (N.md), the bank
 # connector (O.md), the POS test terminal and test website (Q.md), risk (S.md), cards (T.md) and
-# the bank dashboard (U.md) end to end, every service as a local process: no Docker needed. After the tests, tests/dlp
+# the bank dashboard (U.md) and the end of day (V.md: both connectors forward iBURAQ's file and the
+# bank's records, reconciliation runs) end to end, every service as a local process: no Docker needed. After the tests, tests/dlp
 # scans every database and service log for card numbers (ADR-0025, 7(b)).
 # Starts PostgreSQL, Redis, a dev Vault (Transit), a SoftHSM token, the bank, iBURAQ, push and
 # card simulators, the payment services, the notification service, the risk engine, the token
@@ -66,13 +67,13 @@ PUSH_PORT=8089 APNS_PORT=8443 NOTIFICATIONS_PORT=8094
 EDGE_PORT=8445 CELL_PORT=8446 ROUTER_PORT=8447
 RISK_PORT=8100 MODEL_PORT=8101
 CARDS_PORT=8102 TOKEN_PORT=8103
-BFF_PORT=8104 SIGNIN_PORT=8105 GATEWAY_API_PORT=8106 OPA_PORT=58181 GATEWAY_EDGE_PORT=8448
+BFF_PORT=8104 SIGNIN_PORT=8105 GATEWAY_API_PORT=8106 OPA_PORT=58181 GATEWAY_EDGE_PORT=8448 RECON_PORT=8107
 CONN_A_PORT=18443 CONN_A_LOCAL=18080 CONN_A_MGMT=19080 CONN_B_PORT=18444 CONN_B_LOCAL=18081 CONN_B_MGMT=19081
 
 echo "== build"
 (cd "$ROOT" && ./gradlew -q :services:fpid-vault:bootJar :services:trust-engine:bootJar \
   :services:payment-request:bootJar :services:transaction-engine:bootJar :services:merchant-api:bootJar \
-  :services:risk-engine:bootJar :services:dashboard-bff:bootJar)
+  :services:risk-engine:bootJar :services:dashboard-bff:bootJar :services:reconciliation:bootJar)
 if [[ -z "${RISK_PYTHON:-}" ]]; then
   python3 -m venv "$WORK/riskvenv" && "$WORK/riskvenv/bin/pip" install -q -r "$ROOT/ml/risk/requirements.txt"
   RISK_PYTHON="$WORK/riskvenv/bin/python"
@@ -113,7 +114,8 @@ $AS_PG mkdir -p "$WORK/pg"
 $AS_PG "$PG_BIN/initdb" -D "$WORK/pg" -U facepal --auth=trust -E UTF8 --no-sync >/dev/null
 $AS_PG "$PG_BIN/pg_ctl" -D "$WORK/pg" -w -l "$WORK/pg/log" start \
   -o "-p $PG_PORT -k $WORK/pg -c listen_addresses=127.0.0.1 -c fsync=off" >/dev/null
-for db in payment_request fpid_vault transaction_engine merchant_api notifications risk_engine token_service dashboard_bff gateway_api; do
+for db in payment_request fpid_vault transaction_engine merchant_api notifications risk_engine token_service dashboard_bff gateway_api \
+  reconciliation; do
   "$PG_BIN/psql" -q -h 127.0.0.1 -p $PG_PORT -U facepal -d postgres -c "CREATE DATABASE $db"
 done
 
@@ -296,9 +298,11 @@ start payment-request $PR_PORT 9097 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/
 # http:// webhook URLs are accepted only here (the receiver is local).
 start merchant-api $MERCHANT_PORT 9099 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/merchant_api \
   SEED_MERCHANTS_FILE=$ROOT/sim/seed/data/merchants.yaml WEBHOOKS_ALLOW_LOCAL=true
+# Stage V: reconciliation for cell-01 (Sandbox Banks A and B), next to the engine (ADR-0034).
+start reconciliation $RECON_PORT 9107 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/reconciliation FACEPAL_CELL=cell-01
 wait_http http://127.0.0.1:$BANK_PORT/v1/accounts/PS86SBKB000000000000000000002 bank-sim
 wait_http http://127.0.0.1:$MODEL_PORT/v2/health/ready risk-model
-for m in 9095 9096 9097 9098 9099 9100; do wait_http "http://127.0.0.1:$m/actuator/health/readiness" "service on $m"; done
+for m in 9095 9096 9097 9098 9099 9100 9107; do wait_http "http://127.0.0.1:$m/actuator/health/readiness" "service on $m"; done
 wait_http http://127.0.0.1:9089/readyz push-sim
 wait_http http://127.0.0.1:9094/readyz notifications
 wait_http http://127.0.0.1:9102/readyz cards-sim
@@ -325,7 +329,7 @@ OAUTH_JWKS_URL=http://127.0.0.1:$SIGNIN_PORT/realms/facepal-clients/protocol/ope
 echo $! >"$WORK/run/cell-router.pid"
 FRONT_ADDR=127.0.0.1:$EDGE_PORT GATEWAY_ADDR=127.0.0.1:$GATEWAY_EDGE_PORT CELL_ADDR=127.0.0.1:$CELL_PORT CA_FILE="$PKI/ca.crt" TLS_CERT_FILE="$PKI/edge.crt" \
   TLS_KEY_FILE="$PKI/edge.key" ROUTER_URL=http://127.0.0.1:$ROUTER_PORT OWNERS_FILE="$ROOT/services/cell-router/owners.yaml" \
-  SERVICE_URLS="transaction-engine=http://127.0.0.1:$ENGINE_PORT,fpid-vault=http://127.0.0.1:$VAULT_SVC_PORT,payment-request=http://127.0.0.1:$PR_PORT,gateway-api=http://127.0.0.1:$GATEWAY_API_PORT,notifications=http://127.0.0.1:$NOTIFICATIONS_PORT" \
+  SERVICE_URLS="transaction-engine=http://127.0.0.1:$ENGINE_PORT,fpid-vault=http://127.0.0.1:$VAULT_SVC_PORT,payment-request=http://127.0.0.1:$PR_PORT,gateway-api=http://127.0.0.1:$GATEWAY_API_PORT,notifications=http://127.0.0.1:$NOTIFICATIONS_PORT,reconciliation=http://127.0.0.1:$RECON_PORT" \
   "$WORK/bin/edge" >"$WORK/log/edge.log" 2>&1 &
 echo $! >"$WORK/run/edge.pid"
 wait_http http://127.0.0.1:9447/readyz cell-router
@@ -344,7 +348,9 @@ connector() { # <bank> <instructions port> <local port> <management port>
   "$WORK/bin/facepal-connector" install --prefix "$prefix" --bank-id "$bank" --mode sandbox \
     --hsm-library "$SOFTHSM_LIB" --hsm-slot "$SLOT" --key-label "connector-$bank" \
     --orchestrator-url http://127.0.0.1:$BANK_PORT --gateway-url https://127.0.0.1:$EDGE_PORT --gateway-ca-file "$PKI/ca.crt" \
-    --listen-instructions 127.0.0.1:$2 --listen-local 127.0.0.1:$3 --listen-management 127.0.0.1:$4 >"$WORK/log/connector-$bank-install.log"
+    --listen-instructions 127.0.0.1:$2 --listen-local 127.0.0.1:$3 --listen-management 127.0.0.1:$4 \
+    --reconciliation-bic "$(sed -n 's/^bic: *//p' "$ROOT/tenants/$bank.yaml")" --iburaq-dir "$WORK/recon" \
+    >"$WORK/log/connector-$bank-install.log"
   local etc="$prefix/etc/facepal-connector"
   install -m 0400 "$WORK/softhsm/pin" "$etc/hsm-pin"
   "$WORK/bin/facepal-connector" keygen --config "$etc/connector.yaml" --ip 127.0.0.1 >"$PKI/connector-$bank.csr" 2>/dev/null
@@ -400,7 +406,7 @@ wait_http http://127.0.0.1:9106/readyz gateway-api
 wait_http http://127.0.0.1:$OPA_PORT/health opa
 wait_http http://127.0.0.1:9104/actuator/health/readiness dashboard-bff
 
-echo "== milestone 1, the merchant checkout, notifications, the test terminal, the test website and the dashboard"
+echo "== milestone 1, the merchant checkout, notifications, the test terminal, the test website, the dashboard and the end of day"
 cd "$ROOT"
 PAYMENT_REQUEST_URL=http://127.0.0.1:$PR_PORT FPID_VAULT_URL=http://127.0.0.1:$VAULT_SVC_PORT \
   TRANSACTION_ENGINE_URL=http://127.0.0.1:$ENGINE_PORT BANK_URL=http://127.0.0.1:$BANK_PORT \
@@ -412,6 +418,8 @@ PAYMENT_REQUEST_URL=http://127.0.0.1:$PR_PORT FPID_VAULT_URL=http://127.0.0.1:$V
   E2E_TEST_TERMINAL="$E2E_TEST_TERMINAL" E2E_CHECKOUT_DIR="$E2E_CHECKOUT_DIR" \
   E2E_PAYER_CONNECTOR_LOCAL=http://127.0.0.1:$CONN_B_LOCAL E2E_PAYER_CONNECTOR=https://127.0.0.1:$CONN_B_PORT \
   E2E_PAYER_CONNECTOR_MGMT=http://127.0.0.1:$CONN_B_MGMT E2E_MERCHANT_CONNECTOR_MGMT=http://127.0.0.1:$CONN_A_MGMT \
+  E2E_MERCHANT_CONNECTOR_LOCAL=http://127.0.0.1:$CONN_A_LOCAL E2E_IBURAQ_URL=http://127.0.0.1:$IBURAQ_PORT \
+  E2E_RECONCILIATION_URL=http://127.0.0.1:$RECON_PORT \
   E2E_BFF_URL=http://127.0.0.1:$BFF_PORT E2E_SIGNIN_URL=http://127.0.0.1:$SIGNIN_PORT E2E_DASHBOARD_PAGES="$E2E_DASHBOARD_PAGES" \
   E2E_GATEWAY_API_LOG="$WORK/log/gateway-api.log" \
   E2E_EDGE_URL=https://127.0.0.1:$EDGE_PORT E2E_PKI="$PKI" E2E_EDGE_LOG="$WORK/log/edge.log" E2E_HSM_LIB="$SOFTHSM_LIB" E2E_HSM_SLOT="$SLOT" E2E_HSM_PIN_FILE="$WORK/softhsm/pin" \

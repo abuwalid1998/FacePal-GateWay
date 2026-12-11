@@ -141,11 +141,16 @@ class ReconciliationRecordsTest(
         val credited = paid()
         val rejected = paid("REJECTED")
         val waiting = paid(outcome = null)
+        // A card payment (stage T) settles through the acquirer, never iBURAQ: not in the export.
+        // The rail is fixed at hand-over; set here directly to stand for one.
+        val card = paid()
+        jdbc.sql("UPDATE payments SET rail = 'card' WHERE id = :id").param("id", card).update()
         val to = clock.instant().plusSeconds(1)
 
         val all = records("sbkb", from, to)
         val rows = all.associateBy { it["payment_id"] }
         assertTrue(rows.keys.containsAll(setOf(credited, rejected, waiting)))
+        assertTrue(card !in rows.keys, "a card payment is not reconciled against iBURAQ")
         // Others in the export are earlier tests' payments, still CREDITED: never another bank's.
         assertTrue(all.filter { it["payment_id"] !in setOf(credited, rejected, waiting) }.all { it["status"] == "CREDITED" })
         val c = rows.getValue(credited)

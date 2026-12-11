@@ -94,6 +94,34 @@ func (a *Adapter) post(ctx context.Context, path, key string, body any) (adapter
 	return ans, nil
 }
 
+// Records lists what the bank debited on date (adapter.Records): GET
+// /v1/reconciliation/records/{date}?bic=. A day's list can be large, so only ctx bounds the
+// call, not the client's timeout for instructions.
+func (a *Adapter) Records(ctx context.Context, date, bic string) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		a.BaseURL+"/v1/reconciliation/records/"+url.PathEscape(date)+"?bic="+url.QueryEscape(bic), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "text/csv")
+	if tp, ok := ctx.Value(traceparentKey{}).(string); ok {
+		req.Header.Set("traceparent", tp)
+	}
+	resp, err := (&http.Client{Transport: a.Client.Transport}).Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", adapter.ErrUnavailable, err)
+	}
+	switch {
+	case resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests:
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("%w: status %d", adapter.ErrUnavailable, resp.StatusCode)
+	case resp.StatusCode != http.StatusOK:
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("%w: status %d", adapter.ErrRefused, resp.StatusCode)
+	}
+	return resp.Body, nil
+}
+
 type traceparentKey struct{}
 
 // WithTraceparent passes the W3C trace context on to the orchestrator.

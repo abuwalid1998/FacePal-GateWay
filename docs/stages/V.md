@@ -1,6 +1,6 @@
 # Stage V: Reconciliation, billing and reports
 
-Status: In progress (part 1 of 5: the reconciliation service core, ADR-0034)
+Status: In progress (parts 1 and 2 of 5: the reconciliation service core, ADR-0034; the connector forwards the files, ADR-0035)
 
 Goal: Every payment matched every night, and every fee calculated
 
@@ -10,8 +10,8 @@ Build: Reconciliation jobs that load the iBURAQ file through each bank connector
 
 Tasks:
 
-- [ ] V.1 Load the iBURAQ file through each connector
-- [ ] V.2 Three-way matching, breaks as EX-07
+- [x] V.1 Load the iBURAQ file through each connector (part 2, ADR-0035)
+- [x] V.2 Three-way matching, breaks as EX-07 (part 1, ADR-0034)
 - [ ] V.3 Fees and bank revenue share
 - [ ] V.4 Merchant statements
 - [ ] V.5 dbt models for the BRD reports

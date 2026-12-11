@@ -10,8 +10,10 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -64,8 +66,23 @@ type Config struct {
 		CallbackURL string `yaml:"callback_url"` // where the orchestrator reports results: the local API
 	} `yaml:"orchestrator"`
 
+	// Reconciliation (ADR-0035): the connector forwards iBURAQ's file and the bank's records for
+	// each business date. Off until the bank names its BIC.
+	Reconciliation Reconciliation `yaml:"reconciliation"`
+
 	DataDir string `yaml:"data_dir"`
 }
+
+type Reconciliation struct {
+	BIC       string `yaml:"bic"`        // the bank's own, named to the orchestrator's records call
+	IburaqDir string `yaml:"iburaq_dir"` // where the bank's file transfer leaves iburaq-recon-<date>.csv
+	DailyAt   string `yaml:"daily_at"`   // HH:MM in time_zone: forward yesterday's files from then on
+	TimeZone  string `yaml:"time_zone"`  // FacePal's reconciliation time zone for this bank
+}
+
+func (r Reconciliation) Enabled() bool { return r.BIC != "" }
+
+var bicForm = regexp.MustCompile(`^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$`)
 
 var bankID = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 
@@ -116,6 +133,12 @@ func (c *Config) Defaults() {
 	}
 	if c.Orchestrator.Adapter == "" {
 		c.Orchestrator.Adapter = "rest"
+	}
+	if c.Reconciliation.DailyAt == "" {
+		c.Reconciliation.DailyAt = "02:00"
+	}
+	if c.Reconciliation.TimeZone == "" {
+		c.Reconciliation.TimeZone = "UTC"
 	}
 	if c.Orchestrator.CallbackURL == "" {
 		c.Orchestrator.CallbackURL = "http://" + c.Listen.Local + "/local/v1/results"
@@ -169,6 +192,19 @@ func (c *Config) Validate() error {
 	}
 	if c.DataDir == "" {
 		bad("data_dir is required")
+	}
+	r := c.Reconciliation
+	if (r.BIC != "" || r.IburaqDir != "") && !bicForm.MatchString(r.BIC) {
+		bad("reconciliation.bic must be the bank's BIC (8 or 11 characters)")
+	}
+	if r.IburaqDir != "" && !filepath.IsAbs(r.IburaqDir) {
+		bad("reconciliation.iburaq_dir must be an absolute path")
+	}
+	if _, err := time.Parse("15:04", r.DailyAt); err != nil {
+		bad("reconciliation.daily_at must be HH:MM")
+	}
+	if _, err := time.LoadLocation(r.TimeZone); err != nil {
+		bad("reconciliation.time_zone: %v", err)
 	}
 	return errors.Join(errs...)
 }

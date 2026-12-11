@@ -34,10 +34,13 @@ type Options struct {
 	ListenInstructions, ListenLocal    string
 	ListenManagement                   string
 	FacePalClients                     []string
-	Prefix                             string // "/" on a real server
-	Force                              bool   // replace an existing configuration
-	Binary                             string // the executable to install (default: this one)
-	Out                                io.Writer
+	// Optional (ADR-0035): the bank's BIC turns reconciliation forwarding on; IburaqDir is where
+	// the bank's file transfer leaves iBURAQ's file.
+	ReconciliationBIC, IburaqDir string
+	Prefix                       string // "/" on a real server
+	Force                        bool   // replace an existing configuration
+	Binary                       string // the executable to install (default: this one)
+	Out                          io.Writer
 }
 
 // Paths of an installation under a prefix.
@@ -87,6 +90,7 @@ func Run(o Options) (Paths, error) {
 	c.TLS.CertificateFile, c.TLS.FacePalCAFile, c.TLS.FacePalClients = p.Cert, p.FacePalCA, o.FacePalClients
 	c.HSM.Library, c.HSM.Slot, c.HSM.TokenLabel, c.HSM.PinFile, c.HSM.KeyLabel = o.HSMLibrary, o.HSMSlot, o.HSMTokenLabel, p.PinFile, o.KeyLabel
 	c.Orchestrator.URL = o.OrchestratorURL
+	c.Reconciliation.BIC, c.Reconciliation.IburaqDir = o.ReconciliationBIC, o.IburaqDir
 	c.Defaults()
 	if err := c.Validate(); err != nil {
 		return p, err

@@ -49,7 +49,8 @@ class ReconciliationRecords(
         private fun bad(detail: String): Nothing = throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", detail)
 
         /**
-         * The bank's payments sent in [from, to) or still CREDITED with a settlement before `to`;
+         * The bank's account payments (not card payments, which never cross iBURAQ; ADR-0035)
+         * sent in [from, to) or still CREDITED with a settlement before `to`;
          * the refunds it sent (it is the merchant's bank) created in the window. Settled means
          * the last CREDITED or REJECTED transition; a refund settles when it completes or fails.
          */
@@ -59,7 +60,7 @@ class ReconciliationRecords(
                    (SELECT max(t.at) FROM payment_transitions t
                      WHERE t.payment_id = p.id AND t.to_status IN ('CREDITED', 'REJECTED')) AS settled_at
               FROM payments p
-             WHERE p.tenant_id = ? AND p.sent_at IS NOT NULL AND p.sent_at < ?
+             WHERE p.tenant_id = ? AND p.rail = 'bank' AND p.sent_at IS NOT NULL AND p.sent_at < ?
                AND (p.sent_at >= ? OR p.status = 'CREDITED')
             UNION ALL
             SELECT 'refund', r.payment_id, r.end_to_end_id, r.amount, r.currency, r.status,

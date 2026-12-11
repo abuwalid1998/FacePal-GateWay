@@ -62,16 +62,35 @@ class FileStore(
     private val log = LoggerFactory.getLogger(FileStore::class.java)
     private val copier = Copier(ds)
 
-    /** The stored file and whether it was new (201) or a repeat of the same bytes (200). */
-    fun load(tenant: String, date: LocalDate, source: String, key: String, body: InputStream): Pair<StoredFile, Boolean> {
+    /**
+     * The stored file and whether it was new (201) or a repeat of the same bytes (200). An upload
+     * in parts (ADR-0035) names the file's [id] and the [expected] size and SHA-256, checked
+     * before anything is kept.
+     */
+    fun load(
+        tenant: String,
+        date: LocalDate,
+        source: String,
+        key: String,
+        body: InputStream,
+        expected: Pair<Long, String>? = null,
+        id: String? = null,
+    ): Pair<StoredFile, Boolean> {
         val bank = tenants.find(tenant) ?: throw ApiProblem(HttpStatus.NOT_FOUND, "TENANT_NOT_FOUND", "no such bank in this cell")
         if (source !in SOURCES) throw ApiProblem(HttpStatus.NOT_FOUND, "SOURCE_NOT_FOUND", "source is iburaq or bank")
         if (!KEY.matches(key)) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "Idempotency-Key")
         val spool = Files.createTempFile("recon-", ".csv")
         try {
-            val sha = spool(body, spool)
+            val (size, sha) = spool(body, spool)
+            if (expected != null && (expected.first != size || expected.second != sha)) {
+                throw ApiProblem(
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "FILE_DIGEST_MISMATCH",
+                    "the parts do not make the file announced (size or SHA-256)",
+                )
+            }
             return try {
-                tx.execute { store(bank, date, source, key, sha, spool) }!!
+                tx.execute { store(bank, date, source, key, sha, spool, id) }!!
             } catch (e: org.springframework.dao.DuplicateKeyException) {
                 // Another upload of the same date and source won the race (recon_files_one).
                 throw ApiProblem(HttpStatus.CONFLICT, "FILE_CONFLICT", "another $source file for $date arrived at the same time")
@@ -90,7 +109,7 @@ class FileStore(
         .optional()
         .orElse(null)
 
-    private fun spool(body: InputStream, to: Path): String {
+    private fun spool(body: InputStream, to: Path): Pair<Long, String> {
         val digest = MessageDigest.getInstance("SHA-256")
         var size = 0L
         DigestInputStream(body, digest).use { input ->
@@ -110,10 +129,18 @@ class FileStore(
             }
         }
         if (size == 0L) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_FILE", "line 1: header")
-        return digest.digest().joinToString("") { "%02x".format(it) }
+        return size to digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun store(bank: Bank, date: LocalDate, source: String, key: String, sha: String, spool: Path): Pair<StoredFile, Boolean> {
+    private fun store(
+        bank: Bank,
+        date: LocalDate,
+        source: String,
+        key: String,
+        sha: String,
+        spool: Path,
+        fileId: String?,
+    ): Pair<StoredFile, Boolean> {
         val sameKey =
             jdbc
                 .sql("SELECT sha256 FROM recon_files WHERE tenant_id = :t AND idempotency_key = :k")
@@ -144,7 +171,7 @@ class FileStore(
             jdbc.sql("DELETE FROM recon_files WHERE id = :id").param("id", old.id).update()
         }
         val now = clock.instant()
-        val id = Ids.new("rcf", now)
+        val id = fileId ?: Ids.new("rcf", now)
         jdbc
             .sql(
                 """

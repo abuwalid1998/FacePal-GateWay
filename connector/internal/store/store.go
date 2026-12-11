@@ -1,5 +1,6 @@
 // Package store is the connector's local state in SQLite (design 4.10): the jti of every
-// instruction it accepted, so a replay is refused, and the bank's results until FacePal has them.
+// instruction it accepted, so a replay is refused, the bank's results until FacePal has them, and
+// which reconciliation files FacePal has loaded (ADR-0035).
 package store
 
 import (
@@ -44,7 +45,10 @@ func Open(dir string) (*Store, error) {
 		CREATE TABLE IF NOT EXISTS results (
 			id TEXT PRIMARY KEY, body TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
 			next_at INTEGER NOT NULL, done_at INTEGER, last_status INTEGER, created_at INTEGER NOT NULL);
-		CREATE INDEX IF NOT EXISTS results_due ON results (next_at) WHERE done_at IS NULL;`)
+		CREATE INDEX IF NOT EXISTS results_due ON results (next_at) WHERE done_at IS NULL;
+		CREATE TABLE IF NOT EXISTS recon_forwarded (
+			business_date TEXT NOT NULL, source TEXT NOT NULL, sha256 TEXT NOT NULL, file_id TEXT NOT NULL,
+			forwarded_at INTEGER NOT NULL, PRIMARY KEY (business_date, source));`)
 	if err != nil {
 		_ = db.Close()
 		return nil, err
@@ -130,4 +134,20 @@ func (s *Store) Pending(ctx context.Context) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM results WHERE done_at IS NULL`).Scan(&n)
 	return n, err
+}
+
+// Forwarded says whether FacePal loaded the date's file from source (ADR-0035).
+func (s *Store) Forwarded(ctx context.Context, date, source string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM recon_forwarded WHERE business_date = ? AND source = ?`,
+		date, source).Scan(&n)
+	return n > 0, err
+}
+
+// MarkForwarded remembers that FacePal loaded the file; a later forward of the same date replaces it.
+func (s *Store) MarkForwarded(ctx context.Context, date, source, sha, fileID string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO recon_forwarded (business_date, source, sha256, file_id, forwarded_at)
+		VALUES (?, ?, ?, ?, ?) ON CONFLICT (business_date, source) DO UPDATE SET sha256 = excluded.sha256,
+		file_id = excluded.file_id, forwarded_at = excluded.forwarded_at`, date, source, sha, fileID, s.Now().Unix())
+	return err
 }

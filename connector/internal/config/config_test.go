@@ -68,3 +68,25 @@ func TestUnknownKeysAndMissingKeysAreErrors(t *testing.T) {
 		t.Fatal("a bad bank ID")
 	}
 }
+
+func TestReconciliationIsOffUntilTheBankNamesItsBIC(t *testing.T) {
+	c, err := Load(write(t, sandbox))
+	if err != nil || c.Reconciliation.Enabled() {
+		t.Fatalf("on without a BIC: %v", err)
+	}
+	c, err = Load(write(t, sandbox+"reconciliation: { bic: SBKAPS22, iburaq_dir: /var/spool/iburaq }\n"))
+	if err != nil || !c.Reconciliation.Enabled() || c.Reconciliation.DailyAt != "02:00" || c.Reconciliation.TimeZone != "UTC" {
+		t.Fatalf("%+v %v", c.Reconciliation, err)
+	}
+	for bad, want := range map[string]string{
+		"{ bic: sbka }":                                   "reconciliation.bic",
+		"{ bic: SBKAPS22, iburaq_dir: spool }":            "reconciliation.iburaq_dir",
+		"{ bic: SBKAPS22, daily_at: '25:00' }":            "reconciliation.daily_at",
+		"{ bic: SBKAPS22, time_zone: Mars/Olympus_Mons }": "reconciliation.time_zone",
+		"{ iburaq_dir: /var/spool/iburaq }":               "reconciliation.bic",
+	} {
+		if _, err := Load(write(t, sandbox+"reconciliation: "+bad+"\n")); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", bad, err, want)
+		}
+	}
+}

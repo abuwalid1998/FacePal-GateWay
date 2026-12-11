@@ -72,7 +72,28 @@ Then:
   - `POST /local/v1/results`: the orchestrator's final answer. It is queued on disk and delivered to FacePal until FacePal confirms.
   - `POST /local/v1/enrolments`, `POST /local/v1/devices/{id}/revocations` and `DELETE /local/v1/fpids/{id}`: forwarded to FacePal with the caller's `Idempotency-Key`.
   - A body naming face images, templates, embeddings, card numbers or card security codes is refused with `400 FORBIDDEN_FIELD`.
+  - `POST /local/v1/reconciliation-files` with `{"business_date", "source"}`: forward one day's reconciliation file now (see below).
 - **Management** (`listen.management`): `GET /healthz`, and `GET /readyz`, which reports the version and the count of pending results.
+
+## Reconciliation files
+
+FacePal reconciles each business date against two files from the bank (ADR-0035). Turn it on with
+`install --reconciliation-bic <BIC> --iburaq-dir <directory>`, or in `connector.yaml`:
+
+```yaml
+reconciliation:
+  bic: SBKAPS22                       # the bank's own BIC
+  iburaq_dir: /var/spool/iburaq       # where your file transfer leaves iburaq-recon-<date>.csv
+  daily_at: "02:00"                   # optional; forward yesterday's files from this time
+  time_zone: UTC                      # optional; FacePal's reconciliation day for your bank
+```
+
+- **iBURAQ's file** is sent as iBURAQ delivered it. FacePal keeps only the rows where your bank is the debtor.
+- **The bank's records** come from the orchestrator through the adapter (`adapter.Records`): the FacePal transfers the bank debited that date, as `end_to_end_id,amount,currency,status,booked_at`, status `BOOKED` or `REJECTED`. The `rest` adapter calls `GET /v1/reconciliation/records/{date}?bic=`.
+- Each day at `daily_at` the connector forwards yesterday's two files, unless FacePal already has them. A file that is not there yet is tried again every five minutes.
+- Files are copied into `data_dir/spool` (mode 0600) and sent to FacePal in 1 MiB parts over the same mutual TLS link as results; a lost part is sent again, never the whole file.
+- `POST /local/v1/reconciliation-files` forwards a file now and answers with FacePal's answer. FacePal refuses a bad line with `400 INVALID_FILE` and the line number, and a different file for a date it has already reconciled with `409 FILE_ALREADY_RECONCILED`.
+- The logs name the date, source, size and parts, never a row.
 
 ## Adapters
 
@@ -83,6 +104,9 @@ A bank-specific adapter must pass the shared contract tests in `connector/adapte
 ```go
 adaptertest.Run(t, adaptertest.Env{Adapter: myAdapter, ...})
 ```
+
+An adapter that also implements `adapter.Records` (the bank's records for reconciliation) is
+checked for that too: a credited payment must be listed as `BOOKED`.
 
 ## Logs
 

@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -101,6 +102,7 @@ type record struct {
 	notifyDone bool
 	refunded   int64   // on a credited payment: refunds sent or credited, minor units
 	refundOf   *record // on a refund: the payment it returns
+	bookedAt   time.Time
 }
 
 // Config of the bank simulator.
@@ -183,6 +185,7 @@ func (b *Bank) Routes() http.Handler {
 	api.HandleFunc("POST /v1/instructions/{id}/status-requests", b.statusRequest)
 	api.HandleFunc("POST /v1/instructions/{id}/cancellations", b.cancel)
 	api.HandleFunc("GET /v1/accounts/{iban}", b.getAccount)
+	api.HandleFunc("GET /v1/reconciliation/records/{date}", b.reconciliationRecords)
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", httpkit.RequireIdempotencyKey(api))
 	mux.HandleFunc("POST /iburaq/pacs.002", b.pacs002)
@@ -446,6 +449,7 @@ func (b *Bank) apply(rep iso20022.StatusReport) (Result, bool) {
 	}
 	debtor := b.accounts[rec.ins.DebtorIBAN]
 	delete(debtor.held, rec.ins.PaymentID)
+	rec.bookedAt = b.cfg.Now().UTC()
 	switch rep.Status {
 	case iso20022.StatusAccepted:
 		today := b.cfg.Now().UTC().Format("2006-01-02")
@@ -587,3 +591,43 @@ func (b *Bank) getAccount(w http.ResponseWriter, r *http.Request) {
 
 // Wait blocks until callbacks to FacePal are sent (tests).
 func (b *Bank) Wait() { b.wg.Wait() }
+
+// reconciliationRecords is the reference orchestrator's list of FacePal transfers a bank debited
+// on a UTC date, BOOKED or REJECTED (ADR-0035): what the connector forwards for reconciliation.
+// The simulator plays every bank, so the bank is named by its BIC. IDs, amounts and codes only.
+func (b *Bank) reconciliationRecords(w http.ResponseWriter, r *http.Request) {
+	date := r.PathValue("date")
+	bic := r.URL.Query().Get("bic")
+	if _, err := time.Parse("2006-01-02", date); err != nil || bic == "" {
+		httpkit.Problem(w, 400, "INVALID_REQUEST", "a YYYY-MM-DD date and ?bic= are required")
+		return
+	}
+	type row struct {
+		at   time.Time
+		line string
+	}
+	var rows []row
+	b.mu.Lock()
+	for e2e, rec := range b.byE2E {
+		if rec.bookedAt.IsZero() || rec.bookedAt.Format("2006-01-02") != date || len(rec.ins.DebtorIBAN) < 8 ||
+			b.bics[rec.ins.DebtorIBAN[4:8]] != bic {
+			continue
+		}
+		status := "BOOKED"
+		if rec.result.Status == Rejected {
+			status = "REJECTED"
+		}
+		amount := money.Money{Minor: rec.amount, Currency: rec.ins.Currency}
+		rows = append(rows, row{rec.bookedAt, fmt.Sprintf("%s,%s,%s,%s,%s", e2e, amount.String(), rec.ins.Currency, status,
+			rec.bookedAt.Format(time.RFC3339Nano))})
+	}
+	b.mu.Unlock()
+	sort.Slice(rows, func(i, j int) bool { return rows[i].at.Before(rows[j].at) })
+	w.Header().Set("Content-Type", "text/csv")
+	var out strings.Builder
+	out.WriteString("end_to_end_id,amount,currency,status,booked_at\n")
+	for _, r := range rows {
+		out.WriteString(r.line + "\n")
+	}
+	_, _ = io.WriteString(w, out.String())
+}

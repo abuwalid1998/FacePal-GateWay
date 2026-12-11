@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -116,6 +117,8 @@ func cmdInstall(args []string, out io.Writer) error {
 	fs.StringVar(&o.ListenInstructions, "listen-instructions", "", "mutual TLS address for FacePal's instructions (default :8443)")
 	fs.StringVar(&o.ListenLocal, "listen-local", "", "address on the bank's network (default 127.0.0.1:8080)")
 	fs.StringVar(&o.ListenManagement, "listen-management", "", "health address (default 127.0.0.1:9090)")
+	fs.StringVar(&o.ReconciliationBIC, "reconciliation-bic", "", "the bank's BIC: forward reconciliation files (ADR-0035)")
+	fs.StringVar(&o.IburaqDir, "iburaq-dir", "", "where the bank's file transfer leaves iBURAQ's reconciliation file")
 	fs.Var(&clients, "facepal-client", "accepted FacePal client certificate CN (repeatable)")
 	fs.StringVar(&o.Prefix, "prefix", "/", "install under this directory (packaging and tests)")
 	fs.BoolVar(&o.Force, "force", false, "replace an existing configuration")
@@ -231,12 +234,23 @@ func cmdRun(args []string) error {
 		Store: st, Adapter: rest.New(c.Orchestrator.URL, c.Orchestrator.CallbackURL),
 		Gateway: gateway, GatewayURL: strings.TrimRight(c.Gateway.URL, "/"), Log: log, Now: time.Now, FacePalClients: clients,
 	}
+	if r := c.Reconciliation; r.Enabled() {
+		// Validate checked the zone. Files are spooled inside data_dir, private to the connector.
+		zone, _ := time.LoadLocation(r.TimeZone)
+		spool := filepath.Join(c.DataDir, "spool")
+		if err := os.MkdirAll(spool, 0o700); err != nil {
+			return err
+		}
+		s.Recon = server.ReconSettings{BIC: r.BIC, IburaqDir: r.IburaqDir, DailyAt: r.DailyAt, Zone: zone, SpoolDir: spool}
+	}
 	ins := &http.Server{Addr: c.Listen.Instructions, Handler: s.InstructionRoutes(), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, ClientAuth: tls.RequireAndVerifyClientCert,
 			ClientCAs: facepalCAs, MinVersion: tls.VersionTLS12}}
+	// Forwarding a day's reconciliation file now (ADR-0035) answers when FacePal has it: minutes for
+	// a big day, so the local listener allows a long answer.
 	local := &http.Server{Addr: c.Listen.Local, Handler: s.LocalRoutes(), ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second}
+		ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Minute}
 	mgmtMux := http.NewServeMux()
 	mgmtMux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mgmtMux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {

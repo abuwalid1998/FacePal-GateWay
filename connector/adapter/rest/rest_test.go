@@ -82,6 +82,7 @@ func TestTheRESTAdapterPassesTheContractAgainstTheBankSimulator(t *testing.T) {
 		Payer:   payer, Poor: poor,
 		Amount: "12.50", PoorAmount: poorAmount.FloatString(2), Currency: "ILS",
 		CreditorIBAN: creditor.IBAN, CreditorBIC: bic[creditor.Bank], CreditorName: creditor.Name,
+		PayerBIC: bic[payerBank],
 	})
 }
 

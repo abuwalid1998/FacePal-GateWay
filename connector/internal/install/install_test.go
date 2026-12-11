@@ -140,3 +140,20 @@ func TestBadBankIDsAreRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestAnInstallCanTurnOnReconciliation(t *testing.T) {
+	o := sandbox(t)
+	o.ReconciliationBIC, o.IburaqDir = "SBKAPS22", "/var/spool/iburaq"
+	p, err := Run(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := config.Load(p.Config)
+	if err != nil || !c.Reconciliation.Enabled() || c.Reconciliation.IburaqDir != "/var/spool/iburaq" || c.Reconciliation.DailyAt != "02:00" {
+		t.Fatalf("%+v %v", c.Reconciliation, err)
+	}
+	o.Force, o.ReconciliationBIC = true, "not a bic"
+	if _, err := Run(o); err == nil || !strings.Contains(err.Error(), "reconciliation.bic") {
+		t.Fatalf("a bad BIC: %v", err)
+	}
+}

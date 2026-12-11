@@ -13,7 +13,8 @@ info:
       payment orchestrator.
     - local: the bank's network. The orchestrator reports results; the bank app's back end
       forwards enrolments, revocations and switch-offs, which the connector sends to FacePal's
-      payment-v1 API over mutual TLS with the bank's HSM-held key.
+      payment-v1 API over mutual TLS with the bank's HSM-held key. Reconciliation files
+      (ADR-0035) go to FacePal once a day by themselves, or now on request.
     - management: health.
 
     Every write carries an Idempotency-Key. Money is a decimal string. There is no field for face
@@ -93,6 +94,49 @@ paths:
       responses:
         '202': { description: Queued for FacePal }
         '400': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+
+  /local/v1/reconciliation-files:
+    post:
+      tags: [Local]
+      operationId: forwardReconciliationFile
+      summary: Forward a business date's reconciliation file to FacePal now
+      description: |
+        The connector forwards yesterday's files by itself every day at `reconciliation.daily_at`
+        (ADR-0035); this sends one now, for example after the file transfer was late. `iburaq` is
+        `iburaq-recon-<date>.csv` from `reconciliation.iburaq_dir`; `bank` is the orchestrator's
+        list of the FacePal transfers the bank debited that date (the adapter's records). The
+        file is sent to payment-v1 in parts and the answer is FacePal's, once it has loaded the
+        file; FacePal's refusals (for example INVALID_FILE with the line, or
+        FILE_ALREADY_RECONCILED) are passed on as they are. Sending the same file again is a
+        repeat. Needs `reconciliation.bic` in connector.yaml.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [business_date, source]
+              properties:
+                business_date: { type: string, format: date }
+                source: { type: string, enum: [iburaq, bank] }
+      responses:
+        '200':
+          description: FacePal loaded the file (payment-v1 ReconciliationFile)
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
 
   /local/v1/enrolments:

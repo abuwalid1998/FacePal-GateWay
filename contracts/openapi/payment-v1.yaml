@@ -7,7 +7,7 @@ info:
     The payment path of FacePal (docs/design/solution-design.md sections 4.5, 4.8 to 4.10).
     Callers: POS terminals and merchant back ends (create, cancel, result, refund), the FacePal
     SDK inside the bank app (request details, approval), and bank connectors (enrolment,
-    revocation, switch-off, bank results).
+    revocation, switch-off, bank results, reconciliation files).
 
     Conventions: OAuth 2.0 client credentials over mutual TLS; every token is bound to one bank
     tenant; every POST, PUT and PATCH carries an `Idempotency-Key` and a repeat within 24 hours
@@ -37,6 +37,8 @@ tags:
     description: Money returned to the customer after a credit.
   - name: Bank results
     description: A bank's final answer for a transfer FacePal instructed, sent by its connector.
+  - name: Reconciliation
+    description: The iBURAQ file and the bank's records for a business date, uploaded in parts by the bank's connector (ADR-0035).
   - name: Enrolment
     description: Customer setup and devices, forwarded by the customer's bank.
   - name: Cards
@@ -257,6 +259,98 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/reconciliation-files:
+    post:
+      tags: [Reconciliation]
+      operationId: createReconciliationFile
+      summary: Announce a reconciliation file before sending its parts
+      description: |
+        Sent by the bank's connector (ADR-0035) with the size and SHA-256 of the whole file. The
+        answer gives the file ID, the part size and the number of parts. The file is the bank's
+        own: the caller's bank. A repeat with the same Idempotency-Key and body returns the
+        same file. An upload not completed within 24 hours expires.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateReconciliationFile' }
+      responses:
+        '201':
+          description: Ready for the parts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReconciliationFile' }
+        '200':
+          description: A repeat of an earlier creation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReconciliationFile' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+
+  /v1/reconciliation-files/{fileId}/parts/{partNumber}:
+    put:
+      tags: [Reconciliation]
+      operationId: uploadReconciliationFilePart
+      summary: Send one part of a reconciliation file
+      description: |
+        Every part is `part_size` bytes except the last. The same bytes again change nothing;
+        other bytes for a part already received are refused with PART_CONFLICT.
+      parameters:
+        - $ref: '#/components/parameters/ReconciliationFileId'
+        - name: partNumber
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 512 }
+        - name: Content-Digest
+          in: header
+          required: true
+          description: RFC 9530 digest of the part, `sha-256=:<base64>:`.
+          schema: { type: string, pattern: '^sha-256=:[A-Za-z0-9+/]{43}=:$' }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary, maxLength: 1048576 }
+      responses:
+        '204': { description: Taken }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+
+  /v1/reconciliation-files/{fileId}/completion:
+    post:
+      tags: [Reconciliation]
+      operationId: completeReconciliationFile
+      summary: Join the parts and load the file
+      description: |
+        FacePal joins the parts, checks the size and SHA-256 given at creation, and loads the
+        file strictly: a bad line refuses the whole file (INVALID_FILE names the line). The
+        same bytes as a file already loaded for that date are a repeat; a different file for a
+        date already reconciled is refused (FILE_ALREADY_RECONCILED). Reconciliation of the
+        date starts once both files are in.
+      parameters:
+        - $ref: '#/components/parameters/ReconciliationFileId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: Loaded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReconciliationFile' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
 
   /v1/enrolments:
     post:
@@ -488,6 +582,11 @@ components:
       in: path
       required: true
       schema: { type: string, pattern: '^fp_[0-9A-HJKMNP-TV-Z]{26}$' }
+    ReconciliationFileId:
+      name: fileId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^rcf_[0-9A-HJKMNP-TV-Z]{26}$' }
     PaymentId:
       name: paymentId
       in: path
@@ -712,6 +811,40 @@ components:
           type: string
           description: ISO 20022 status reason for a rejection, e.g. AC04 (closed account).
           pattern: '^[A-Za-z0-9_]{1,35}$'
+
+    CreateReconciliationFile:
+      type: object
+      additionalProperties: false
+      required: [business_date, source, size, sha256]
+      properties:
+        business_date: { type: string, format: date, description: 'The business date in FacePal''s reconciliation time zone.' }
+        source:
+          type: string
+          description: iburaq (iBURAQ's file as delivered) or bank (the bank's own records).
+          enum: [iburaq, bank]
+        size: { type: integer, minimum: 1, maximum: 536870912, description: Bytes in the whole file. }
+        sha256: { type: string, pattern: '^[0-9a-f]{64}$', description: SHA-256 of the whole file, lower-case hex. }
+
+    ReconciliationFile:
+      type: object
+      additionalProperties: false
+      required: [file_id, business_date, source, size, sha256, part_size, parts, status, expires_at]
+      properties:
+        file_id: { type: string, pattern: '^rcf_[0-9A-HJKMNP-TV-Z]{26}$' }
+        business_date: { type: string, format: date }
+        source: { type: string, enum: [iburaq, bank] }
+        size: { type: integer, minimum: 1 }
+        sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        part_size: { type: integer, description: 'Bytes per part (1048576), the last part shorter.' }
+        parts: { type: integer, minimum: 1, maximum: 512 }
+        received_parts: { type: integer, minimum: 0 }
+        status:
+          type: string
+          description: UPLOADING until completion, then LOADED.
+          enum: [UPLOADING, LOADED]
+        rows: { type: integer, minimum: 0, description: Data lines in the file (once LOADED). }
+        kept: { type: integer, minimum: 0, description: 'Lines kept for matching: FacePal transfers of this bank (once LOADED).' }
+        expires_at: { $ref: '#/components/schemas/Timestamp' }
 
     PublicJwk:
       type: object

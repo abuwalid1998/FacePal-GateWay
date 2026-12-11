@@ -200,6 +200,9 @@ func TestRefusals(t *testing.T) {
 		{"approval with a bank token", call{"payment-v1", "POST", "/v1/payment-requests/rq_01JF8Q2K9D4X7M5N3P2R6S8T0A/approval", h.bearer(map[string]any{"azp": "sbka-connector"})}, 403, "OPERATION_NOT_ALLOWED"},
 		{"bank result with a bank token", call{"payment-v1", "POST", "/v1/bank-results", h.bearer(map[string]any{"azp": "sbka-connector"})}, 403, "OPERATION_NOT_ALLOWED"},
 		{"bank result from a phone", call{"payment-v1", "POST", "/v1/bank-results", map[string]string{"X-FacePal-App-Attestation": "stub.sbka.device1"}}, 403, "OPERATION_NOT_ALLOWED"},
+		{"reconciliation file with a bank token", call{"payment-v1", "POST", "/v1/reconciliation-files", h.bearer(map[string]any{"azp": "sbka-connector"})}, 403, "OPERATION_NOT_ALLOWED"},
+		{"reconciliation part with a bank token", call{"payment-v1", "PUT", "/v1/reconciliation-files/rcf_01JF8Q2K9D4X7M5N3P2R6S8T0A/parts/1", h.bearer(map[string]any{"azp": "sbka-connector"})}, 403, "OPERATION_NOT_ALLOWED"},
+		{"reconciliation completion from a phone", call{"payment-v1", "POST", "/v1/reconciliation-files/rcf_01JF8Q2K9D4X7M5N3P2R6S8T0A/completion", map[string]string{"X-FacePal-App-Attestation": "stub.sbka.device1"}}, 403, "OPERATION_NOT_ALLOWED"},
 		{"merchant on the bank API", call{"payment-v1", "GET", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0A", h.bearer(map[string]any{"azp": "mer.sbka.mer_001"})}, 403, "OPERATION_NOT_ALLOWED"},
 		{"merchant on the dashboard API", call{"gateway-v1", "GET", "/v1/payments?status=SENT", h.bearer(map[string]any{"azp": "mer.sbka.mer_001"})}, 403, "OPERATION_NOT_ALLOWED"},
 		{"dashboard on the merchant API", call{"merchant-v1", "POST", "/v1/payment-requests", h.bearer(nil)}, 403, "OPERATION_NOT_ALLOWED"},
@@ -250,6 +253,9 @@ func TestEachTenantLandsInItsCell(t *testing.T) {
 		{"dashboard of bank C", call{"gateway-v1", "GET", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0A", h.bearer(map[string]any{"azp": "sbkc-dashboard"})}, "cell-02", "sbkc", "oauth", "", "sbkc-dashboard"},
 		{"bank connector over mTLS", call{"payment-v1", "POST", "/v1/payment-requests", map[string]string{"X-Forwarded-Client-Cert": `By=spiffe://x;Hash=ab;Subject="CN=connector.sbka.sandbox.facepal.test"`}}, "cell-01", "sbka", "mtls", "createPaymentRequest", "CN=connector.sbka.sandbox.facepal.test"},
 		{"connector reports a bank result", call{"payment-v1", "POST", "/v1/bank-results", map[string]string{"Idempotency-Key": "res-1", "X-Forwarded-Client-Cert": `By=spiffe://x;Hash=ab;Subject="CN=connector.sbka.sandbox.facepal.test"`}}, "cell-01", "sbka", "mtls", "submitBankResult", "CN=connector.sbka.sandbox.facepal.test"},
+		{"connector announces a reconciliation file", call{"payment-v1", "POST", "/v1/reconciliation-files", map[string]string{"Idempotency-Key": "rcf-1", "X-Forwarded-Client-Cert": `Hash=ab;Subject="CN=connector.sbka.sandbox.facepal.test"`}}, "cell-01", "sbka", "mtls", "createReconciliationFile", "CN=connector.sbka.sandbox.facepal.test"},
+		{"connector sends a part", call{"payment-v1", "PUT", "/v1/reconciliation-files/rcf_01JF8Q2K9D4X7M5N3P2R6S8T0A/parts/3", map[string]string{"Idempotency-Key": "rcp-1", "X-Forwarded-Client-Cert": `Hash=ab;Subject="CN=connector.sbka.sandbox.facepal.test"`}}, "cell-01", "sbka", "mtls", "uploadReconciliationFilePart", "CN=connector.sbka.sandbox.facepal.test"},
+		{"connector completes the file", call{"payment-v1", "POST", "/v1/reconciliation-files/rcf_01JF8Q2K9D4X7M5N3P2R6S8T0A/completion", map[string]string{"Idempotency-Key": "rcc-1", "X-Forwarded-Client-Cert": `Hash=ab;Subject="CN=connector.sbka.sandbox.facepal.test"`}}, "cell-01", "sbka", "mtls", "completeReconciliationFile", "CN=connector.sbka.sandbox.facepal.test"},
 		{"merchant server", call{"merchant-v1", "POST", "/v1/payment-requests", h.bearer(map[string]any{"azp": "mer.sbka.mer_001"})}, "cell-01", "sbka", "merchant", "merchantCreatePaymentRequest", "mer.sbka.mer_001"},
 		{"merchant of bank C", call{"merchant-v1", "GET", "/v1/payment-requests/rq_01JF8Q2K9D4X7M5N3P2R6S8T0A/result", h.bearer(map[string]any{"azp": "mer.sbkc.mer_004"})}, "cell-02", "sbkc", "merchant", "", "mer.sbkc.mer_004"},
 		{"phone reads a request", call{"payment-v1", "GET", "/v1/payment-requests/rq_01JF8Q2K9D4X7M5N3P2R6S8T0A", map[string]string{"X-FacePal-App-Attestation": "stub.sbkc.device7"}}, "cell-02", "sbkc", "phone", "getPaymentRequest", "device7"},
@@ -369,7 +375,7 @@ func TestEveryContractOperationIsRouted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int{"payment-v1": 15, "merchant-v1": 5, "gateway-v1": 48}
+	want := map[string]int{"payment-v1": 18, "merchant-v1": 5, "gateway-v1": 48}
 	for api, n := range want {
 		if got := len(specs[api].Ops); got != n {
 			t.Fatalf("%s: %d operations, want %d", api, got, n)
