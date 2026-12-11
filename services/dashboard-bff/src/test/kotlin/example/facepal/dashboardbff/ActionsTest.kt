@@ -154,7 +154,7 @@ class ActionsTest : BffTest() {
             )
         signIn("u_sup_w2", "SUP").post("/api/actions/$id/approve").andExpect { status { isForbidden() } }
         signIn("u_sup_w3", "SUP", elevated = true).post("/api/actions/$id/approve").andExpect { jsonPath("$.status") { value("DONE") } }
-        assertEquals("""{"status":"WRITTEN_OFF","reason":"below threshold"}""", gateway.calls.single().body)
+        assertEquals("""{"fix":"write_off","reason":"below threshold"}""", gateway.calls.single().body, "applyExceptionFix (ADR-0028)")
     }
 
     @Test

@@ -71,9 +71,17 @@ object Catalog {
                     required = setOf("amount", "currency"),
                     body = { t, p, _ -> withNote(p, "payment_id" to t, "amount" to p["amount"], "currency" to p["currency"]) },
                 ),
-            "match_reconciliation" to exception("RESOLVED"),
-            "adjust_fee" to exception("RESOLVED"),
-            "write_off_exception" to exception("WRITTEN_OFF"),
+            "update_exception" to
+                Spec(
+                    "updateException",
+                    "PATCH",
+                    { t, _ -> "/exceptions/$t" },
+                    params = mapOf("owner" to { it is String && ID.matches(it) }, "status" to oneOf("IN_PROGRESS", "RESOLVED")),
+                    body = { _, p, reason -> exceptionUpdate(p, reason) },
+                ),
+            "match_reconciliation" to fix("match_reconciliation"),
+            "adjust_fee" to fix("adjust_fee"),
+            "write_off_exception" to fix("write_off"),
             "decide_hold" to
                 Spec(
                     "decideHold",
@@ -138,11 +146,15 @@ object Catalog {
                 ),
         )
 
-    private fun exception(status: String) = Spec(
-        "updateException",
-        "PATCH",
-        { t, _ -> "/exceptions/$t" },
-        body = { _, _, reason -> mapOf("status" to status, "reason" to reason) },
+    private fun exceptionUpdate(p: Map<String, Any?>, reason: String): Map<String, Any?> =
+        mapOf("owner" to p["owner"], "status" to p["status"], "reason" to reason).filterValues { it != null }
+
+    /** ADR-0028: fixes that can move money, and write-offs, go through applyExceptionFix with a checker. */
+    private fun fix(kind: String) = Spec(
+        "applyExceptionFix",
+        "POST",
+        { t, _ -> "/exceptions/$t/fixes" },
+        body = { _, _, reason -> mapOf("fix" to kind, "reason" to reason) },
     )
 
     /** Actions the dashboard runs itself rather than through the gateway (none yet in this part). */

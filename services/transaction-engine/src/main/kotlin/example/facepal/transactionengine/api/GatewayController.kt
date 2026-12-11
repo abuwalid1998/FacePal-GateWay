@@ -1,21 +1,31 @@
 package example.facepal.transactionengine.api
 
+import example.facepal.kit.ApiProblem
 import example.facepal.transactionengine.api.PaymentController.Companion.TENANT
+import example.facepal.transactionengine.exceptions.ExceptionFixRequest
+import example.facepal.transactionengine.exceptions.ExceptionUpdate
+import example.facepal.transactionengine.exceptions.Exceptions
+import example.facepal.transactionengine.exceptions.Signer
 import example.facepal.transactionengine.gateway.GatewayReads
+import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * gateway-v1 reads owned by the engine (ADR-0027), reached only through gateway-api, which has
- * checked that the caller is the bank's dashboard (ADR-0026). The bank is X-FacePal-Tenant.
+ * gateway-v1 operations owned by the engine (ADR-0027, ADR-0028), reached only through
+ * gateway-api, which has checked that the caller is the bank's dashboard and verified the acting
+ * user and checker (ADR-0026). The bank is X-FacePal-Tenant.
  */
 @RestController
 @RequestMapping("/internal/gateway/v1")
-class GatewayController(private val reads: GatewayReads) {
+class GatewayController(private val reads: GatewayReads, private val exceptions: Exceptions) {
     @GetMapping("/payments")
     fun searchPayments(
         @RequestHeader(TENANT) tenant: String,
@@ -62,4 +72,59 @@ class GatewayController(private val reads: GatewayReads) {
         @RequestParam(required = false) to: String?,
         @RequestParam(name = "time_zone", required = false, defaultValue = "Asia/Hebron") timeZone: String,
     ): Map<String, Any?> = reads.stats(tenant, period, from, to, timeZone)
+
+    @GetMapping("/exceptions")
+    fun listExceptions(
+        @RequestHeader(TENANT) tenant: String,
+        @RequestParam(required = false) status: String?,
+        @RequestParam(required = false) type: String?,
+        @RequestParam(name = "payment_id", required = false) paymentId: String?,
+        @RequestParam(required = false, defaultValue = "50") limit: Int,
+        @RequestParam(required = false) cursor: String?,
+    ): Map<String, Any?> = exceptions.list(tenant, csv(status), csv(type), paymentId, limit, cursor)
+
+    @PatchMapping("/exceptions/{id}")
+    fun updateException(
+        @RequestHeader(TENANT) tenant: String,
+        @PathVariable id: String,
+        @RequestHeader(name = "Idempotency-Key", required = false) key: String?,
+        @RequestHeader(name = ACTOR_SUB, required = false) actorSub: String?,
+        @RequestHeader(name = ACTOR_BASE, required = false) actorBase: String?,
+        @RequestBody body: ExceptionUpdate,
+    ): Map<String, Any?> = exceptions.update(tenant, id, body, actor(actorSub, actorBase), key(key))
+
+    @PostMapping("/exceptions/{id}/fixes")
+    fun applyExceptionFix(
+        @RequestHeader(TENANT) tenant: String,
+        @PathVariable id: String,
+        @RequestHeader(name = "Idempotency-Key", required = false) key: String?,
+        @RequestHeader(name = ACTOR_SUB, required = false) actorSub: String?,
+        @RequestHeader(name = ACTOR_BASE, required = false) actorBase: String?,
+        @RequestHeader(name = "X-FacePal-Checker-Sub", required = false) checkerSub: String?,
+        @RequestHeader(name = "X-FacePal-Checker-Base", required = false) checkerBase: String?,
+        @RequestBody body: ExceptionFixRequest,
+    ): Map<String, Any?> = exceptions.fix(
+        tenant,
+        id,
+        body,
+        actor(actorSub, actorBase),
+        checkerSub?.let {
+            Signer(it, checkerBase)
+        },
+        key(key),
+    )
+
+    private fun csv(v: String?): List<String> = v?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+
+    /** gateway-api sets these after verifying the signed header; without them nobody acted. */
+    private fun actor(sub: String?, base: String?): Signer =
+        sub?.let { Signer(it, base) } ?: throw ApiProblem(HttpStatus.FORBIDDEN, "ACTOR_REQUIRED", "a change needs an acting user")
+
+    private fun key(k: String?): String = k?.takeIf { it.length in 1..80 }
+        ?: throw ApiProblem(HttpStatus.BAD_REQUEST, "IDEMPOTENCY_KEY_REQUIRED", "every write takes an Idempotency-Key")
+
+    companion object {
+        private const val ACTOR_SUB = "X-FacePal-Actor-Sub"
+        private const val ACTOR_BASE = "X-FacePal-Actor-Base"
+    }
 }

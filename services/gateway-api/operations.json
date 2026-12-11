@@ -1,4 +1,17 @@
 {
+  "applyExceptionFix": {
+    "method": "POST",
+    "path": "/exceptions/{id}/fixes",
+    "actor": true,
+    "checker": true,
+    "makers": [
+      "OPS",
+      "SUP"
+    ],
+    "checkers": [
+      "SUP"
+    ]
+  },
   "blockCustomer": {
     "method": "POST",
     "path": "/customers/{fpid}/blocks",
@@ -329,12 +342,9 @@
     "method": "PATCH",
     "path": "/exceptions/{id}",
     "actor": true,
-    "checker": true,
+    "checker": false,
     "makers": [
       "OPS",
-      "SUP"
-    ],
-    "checkers": [
       "SUP"
     ]
   },

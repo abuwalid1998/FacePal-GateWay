@@ -16,6 +16,7 @@ import example.facepal.transactionengine.bank.BankInstruction
 import example.facepal.transactionengine.bank.BankUnavailable
 import example.facepal.transactionengine.bank.CardContext
 import example.facepal.transactionengine.bank.CardRail
+import example.facepal.transactionengine.exceptions.Exceptions
 import example.facepal.transactionengine.notify.MerchantNotifications
 import example.facepal.transactionengine.notify.PaymentFact
 import example.facepal.transactionengine.refunds.Refund
@@ -121,6 +122,7 @@ class Payments(
     private val clock: Clock,
     private val callbackUrl: String,
     private val notifications: MerchantNotifications,
+    private val exceptions: Exceptions,
     private val timings: EngineTimings = EngineTimings(),
     /** The card rail (the token service); payments from a linked card go there. */
     private val cards: CardRail? = null,
@@ -393,6 +395,7 @@ class Payments(
             iburaqEvent(done, "IBURAQ_ACCEPTED", statusCode = "ACSC", attempt = null)
         } else {
             iburaqEvent(done, "IBURAQ_REJECTED", statusCode = a.reasonCode ?: "RJCT", attempt = null)
+            raiseException(done, Exceptions.forReject(a.reasonCode))
         }
         log.info("payment settled payment_id={} status={} via={}", p.id, target, via)
     }
@@ -408,6 +411,12 @@ class Payments(
         val d = transition(p, State.DECLINED, next = null, reason = reason, clearRef = true)
         if (bankEvent) bankEvent(d, "BANK_REJECTED", reason)
         paymentEvent(d, "PAYMENT_DECLINED", "bank")
+        // ADR-0028: the bank never answered and confirmed the cancellation (EX-10), or it declined
+        // (EX-02 or EX-03). A step-up request is not a fault: the customer approves again.
+        when {
+            reason == "BANK_TIMEOUT" -> raiseException(d, "EX-10")
+            bankEvent && reason != "STEP_UP_REQUIRED" -> raiseException(d, Exceptions.forReject(reason))
+        }
     }
 
     // ---- State changes ---------------------------------------------------------------------
@@ -517,20 +526,21 @@ class Payments(
     /** Fully refunded: the last step of the payment (design 4.5, CREDITED or FINAL to REFUNDED). */
     internal fun refunded(p: Payment): Payment = transition(p, State.REFUNDED, next = null)
 
+    /** Kept in the exceptions queue (ADR-0028) and published, once per payment and type. */
     private fun raiseException(p: Payment, type: String) {
-        if (p.exceptionRaised && type == "EX-01") return
+        val id = exceptions.raise(p, type) ?: return
         jdbc.sql("UPDATE payments SET exception_raised = TRUE WHERE id = :id").param("id", p.id).update()
         event(
             "facepal.exception.v1",
             p,
             "EXCEPTION_RAISED",
             mapOf(
-                "exception_id" to Ids.new("ex", clock.instant()),
+                "exception_id" to id,
                 "exception_type" to type,
                 "exception_status" to "OPEN",
                 "owner" to null,
             ),
-            station = "iburaq",
+            station = if (type == "EX-01" || type == "EX-02") "iburaq" else "bank",
         )
     }
 

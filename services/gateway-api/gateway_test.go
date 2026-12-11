@@ -58,8 +58,8 @@ func TestTheTableMatchesTheBRD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ops) != 46 {
-		t.Fatalf("gateway-v1 has 46 operations, table has %d", len(ops))
+	if len(ops) != 47 {
+		t.Fatalf("gateway-v1 has 47 operations, table has %d", len(ops))
 	}
 	recall := ops["requestRecall"]
 	if !recall.Actor || !recall.Checker || strings.Join(recall.Makers, ",") != "FRA,OPS" || strings.Join(recall.Checkers, ",") != "FRM,SUP" {
@@ -68,8 +68,12 @@ func TestTheTableMatchesTheBRD(t *testing.T) {
 	if ops["getPaymentDetail"].Actor {
 		t.Fatal("reads carry no acting user")
 	}
-	if ex := ops["updateException"]; strings.Join(ex.Makers, ",") != "OPS,SUP" || strings.Join(ex.Checkers, ",") != "SUP" {
+	// ADR-0028: assigning and resolving needs no checker; fixes that can move money do.
+	if ex := ops["updateException"]; !ex.Actor || ex.Checker || strings.Join(ex.Makers, ",") != "OPS,SUP" {
 		t.Fatalf("updateException: %+v", ex)
+	}
+	if fix := ops["applyExceptionFix"]; !fix.Checker || strings.Join(fix.Makers, ",") != "OPS,SUP" || strings.Join(fix.Checkers, ",") != "SUP" {
+		t.Fatalf("applyExceptionFix: %+v", fix)
 	}
 }
 

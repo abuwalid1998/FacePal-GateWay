@@ -31,6 +31,9 @@ Reads (`reads/`, ADR-0027): `GET /api/stats`, `GET /api/payments`, `GET /api/pay
 `GET /api/payments/{id}/journey`. Each asks the policy first, passes an allow-listed query to
 gateway-v1 and rebuilds the answer from an allow-list of fields: customer identifiers masked for
 a masked view, `risk_band` only with `fraud_scores`. Unmasked views are audited (BR-10).
+`GET /api/exceptions` (RS-02, RS-03, ADR-0028) adds to each item the fixes its type allows
+that the user's roles may start (`allowed_actions`, asked of the policy); the fixes themselves
+are actions (`update_exception`, `match_reconciliation`, `adjust_fee`, `write_off_exception`).
 `GET /api/events` (LM-01) relays gateway-v1 `streamEvents` as unnamed SSE frames rebuilt from
 an allow-list (`reads/Events.kt`); it needs `journey.view`, and the browser reconnects with
 `Last-Event-ID` when the gateway ends a stream.

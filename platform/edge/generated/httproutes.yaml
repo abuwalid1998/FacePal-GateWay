@@ -21,6 +21,7 @@ spec:
         - { method: GET, path: { type: Exact, value: "/v1/events/stream" } }  # streamEvents
         - { method: GET, path: { type: Exact, value: "/v1/exceptions" } }  # listExceptions
         - { method: PATCH, path: { type: RegularExpression, value: "^/v1/exceptions/[A-Za-z0-9_.~-]+$" } }  # updateException
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/exceptions/[A-Za-z0-9_.~-]+/fixes$" } }  # applyExceptionFix
         - { method: GET, path: { type: Exact, value: "/v1/face-checks" } }  # listFaceChecks
         - { method: GET, path: { type: RegularExpression, value: "^/v1/face-checks/[A-Za-z0-9_.~-]+$" } }  # getFaceCheck
         - { method: POST, path: { type: RegularExpression, value: "^/v1/face-checks/[A-Za-z0-9_.~-]+/labels$" } }  # labelFaceCheck

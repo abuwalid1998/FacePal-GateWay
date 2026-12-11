@@ -14,6 +14,7 @@ import example.facepal.transactionengine.bank.ConnectorDirectory
 import example.facepal.transactionengine.bank.InstructionKey
 import example.facepal.transactionengine.bank.SimBankConnector
 import example.facepal.transactionengine.bank.TokenServiceRail
+import example.facepal.transactionengine.exceptions.Exceptions
 import example.facepal.transactionengine.notify.HttpMerchantEvents
 import example.facepal.transactionengine.notify.MerchantEvents
 import example.facepal.transactionengine.notify.MerchantNotifications
@@ -186,8 +187,24 @@ class Application {
         p: EngineProperties,
         timings: EngineTimings,
         notifications: MerchantNotifications,
+        exceptions: Exceptions,
         cards: CardRail,
-    ) = Payments(jdbc, tx, outbox, idempotency, bank, creditors, cipher, mapper, clock, p.callbackUrl, notifications, timings, cards)
+    ) = Payments(
+        jdbc,
+        tx,
+        outbox,
+        idempotency,
+        bank,
+        creditors,
+        cipher,
+        mapper,
+        clock,
+        p.callbackUrl,
+        notifications,
+        exceptions,
+        timings,
+        cards,
+    )
 
     @Bean
     @ConditionalOnMissingBean

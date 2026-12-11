@@ -10,3 +10,7 @@ searchPayments: { service: transaction-engine, prefix: /internal/gateway }
 getPaymentDetail: { service: transaction-engine, prefix: /internal/gateway }
 getPaymentJourney: { service: transaction-engine, prefix: /internal/gateway }
 getStats: { service: transaction-engine, prefix: /internal/gateway }
+# Stage U part 4 (ADR-0028): exceptions live in the transaction engine.
+listExceptions: { service: transaction-engine, prefix: /internal/gateway }
+updateException: { service: transaction-engine, prefix: /internal/gateway }
+applyExceptionFix: { service: transaction-engine, prefix: /internal/gateway }

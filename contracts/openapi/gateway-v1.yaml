@@ -507,11 +507,36 @@ paths:
       - Exceptions
       operationId: listExceptions
       summary: List exceptions
-      description: List exceptions. Used by the dashboard's Exceptions module (BRD).
+      description: List exceptions, the oldest due first (RS-02). Used by the dashboard's Exceptions module (BRD).
       parameters:
       - $ref: '#/components/parameters/Traceparent'
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/Cursor'
+      - name: status
+        in: query
+        required: false
+        description: Default OPEN, IN_PROGRESS and AWAITING_APPROVAL (ADR-0028).
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExceptionStatus'
+      - name: type
+        in: query
+        required: false
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExceptionType'
+      - name: payment_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 64
       responses:
         '200':
           description: A page
@@ -539,10 +564,53 @@ paths:
       tags:
       - Exceptions
       operationId: updateException
-      summary: Update owner, status or reason; closing as written off needs a checker
-      description: 'Update owner, status or reason; closing as written off needs a checker. Used by the dashboard''s
-        Exceptions module (BRD). Money-moving or control-weakening action: needs a maker (X-FacePal-Actor) and a
-        different checker (X-FacePal-Checker).'
+      summary: Assign an owner, start work or resolve with a reason
+      description: 'Assign an owner, start work or resolve with a reason (RS-08: a status change needs a reason).
+        Used by the dashboard''s Exceptions module (BRD). Needs a maker (X-FacePal-Actor). Writing off, and any
+        fix that can move money, is applyExceptionFix, which needs a checker (ADR-0028); WRITTEN_OFF here
+        answers 409 FIX_NEEDS_APPROVAL.'
+      parameters:
+      - $ref: '#/components/parameters/Traceparent'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/Actor'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExceptionUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExceptionItem'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /exceptions/{id}/fixes:
+    post:
+      tags:
+      - Exceptions
+      operationId: applyExceptionFix
+      summary: Apply a fix that can move money, or write the exception off
+      description: 'Apply a fix that can move money, or write the exception off (BRD "Approval (maker-checker)
+        rules", ADR-0028). Used by the dashboard''s Exceptions module (BRD). Money-moving or control-weakening
+        action: needs a maker (X-FacePal-Actor) and a different checker (X-FacePal-Checker). Only the fixes the
+        exception''s type allows are accepted (RS-03): 409 FIX_NOT_ALLOWED otherwise.'
       parameters:
       - $ref: '#/components/parameters/Traceparent'
       - name: id
@@ -558,10 +626,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ExceptionUpdate'
+              $ref: '#/components/schemas/ExceptionFix'
       responses:
         '200':
-          description: OK
+          description: The exception after the fix
           content:
             application/json:
               schema:
@@ -2081,30 +2149,13 @@ components:
         id:
           type: string
         type:
-          type: string
-          enum:
-          - EX-01
-          - EX-02
-          - EX-03
-          - EX-04
-          - EX-05
-          - EX-06
-          - EX-07
-          - EX-08
-          - EX-09
-          - EX-10
+          $ref: '#/components/schemas/ExceptionType'
         payment_id:
           type: string
         owner:
           type: string
         status:
-          type: string
-          enum:
-          - OPEN
-          - IN_PROGRESS
-          - AWAITING_APPROVAL
-          - RESOLVED
-          - WRITTEN_OFF
+          $ref: '#/components/schemas/ExceptionStatus'
         due_at:
           $ref: '#/components/schemas/Timestamp'
         fixes_applied:
@@ -2113,6 +2164,85 @@ components:
             type: string
         reason:
           type: string
+        raised_at:
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+        amount:
+          $ref: '#/components/schemas/Amount'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        payment_status:
+          $ref: '#/components/schemas/PaymentStatus'
+        payment_reason_code:
+          type: string
+          description: The bank's or iBURAQ's reason code for the payment, when it has one.
+        history:
+          type: array
+          description: RS-08, every change with its before and after status, reason and who made it.
+          items:
+            $ref: '#/components/schemas/ExceptionChange'
+    ExceptionType:
+      type: string
+      enum:
+      - EX-01
+      - EX-02
+      - EX-03
+      - EX-04
+      - EX-05
+      - EX-06
+      - EX-07
+      - EX-08
+      - EX-09
+      - EX-10
+    ExceptionStatus:
+      type: string
+      enum:
+      - OPEN
+      - IN_PROGRESS
+      - AWAITING_APPROVAL
+      - RESOLVED
+      - WRITTEN_OFF
+    ExceptionChange:
+      type: object
+      required:
+      - at
+      - after_status
+      properties:
+        at:
+          $ref: '#/components/schemas/Timestamp'
+        before_status:
+          $ref: '#/components/schemas/ExceptionStatus'
+        after_status:
+          $ref: '#/components/schemas/ExceptionStatus'
+        owner:
+          type: string
+        fix:
+          type: string
+        reason:
+          type: string
+        actor:
+          type: string
+          description: The acting user's ID at the bank, never a name.
+        checker:
+          type: string
+    ExceptionFix:
+      type: object
+      additionalProperties: false
+      required:
+      - fix
+      - reason
+      properties:
+        fix:
+          type: string
+          enum:
+          - match_reconciliation
+          - adjust_fee
+          - write_off
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
     ExceptionUpdate:
       type: object
       additionalProperties: false

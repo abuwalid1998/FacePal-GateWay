@@ -28,6 +28,9 @@ class ReadsController(private val reads: Reads, private val events: Events) {
     fun journey(request: HttpServletRequest, @PathVariable id: String): Map<String, Any?> =
         reads.journey(SessionInterceptor.session(request), id, query(request))
 
+    @GetMapping("/api/exceptions")
+    fun exceptions(request: HttpServletRequest): Map<String, Any?> = reads.exceptions(SessionInterceptor.session(request), query(request))
+
     /** LM-01: the live stream (Server-Sent Events); the browser reconnects with Last-Event-ID. */
     @GetMapping("/api/events")
     fun events(

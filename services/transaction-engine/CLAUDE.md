@@ -9,6 +9,11 @@ The dashboard's reads (ADR-0027) are `gateway/GatewayReads.kt` under `/internal/
 (`searchPayments`, `getPaymentDetail`, `getPaymentJourney`, `getStats`), reached only through
 gateway-api, for the payer's bank only. Read-only: the journey is derived from
 `payment_transitions`; never return the account reference.
+- Exceptions (ADR-0028, `exceptions/Exceptions.kt`): raised only through `Payments.raiseException`,
+  inside the payment's transaction, once per payment and type (EX-01, EX-02, EX-03, EX-10 so
+  far). gateway-v1 `listExceptions`, `updateException` (maker) and `applyExceptionFix` (maker
+  and checker, from `X-FacePal-Actor-*` and `X-FacePal-Checker-*`, which gateway-api sets after
+  verifying the signed headers). Every change is a row in `exception_changes` (RS-08).
 
 - Risk (stage S, ADR-0024): a hand-over carries the risk verdict. HOLD waits in HELD until the
   payer's bank decides (`POST /internal/v1/payments/{id}/hold-decisions`, release or decline)

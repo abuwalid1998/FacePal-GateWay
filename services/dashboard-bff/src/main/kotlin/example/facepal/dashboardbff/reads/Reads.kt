@@ -55,6 +55,26 @@ class Reads(
         return mapOf("items" to items(body).map { keep(it, JOURNEY) }, "next_cursor" to body["next_cursor"])
     }
 
+    /**
+     * RS-02, RS-03: the exceptions queue, each item with the fixes its type allows that this
+     * user's roles may start (asked of the policy, so a fix the policy refuses never shows).
+     */
+    fun exceptions(s: Session, query: Map<String, String?>): Map<String, Any?> {
+        allowed(s, "payment.inquiry")
+        val body = ask("/exceptions", pick(query, EXCEPTION_QUERY))
+        val user = customRoles.user(s)
+        val may = (FIXES.values.flatten() + EVERY_TYPE).toSet().associateWith { policy.act(user, it).allow }
+        return mapOf(
+            "items" to
+                items(body).map { row ->
+                    val history = (row["history"] as? List<*>).orEmpty().filterIsInstance<Map<String, Any?>>().map { keep(it, CHANGE) }
+                    val fixes = (FIXES[row["type"]].orEmpty() + EVERY_TYPE).filter { may[it] == true }
+                    keep(row, EXCEPTION) + mapOf("history" to history, "allowed_actions" to fixes)
+                },
+            "next_cursor" to body["next_cursor"],
+        )
+    }
+
     // ---- helpers -------------------------------------------------------------------------------
 
     private fun allowed(s: Session, permission: String): Decision {
@@ -97,6 +117,30 @@ class Reads(
             SUMMARY +
                 setOf("fee", "funding_source_type", "iburaq_reference", "terminal_id", "reason_code", "station", "risk_band", "updated_at")
         private val JOURNEY = setOf("id", "type", "occurred_at", "station", "duration_ms", "status")
+        private val EXCEPTION_QUERY = listOf("status", "type", "payment_id") + PAGE_QUERY
+        private val EXCEPTION =
+            setOf(
+                "id", "type", "payment_id", "owner", "status", "due_at", "raised_at", "updated_at", "fixes_applied", "reason", "amount",
+                "currency", "payment_status", "payment_reason_code",
+            )
+        private val CHANGE = setOf("at", "before_status", "after_status", "owner", "fix", "reason", "actor", "checker")
+
+        /** BRD "Exception types and allowed fixes" as dashboard actions (ADR-0028). */
+        val FIXES: Map<String, List<String>> =
+            mapOf(
+                "EX-01" to listOf("send_inquiry"),
+                "EX-02" to listOf("retry_technical_reject"),
+                "EX-04" to listOf("send_inquiry"),
+                "EX-05" to listOf("resend_merchant_webhook"),
+                "EX-06" to listOf("request_recall", "request_refund"),
+                "EX-07" to listOf("match_reconciliation"),
+                "EX-08" to listOf("request_recall", "request_refund"),
+                "EX-09" to listOf("adjust_fee"),
+                "EX-10" to listOf("retry_technical_reject"),
+            )
+
+        /** Any exception may be assigned, resolved with a reason, or written off. */
+        val EVERY_TYPE = listOf("update_exception", "write_off_exception")
         private val FRAUD = setOf("risk_band")
 
         /** Customer identifiers: masked unless the role may see customer data (BRD rule 4). */

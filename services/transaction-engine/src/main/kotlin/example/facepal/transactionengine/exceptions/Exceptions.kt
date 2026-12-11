@@ -1,0 +1,324 @@
+package example.facepal.transactionengine.exceptions
+
+import example.facepal.common.Ids
+import example.facepal.kit.ApiProblem
+import example.facepal.transactionengine.payments.Payment
+import org.springframework.http.HttpStatus
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Component
+import org.springframework.transaction.support.TransactionTemplate
+import java.sql.ResultSet
+import java.sql.Timestamp
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.util.Base64
+
+/** Who acts, as gateway-api verified them (ADR-0026): bank user IDs and standard roles. */
+data class Signer(val sub: String, val base: String?)
+
+data class ExceptionUpdate(val owner: String? = null, val status: String? = null, val reason: String? = null)
+
+data class ExceptionFixRequest(val fix: String? = null, val reason: String? = null)
+
+/**
+ * The exceptions queue (BRD "Problem resolution", ADR-0028). [raise] runs inside the payment's
+ * transaction; the rest serves gateway-v1 `listExceptions`, `updateException` and
+ * `applyExceptionFix` for the payer's bank.
+ */
+@Component
+class Exceptions(private val jdbc: JdbcClient, private val tx: TransactionTemplate, private val clock: Clock) {
+    companion object {
+        val TYPES = (1..10).map { "EX-%02d".format(it) }.toSet()
+        val STATUSES = setOf("OPEN", "IN_PROGRESS", "AWAITING_APPROVAL", "RESOLVED", "WRITTEN_OFF")
+        val ACTIVE = listOf("OPEN", "IN_PROGRESS", "AWAITING_APPROVAL")
+
+        /** ISO 20022 codes that mean "something broke", not "the customer cannot pay" (EX-02). */
+        val TECHNICAL = setOf("AB05", "AB06", "AB09", "FF01", "TM01", "NARR")
+
+        /** Resolve-within (BRD "Service levels"; ADR-0028 where the BRD gives none). */
+        private val DUE =
+            mapOf(
+                "EX-01" to Duration.ofHours(1),
+                "EX-02" to Duration.ofMinutes(30),
+                "EX-04" to Duration.ofHours(4),
+                "EX-07" to Duration.ofHours(24),
+                "EX-08" to Duration.ofDays(3),
+                "EX-10" to Duration.ofHours(1),
+            )
+        private val DEFAULT_DUE = Duration.ofHours(4)
+
+        /** RS-03: the fixes each type allows here; write-off for any. */
+        private val FIX_TYPES = mapOf("match_reconciliation" to setOf("EX-07"), "adjust_fee" to setOf("EX-09"), "write_off" to TYPES)
+
+        private val USER = Regex("^[A-Za-z0-9_.:@-]{1,80}$")
+        private val PAYMENT_ID = Regex("^[A-Za-z0-9_]{1,64}$")
+
+        fun dueAfter(type: String): Duration = DUE[type] ?: DEFAULT_DUE
+
+        /** A rejected or declined payment: EX-02 for a technical code, otherwise EX-03. */
+        fun forReject(reasonCode: String?): String = if (reasonCode in TECHNICAL) "EX-02" else "EX-03"
+
+        private fun bad(code: String, detail: String): Nothing = throw ApiProblem(HttpStatus.BAD_REQUEST, code, detail)
+
+        private fun conflict(code: String, detail: String): Nothing = throw ApiProblem(HttpStatus.CONFLICT, code, detail)
+    }
+
+    /** In the caller's transaction. The new exception's ID, or null if [p] already has one of [type]. */
+    fun raise(p: Payment, type: String): String? {
+        require(type in TYPES)
+        val now = clock.instant()
+        val id = Ids.new("ex", now)
+        val inserted =
+            jdbc
+                .sql(
+                    """
+                    INSERT INTO exceptions (id, tenant_id, payment_id, type, status, raised_at, due_at, updated_at)
+                    VALUES (:id, :tenant, :payment, :type, 'OPEN', :now, :due, :now)
+                    ON CONFLICT (payment_id, type) DO NOTHING
+                    """.trimIndent(),
+                ).param("id", id)
+                .param("tenant", p.tenantId)
+                .param("payment", p.id)
+                .param("type", type)
+                .param("now", Timestamp.from(now))
+                .param("due", Timestamp.from(now + dueAfter(type)))
+                .update()
+        if (inserted == 0) return null
+        change(id, now, null, "OPEN", owner = null, fix = null, reason = p.reasonCode, actor = null, checker = null, key = null)
+        return id
+    }
+
+    fun list(
+        tenant: String,
+        statuses: List<String>,
+        types: List<String>,
+        paymentId: String?,
+        limit: Int,
+        cursor: String?,
+    ): Map<String, Any?> {
+        if (statuses.any { it !in STATUSES }) bad("INVALID_REQUEST", "status")
+        if (types.any { it !in TYPES }) bad("INVALID_REQUEST", "type")
+        if (paymentId != null && !PAYMENT_ID.matches(paymentId)) bad("INVALID_REQUEST", "payment_id")
+        if (limit !in 1..200) bad("INVALID_REQUEST", "limit")
+        val after = cursor?.let { decode(it) }
+        val wanted = statuses.ifEmpty { ACTIVE }
+        var sql =
+            "SELECT e.*, p.amount, p.currency, p.status AS payment_status, p.reason_code AS payment_reason " +
+                "FROM exceptions e JOIN payments p ON p.id = e.payment_id WHERE e.tenant_id = :tenant AND e.status IN (:statuses)"
+        if (types.isNotEmpty()) sql += " AND e.type IN (:types)"
+        if (paymentId != null) sql += " AND e.payment_id = :payment"
+        if (after != null) sql += " AND (e.due_at, e.id) > (:afterDue, :afterId)"
+        sql += " ORDER BY e.due_at, e.id LIMIT :limit"
+        var q = jdbc.sql(sql).param("tenant", tenant).param("statuses", wanted).param("limit", limit + 1)
+        if (types.isNotEmpty()) q = q.param("types", types)
+        if (paymentId != null) q = q.param("payment", paymentId)
+        if (after != null) q = q.param("afterDue", Timestamp.from(after.first)).param("afterId", after.second)
+        val rows = q.query { rs, _ -> row(rs) }.list()
+        val page = rows.take(limit)
+        val history = history(page.map { it.id })
+        val next = if (rows.size > limit) page.last().let { encode(it.dueAt, it.id) } else null
+        return mapOf("items" to page.map { it.json(history[it.id].orEmpty()) }, "next_cursor" to next)
+    }
+
+    /** gateway-v1 updateException: owner, IN_PROGRESS or RESOLVED, by one person (ADR-0028). */
+    fun update(tenant: String, id: String, u: ExceptionUpdate, actor: Signer, key: String): Map<String, Any?> = tx.execute {
+        val e = lock(tenant, id)
+        if (replayed(e.id, key)) return@execute load(tenant, id)
+        if (u.status == "WRITTEN_OFF") conflict("FIX_NEEDS_APPROVAL", "writing off needs a checker: applyExceptionFix")
+        if (u.status != null && u.status !in setOf("IN_PROGRESS", "RESOLVED")) bad("INVALID_REQUEST", "status")
+        if (u.owner != null && !USER.matches(u.owner)) bad("INVALID_REQUEST", "owner")
+        if (u.reason != null && u.reason.length > 500) bad("INVALID_REQUEST", "reason")
+        if (u.owner == null && u.status == null) bad("INVALID_REQUEST", "nothing to change")
+        if (e.status == "RESOLVED" || e.status == "WRITTEN_OFF") conflict("EXCEPTION_CLOSED", "the exception is closed")
+        val status = u.status ?: e.status
+        if (status != e.status && u.reason.isNullOrBlank()) bad("REASON_REQUIRED", "a status change needs a reason (RS-08)")
+        save(e, status, u.owner ?: e.owner, u.reason?.takeIf { it.isNotBlank() } ?: e.reason, fix = null, actor, checker = null, key)
+        load(tenant, id)
+    }!!
+
+    /** gateway-v1 applyExceptionFix: a fix that can move money, or a write-off, maker and checker. */
+    fun fix(tenant: String, id: String, f: ExceptionFixRequest, actor: Signer, checker: Signer?, key: String): Map<String, Any?> =
+        tx.execute {
+            if (checker == null) throw ApiProblem(HttpStatus.FORBIDDEN, "CHECKER_REQUIRED", "this fix needs a second person")
+            if (checker.sub == actor.sub) throw ApiProblem(HttpStatus.FORBIDDEN, "SAME_PERSON", "the checker cannot be the maker (BR-09)")
+            val e = lock(tenant, id)
+            if (replayed(e.id, key)) return@execute load(tenant, id)
+            val allowed = FIX_TYPES[f.fix] ?: bad("INVALID_REQUEST", "fix")
+            if (f.reason.isNullOrBlank()) bad("REASON_REQUIRED", "a fix needs a reason (RS-08)")
+            if (f.reason.length > 500) bad("INVALID_REQUEST", "reason")
+            if (e.type !in allowed) conflict("FIX_NOT_ALLOWED", "${f.fix} does not fix ${e.type} (RS-03)")
+            if (f.fix == "write_off" && (actor.base != "SUP" || checker.base != "SUP")) {
+                throw ApiProblem(HttpStatus.FORBIDDEN, "ROLE_NOT_PERMITTED", "a write-off is made and checked by supervisors")
+            }
+            if (e.status == "RESOLVED" || e.status == "WRITTEN_OFF") conflict("EXCEPTION_CLOSED", "the exception is closed")
+            val status = if (f.fix == "write_off") "WRITTEN_OFF" else "RESOLVED"
+            save(e, status, e.owner, f.reason, f.fix, actor, checker, key)
+            load(tenant, id)
+        }!!
+
+    // ---- storage -----------------------------------------------------------------------------
+
+    private data class Row(
+        val id: String,
+        val type: String,
+        val paymentId: String,
+        val status: String,
+        val owner: String?,
+        val reason: String?,
+        val fixes: List<String>,
+        val raisedAt: Instant,
+        val dueAt: Instant,
+        val updatedAt: Instant,
+        val amount: String?,
+        val currency: String?,
+        val paymentStatus: String?,
+        val paymentReason: String?,
+    ) {
+        fun json(history: List<Map<String, Any?>>): Map<String, Any?> = linkedMapOf(
+            "id" to id,
+            "type" to type,
+            "payment_id" to paymentId,
+            "status" to status,
+            "owner" to owner,
+            "reason" to reason,
+            "due_at" to dueAt.toString(),
+            "raised_at" to raisedAt.toString(),
+            "updated_at" to updatedAt.toString(),
+            "fixes_applied" to fixes,
+            "amount" to amount,
+            "currency" to currency,
+            "payment_status" to paymentStatus,
+            "payment_reason_code" to paymentReason,
+            "history" to history,
+        ).filterValues { it != null }
+    }
+
+    private fun row(rs: ResultSet) = Row(
+        id = rs.getString("id"),
+        type = rs.getString("type"),
+        paymentId = rs.getString("payment_id"),
+        status = rs.getString("status"),
+        owner = rs.getString("owner"),
+        reason = rs.getString("reason"),
+        fixes = rs.getString("fixes_applied").split(",").filter { it.isNotEmpty() },
+        raisedAt = rs.getTimestamp("raised_at").toInstant(),
+        dueAt = rs.getTimestamp("due_at").toInstant(),
+        updatedAt = rs.getTimestamp("updated_at").toInstant(),
+        amount = rs.getString("amount"),
+        currency = rs.getString("currency"),
+        paymentStatus = rs.getString("payment_status"),
+        paymentReason = rs.getString("payment_reason"),
+    )
+
+    private fun lock(tenant: String, id: String): Row = jdbc
+        .sql(
+            "SELECT e.*, NULL AS amount, NULL AS currency, NULL AS payment_status, NULL AS payment_reason " +
+                "FROM exceptions e WHERE e.id = :id AND e.tenant_id = :tenant FOR UPDATE",
+        ).param("id", id)
+        .param("tenant", tenant)
+        .query { rs, _ -> row(rs) }
+        .optional()
+        .orElseThrow { ApiProblem(HttpStatus.NOT_FOUND, "EXCEPTION_NOT_FOUND", "no such exception") }
+
+    private fun load(tenant: String, id: String): Map<String, Any?> {
+        val r =
+            jdbc
+                .sql(
+                    "SELECT e.*, p.amount, p.currency, p.status AS payment_status, p.reason_code AS payment_reason " +
+                        "FROM exceptions e JOIN payments p ON p.id = e.payment_id WHERE e.id = :id AND e.tenant_id = :tenant",
+                ).param("id", id)
+                .param("tenant", tenant)
+                .query { rs, _ -> row(rs) }
+                .single()
+        return r.json(history(listOf(id))[id].orEmpty())
+    }
+
+    private fun replayed(exceptionId: String, key: String): Boolean = jdbc
+        .sql("SELECT COUNT(*) FROM exception_changes WHERE exception_id = :id AND idempotency_key = :key")
+        .param("id", exceptionId)
+        .param("key", key)
+        .query(Int::class.java)
+        .single() > 0
+
+    private fun save(e: Row, status: String, owner: String?, reason: String?, fix: String?, actor: Signer, checker: Signer?, key: String) {
+        val now = clock.instant()
+        val fixes = if (fix == null) e.fixes else e.fixes + fix
+        jdbc
+            .sql(
+                "UPDATE exceptions SET status = :status, owner = :owner, reason = :reason, fixes_applied = :fixes, " +
+                    "updated_at = :now WHERE id = :id",
+            ).param("status", status)
+            .param("owner", owner)
+            .param("reason", reason)
+            .param("fixes", fixes.joinToString(","))
+            .param("now", Timestamp.from(now))
+            .param("id", e.id)
+            .update()
+        change(e.id, now, e.status, status, owner, fix, reason, actor.sub, checker?.sub, key)
+    }
+
+    private fun change(
+        id: String,
+        at: Instant,
+        before: String?,
+        after: String,
+        owner: String?,
+        fix: String?,
+        reason: String?,
+        actor: String?,
+        checker: String?,
+        key: String?,
+    ) {
+        jdbc
+            .sql(
+                """
+                INSERT INTO exception_changes
+                    (id, exception_id, seq, at, before_status, after_status, owner, fix, reason, actor_sub, checker_sub, idempotency_key)
+                VALUES (:cid, :id, (SELECT COALESCE(MAX(seq), 0) + 1 FROM exception_changes WHERE exception_id = :id),
+                        :at, :before, :after, :owner, :fix, :reason, :actor, :checker, :key)
+                """.trimIndent(),
+            ).param("cid", Ids.new("exc", at))
+            .param("id", id)
+            .param("at", Timestamp.from(at))
+            .param("before", before, java.sql.Types.VARCHAR)
+            .param("after", after)
+            .param("owner", owner, java.sql.Types.VARCHAR)
+            .param("fix", fix, java.sql.Types.VARCHAR)
+            .param("reason", reason, java.sql.Types.VARCHAR)
+            .param("actor", actor, java.sql.Types.VARCHAR)
+            .param("checker", checker, java.sql.Types.VARCHAR)
+            .param("key", key, java.sql.Types.VARCHAR)
+            .update()
+    }
+
+    private fun history(ids: List<String>): Map<String, List<Map<String, Any?>>> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc
+            .sql("SELECT * FROM exception_changes WHERE exception_id IN (:ids) ORDER BY exception_id, seq")
+            .param("ids", ids)
+            .query { rs, _ ->
+                rs.getString("exception_id") to
+                    linkedMapOf<String, Any?>(
+                        "at" to rs.getTimestamp("at").toInstant().toString(),
+                        "before_status" to rs.getString("before_status"),
+                        "after_status" to rs.getString("after_status"),
+                        "owner" to rs.getString("owner"),
+                        "fix" to rs.getString("fix"),
+                        "reason" to rs.getString("reason"),
+                        "actor" to rs.getString("actor_sub"),
+                        "checker" to rs.getString("checker_sub"),
+                    ).filterValues { it != null }
+            }.list()
+            .groupBy({ it.first }, { it.second })
+    }
+
+    private fun encode(due: Instant, id: String): String =
+        Base64.getUrlEncoder().withoutPadding().encodeToString("${due.toEpochMilli()}|${due.nano % 1_000_000}|$id".toByteArray())
+
+    private fun decode(cursor: String): Pair<Instant, String> = runCatching {
+        val (ms, nanos, id) = String(Base64.getUrlDecoder().decode(cursor)).split("|", limit = 3)
+        require(PAYMENT_ID.matches(id))
+        Instant.ofEpochMilli(ms.toLong()).plusNanos(nanos.toLong()) to id
+    }.getOrElse { bad("INVALID_REQUEST", "cursor") }
+}

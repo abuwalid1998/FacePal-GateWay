@@ -263,7 +263,11 @@ class EngineTest(
         val id = start()
         drive(id)
         assertEquals("DECLINED", status(id))
-        assertEquals(listOf(setOf("PAYMENT_SUBMITTED_TO_BANK"), setOf("BANK_REJECTED", "PAYMENT_DECLINED")), eventsByTransaction(id))
+        // The decline and its EX-03 (ADR-0028) commit together.
+        assertEquals(
+            listOf(setOf("PAYMENT_SUBMITTED_TO_BANK"), setOf("BANK_REJECTED", "PAYMENT_DECLINED", "EXCEPTION_RAISED")),
+            eventsByTransaction(id),
+        )
         mvc.get("/v1/payments/$id") { header("X-FacePal-Tenant", "sbkb") }.andExpect {
             jsonPath("$.reason_code") { value("AM04") }
             jsonPath("$.pos_result") { value("DECLINED") }
