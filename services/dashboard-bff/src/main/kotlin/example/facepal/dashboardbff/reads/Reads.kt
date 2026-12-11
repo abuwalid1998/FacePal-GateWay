@@ -1,0 +1,124 @@
+package example.facepal.dashboardbff.reads
+
+import example.facepal.dashboardbff.actions.GatewayClient
+import example.facepal.dashboardbff.audit.AuditLog
+import example.facepal.dashboardbff.auth.Session
+import example.facepal.dashboardbff.policy.CustomRoles
+import example.facepal.dashboardbff.policy.Decision
+import example.facepal.dashboardbff.policy.Policy
+import example.facepal.kit.ApiProblem
+import org.springframework.http.HttpStatus
+import org.springframework.stereotype.Component
+
+/**
+ * The dashboard's reads (ADR-0026, ADR-0027). For each: the policy decides first (fail closed),
+ * the gateway is asked with an allow-listed query only, and the answer is rebuilt from an
+ * allow-list of fields, masked for the user's roles. A field the gateway adds never reaches the
+ * browser until it is named here.
+ */
+@Component
+class Reads(
+    private val policy: Policy,
+    private val customRoles: CustomRoles,
+    private val gateway: GatewayClient,
+    private val audit: AuditLog,
+) {
+    fun stats(s: Session, query: Map<String, String?>): Map<String, Any?> {
+        allowed(s, "overview.view")
+        val body = ask("/stats", pick(query, STATS_QUERY))
+        return keep(body, setOf("period", "totals", "series"))
+    }
+
+    fun search(s: Session, query: Map<String, String?>): Map<String, Any?> {
+        val d = allowed(s, "transactions.view")
+        val body = ask("/payments", pick(query, SEARCH_QUERY))
+        if (!d.masked) audit.append(s.tenant, s.userId, s.roles, "payments.search", "payments", "OK", unmasked = true)
+        return mapOf(
+            "items" to items(body).map { shape(it, SUMMARY, d) },
+            "next_cursor" to body["next_cursor"],
+            "masked" to d.masked,
+        )
+    }
+
+    fun detail(s: Session, id: String): Map<String, Any?> {
+        checkId(id)
+        val d = allowed(s, "transactions.view")
+        val body = ask("/payments/$id", emptyList())
+        audit.append(s.tenant, s.userId, s.roles, "payment.view", id, "OK", unmasked = !d.masked)
+        return shape(body, DETAIL, d) + ("masked" to d.masked)
+    }
+
+    fun journey(s: Session, id: String, query: Map<String, String?>): Map<String, Any?> {
+        checkId(id)
+        allowed(s, "journey.view")
+        val body = ask("/payments/$id/journey", pick(query, PAGE_QUERY))
+        return mapOf("items" to items(body).map { keep(it, JOURNEY) }, "next_cursor" to body["next_cursor"])
+    }
+
+    // ---- helpers -------------------------------------------------------------------------------
+
+    private fun allowed(s: Session, permission: String): Decision {
+        val d = policy.view(customRoles.user(s), permission)
+        if (!d.allow) {
+            val status = if (d.reason == "POLICY_UNAVAILABLE") HttpStatus.SERVICE_UNAVAILABLE else HttpStatus.FORBIDDEN
+            throw ApiProblem(status, d.reason ?: "NOT_PERMITTED", "Not permitted")
+        }
+        return d
+    }
+
+    private fun ask(path: String, query: List<Pair<String, String>>): Map<String, Any?> {
+        val r = gateway.read(path, query)
+        return when {
+            r.status != null && r.status in 200..299 -> r.body.orEmpty()
+            r.status == 404 -> throw ApiProblem(HttpStatus.NOT_FOUND, r.code ?: "NOT_FOUND", "not found")
+            r.status == 400 -> throw ApiProblem(HttpStatus.BAD_REQUEST, r.code ?: "INVALID_REQUEST", "the gateway refused the query")
+            r.status == 403 -> throw ApiProblem(HttpStatus.FORBIDDEN, "NOT_PERMITTED", "Not permitted")
+            else -> throw ApiProblem(HttpStatus.BAD_GATEWAY, "GATEWAY_UNAVAILABLE", "the gateway did not answer; try again")
+        }
+    }
+
+    private fun shape(row: Map<String, Any?>, fields: Set<String>, d: Decision): Map<String, Any?> {
+        val kept = keep(row, if (d.fraudScores) fields else fields - FRAUD)
+        if (!d.masked) return kept
+        return kept.mapValues { (k, v) -> if (k in MASKED && v is String) mask(v) else v }
+    }
+
+    companion object {
+        private val ID = Regex("^[a-z]{2,4}_[0-9A-Za-z]{1,40}$")
+        private val STATS_QUERY = listOf("period", "from", "to", "time_zone")
+        private val PAGE_QUERY = listOf("limit", "cursor")
+        private val SEARCH_QUERY = listOf("q", "status", "merchant_id", "amount_min", "amount_max", "from", "to") + PAGE_QUERY
+        private val SUMMARY =
+            setOf(
+                "id", "end_to_end_id", "status", "amount", "currency", "merchant_id", "channel", "customer_fpid", "masked_account",
+                "created_at",
+            )
+        private val DETAIL =
+            SUMMARY +
+                setOf("fee", "funding_source_type", "iburaq_reference", "terminal_id", "reason_code", "station", "risk_band", "updated_at")
+        private val JOURNEY = setOf("id", "type", "occurred_at", "station", "duration_ms", "status")
+        private val FRAUD = setOf("risk_band")
+
+        /** Customer identifiers: masked unless the role may see customer data (BRD rule 4). */
+        private val MASKED = setOf("customer_fpid")
+
+        fun mask(v: String): String {
+            if (v.length <= 6) return "…"
+            val prefix = v.substringBefore('_', "")
+            return (if (prefix.isEmpty()) "" else "${prefix}_") + "…" + v.takeLast(3)
+        }
+
+        fun checkId(id: String) {
+            if (!ID.matches(id)) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_ID", "not an ID")
+        }
+
+        fun pick(query: Map<String, String?>, allowed: List<String>): List<Pair<String, String>> =
+            allowed.mapNotNull { k -> query[k]?.takeIf { it.isNotBlank() && it.length <= 200 }?.let { k to it } }
+
+        fun keep(row: Map<String, Any?>, fields: Set<String>): Map<String, Any?> = row.filterKeys { it in fields }
+
+        @Suppress("UNCHECKED_CAST")
+        fun items(body: Map<String, Any?>): List<Map<String, Any?>> =
+            (body["items"] as? List<Any?>).orEmpty().filterIsInstance<Map<String, Any?>>()
+    }
+}

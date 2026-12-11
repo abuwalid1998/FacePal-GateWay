@@ -5,3 +5,8 @@
 # engine, fraud from the risk engine, customers from the FPID vault, merchants from the
 # merchant API, under /internal/gateway (prefix) with the same path as gateway-v1.
 resendMerchantWebhook: { service: notifications, prefix: "" }   # ADR-0018, served at /v1/...
+# Stage U part 3 (ADR-0027): the payer's bank's payments, from the transaction engine.
+searchPayments: { service: transaction-engine, prefix: /internal/gateway }
+getPaymentDetail: { service: transaction-engine, prefix: /internal/gateway }
+getPaymentJourney: { service: transaction-engine, prefix: /internal/gateway }
+getStats: { service: transaction-engine, prefix: /internal/gateway }

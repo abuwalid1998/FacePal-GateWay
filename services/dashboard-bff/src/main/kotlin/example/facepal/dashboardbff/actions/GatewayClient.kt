@@ -20,8 +20,14 @@ data class GatewayResult(val status: Int?, val code: String?) {
     val retryable get() = status == null || status >= 500 || status == 429
 }
 
+/** A read's answer: the status (null: no answer), the problem code, and the JSON object. */
+data class GatewayRead(val status: Int?, val code: String?, val body: Map<String, Any?>?)
+
 interface GatewayClient {
     fun send(call: GatewayCall, idempotencyKey: String, actor: String, checker: String?): GatewayResult
+
+    /** A gateway-v1 read: [path] under /v1 and an already allow-listed query. No acting user. */
+    fun read(path: String, query: List<Pair<String, String>>): GatewayRead
 }
 
 /**
@@ -62,6 +68,30 @@ class HttpGatewayClient(private val p: DashboardProperties.Gateway, private val 
                     ?.takeIf { CODE.matches(it) } ?: "HTTP_${response.statusCode()}"
             }
         return GatewayResult(response.statusCode(), code)
+    }
+
+    override fun read(path: String, query: List<Pair<String, String>>): GatewayRead {
+        val bearer = runCatching { bearer() }.getOrElse { return GatewayRead(null, "GATEWAY_TOKEN_UNAVAILABLE", null) }
+        val qs = query.joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, Charsets.UTF_8)}" }
+        val request =
+            HttpRequest
+                .newBuilder(URI.create(p.url.trimEnd('/') + path + if (qs.isEmpty()) "" else "?$qs"))
+                .timeout(p.timeout)
+                .header("Authorization", "Bearer $bearer")
+                .header("Accept", "application/json")
+                .GET()
+                .build()
+        val response =
+            try {
+                http.send(request, HttpResponse.BodyHandlers.ofString())
+            } catch (e: java.io.IOException) {
+                return GatewayRead(null, "GATEWAY_UNAVAILABLE", null)
+            }
+        if (response.statusCode() == 401) token = null
+        val json = runCatching { JSONObjectUtils.parse(response.body()) }.getOrNull()
+        if (response.statusCode() in 200..299) return GatewayRead(response.statusCode(), null, json ?: emptyMap())
+        val code = (json?.get("code") as? String)?.takeIf { CODE.matches(it) } ?: "HTTP_${response.statusCode()}"
+        return GatewayRead(response.statusCode(), code, null)
     }
 
     private fun bearer(): String {

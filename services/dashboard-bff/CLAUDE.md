@@ -27,6 +27,10 @@ API (the dashboard's own, not a contract: only `web/dashboard` calls it): `GET /
 `GET /auth/callback`, `POST /auth/logout`, `GET /api/me`, `POST /api/actions`,
 `GET /api/actions[?status=]`, `GET /api/actions/{id}`, `POST /api/actions/{id}/approve|reject|return|cancel`,
 `POST /api/actions/approve-bulk` (at most 50), `GET /api/audit/verify`.
+Reads (`reads/`, ADR-0027): `GET /api/stats`, `GET /api/payments`, `GET /api/payments/{id}`,
+`GET /api/payments/{id}/journey`. Each asks the policy first, passes an allow-listed query to
+gateway-v1 and rebuilds the answer from an allow-list of fields: customer identifiers masked for
+a masked view, `risk_band` only with `fraud_scores`. Unmasked views are audited (BR-10).
 
 Commands: `./gradlew :services:dashboard-bff:test` (needs PostgreSQL binaries, `vault` and
 `opa` on PATH or VAULT_BIN / OPA_BIN; CI sets FACEPAL_REQUIRE_OPA=1),

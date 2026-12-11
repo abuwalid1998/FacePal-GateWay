@@ -62,6 +62,30 @@ paths:
         module (BRD).
       parameters:
       - $ref: '#/components/parameters/Traceparent'
+      - name: period
+        in: query
+        required: false
+        description: OV-02. `custom` needs `from` and `to`. Buckets are minutes up to one hour, else hours.
+        schema:
+          type: string
+          enum:
+          - 15m
+          - 1h
+          - today
+          - yesterday
+          - 7d
+          - 30d
+          - custom
+          default: today
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      - name: time_zone
+        in: query
+        required: false
+        description: IANA time zone for `today` and `yesterday` (OV-02).
+        schema:
+          type: string
+          default: Asia/Hebron
       responses:
         '200':
           description: OK
@@ -84,6 +108,40 @@ paths:
       - $ref: '#/components/parameters/Traceparent'
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/Cursor'
+      - name: q
+        in: query
+        required: false
+        description: TX-01 single key, matched exactly. A FacePal payment ID, end-to-end ID or iBURAQ reference.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+      - name: status
+        in: query
+        required: false
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentStatus'
+      - name: merchant_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: amount_min
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Amount'
+      - name: amount_max
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Amount'
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
       responses:
         '200':
           description: A page
@@ -1624,6 +1682,20 @@ components:
       required: false
       schema:
         type: string
+    From:
+      name: from
+      in: query
+      required: false
+      description: Inclusive start, ISO 8601.
+      schema:
+        $ref: '#/components/schemas/Timestamp'
+    To:
+      name: to
+      in: query
+      required: false
+      description: Exclusive end, ISO 8601.
+      schema:
+        $ref: '#/components/schemas/Timestamp'
   responses:
     Problem:
       description: RFC 9457 problem details

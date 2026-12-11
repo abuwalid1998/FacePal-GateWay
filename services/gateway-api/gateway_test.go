@@ -313,6 +313,17 @@ func TestASignedHeaderCannotBeReplayed(t *testing.T) {
 	}
 }
 
+func TestASearchKeepsItsQuery(t *testing.T) {
+	r := newRig(t)
+	r.gw.Upstreams["searchPayments"] = Upstream{Service: "transaction-engine", Prefix: "/internal/gateway"}
+	if w := r.do(call{method: "GET", path: "/v1/payments?q=pay_1&status=SENT,UNKNOWN", op: "searchPayments"}); w.Code != 201 {
+		t.Fatalf("got %d %s", w.Code, w.Body)
+	}
+	if u := r.got[0].URL; u.Path != "/internal/gateway/v1/payments" || u.RawQuery != "q=pay_1&status=SENT,UNKNOWN" {
+		t.Fatalf("forwarded %s", u)
+	}
+}
+
 func TestReadsNeedOnlyTheDashboardClient(t *testing.T) {
 	r := newRig(t)
 	w := r.do(call{method: "GET", path: "/v1/payments/pay_1", op: "getPaymentDetail", extra: map[string]string{"Authorization": "Bearer leaked"}})

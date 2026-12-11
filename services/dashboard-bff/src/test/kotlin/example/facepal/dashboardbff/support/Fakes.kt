@@ -132,7 +132,7 @@ class FakeIdp(private val clientId: String, val clientSecret: String) {
 
 /** The FacePal Gateway as the BFF sees it: an OAuth token endpoint and recorded calls. */
 class FakeGateway {
-    data class Call(val method: String, val path: String, val headers: Map<String, String>, val body: String)
+    data class Call(val method: String, val path: String, val headers: Map<String, String>, val body: String, val query: String? = null)
 
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     val base = "http://127.0.0.1:${server.address.port}"
@@ -153,7 +153,7 @@ class FakeGateway {
         server.createContext("/v1") { ex ->
             val headers = ex.requestHeaders.entries.associate { it.key.lowercase() to it.value.first() }
             val path = ex.requestURI.path.removePrefix("/v1")
-            calls += Call(ex.requestMethod, path, headers, ex.requestBody.readAllBytes().decodeToString())
+            calls += Call(ex.requestMethod, path, headers, ex.requestBody.readAllBytes().decodeToString(), ex.requestURI.rawQuery)
             val answer = answers.entries.firstOrNull { path.endsWith(it.key) }?.value?.removeFirstOrNull() ?: (200 to "{}")
             if (headers["authorization"] !=
                 "Bearer gw-token"

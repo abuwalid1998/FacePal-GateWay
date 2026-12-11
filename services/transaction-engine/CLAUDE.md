@@ -5,6 +5,10 @@ through the state machine, to a defined end. `GET /v1/payments/{paymentId}` (pay
 bank), `POST /internal/v1/payments` (hand-off from payment requests), `POST /v1/bank-results`
 (payment-v1 `submitBankResult` from a bank's connector, only from the bank that was instructed)
 and `POST /internal/v1/bank-results` (the simulator's callback, `bank-mode: sim`).
+The dashboard's reads (ADR-0027) are `gateway/GatewayReads.kt` under `/internal/gateway/v1/`
+(`searchPayments`, `getPaymentDetail`, `getPaymentJourney`, `getStats`), reached only through
+gateway-api, for the payer's bank only. Read-only: the journey is derived from
+`payment_transitions`; never return the account reference.
 
 - Risk (stage S, ADR-0024): a hand-over carries the risk verdict. HOLD waits in HELD until the
   payer's bank decides (`POST /internal/v1/payments/{id}/hold-decisions`, release or decline)
