@@ -29,6 +29,7 @@ make pos           POS plug-in: core tests, Android lint, app, test terminal (ne
 make checkout      checkout.js: types, 30 KB and SRI check, unit and Chromium tests
 make facereader    FaceReader: evaluation harness, C++ core tests (also ASan/UBSan)
 make risk-ml       risk model: features, training, model server, rollout (Python)
+make load-risk     risk engine latency test with k6 (RATE=1000 is the stage gate)
 
 ## Always
 - Start from the stage card in docs/stages/ and the contracts in contracts/.

@@ -149,6 +149,16 @@ services:
     build: { context: ../.., dockerfile: sim/Dockerfile, args: { SIM: idplus } }
     ports: ["8093:8093"]
 
+  # ---- the risk model server (stage S, ADR-0023): the synthetic LightGBM baseline, trained
+  # at image build, behind the KServe V2 protocol. The risk engine runs as a service like the
+  # others (RISK_MODEL_URL=http://localhost:8101); in a cell KServe serves the registered model.
+  risk-model:
+    build: { context: ../../ml, dockerfile: risk/Dockerfile }
+    ports: ["8101:8080"]
+    healthcheck:
+      <<: *healthy
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/v2/health/ready')"]
+
   # Loads synthetic data. Not started by `up`; `make dev` runs it once the stack is healthy.
   seed:
     profiles: [seed]

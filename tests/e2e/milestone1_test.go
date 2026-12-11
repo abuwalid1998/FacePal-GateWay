@@ -72,6 +72,24 @@ type phone struct {
 	deviceID string
 	fpid     string
 	edge     *edgeClient // when set, the phone reaches FacePal through the edge with device proofs
+	// The customer and account token; empty is the milestone payer (cus_002).
+	customer, token string
+	// The deepfake score its scans report; zero is 0.02 (the e2e risk model reads it, stage S).
+	deepfake float64
+}
+
+func (p *phone) customerID() string {
+	if p.customer == "" {
+		return payerCustomer
+	}
+	return p.customer
+}
+
+func (p *phone) accountToken() string {
+	if p.token == "" {
+		return payerToken
+	}
+	return p.token
 }
 
 func newPhone(t *testing.T) *phone {
@@ -92,10 +110,14 @@ func (p *phone) x() string { return b64.EncodeToString(pad32(p.key.X)) }
 func (p *phone) y() string { return b64.EncodeToString(pad32(p.key.Y)) }
 
 // evidence is the liveness evidence record of one face scan: scores only, never a face.
-func evidence() string {
+func evidence() string { return evidenceWith(0.97, 0.02) }
+
+// evidenceWith is a scan with the given match and deepfake scores; a match below the bank's
+// 0.90 is a failed check.
+func evidenceWith(match, deepfake float64) string {
 	rec := map[string]any{
 		"check_id":         "fc_01JF8Q2K9D4X7M5N3P2R6S8T0D",
-		"scores":           map[string]any{"match": 0.97, "liveness": 0.99, "rppg": 0.81, "deepfake": 0.02},
+		"scores":           map[string]any{"match": match, "liveness": 0.99, "rppg": 0.81, "deepfake": deepfake},
 		"camera_integrity": "real",
 		"attestation":      "passed",
 		"model_version":    "facereader-0.1.0-mock",
@@ -109,7 +131,7 @@ func evidence() string {
 
 func (p *phone) enrol() {
 	body := map[string]any{
-		"customer_ref":    payerCustomer + "-" + p.keyID[:8],
+		"customer_ref":    p.customerID() + "-" + p.keyID[:8],
 		"idplus_verified": true,
 		"device": map[string]any{
 			"platform": "android", "model": "Pixel 9", "os_version": "15", "sdk_version": "1.0.0",
@@ -119,7 +141,7 @@ func (p *phone) enrol() {
 		},
 		"liveness_evidence": evidence(),
 		"consent":           map[string]any{"accepted_at": "2026-12-09T10:00:00Z", "wording_version": "consent-ar-en-1.0", "app_version": "5.12.0"},
-		"accounts":          []any{map[string]any{"type": "account_token", "reference": payerToken, "default": true}},
+		"accounts":          []any{map[string]any{"type": "account_token", "reference": p.accountToken(), "default": true}},
 		"limits":            map[string]any{"per_payment": "500.00", "per_day": "2000.00", "currency": "ILS"},
 	}
 	var out struct {
@@ -139,6 +161,12 @@ func (p *phone) enrol() {
 
 // approve reads the request as the phone does and sends the signed challenge.
 func (p *phone) approve(requestID string, wantStatus int) map[string]any {
+	return p.look(requestID, 0.97, wantStatus)
+}
+
+// look is one face check and approval with the given match score. It signs the request as it
+// is now: after a step-up (stage S) that is a new nonce and step_up: true.
+func (p *phone) look(requestID string, match float64, wantStatus int) map[string]any {
 	var rq struct {
 		ID       string `json:"id"`
 		TenantID string `json:"tenant_id"`
@@ -151,17 +179,25 @@ func (p *phone) approve(requestID string, wantStatus int) map[string]any {
 		Currency   string `json:"currency"`
 		Nonce      string `json:"nonce"`
 		IssuedAt   string `json:"issued_at"`
+		StepUp     bool   `json:"step_up_required"`
 	}
 	p.call("GET", "/v1/payment-requests/"+requestID, nil, 200, &rq)
-	ev := evidence()
+	deepfake := p.deepfake
+	if deepfake == 0 {
+		deepfake = 0.02
+	}
+	ev := evidenceWith(match, deepfake)
 	evRaw, _ := b64.DecodeString(ev)
 	evSum := sha256.Sum256(evRaw)
 	challenge := map[string]any{
 		"ver": 1, "request_id": rq.ID, "tenant_id": rq.TenantID, "amount": rq.Amount, "currency": rq.Currency,
 		"merchant_id": rq.Merchant.ID, "merchant_name": rq.Merchant.Name, "terminal_id": rq.TerminalID,
-		"source_account_ref": payerToken, "nonce": rq.Nonce, "issued_at": rq.IssuedAt,
+		"source_account_ref": p.accountToken(), "nonce": rq.Nonce, "issued_at": rq.IssuedAt,
 		"signed_at": time.Now().UTC().Format(time.RFC3339), "device_id": p.deviceID, "key_id": p.keyID,
 		"liveness_evidence_sha256": b64.EncodeToString(evSum[:]),
+	}
+	if rq.StepUp {
+		challenge["step_up"] = true
 	}
 	var out map[string]any
 	p.call("POST", "/v1/payment-requests/"+requestID+"/approval",

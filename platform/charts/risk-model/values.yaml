@@ -1,0 +1,21 @@
+# Argo CD renders this chart with platform/risk-models/models.yaml as a second values file, so
+# `live`, `canary` and `shadow` come from the reviewed rollout pull request (ADR-0023):
+#   live:   the version every payment is scored with;
+#   canary: the next version, taking `percent` of live traffic (KServe canaryTrafficPercent);
+#           the previous revision stays the stable one until `promote complete` or `rollback`;
+#   shadow: scored after each answer, logged only (risk engine RISK_SHADOW_MODEL_URL).
+live: null
+canary: null
+shadow: null
+
+namespace: ml
+image:
+  repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/risk-model
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # set by the release pipeline
+serviceAccountName: risk-model   # reads the model bucket only (IRSA)
+resources:
+  requests: { cpu: "1", memory: 1Gi }
+  limits: { cpu: "2", memory: 2Gi }
+# Each replica answers about 1,000 scores a second at p95 under 10 ms; two per cell at least.
+minReplicas: 2
+maxReplicas: 8

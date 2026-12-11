@@ -1,0 +1,4 @@
+# A rollout in the middle of a canary with the next version in shadow (chart rendering check).
+live: { version: lgbm-1111aaaa2222, registry_version: "1", sha256: "1111aaaa", storage_uri: s3://facepal-models/risk/1 }
+canary: { version: lgbm-3333bbbb4444, registry_version: "2", sha256: "3333bbbb", storage_uri: s3://facepal-models/risk/2, percent: 10 }
+shadow: { version: lgbm-5555cccc6666, registry_version: "3", sha256: "5555cccc", storage_uri: s3://facepal-models/risk/3 }

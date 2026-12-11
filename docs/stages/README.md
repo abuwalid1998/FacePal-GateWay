@@ -24,7 +24,7 @@ The full plan is in [docs/design/development-plan.md](../design/development-plan
 | [P](P.md) | Phone SDK | J, K | Built, awaiting review |
 | [Q](Q.md) | POS and checkout | M, P | Built, awaiting review |
 | [R](R.md) | FaceReader | B | Built, awaiting review |
-| [S](S.md) | Risk engine and ML | H, L | Not started |
+| [S](S.md) | Risk engine and ML | H, L | Built, awaiting review |
 | [T](T.md) | Card tokens | K, L | Not started |
 | [U](U.md) | Bank dashboard | L, N, S | Not started |
 | [V](V.md) | Reconciliation | I, L, U | Not started |

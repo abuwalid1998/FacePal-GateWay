@@ -82,6 +82,10 @@ facereader: ## FaceReader: evaluation harness tests, C++ core tests (also under 
 risk-ml: ## Risk model: features, synthetic data, LightGBM training, model server, rollout, Feast and pipeline
 	cd ml/risk && python3 -m pytest -q
 
+.PHONY: load-risk
+load-risk: ## Risk engine k6 latency test against local processes (RATE, DURATION; gate: p95 < 100 ms)
+	./tests/load/run-risk.sh
+
 .PHONY: sdk-ios
 sdk-ios: ## iOS SDK rules (FacePalCore) and the FaceReader package, on any platform with Swift 5.9+
 	swift test --package-path sdk/facereader-core

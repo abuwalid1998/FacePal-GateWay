@@ -1,0 +1,6 @@
+apiVersion: v2
+name: risk-model
+description: The risk models KServe serves (stage S, ADR-0023), rendered from platform/risk-models/models.yaml.
+type: application
+version: 0.1.0
+appVersion: "1"

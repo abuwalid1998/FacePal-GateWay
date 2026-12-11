@@ -37,3 +37,19 @@ spec:
   namespaceResourceBlacklist:
     - { group: "", kind: ResourceQuota }
     - { group: "", kind: LimitRange }
+---
+# The risk models (stage S): KServe InferenceServices in the ml namespace only, from this
+# repository only. Model files come from the model bucket, never from a chart.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: ml
+spec:
+  description: Risk models served by KServe
+  sourceRepos:
+    - https://github.com/abuwalid1998/FacePal-GateWay.git
+  destinations:
+    - { server: "*", namespace: ml }
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - { group: serving.kserve.io, kind: InferenceService }

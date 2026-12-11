@@ -12,3 +12,11 @@ kind: Namespace
 metadata:
   name: data
   labels: { facepal.io/zone: data }
+---
+# Risk models (stage S, ADR-0023): KServe InferenceServices and the Feast feature server, reached
+# only by each cell's risk engine (its NetworkPolicy egress to ml on 80 and 6566).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ml
+  labels: { facepal.io/zone: ml }

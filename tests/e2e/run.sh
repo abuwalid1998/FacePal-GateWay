@@ -44,6 +44,9 @@ need go "Go 1.24"
 need redis-server "apt install redis-server"
 need softhsm2-util "apt install softhsm2"
 need openssl "apt install openssl"
+# Stage S: the risk model server (Python). RISK_PYTHON is a Python with ml/risk/requirements.txt;
+# without it, a virtual environment is made under the work directory.
+need python3 "Python 3.11+"
 VAULT=${VAULT_BIN:-$(command -v vault || true)}
 [[ -x "$VAULT" ]] || { echo "missing: vault (set VAULT_BIN)"; exit 2; }
 PG_BIN=${PG_BIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1 || true)}
@@ -56,11 +59,20 @@ PG_PORT=55432 REDIS_PORT=56379 VAULT_PORT=58200
 BANK_PORT=8091 IBURAQ_PORT=8092 VAULT_SVC_PORT=8095 TRUST_PORT=8096 PR_PORT=8097 ENGINE_PORT=8098 MERCHANT_PORT=8099
 PUSH_PORT=8089 APNS_PORT=8443 NOTIFICATIONS_PORT=8094
 EDGE_PORT=8445 CELL_PORT=8446 ROUTER_PORT=8447
+RISK_PORT=8100 MODEL_PORT=8101
 CONN_A_PORT=18443 CONN_A_LOCAL=18080 CONN_A_MGMT=19080 CONN_B_PORT=18444 CONN_B_LOCAL=18081 CONN_B_MGMT=19081
 
 echo "== build"
 (cd "$ROOT" && ./gradlew -q :services:fpid-vault:bootJar :services:trust-engine:bootJar \
-  :services:payment-request:bootJar :services:transaction-engine:bootJar :services:merchant-api:bootJar)
+  :services:payment-request:bootJar :services:transaction-engine:bootJar :services:merchant-api:bootJar \
+  :services:risk-engine:bootJar)
+if [[ -z "${RISK_PYTHON:-}" ]]; then
+  python3 -m venv "$WORK/riskvenv" && "$WORK/riskvenv/bin/pip" install -q -r "$ROOT/ml/risk/requirements.txt"
+  RISK_PYTHON="$WORK/riskvenv/bin/python"
+fi
+# The fixed e2e model (tests/e2e/risk_model.py): its share follows the phone's deepfake score, so
+# the bands do not move with the hour as the synthetic baseline's do. Served by the real server.
+PYTHONPATH="$ROOT/ml/risk" "$RISK_PYTHON" "$ROOT/tests/e2e/risk_model.py" --out "$WORK/riskmodel" --version lgbm-e2e >"$WORK/log/risk-train.log" 2>&1
 (cd "$ROOT" && go build -o "$WORK/bin/bank" ./sim/bank/cmd/bank && go build -o "$WORK/bin/iburaq" ./sim/iburaq/cmd/iburaq \
   && go build -o "$WORK/bin/push" ./sim/push/cmd/push && go build -o "$WORK/bin/notifications" ./services/notifications \
   && go build -o "$WORK/bin/cell-router" ./services/cell-router && go build -o "$WORK/bin/edge" ./tests/e2e/edge \
@@ -86,7 +98,7 @@ $AS_PG mkdir -p "$WORK/pg"
 $AS_PG "$PG_BIN/initdb" -D "$WORK/pg" -U facepal --auth=trust -E UTF8 --no-sync >/dev/null
 $AS_PG "$PG_BIN/pg_ctl" -D "$WORK/pg" -w -l "$WORK/pg/log" start \
   -o "-p $PG_PORT -k $WORK/pg -c listen_addresses=127.0.0.1 -c fsync=off" >/dev/null
-for db in payment_request fpid_vault transaction_engine merchant_api notifications; do
+for db in payment_request fpid_vault transaction_engine merchant_api notifications risk_engine; do
   "$PG_BIN/psql" -q -h 127.0.0.1 -p $PG_PORT -U facepal -d postgres -c "CREATE DATABASE $db"
 done
 
@@ -170,6 +182,7 @@ FPID_VAULT_URL=http://127.0.0.1:$VAULT_SVC_PORT
 TRANSACTION_ENGINE_URL=http://127.0.0.1:$ENGINE_PORT
 PAYMENT_REQUEST_URL=http://127.0.0.1:$PR_PORT
 MERCHANT_API_URL=http://127.0.0.1:$MERCHANT_PORT
+RISK_ENGINE_URL=http://127.0.0.1:$RISK_PORT
 NOTIFICATIONS_URL=http://127.0.0.1:$NOTIFICATIONS_PORT
 REDIS_HOST=127.0.0.1
 REDIS_PORT=$REDIS_PORT
@@ -205,6 +218,12 @@ DATABASE_URL="postgres://127.0.0.1:$PG_PORT/notifications?sslmode=disable" DB_US
   PORT=$NOTIFICATIONS_PORT MANAGEMENT_PORT=9094 \
   "$WORK/bin/notifications" >"$WORK/log/notifications.log" 2>&1 &
 echo $! >"$WORK/run/notifications.pid"
+# Stage S: the risk model server and the risk engine (rules, Redis features, the model).
+(cd "$ROOT/ml/risk" && exec "$RISK_PYTHON" -m facepal_risk serve --model "$WORK/riskmodel" --port $MODEL_PORT) \
+  >"$WORK/log/risk-model.log" 2>&1 &
+echo $! >"$WORK/run/risk-model.pid"
+start risk-engine $RISK_PORT 9100 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/risk_engine \
+  RISK_MODEL_URL=http://127.0.0.1:$MODEL_PORT RISK_FEATURES_FILE="$ROOT/ml/features/features.yaml"
 start fpid-vault $VAULT_SVC_PORT 9095 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/fpid_vault ATTESTATION_ALLOW_SANDBOX=true
 start trust-engine $TRUST_PORT 9096
 start transaction-engine $ENGINE_PORT 9098 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/transaction_engine \
@@ -218,7 +237,8 @@ start payment-request $PR_PORT 9097 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/
 start merchant-api $MERCHANT_PORT 9099 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/merchant_api \
   SEED_MERCHANTS_FILE=$ROOT/sim/seed/data/merchants.yaml WEBHOOKS_ALLOW_LOCAL=true
 wait_http http://127.0.0.1:$BANK_PORT/v1/accounts/PS86SBKB000000000000000000002 bank-sim
-for m in 9095 9096 9097 9098 9099; do wait_http "http://127.0.0.1:$m/actuator/health/readiness" "service on $m"; done
+wait_http http://127.0.0.1:$MODEL_PORT/v2/health/ready risk-model
+for m in 9095 9096 9097 9098 9099 9100; do wait_http "http://127.0.0.1:$m/actuator/health/readiness" "service on $m"; done
 wait_http http://127.0.0.1:9089/readyz push-sim
 wait_http http://127.0.0.1:9094/readyz notifications
 
@@ -280,6 +300,7 @@ cd "$ROOT"
 PAYMENT_REQUEST_URL=http://127.0.0.1:$PR_PORT FPID_VAULT_URL=http://127.0.0.1:$VAULT_SVC_PORT \
   TRANSACTION_ENGINE_URL=http://127.0.0.1:$ENGINE_PORT BANK_URL=http://127.0.0.1:$BANK_PORT \
   MERCHANT_API_URL=http://127.0.0.1:$MERCHANT_PORT NOTIFICATIONS_URL=http://127.0.0.1:$NOTIFICATIONS_PORT \
+  RISK_ENGINE_URL=http://127.0.0.1:$RISK_PORT \
   PUSH_SIM_URL=http://127.0.0.1:$PUSH_PORT \
   E2E_RESTART_ENGINE="$WORK/run/restart-engine.sh" \
   E2E_TEST_TERMINAL="$E2E_TEST_TERMINAL" E2E_CHECKOUT_DIR="$E2E_CHECKOUT_DIR" \

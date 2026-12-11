@@ -39,6 +39,8 @@ probe schema-registry http://localhost:8081/subjects
 # Simulators answer on their API port (health is on an unpublished management port).
 probe bank-sim "http://localhost:8091/v1/accounts/PS35SBKA000000000000000000001" 
 probe iburaq-sim "http://localhost:8092/v1/reconciliation/2026-01-01"
+# The risk model server (stage S) and, when it runs, the risk engine's readiness (db and Redis).
+probe risk-model "http://localhost:8101/v2/health/ready"
 
 [ $red = 0 ] && echo "All green." || echo "Something is red: docker compose -f platform/local/docker-compose.yml logs <service>"
 exit $red

@@ -1,0 +1,36 @@
+# The risk models KServe serves on every site cluster, in the ml namespace that every cell's risk
+# engine reaches (stage S, ADR-0023). The chart reads
+# platform/risk-models/models.yaml, so a merged rollout pull request (shadow, canary, complete,
+# rollback; owned by the fraud and ML leads in CODEOWNERS) is the one approval, and Argo CD does
+# the rest. Shadow scoring and the canary split are visible in the risk engine's decision log.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: risk-models
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchExpressions:
+            - { key: facepal.io/site, operator: Exists }
+  template:
+    metadata:
+      name: "{{ .name }}-risk-model"
+      labels: { facepal.io/component: risk-model }
+    spec:
+      project: ml
+      source:
+        repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
+        targetRevision: main
+        path: platform/charts/risk-model
+        helm:
+          releaseName: risk-model
+          valueFiles: [values.yaml, ../../risk-models/models.yaml]
+      destination:
+        name: "{{ .name }}"
+        namespace: ml
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [ServerSideApply=true]   # the ml namespace is platform/security/network/namespaces.yaml

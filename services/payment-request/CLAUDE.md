@@ -9,9 +9,13 @@ Payment requests (design 4.8, ADR-0014): `createPaymentRequest`, `getPaymentRequ
   "Quick" format is confirmed.
 - The database is site-wide: a request made in the merchant bank's cell is read and approved
   from the payer bank's cell. The caller's bank comes from `X-FacePal-Tenant` (cell router).
-- Approvals go to the trust engine; the row stays locked meanwhile. Every write goes through
-  `IdempotentResponses`: state change, outbox events and the answer commit together, and a
-  repeat gets the first answer, refusals included.
+- Approvals go to the trust engine and then the risk engine (ADR-0024); the row stays locked
+  meanwhile. Low approves; Medium answers `STEP_UP_REQUIRED` and gives the request a new nonce
+  and `step_up_required`; High hands over to be held; Critical, a limit or a blocked device is
+  handed over as DECLINED. No risk answer is 503 `RISK_UNAVAILABLE`: never pay unscored.
+  Failed face checks on a proven device are reported to the risk engine (FF-08).
+- Every write goes through `IdempotentResponses`: state change, outbox events and the answer
+  commit together, and a repeat gets the first answer, refusals included.
 - `getSdkSettings` serves each bank's `sdk`/`face_check` tenant blocks as a JWS signed with the
   link key (ADR-0020); one signature per bank per hour.
 - No account reference, nonce, signature or face data in events or logs.

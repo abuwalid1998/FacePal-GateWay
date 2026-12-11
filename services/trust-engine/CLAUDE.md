@@ -14,6 +14,8 @@ Rules here:
 - A new challenge field needs a refusal case in `RefusalTest` (the test reads the schema).
 - Never log the JWS, the evidence, the nonce or the account reference.
 - Device keys are never cached: revocation must bite on the next approval.
+- A refusal names `device_id` only once the signature has proved the device (evidence checks),
+  so the risk engine can count failed face checks per device (FF-08, ADR-0024).
 - The nonce is claimed last, so a bad look does not burn the request; the same approval sent
   twice is not a replay (digest match).
 

@@ -73,6 +73,14 @@ request would therefore be refused as a replay.
   when the signature has already proved the device, which means evidence refusals (step 8).
   The payment request service reports these refusals to `recordFaceCheckFailure` (FF-08). This
   is best effort: the phone gets its answer even if the risk engine does not.
+- **End-to-end tests serve a fixed model.** Options: (a) the synthetic baseline, with scenarios
+  chosen for its scores; (b) a small LightGBM model, built at test time by
+  `tests/e2e/risk_model.py`, whose share follows only the deepfake score the test phone reports
+  (5, 20 or 60 points). We chose (b). The baseline's `night` feature moves the same payment by up
+  to 56 points, so (a) passes by day and fails by night, and no scenario keeps its band at both
+  hours. With (b) every band comes from the rules plus a known share, through the real model
+  server, the V2 call and the reasons. The baseline's quality is tested in `ml/risk`, and the
+  engine's scoring in its own tests.
 - **Contract (payment-v1, additive):**
   - `PayerPaymentRequest.step_up_required`;
   - the risk outcomes and a `503` on `submitApproval`.
@@ -85,7 +93,8 @@ request would therefore be refused as a replay.
   risk engine's p95 budget is 100 ms (k6 test in `tests/load/`), and its client timeout is
   500 ms.
 - The local stack and `make e2e` run the risk engine and the model server. The e2e needs
-  Python with `ml/risk/requirements.txt`.
+  Python with `ml/risk/requirements.txt`. Each risk case in the e2e uses its own seeded
+  customer, so FPID histories (velocity, 24-hour amounts) do not leak from one case to another.
 - The trust engine change is in a red zone (security lead). It adds a field to refusals that
   come after the signature check, and changes no check and no order.
 - The engine's payments table gains `risk_score`, `risk_band` and `risk_model_version` for the

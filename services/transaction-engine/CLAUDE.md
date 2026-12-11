@@ -6,6 +6,10 @@ bank), `POST /internal/v1/payments` (hand-off from payment requests), `POST /v1/
 (payment-v1 `submitBankResult` from a bank's connector, only from the bank that was instructed)
 and `POST /internal/v1/bank-results` (the simulator's callback, `bank-mode: sim`).
 
+- Risk (stage S, ADR-0024): a hand-over carries the risk verdict. HOLD waits in HELD until the
+  payer's bank decides (`POST /internal/v1/payments/{id}/hold-decisions`, release or decline)
+  or the hold runs out (HOLD_EXPIRED, at most 15 minutes); DECLINE is recorded as
+  CREATED -> DECLINED and the bank is never asked.
 - `state/Transitions.kt` is the single source of truth for states, transitions and timeouts.
   `TransitionsTest` checks it against the table in docs/design/solution-design.md 4.5, so a
   change to one without the other fails. Red zone: solution architect and security lead.

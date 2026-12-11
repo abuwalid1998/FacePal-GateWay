@@ -131,6 +131,8 @@ Every component, its folder and its stage are mapped in
 | ⚙️ | **Transaction engine**: the payment state machine | [`services/transaction-engine`](services/transaction-engine) | Kotlin · Spring |
 | 🏪 | **Merchant API**: requests, refunds, webhooks | [`services/merchant-api`](services/merchant-api) | Kotlin · Spring |
 | 🔔 | **Notifications**: push, webhooks, live updates | [`services/notifications`](services/notifications) | Kotlin · Spring |
+| 🚦 | **Risk engine**: rules, model, bands, holds, FF codes | [`services/risk-engine`](services/risk-engine) | Kotlin · Spring |
+| 📈 | **Risk model**: features, LightGBM, KServe, rollout | [`ml/risk`](ml/risk) · [`ml/features`](ml/features) | Python · KServe |
 | 🔌 | **Bank connector**: runs inside the bank | [`connector/`](connector) | Go |
 | 📱 | **Phone SDKs** and sample bank apps | [`sdk/android`](sdk/android) · [`sdk/ios`](sdk/ios) | Kotlin · Swift |
 | 👁 | **FaceReader**: on-device face, pulse and attack checks | [`sdk/facereader-core`](sdk/facereader-core) | C++17 · JNI · Swift |
@@ -171,6 +173,8 @@ make e2e          # milestone 1: a sandbox payment, end to end
 | `make pos` | POS plug-in: core tests, Android lint, app, test terminal |
 | `make checkout` | checkout.js: types, 30 KB and SRI check, unit and Chromium tests |
 | `make facereader` | FaceReader: evaluation harness, packaging, C++ core (also ASan/UBSan) |
+| `make risk-ml` | Risk model: features, training, model server, rollout (Python) |
+| `make load-risk` | Risk engine latency test with k6 (`RATE=1000` is the stage gate) |
 | `make new-service NAME=x LANG=kotlin\|go` | A new service from the template |
 | `make help` | Everything else |
 
@@ -197,7 +201,7 @@ flowchart LR
 | C | Contracts | 🟢 | P | Phone SDK | 🟢 |
 | D | Local dev stack | 🟢 | Q | POS and checkout | 🟢 |
 | E | Environment as code | 🟢 | R | FaceReader | 🟢 |
-| F | Security foundations | 🟢 | S | Risk engine and ML | ⚪ |
+| F | Security foundations | 🟢 | S | Risk engine and ML | 🟢 |
 | G | Edge and gateway | 🟢 | T | Card tokens | ⚪ |
 | H | Service template | 🟢 | U | Bank dashboard | ⚪ |
 | I | Simulators | 🟢 | V | Reconciliation | ⚪ |
