@@ -127,28 +127,30 @@ class TransitJwsSigner(
 /**
  * The signed headers the gateway reads (gateway-v1 `X-FacePal-Actor` and `X-FacePal-Checker`;
  * claims in ADR-0026). Both live 60 seconds and carry a unique `jti`, so the gateway can refuse
- * a replay. The checker header binds the approval to one action ID and the exact request body.
+ * a replay. The checker header binds the approval to one action ID and the exact request body. `base` is the standard role
+ * the acting role derives from (the role itself for the eleven standard roles).
  */
 class ActorHeaders(private val signer: Signer, private val tenant: String, private val clock: Clock) {
     private val random = SecureRandom()
 
-    fun actor(userId: String, role: String, operation: String): String =
-        signer.sign(ACTOR_TYPE, JSONObjectUtils.toJSONString(claims(userId, role, operation)))
+    fun actor(userId: String, role: String, base: String, operation: String): String =
+        signer.sign(ACTOR_TYPE, JSONObjectUtils.toJSONString(claims(userId, role, base, operation)))
 
-    fun checker(userId: String, role: String, operation: String, actionId: String, body: ByteArray): String = signer.sign(
+    fun checker(userId: String, role: String, base: String, operation: String, actionId: String, body: ByteArray): String = signer.sign(
         CHECKER_TYPE,
-        JSONObjectUtils.toJSONString(claims(userId, role, operation) + mapOf("action" to actionId, "req" to sha256(body))),
+        JSONObjectUtils.toJSONString(claims(userId, role, base, operation) + mapOf("action" to actionId, "req" to sha256(body))),
     )
 
     fun publicKeys() = signer.publicKeys()
 
-    private fun claims(userId: String, role: String, operation: String): Map<String, Any> {
+    private fun claims(userId: String, role: String, base: String, operation: String): Map<String, Any> {
         val now = clock.instant().epochSecond
         return linkedMapOf(
             "iss" to "dashboard:$tenant",
             "aud" to AUDIENCE,
             "sub" to userId,
             "role" to role,
+            "base" to base,
             "tenant" to tenant,
             "op" to operation,
             "iat" to now,

@@ -29,12 +29,14 @@ data class ActionView(
     val reason: String,
     val makerId: String,
     val makerRole: String,
+    val makerBase: String,
     val status: String,
     val checkers: List<String>,
     val movesMoney: Boolean,
     val expiresAt: Instant?,
     val checkerId: String?,
     val checkerRole: String?,
+    val checkerBase: String?,
     val decisionNote: String?,
     val resultStatus: Int?,
     val resultCode: String?,
@@ -88,14 +90,15 @@ class Actions(
             throw ApiProblem(HttpStatus.FORBIDDEN, d.reason ?: "NOT_PERMITTED", "your roles do not allow this action")
         }
         val now = clock.instant()
+        val makerRole = d.role ?: s.roles.first()
         val status = if (d.needsChecker) "PENDING" else "EXECUTING"
         tx.executeWithoutResult {
             jdbc
                 .sql(
                     """
-                    INSERT INTO actions (id, tenant_id, action, target, params, reason, maker_id, maker_role, checkers, moves_money,
+                    INSERT INTO actions (id, tenant_id, action, target, params, reason, maker_id, maker_role, maker_base, checkers, moves_money,
                                          status, expires_at, created_at, updated_at)
-                    VALUES (:id, :t, :a, :target, :params, :reason, :maker, :role, :checkers, :money, :status, :exp, :now, :now)
+                    VALUES (:id, :t, :a, :target, :params, :reason, :maker, :role, :base, :checkers, :money, :status, :exp, :now, :now)
                     ON CONFLICT (id) DO NOTHING
                     """.trimIndent(),
                 ).param("id", id)
@@ -105,7 +108,8 @@ class Actions(
                 .param("params", paramsJson)
                 .param("reason", req.reason)
                 .param("maker", s.userId)
-                .param("role", d.role ?: s.roles.first())
+                .param("role", makerRole)
+                .param("base", customRoles.baseOf(s.tenant, makerRole))
                 .param("checkers", d.checkers.joinToString(","))
                 .param("money", d.movesMoney)
                 .param("status", status)
@@ -129,17 +133,20 @@ class Actions(
             audit.append(s.tenant, s.userId, s.roles, "action.approve.denied", "${current.action}:$id", d.reason ?: "NOT_PERMITTED")
             throw ApiProblem(HttpStatus.FORBIDDEN, d.reason ?: "NOT_PERMITTED", "you may not approve this action")
         }
+        val checkerRole = d.role ?: s.roles.first()
         val moved =
             tx.execute {
                 val n =
                     jdbc
                         .sql(
                             """
-                            UPDATE actions SET status = 'EXECUTING', checker_id = :c, checker_role = :role, decided_at = :now, updated_at = :now
+                            UPDATE actions SET status = 'EXECUTING', checker_id = :c, checker_role = :role, checker_base = :base,
+                                   decided_at = :now, updated_at = :now
                             WHERE id = :id AND tenant_id = :t AND status = 'PENDING'
                             """.trimIndent(),
                         ).param("c", s.userId)
-                        .param("role", d.role ?: s.roles.first())
+                        .param("role", checkerRole)
+                        .param("base", customRoles.baseOf(s.tenant, checkerRole))
                         .param("now", Timestamp.from(clock.instant()))
                         .param("id", id)
                         .param("t", s.tenant)
@@ -249,8 +256,17 @@ class Actions(
         val call = Catalog.build(a.action, a.target, a.params, a.reason)
         val result =
             try {
-                val actor = headers.actor(a.makerId, a.makerRole, call.operationId)
-                val checker = a.checkerId?.let { headers.checker(it, a.checkerRole!!, call.operationId, id, call.body ?: ByteArray(0)) }
+                val actor = headers.actor(a.makerId, a.makerRole, a.makerBase, call.operationId)
+                val checker = a.checkerId?.let {
+                    headers.checker(
+                        it,
+                        a.checkerRole!!,
+                        a.checkerBase ?: a.checkerRole,
+                        call.operationId,
+                        id,
+                        call.body ?: ByteArray(0),
+                    )
+                }
                 gateway.send(call, id, actor, checker)
             } catch (e: example.facepal.crypto.VaultUnavailable) {
                 log.warn("signing unavailable for an action; will retry")
@@ -350,12 +366,14 @@ class Actions(
         reason = rs.getString("reason"),
         makerId = rs.getString("maker_id"),
         makerRole = rs.getString("maker_role"),
+        makerBase = rs.getString("maker_base") ?: rs.getString("maker_role"),
         status = rs.getString("status"),
         checkers = rs.getString("checkers").split(',').filter { it.isNotBlank() },
         movesMoney = rs.getBoolean("moves_money"),
         expiresAt = rs.getTimestamp("expires_at")?.toInstant(),
         checkerId = rs.getString("checker_id"),
         checkerRole = rs.getString("checker_role"),
+        checkerBase = rs.getString("checker_base"),
         decisionNote = rs.getString("decision_note"),
         resultStatus = rs.getObject("result_status") as Int?,
         resultCode = rs.getString("result_code"),

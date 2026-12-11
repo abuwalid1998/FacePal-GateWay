@@ -24,6 +24,18 @@ class CustomRoles(private val jdbc: JdbcClient) {
         return PolicyUser(s.userId, s.roles, s.elevated, custom)
     }
 
+    /** The standard role [role] derives from: itself for a standard role, else its clone's base. */
+    fun baseOf(tenant: String, role: String): String = if (role in STANDARD) {
+        role
+    } else {
+        jdbc.sql("SELECT base FROM custom_roles WHERE tenant_id = :t AND name = :n")
+            .param("t", tenant)
+            .param("n", role)
+            .query(String::class.java)
+            .optional()
+            .orElseThrow { IllegalStateException("role without a base") }
+    }
+
     companion object {
         val STANDARD = setOf("ADM", "VWR", "OPS", "SUP", "FRA", "FRM", "CMP", "CSA", "ENG", "AUD", "EXE")
     }

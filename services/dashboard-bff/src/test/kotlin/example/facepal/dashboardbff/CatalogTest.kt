@@ -43,6 +43,11 @@ class CatalogTest {
     }
 
     @Test
+    fun `the catalog runs the operation the policy data names`() {
+        policyActions.forEach { (action, rule) -> assertEquals(rule["operation"], Catalog.operationId(action), action) }
+    }
+
+    @Test
     fun `each operation exists in gateway-v1 with the method and path the catalog uses`() {
         Catalog.actions.forEach { action ->
             val samples = mapOf(

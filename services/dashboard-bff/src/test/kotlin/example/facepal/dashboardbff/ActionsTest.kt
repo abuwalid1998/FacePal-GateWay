@@ -66,6 +66,7 @@ class ActionsTest : BffTest() {
         val actor = claims(call.headers.getValue("x-facepal-actor"), ActorHeaders.ACTOR_TYPE)
         assertEquals("u_ops_m1", actor["sub"])
         assertEquals("OPS", actor["role"])
+        assertEquals("OPS", actor["base"])
         assertEquals("requestRecall", actor["op"])
         assertEquals("dashboard:sbka", actor["iss"])
         assertEquals("facepal-gateway", actor["aud"])

@@ -24,6 +24,21 @@ type Tenant struct {
 	RateLimits RateLimits `yaml:"rate_limits" json:"rate_limits"`
 	Clients    Clients    `yaml:"clients" json:"clients"`
 	Cards      Cards      `yaml:"cards" json:"cards"`
+	Dashboard  Dashboard  `yaml:"dashboard" json:"dashboard"`
+}
+
+// Dashboard is the bank's dashboard BFF as the gateway knows it (stage U, ADR-0026): its OAuth
+// client, which alone may call gateway-v1 for this bank, and the public halves of its Transit
+// key `dashboard-bff`, which sign X-FacePal-Actor and X-FacePal-Checker.
+type Dashboard struct {
+	ClientID  string     `yaml:"client_id" json:"client_id,omitempty"`
+	ActorKeys []ActorKey `yaml:"actor_keys" json:"actor_keys,omitempty"`
+}
+
+// ActorKey is one key version: kid "dashboard-bff-v<n>" and its PEM public key.
+type ActorKey struct {
+	Kid string `yaml:"kid" json:"kid"`
+	PEM string `yaml:"pem" json:"pem"`
 }
 
 // Cards is the bank's card acquiring, for merchants it acquires (stage T, ADR-0025): the base
@@ -86,7 +101,19 @@ func Load(dir string) ([]Tenant, error) {
 				return nil, err
 			}
 		}
+		if c := t.Dashboard.ClientID; c != "" && !contains(t.Clients.OAuthClientIDs, c) {
+			return nil, fmt.Errorf("%s: dashboard.client_id %q must be one of clients.oauth_client_ids", f, c)
+		}
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+func contains(list []string, v string) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
 }
