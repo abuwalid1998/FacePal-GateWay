@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: reconciliation
+  threads:
+    virtual:
+      enabled: true
+  # Database credentials come from Vault (dynamic, short-lived), rendered by the Vault agent to
+  # /vault/secrets/db. Locally they come from DB_* variables.
+  config:
+    import: optional:file:/vault/secrets/db[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/reconciliation}
+    username: ${db.username:${DB_USERNAME:yugabyte}}
+    password: ${db.password:${DB_PASSWORD:}}
+    hikari:
+      maximum-pool-size: 10
+  flyway:
+    enabled: true
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+# ADR-0034. The engine is in the same cell; the tenant files come from the platform's ConfigMap.
+reconciliation:
+  engine-url: ${TRANSACTION_ENGINE_URL:http://transaction-engine:8080}
+  tenants-dir: ${FACEPAL_TENANTS_DIR:/etc/facepal/tenants}
+  cell: ${FACEPAL_CELL:}
+  zone: ${RECONCILIATION_ZONE:UTC}
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+      transport: grpc
+  observations:
+    key-values:
+      facepal.cell: ${FACEPAL_CELL:local}

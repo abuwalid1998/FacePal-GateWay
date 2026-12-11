@@ -7,3 +7,4 @@ SELECT 'CREATE DATABASE risk_engine' WHERE NOT EXISTS (SELECT FROM pg_database W
 SELECT 'CREATE DATABASE token_service' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'token_service')\gexec
 SELECT 'CREATE DATABASE dashboard_bff' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'dashboard_bff')\gexec
 SELECT 'CREATE DATABASE gateway_api' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'gateway_api')\gexec
+SELECT 'CREATE DATABASE reconciliation' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'reconciliation')\gexec

@@ -1,6 +1,6 @@
 # Stage V: Reconciliation, billing and reports
 
-Status: Not started
+Status: In progress (part 1 of 5: the reconciliation service core, ADR-0034)
 
 Goal: Every payment matched every night, and every fee calculated
 

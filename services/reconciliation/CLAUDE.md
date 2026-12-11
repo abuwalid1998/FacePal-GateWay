@@ -1,0 +1,31 @@
+# services/reconciliation
+
+Daily reconciliation (stage V, design 4.4, Flow G, ADR-0034). One per cell, next to the
+transaction engine: for each bank of the cell and each business date it matches FacePal's
+records, the bank's records and iBURAQ's file by end-to-end ID, amount and currency.
+
+- `Parsers.kt`: strict readers for the iBURAQ file (`contracts/iso20022/README.md`), the bank's
+  records (`end_to_end_id,amount,currency,status,booked_at`) and the engine's export. A bad line
+  refuses the whole file. Only FacePal transfers (`FPL` IDs) the bank paid are kept.
+- `FileStore.kt`: `PUT /internal/v1/reconciliation/files/{date}/{iburaq|bank}` (Idempotency-Key,
+  the bank in X-FacePal-Tenant). Spooled, hashed, parsed and `COPY`ed in one transaction. The
+  same bytes again are a repeat (200); a different file for a reconciled date is refused.
+- `Runner.kt`: a run per bank and date, started when both files are in (or
+  `POST /internal/v1/reconciliation/runs`). FacePal's records stream from the engine
+  (`GET /internal/v1/reconciliation/records`) into `COPY`; one FULL JOIN is read through a
+  cursor; `Matcher.kt` decides each ID; outcomes go to the engine
+  (`POST /internal/v1/reconciliation/outcomes`) in batches of 1,000: matched payments move to
+  FINAL, breaks raise EX-07. Reruns replace the run's breaks; the engine ignores repeats.
+- `Matcher.kt`: the rules table of ADR-0034, pure and unit tested. Change the table and the ADR
+  together.
+- Reads: `GET /internal/v1/reconciliation/runs[/{id}]`, `GET /internal/v1/reconciliation/breaks`.
+
+Rules:
+- Never parse an amount as a float; compare with `Money`.
+- Never load or log an account, IBAN or name: the files are cut to IDs, amounts and codes.
+- Never change a payment's status here: only the engine does, through `Payments.transition`.
+- Every break is a row in `recon_breaks` (with its EX-07 when FacePal has the payment); a seeded
+  break that is not found is a failing test, never a tolerance.
+
+Commands: `./gradlew :services:reconciliation:test` (PostgreSQL binaries; see
+libs/service-kit-data `LocalPostgres`).

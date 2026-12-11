@@ -1,0 +1,55 @@
+package example.facepal.reconciliation
+
+import org.springframework.boot.autoconfigure.SpringBootApplication
+import org.springframework.boot.context.properties.ConfigurationProperties
+import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.boot.runApplication
+import org.springframework.context.annotation.Bean
+import org.springframework.web.client.RestClient
+import java.time.Clock
+import java.time.Duration
+import java.time.ZoneId
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/** Settings (ADR-0034). The business day is counted in [zone]; iBURAQ's file covers one such day. */
+@ConfigurationProperties("reconciliation")
+data class ReconciliationProperties(
+    /** The transaction engine in this cell. */
+    val engineUrl: String = "http://transaction-engine:8080",
+    /** The tenant files (tenants/<id>.yaml): each bank's BIC and cell. */
+    val tenantsDir: String = "/etc/facepal/tenants",
+    /** Only banks of this cell are reconciled here; empty: every bank in the directory. */
+    val cell: String = "",
+    val zone: String = "UTC",
+    /** FacePal settlements this close to midnight wait for the next day's file. */
+    val carryWindow: Duration = Duration.ofMinutes(10),
+    /** Outcomes per call to the engine (its limit is 1,000). */
+    val batchSize: Int = 1000,
+    /** Start a run as soon as both files of a date are in. */
+    val autoRun: Boolean = true,
+    val maxFileBytes: Long = 512L * 1024 * 1024,
+) {
+    val zoneId: ZoneId get() = ZoneId.of(zone)
+}
+
+@SpringBootApplication
+@EnableConfigurationProperties(ReconciliationProperties::class)
+class Application {
+    @Bean
+    fun clock(): Clock = Clock.systemUTC()
+
+    @Bean
+    fun tenants(p: ReconciliationProperties) = Tenants.load(p.tenantsDir, p.cell)
+
+    @Bean
+    fun engine(p: ReconciliationProperties, builder: RestClient.Builder): Engine = HttpEngine(builder.baseUrl(p.engineUrl).build())
+
+    /** Runs started by a file's arrival or by hand; one thread each (virtual). */
+    @Bean(destroyMethod = "shutdown")
+    fun runExecutor(): ExecutorService = Executors.newVirtualThreadPerTaskExecutor()
+}
+
+fun main(args: Array<String>) {
+    runApplication<Application>(*args)
+}

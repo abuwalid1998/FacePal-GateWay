@@ -48,5 +48,7 @@ Within 3 days of the payment (BR-05). `Undrlyg/TxInf/OrgnlEndToEndId`,
 ## Reconciliation file (iBURAQ at 00:00)
 
 The format is set by iBURAQ. The simulator writes CSV with one row per settled transaction:
-`business_date,end_to_end_id,tx_id,debtor_bic,creditor_bic,amount,currency,status,settled_at`.
+`end_to_end_id,tx_id,debtor_bic,creditor_bic,amount,currency,status,reason,settled_at`
+(`status` ACSC or RJCT; `reason` the reject code). Each participant's file covers one business
+day; services/reconciliation keeps the rows where the bank is the debtor (ADR-0034).
 Stage V maps the real format when the pilot bank provides it.

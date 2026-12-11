@@ -47,3 +47,6 @@ project(":services:risk-engine").projectDir = file("services/risk-engine")
 
 include(":services:dashboard-bff")
 project(":services:dashboard-bff").projectDir = file("services/dashboard-bff")
+
+include(":services:reconciliation")
+project(":services:reconciliation").projectDir = file("services/reconciliation")

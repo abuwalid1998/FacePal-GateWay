@@ -41,6 +41,6 @@ networkPolicy:
   # cluster, port 8443) goes through the site's egress gateway (ADR-0019 follow-up).
   # Card payments (stage T): instructions to the token service in pci, which posts card results back.
   allowFromNamespaces: [edge, pci]
-  allowFromServices: [payment-request, merchant-api, gateway-api]   # gateway-api: dashboard reads (ADR-0027)
+  allowFromServices: [payment-request, merchant-api, gateway-api, reconciliation]   # gateway-api: dashboard reads (ADR-0027); reconciliation (ADR-0034)
   allowEgressTo: [{ namespace: data, port: 5433 }, { namespace: hsm, port: 2223 }, { namespace: pci, port: 8080 }]
   allowEgressToServices: [merchant-api]

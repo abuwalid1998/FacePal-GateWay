@@ -1,0 +1,29 @@
+# Deployment values for reconciliation; the base chart is platform/charts/facepal-service.
+# Per cell, next to the transaction engine (ADR-0034): it matches the banks of its own cell.
+name: reconciliation
+image:
+  repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/reconciliation
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # set by the release pipeline
+resources:
+  requests: { cpu: 500m, memory: 1Gi }
+  limits: { cpu: "2", memory: 2Gi }      # a million-row day streams; nothing is held whole
+probes:
+  liveness: /actuator/health/liveness
+  readiness: /actuator/health/readiness
+metricsPath: /actuator/prometheus
+env:
+  DB_URL: jdbc:postgresql://yugabytedb-tserver.data:5433/reconciliation?sslmode=require
+  FACEPAL_TENANTS_DIR: /etc/facepal/tenants
+  TRANSACTION_ENGINE_URL: http://transaction-engine:8080
+  RECONCILIATION_ZONE: UTC          # the iBURAQ file's business day; set to the scheme's zone when known
+vault:
+  database: { enabled: true, path: database/creds/reconciliation }
+outbox:
+  enabled: true
+  database: reconciliation
+networkPolicy:
+  # Files arrive from the connector through the edge's cell router (stage V part 2); FacePal's
+  # records and the outcomes go to the engine in this cell.
+  allowFromNamespaces: [edge]
+  allowEgressTo: [{ namespace: data, port: 5433 }]
+  allowEgressToServices: [transaction-engine]

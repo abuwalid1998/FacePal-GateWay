@@ -10,7 +10,7 @@ The dashboard's reads (ADR-0027) are `gateway/GatewayReads.kt` under `/internal/
 gateway-api, for the payer's bank only. Read-only: the journey is derived from
 `payment_transitions`; never return the account reference.
 - Exceptions (ADR-0028, `exceptions/Exceptions.kt`): raised only through `Payments.raiseException`,
-  inside the payment's transaction, once per payment and type (EX-01, EX-02, EX-03, EX-10 so
+  inside the payment's transaction, once per payment and type (EX-01, EX-02, EX-03, EX-07, EX-10 so
   far). gateway-v1 `listExceptions`, `updateException` (maker) and `applyExceptionFix` (maker
   and checker, from `X-FacePal-Actor-*` and `X-FacePal-Checker-*`, which gateway-api sets after
   verifying the signed headers). Every change is a row in `exception_changes` (RS-08).
@@ -34,6 +34,13 @@ gateway-api, for the payer's bank only. Read-only: the journey is derived from
   (`TokenServiceRail`), which answers like a bank; CREDITED arrives on
   `POST /internal/v1/card-results` (card payments only). The state machine is unchanged. Card
   refunds are refused with `CARD_REFUND_NOT_SUPPORTED` until acquirer refunds exist.
+- Reconciliation (ADR-0034, `reconciliation/ReconciliationRecords.kt`): in-cell, for the
+  reconciliation service only. `GET /internal/v1/reconciliation/records` streams a bank's
+  payments and the refunds it sent as CSV (IDs, amounts, codes); `POST
+  /internal/v1/reconciliation/outcomes` moves matched payments CREDITED to FINAL
+  (`Payments.reconciled`, `payment.final`) and raises EX-07 for breaks
+  (`Payments.reconciliationBreak`, the break kind as the reason). Both are repeat-safe and only
+  touch the named bank's payments.
 - `state/Transitions.kt` is the single source of truth for states, transitions and timeouts.
   `TransitionsTest` checks it against the table in docs/design/solution-design.md 4.5, so a
   change to one without the other fails. Red zone: solution architect and security lead.

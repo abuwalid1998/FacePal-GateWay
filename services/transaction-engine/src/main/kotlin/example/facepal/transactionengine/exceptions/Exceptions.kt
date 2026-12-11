@@ -64,8 +64,12 @@ class Exceptions(private val jdbc: JdbcClient, private val tx: TransactionTempla
         private fun conflict(code: String, detail: String): Nothing = throw ApiProblem(HttpStatus.CONFLICT, code, detail)
     }
 
-    /** In the caller's transaction. The new exception's ID, or null if [p] already has one of [type]. */
-    fun raise(p: Payment, type: String): String? {
+    /**
+     * In the caller's transaction. The new exception's ID, or null if [p] already has one of [type].
+     * [reason]: a code kept on the exception, never customer data (ADR-0034: a reconciliation
+     * break's kind). Without one, the history records the payment's reason code.
+     */
+    fun raise(p: Payment, type: String, reason: String? = null): String? {
         require(type in TYPES)
         val now = clock.instant()
         val id = Ids.new("ex", now)
@@ -73,21 +77,31 @@ class Exceptions(private val jdbc: JdbcClient, private val tx: TransactionTempla
             jdbc
                 .sql(
                     """
-                    INSERT INTO exceptions (id, tenant_id, payment_id, type, status, raised_at, due_at, updated_at)
-                    VALUES (:id, :tenant, :payment, :type, 'OPEN', :now, :due, :now)
+                    INSERT INTO exceptions (id, tenant_id, payment_id, type, status, reason, raised_at, due_at, updated_at)
+                    VALUES (:id, :tenant, :payment, :type, 'OPEN', :reason, :now, :due, :now)
                     ON CONFLICT (payment_id, type) DO NOTHING
                     """.trimIndent(),
                 ).param("id", id)
                 .param("tenant", p.tenantId)
                 .param("payment", p.id)
                 .param("type", type)
+                .param("reason", reason, java.sql.Types.VARCHAR)
                 .param("now", Timestamp.from(now))
                 .param("due", Timestamp.from(now + dueAfter(type)))
                 .update()
         if (inserted == 0) return null
-        change(id, now, null, "OPEN", owner = null, fix = null, reason = p.reasonCode, actor = null, checker = null, key = null)
+        change(id, now, null, "OPEN", owner = null, fix = null, reason = reason ?: p.reasonCode, actor = null, checker = null, key = null)
         return id
     }
+
+    /** The ID of [paymentId]'s exception of [type], if it has one. */
+    fun idOf(paymentId: String, type: String): String? = jdbc
+        .sql("SELECT id FROM exceptions WHERE payment_id = :payment AND type = :type")
+        .param("payment", paymentId)
+        .param("type", type)
+        .query(String::class.java)
+        .optional()
+        .orElse(null)
 
     fun list(
         tenant: String,

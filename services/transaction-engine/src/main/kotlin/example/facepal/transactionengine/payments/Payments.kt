@@ -526,9 +526,36 @@ class Payments(
     /** Fully refunded: the last step of the payment (design 4.5, CREDITED or FINAL to REFUNDED). */
     internal fun refunded(p: Payment): Payment = transition(p, State.REFUNDED, next = null)
 
+    // ---- Reconciliation (ADR-0034) ---------------------------------------------------------
+
+    /**
+     * A payment of [tenant] that reconciliation matched to iBURAQ's and the bank's records:
+     * CREDITED moves to FINAL (design 4.4). The status it had before, or null when [tenant] has
+     * no such payment. Any other status is left alone: a rerun finds FINAL, a refund REFUNDED.
+     */
+    fun reconciled(id: String, tenant: String): State? = tx.execute {
+        val p = load(id, lock = true)?.takeIf { it.tenantId == tenant } ?: return@execute null
+        if (p.status == State.CREDITED) {
+            val done = transition(p, State.FINAL, next = null)
+            paymentEvent(done, "PAYMENT_FINAL", "settled")
+            log.info("payment reconciled payment_id={} status=FINAL", id)
+        }
+        p.status
+    }
+
+    /**
+     * A reconciliation break on a payment of [tenant]: EX-07, once, with the break's [kind] as its
+     * reason. The exception's ID, or null when [tenant] has no such payment.
+     */
+    fun reconciliationBreak(id: String, tenant: String, kind: String): String? = tx.execute {
+        val p = load(id, lock = true)?.takeIf { it.tenantId == tenant } ?: return@execute null
+        raiseException(p, "EX-07", kind)
+        exceptions.idOf(p.id, "EX-07")
+    }
+
     /** Kept in the exceptions queue (ADR-0028) and published, once per payment and type. */
-    private fun raiseException(p: Payment, type: String) {
-        val id = exceptions.raise(p, type) ?: return
+    private fun raiseException(p: Payment, type: String, reason: String? = null) {
+        val id = exceptions.raise(p, type, reason) ?: return
         jdbc.sql("UPDATE payments SET exception_raised = TRUE WHERE id = :id").param("id", p.id).update()
         event(
             "facepal.exception.v1",

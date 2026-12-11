@@ -14,7 +14,7 @@ dependency "k8s" {
 inputs = {
   repositories = [
     "cell-router", "payment-request", "trust-engine", "fpid-vault", "transaction-engine",
-    "merchant-api", "notifications", "bank-sim", "iburaq-sim", "idplus-sim", "push-sim", "seed",
+    "merchant-api", "notifications", "reconciliation", "bank-sim", "iburaq-sim", "idplus-sim", "push-sim", "seed",
   ]
   pull_principal_arns = [dependency.k8s.outputs.node_role_arn]
 }
