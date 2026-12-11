@@ -79,3 +79,9 @@ kind: Namespace
 metadata:
   name: cell-07
   labels: { facepal.io/zone: cell }
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pci
+  labels: { facepal.io/zone: pci }

@@ -130,8 +130,9 @@ Every component, its folder and its stage are mapped in
 | 🗄 | **FPID vault**: identities, devices, field encryption | [`services/fpid-vault`](services/fpid-vault) | Kotlin · Spring |
 | ⚙️ | **Transaction engine**: the payment state machine | [`services/transaction-engine`](services/transaction-engine) | Kotlin · Spring |
 | 🏪 | **Merchant API**: requests, refunds, webhooks | [`services/merchant-api`](services/merchant-api) | Kotlin · Spring |
-| 🔔 | **Notifications**: push, webhooks, live updates | [`services/notifications`](services/notifications) | Kotlin · Spring |
+| 🔔 | **Notifications**: push, webhooks, live updates | [`services/notifications`](services/notifications) | Go |
 | 🚦 | **Risk engine**: rules, model, bands, holds, FF codes | [`services/risk-engine`](services/risk-engine) | Kotlin · Spring |
+| 💠 | **Token service**: Visa and Mastercard network tokens, card payments through the acquirer, alone in the PCI segment | [`services/token-service`](services/token-service) | Go |
 | 📈 | **Risk model**: features, LightGBM, KServe, rollout | [`ml/risk`](ml/risk) · [`ml/features`](ml/features) | Python · KServe |
 | 🔌 | **Bank connector**: runs inside the bank | [`connector/`](connector) | Go |
 | 📱 | **Phone SDKs** and sample bank apps | [`sdk/android`](sdk/android) · [`sdk/ios`](sdk/ios) | Kotlin · Swift |
@@ -139,9 +140,9 @@ Every component, its folder and its stage are mapped in
 | 🧪 | **Evaluation harness**, attack kit, model packaging | [`ml/`](ml) | Python |
 | 💳 | **POS plug-in**: NFC tag, QR, push, slips | [`pos/`](pos) | Kotlin · Android |
 | 🛒 | **checkout.js**: under 30 KB, SRI-pinned | [`web/checkout`](web/checkout) | TypeScript |
-| 🎭 | **Simulators**: iBURAQ, banks, iDplus, push | [`sim/`](sim) | Go |
+| 🎭 | **Simulators**: iBURAQ, banks, iDplus, push, card schemes and acquirer | [`sim/`](sim) | Go |
 | 🏗 | **Infrastructure**: sites, cells, GitOps, security | [`infra/`](infra) · [`platform/`](platform) | Terraform · Helm · Argo CD |
-| 🧭 | **End-to-end tests** | [`tests/e2e`](tests/e2e) | Go · Chromium |
+| 🧭 | **End-to-end tests** and the card-number DLP scan | [`tests/e2e`](tests/e2e) · [`tests/dlp`](tests/dlp) | Go · Chromium |
 
 ## 🚀 Quick start
 
@@ -202,7 +203,7 @@ flowchart LR
 | D | Local dev stack | 🟢 | Q | POS and checkout | 🟢 |
 | E | Environment as code | 🟢 | R | FaceReader | 🟢 |
 | F | Security foundations | 🟢 | S | Risk engine and ML | 🟢 |
-| G | Edge and gateway | 🟢 | T | Card tokens | ⚪ |
+| G | Edge and gateway | 🟢 | T | Card tokens | 🟢 |
 | H | Service template | 🟢 | U | Bank dashboard | ⚪ |
 | I | Simulators | 🟢 | V | Reconciliation | ⚪ |
 | J | Trust engine | 🟢 | W | Hardening | ⚪ |

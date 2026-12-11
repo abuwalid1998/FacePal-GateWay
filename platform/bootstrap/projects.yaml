@@ -1,5 +1,7 @@
-# Two projects: the platform (add-ons, policies) and the services. Both only accept this
-# repository and the pinned chart repositories; services may only deploy into cell namespaces.
+# Projects: the platform (add-ons, policies), the services, the risk models and the PCI
+# segment. Each accepts only this repository (and pinned chart repositories for the platform);
+# services deploy only into cell namespaces, the risk models only into ml, the token service only
+# into pci.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -53,3 +55,20 @@ spec:
   clusterResourceWhitelist: []
   namespaceResourceWhitelist:
     - { group: serving.kserve.io, kind: InferenceService }
+---
+# The PCI segment (stage T): the token service only, in the pci namespace only. Changes are
+# owned by the security lead and the PCI assessor (CODEOWNERS).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: pci
+spec:
+  description: The token service in the PCI segment
+  sourceRepos:
+    - https://github.com/abuwalid1998/FacePal-GateWay.git
+  destinations:
+    - { server: "*", namespace: pci }
+  clusterResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - { group: "", kind: ResourceQuota }
+    - { group: "", kind: LimitRange }

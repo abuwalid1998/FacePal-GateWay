@@ -1,4 +1,4 @@
-# Every cell and edge namespace starts with a default-deny NetworkPolicy; services then open
+# Every cell, edge, data and pci namespace starts with a default-deny NetworkPolicy; services then open
 # exactly what they need (platform/charts/facepal-service/templates/networkpolicy.yaml).
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
@@ -16,7 +16,7 @@ spec:
               kinds: [Namespace]
               selector:
                 matchExpressions:
-                  - { key: facepal.io/zone, operator: In, values: [cell, edge, data] }
+                  - { key: facepal.io/zone, operator: In, values: [cell, edge, data, pci] }
       generate:
         apiVersion: networking.k8s.io/v1
         kind: NetworkPolicy

@@ -23,5 +23,7 @@ inputs = {
     "edge"    = { instance_types = ["c6i.large"], min = 2, max = 4 }
     "cell-01" = { instance_types = ["m6i.large"], min = 2, max = 4 }
     "cell-02" = { instance_types = ["m6i.large"], min = 2, max = 4 }
+    # The PCI segment (stage T, ADR-0025): the token service's own nodes, tainted like a cell.
+    "pci" = { instance_types = ["m6i.large"], min = 2, max = 3 }
   }
 }

@@ -7,10 +7,11 @@ set -euo pipefail
 cd "$(dirname "$0")"
 : "${VAULT_ADDR:?}" "${VAULT_TOKEN:?}" "${DB_HOST:?}" "${DB_ADMIN_USER:?}" "${DB_ADMIN_PASSWORD:?}"
 DB_PORT=${DB_PORT:-5433}
-# Default: every service whose deploy values ask Vault for database credentials.
+# Default: every service whose deploy values ask Vault for database credentials (deploy/ for
+# the cells, deploy-pci/ for the token service).
 if [ -z "${SERVICES:-}" ]; then
-  SERVICES=$(grep -l 'database/creds/' ../../../services/*/deploy/values.yaml 2>/dev/null \
-    | sed -E 's|.*/services/([^/]+)/deploy/values.yaml|\1|' | tr '\n' ' ')
+  SERVICES=$(grep -l 'database/creds/' ../../../services/*/deploy/values.yaml ../../../services/*/deploy-*/values.yaml 2>/dev/null \
+    | sed -E 's|.*/services/([^/]+)/deploy[^/]*/values.yaml|\1|' | sort -u | tr '\n' ' ')
 fi
 [ -n "${SERVICES// /}" ] || { echo "no services need database credentials" >&2; exit 1; }
 DB_DEFAULT_TTL=${DB_DEFAULT_TTL:-1h}
@@ -41,13 +42,16 @@ for svc in $SERVICES; do
   sed "s/SERVICE/$svc/g" policies/service.hcl.tmpl | vault policy write "$svc" - >/dev/null
 done
 
-# Workload login: a pod's service account in a cell namespace maps to its service policy.
+# Workload login: a pod's service account in a cell namespace maps to its service policy; the
+# token service's only from the pci namespace (stage T, ADR-0025).
 if [ "${SKIP_K8S:-0}" != 1 ]; then
   enable_auth kubernetes kubernetes
   vault write auth/kubernetes/config kubernetes_host="https://kubernetes.default.svc" >/dev/null
   for svc in $SERVICES; do
+    ns="cell-*"
+    [ "$svc" = token-service ] && ns=pci
     vault write "auth/kubernetes/role/$svc" \
-      bound_service_account_names="$svc" bound_service_account_namespaces="cell-*" \
+      bound_service_account_names="$svc" bound_service_account_namespaces="$ns" \
       policies="$svc" token_ttl=1h token_max_ttl=4h >/dev/null
   done
   vault policy write cert-manager policies/cert-manager.hcl >/dev/null
@@ -62,11 +66,12 @@ vault write pki_int/roles/facepal-internal allowed_domains="svc,svc.cluster.loca
   allow_subdomains=true max_ttl=720h key_type=ec key_bits=256 >/dev/null
 
 # Transit for application-level encryption (FPID vault fields, stage K, ADR-0015; webhook
-# secrets and push tokens in the notification service, stage N, ADR-0018).
+# secrets and push tokens in the notification service, stage N, ADR-0018; the schemes' token
+# references in the token service, stage T, ADR-0025).
 # Derived keys: every ciphertext is bound to a context (tenant/FPID), so it cannot be moved to
 # another customer's row. Keys are not exportable; in the sites Transit is backed by the HSM.
 enable transit transit
-for k in fpid-vault transaction-engine notifications; do
+for k in fpid-vault transaction-engine notifications token-service; do
   vault read "transit/keys/$k" >/dev/null 2>&1 || \
     vault write -f "transit/keys/$k" derived=true exportable=false allow_plaintext_backup=false >/dev/null
 done

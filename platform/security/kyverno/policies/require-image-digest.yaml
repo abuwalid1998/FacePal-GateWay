@@ -17,7 +17,7 @@ spec:
               kinds: [Pod]
               namespaceSelector:
                 matchExpressions:
-                  - { key: facepal.io/zone, operator: In, values: [cell, edge] }
+                  - { key: facepal.io/zone, operator: In, values: [cell, edge, pci] }
       validate:
         message: "Images must come from a FacePal registry and be pinned by digest (image@sha256:...)."
         foreach:

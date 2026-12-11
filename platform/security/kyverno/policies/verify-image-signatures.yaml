@@ -19,7 +19,7 @@ spec:
               kinds: [Pod]
               namespaceSelector:
                 matchExpressions:
-                  - { key: facepal.io/zone, operator: In, values: [cell, edge] }
+                  - { key: facepal.io/zone, operator: In, values: [cell, edge, pci] }
       verifyImages:
         - imageReferences: ["*"]
           mutateDigest: false

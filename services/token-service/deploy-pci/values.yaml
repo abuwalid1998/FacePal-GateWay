@@ -1,0 +1,82 @@
+# Not under deploy/ on purpose: the services ApplicationSet deploys deploy/ into every cell,
+# while the token service runs once per site, alone in the pci namespace on its own node group
+# (ADR-0025; platform/bootstrap/applicationsets/pci.yaml). PCI scope: this service, its
+# database and the namespace.
+name: token-service
+cell: pci                 # the pci node group (infra/live/*/k8s): no other workload shares its nodes
+replicas: 2
+image:
+  repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/token-service
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # set by the release pipeline
+resources:
+  requests: { cpu: 200m, memory: 128Mi }
+  limits: { cpu: "1", memory: 256Mi }
+probes:
+  liveness: /healthz
+  readiness: /readyz
+serviceMonitor: false     # Go services export metrics over OTLP to the collector
+env:
+  # Its own database and credentials, used by no other service. Whether the segment needs a
+  # YugabyteDB cluster of its own is for the PCI assessor (docs/stages/T.md, open items).
+  DATABASE_URL: postgres://yugabytedb-tserver.data:5433/token_service?sslmode=require
+  DB_CREDENTIALS_FILE: /vault/secrets/db
+  VAULT_ADDR: https://vault.vault:8200
+  VAULT_TOKEN_FILE: /vault/secrets/token
+  TRANSIT_KEY: token-service
+  TENANTS_DIR: /etc/facepal/tenants
+  # The engine in the cell of the card holder's bank (tenants/<id>.yaml cell), where the payment runs.
+  CARD_RESULTS_URL: http://transaction-engine.{cell}:8080/internal/v1/card-results
+  # Scheme sandboxes only until FacePal's token requestor onboarding (ADR-0025, open items).
+  VTS_BASE_URL: https://sandbox.api.visa.com
+  VTS_API_KEY_FILE: /vault/secrets/vts-api-key
+  VTS_SHARED_SECRET_FILE: /vault/secrets/vts-secret
+  MDES_BASE_URL: https://sandbox.api.mastercard.com
+  MDES_SIGNING_KEY_FILE: /vault/secrets/mdes-signing-key
+  MDES_CONSUMER_KEY: ""          # from the Mastercard developer project, set at onboarding
+  MDES_TOKEN_REQUESTOR_ID: ""
+  # Mutual TLS to the schemes and the acquirers: certificates rendered by the Vault agent.
+  SCHEME_CERT_FILE: /vault/secrets/scheme-tls.crt
+  SCHEME_KEY_FILE: /vault/secrets/scheme-tls.key
+  ACQUIRER_CERT_FILE: /vault/secrets/acquirer-tls.crt
+  ACQUIRER_KEY_FILE: /vault/secrets/acquirer-tls.key
+vault:
+  token: true             # Transit: the schemes' token references (key transit/keys/token-service)
+  database: { enabled: true, path: database/creds/token-service }
+  # Everything under kv/data/facepal/token-service/, the only KV path its policy reads. The
+  # scheme and acquirer client certificates are issued by Visa, Mastercard and each acquirer
+  # against FacePal's certificate request, so they are stored, not issued by FacePal's PKI.
+  secrets:
+    - name: vts-api-key
+      path: kv/data/facepal/token-service/vts
+      template: '{{ with secret "kv/data/facepal/token-service/vts" }}{{ .Data.data.api_key }}{{ end }}'
+    - name: vts-secret
+      path: kv/data/facepal/token-service/vts
+      template: '{{ with secret "kv/data/facepal/token-service/vts" }}{{ .Data.data.shared_secret }}{{ end }}'
+    - name: mdes-signing-key
+      path: kv/data/facepal/token-service/mdes
+      template: '{{ with secret "kv/data/facepal/token-service/mdes" }}{{ .Data.data.signing_key }}{{ end }}'
+    - name: scheme-tls.crt
+      path: kv/data/facepal/token-service/scheme-tls
+      template: '{{ with secret "kv/data/facepal/token-service/scheme-tls" }}{{ .Data.data.certificate }}{{ end }}'
+    - name: scheme-tls.key
+      path: kv/data/facepal/token-service/scheme-tls
+      template: '{{ with secret "kv/data/facepal/token-service/scheme-tls" }}{{ .Data.data.private_key }}{{ end }}'
+    - name: acquirer-tls.crt
+      path: kv/data/facepal/token-service/acquirer-tls
+      template: '{{ with secret "kv/data/facepal/token-service/acquirer-tls" }}{{ .Data.data.certificate }}{{ end }}'
+    - name: acquirer-tls.key
+      path: kv/data/facepal/token-service/acquirer-tls
+      template: '{{ with secret "kv/data/facepal/token-service/acquirer-tls" }}{{ .Data.data.private_key }}{{ end }}'
+outbox:
+  enabled: false          # the token service publishes no events: nothing about a card leaves the segment that way
+networkPolicy:
+  # Ingress: only the FPID vault (card links) and the transaction engine (card instructions),
+  # from any cell. Not the edge: scheme notifications get their own mutual TLS ingress once the
+  # schemes' certificates are exchanged (ADR-0025, open items).
+  allowFromNamespaces: []
+  allowFromCellServices: [fpid-vault, transaction-engine]
+  # Egress: its database, the engine's card results, and HTTPS to the schemes and acquirers
+  # (public addresses only). DNS, Vault and telemetry come with the chart.
+  allowEgressTo: [{ namespace: data, port: 5433 }]
+  allowEgressToCellServices: [transaction-engine]
+  allowInternetHttps: true

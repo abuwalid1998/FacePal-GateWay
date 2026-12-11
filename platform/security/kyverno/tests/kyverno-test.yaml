@@ -25,3 +25,9 @@ results:
     resources: [cell-07]
     generatedResource: generated-default-deny.yaml
     result: pass
+  - policy: default-deny-network
+    rule: add-default-deny
+    kind: Namespace
+    resources: [pci]
+    generatedResource: generated-default-deny-pci.yaml
+    result: pass

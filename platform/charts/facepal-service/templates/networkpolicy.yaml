@@ -14,11 +14,15 @@ spec:
         {{- range .Values.networkPolicy.allowFromNamespaces }}
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ . }} } }
         {{- end }}
+        {{- range .Values.networkPolicy.allowFromCellServices }}
+        - namespaceSelector: { matchLabels: { facepal.io/zone: cell } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: {{ . | quote }} } }
+        {{- end }}
         {{- if .Values.networkPolicy.allowFromServices }}
         {{- range .Values.networkPolicy.allowFromServices }}
         - podSelector: { matchLabels: { facepal.io/cell: {{ $.Values.cell | quote }}, app.kubernetes.io/name: {{ . | quote }} } }
         {{- end }}
-        {{- else }}
+        {{- else if not .Values.networkPolicy.allowFromCellServices }}
         - podSelector: { matchLabels: { facepal.io/cell: {{ .Values.cell | quote }} } }
         {{- end }}
       ports:
@@ -45,6 +49,13 @@ spec:
     {{- range .Values.networkPolicy.allowEgressToServices }}
     - to:
         - podSelector: { matchLabels: { facepal.io/cell: {{ $.Values.cell | quote }}, app.kubernetes.io/name: {{ . | quote }} } }
+      ports:
+        - { port: {{ $.Values.port }} }
+    {{- end }}
+    {{- range .Values.networkPolicy.allowEgressToCellServices }}
+    - to:
+        - namespaceSelector: { matchLabels: { facepal.io/zone: cell } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: {{ . | quote }} } }
       ports:
         - { port: {{ $.Values.port }} }
     {{- end }}

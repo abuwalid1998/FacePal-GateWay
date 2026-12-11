@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,6 +20,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/abuwalid1998/facepal-gateway/libs/go/dlp"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/logging"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/pgtest"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/schemeauth"
@@ -168,7 +168,7 @@ func newWorld(t *testing.T, db string) *world {
 			}
 			return ""
 		},
-		Results: engine.URL + "/internal/v1/card-results", ResultsHTTP: client,
+		Results: func(string) string { return engine.URL + "/internal/v1/card-results" }, ResultsHTTP: client,
 		VTSSecret: secret,
 	}
 	api = w.s.Routes()
@@ -303,20 +303,16 @@ func expect(t *testing.T, r resp, code int, field, want string) {
 	}
 }
 
-var digitRun = regexp.MustCompile(`[0-9]{13,19}`)
-
-// noCardNumbers is the DLP rule (ADR-0025, 7(b)) applied to this service's own database and
-// logs: no Luhn-valid 13 to 19 digit run in any row of any table, or in any log line.
+// noCardNumbers is the DLP rule (ADR-0025, 7(b); libs/go/dlp, as tests/dlp applies it to every
+// service) on this service's own database and logs: no card-like number in any row or log line.
 func (w *world) noCardNumbers() {
 	w.t.Helper()
 	logs := w.logs.String()
 	if !strings.Contains(logs, "card tokenised") {
 		w.t.Fatal("no logs to scan")
 	}
-	for _, run := range digitRun.FindAllString(logs, -1) {
-		if cards.Luhn(run) {
-			w.t.Fatal("the logs hold a card-like number")
-		}
+	if hits := dlp.Find(logs); len(hits) > 0 {
+		w.t.Fatalf("the logs hold card-like numbers: %v", hits)
 	}
 	for _, table := range []string{"cards", "instructions", "idempotency_keys"} {
 		rows, err := w.db.Query(context.Background(), "SELECT t::text FROM "+table+" t")
@@ -332,12 +328,7 @@ func (w *world) noCardNumbers() {
 				w.t.Fatal(err)
 			}
 			n++
-			for _, loc := range digitRun.FindAllStringIndex(s, -1) {
-				if cards.Luhn(s[loc[0]:loc[1]]) { // report where, never the digits
-					from, to := max(0, loc[0]-30), min(len(s), loc[1]+10)
-					hits = append(hits, s[from:loc[0]]+"<"+strings.Repeat("#", loc[1]-loc[0])+">"+s[loc[1]:to])
-				}
-			}
+			hits = append(hits, dlp.Find(s)...) // masked: never the digits
 		}
 		rows.Close()
 		if len(hits) > 0 {

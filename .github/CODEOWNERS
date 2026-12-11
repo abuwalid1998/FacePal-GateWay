@@ -32,6 +32,13 @@
 /platform/risk-models/                    @facepal/fraud @facepal/ml
 /services/risk-engine/                    @facepal/fraud @facepal/ml
 
+# The PCI segment (stage T, ADR-0025): the security lead and the PCI assessor
+/services/token-service/                  @facepal/security @facepal/pci-assessor
+/contracts/pci/                           @facepal/security @facepal/pci-assessor
+/platform/bootstrap/applicationsets/pci.yaml  @facepal/security @facepal/pci-assessor
+/libs/go/dlp/                             @facepal/security @facepal/pci-assessor
+/tests/dlp/                               @facepal/security @facepal/pci-assessor
+
 # Infrastructure and policies: platform lead plus a second engineer
 /infra/                                   @facepal/platform
 /platform/security/                       @facepal/platform @facepal/security

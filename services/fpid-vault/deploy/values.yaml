@@ -18,6 +18,7 @@ env:
   VAULT_TOKEN_FILE: /vault/secrets/token
   TRUST_ENGINE_URL: http://trust-engine:8080
   FACEPAL_TENANTS_DIR: /etc/facepal/tenants
+  TOKEN_SERVICE_URL: http://token-service.pci:8080
   # Platform attestation (ADR-0020). Sandbox attestations are refused in every site deployment.
   ATTESTATION_ALLOW_SANDBOX: "false"
   PLAY_INTEGRITY_KEYS_DIR: /vault/secrets/play-integrity
@@ -33,5 +34,6 @@ networkPolicy:
   # Bank connectors through the edge; the trust engine for device lookups (/internal, in-cell only).
   allowFromNamespaces: [edge]
   allowFromServices: [trust-engine]
-  allowEgressTo: [{ namespace: data, port: 5433 }]
+  # The token service (pci, stage T) tokenises and deletes linked cards.
+  allowEgressTo: [{ namespace: data, port: 5433 }, { namespace: pci, port: 8080 }]
   allowEgressToServices: [trust-engine]   # enrolment face scan scores

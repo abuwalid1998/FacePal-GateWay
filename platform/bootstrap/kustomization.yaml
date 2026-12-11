@@ -9,6 +9,8 @@ resources:
   - projects.yaml
   - applicationsets/platform.yaml
   - applicationsets/services.yaml
+  - applicationsets/risk-models.yaml
+  - applicationsets/pci.yaml
 patches:
   # No local admin: staff sign in through Keycloak (platform/security/keycloak).
   - target: { kind: ConfigMap, name: argocd-cm }

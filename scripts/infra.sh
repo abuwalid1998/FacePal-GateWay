@@ -10,7 +10,7 @@ for d in infra/modules/*/; do
 done
 helm lint platform/charts/facepal-service -f platform/charts/facepal-service/ci/test-values.yaml
 helm template ci platform/charts/facepal-service -f platform/charts/facepal-service/ci/test-values.yaml > /dev/null
-for v in services/*/deploy/values.yaml sim/*/deploy/values.yaml; do
+for v in services/*/deploy/values.yaml services/*/deploy-*/values.yaml sim/*/deploy/values.yaml; do
   [ -e "$v" ] || continue
   helm template ci platform/charts/facepal-service -f "$v" --set cell=cell-01 > /dev/null && echo "renders: $v"
 done

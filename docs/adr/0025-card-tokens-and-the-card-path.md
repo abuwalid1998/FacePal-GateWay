@@ -121,3 +121,27 @@ The stage asks for:
 - Open items: real VTS and MDES onboarding (token requestor IDs, keys, certificate exchange);
   an ISO 8583 adapter if the pilot acquirer needs one; the PCI DSS evidence pack with the
   assessor.
+
+## Amendment (stage T, part 3): deployment, results and the DLP rule
+- **Once per site, not per cell.** Options: (a) a token service in every cell namespace, like
+  the other services; (b) one per site in `pci`. Chosen (b): a single small PCI segment per
+  site, with its own node group, Argo CD project (`pci`, deploys into `pci` only) and Vault
+  login bound to `pci`. The cells reach it at `token-service.pci`.
+- **Card results go to the payer's cell.** A payment runs in the cell of the payer's bank
+  (ADR-0014). The token service posts `CREDITED` to `CARD_RESULTS_URL` with `{cell}` set to
+  the card holder's bank's cell from its tenant file.
+- **Scheme notifications wait for onboarding.** Options: (a) route them through the edge's
+  partner listener; (b) a separate listener that trusts only the schemes' CAs. Chosen (b),
+  built when the certificates are exchanged. The partner listener trusts FacePal's partner
+  CA, not the schemes'. Until then the token service admits only the FPID vault and the
+  engines. A token the scheme suspends or deletes is found when it is next used, and that
+  payment is declined.
+- **The DLP rule** (`libs/go/dlp`): a 13 to 19 digit run that stands alone as a word, or four
+  digit groups split by spaces or dashes. It must start with 2 to 6 and pass Luhn. Options:
+  (a) any Luhn-valid run of digits, even inside longer runs or words; (b) the rule above.
+  Chosen (b). Under (a), digit runs inside IBANs, nanosecond timestamps and hex digests would
+  be flagged: by estimate, the SHA-256 fingerprints stored in one e2e run alone would give
+  about one false hit. Rule (b) still matches every card number of the major networks. Hits are
+  reported masked.
+- **The edge loads only public contracts.** The cell router skips any contract whose first
+  server is not https (`risk-v1`, `token-v1`), so an internal API never gets an edge route.

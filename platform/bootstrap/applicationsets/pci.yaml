@@ -1,0 +1,32 @@
+# The token service (stage T, ADR-0025): once per site cluster, alone in the pci namespace and on
+# the pci node group, from the base chart and services/token-service/deploy-pci/values.yaml. Its
+# own Argo CD project may deploy into pci only, so no other application lands in the segment.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: pci
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchExpressions:
+            - { key: facepal.io/site, operator: Exists }
+  template:
+    metadata:
+      name: "{{ .name }}-token-service"
+      labels: { facepal.io/component: token-service }
+    spec:
+      project: pci
+      source:
+        repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
+        targetRevision: main
+        path: platform/charts/facepal-service
+        helm:
+          valueFiles: [../../../services/token-service/deploy-pci/values.yaml]
+      destination:
+        name: "{{ .name }}"
+        namespace: pci
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }   # the pci namespace is platform/security/network/namespaces.yaml

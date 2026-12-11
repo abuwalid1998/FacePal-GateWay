@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Milestone 1 (docs/stages/L.md), the merchant checkout (M.md), notifications (N.md), the bank
-# connector (O.md), and the POS test terminal and test website (Q.md) end to end, every service
-# as a local process: no Docker needed.
-# Starts PostgreSQL, Redis, a dev Vault (Transit), a SoftHSM token, the bank, iBURAQ and push
-# simulators, the five payment services and the notification service, the cell router behind an
-# edge stand-in, and two bank connectors installed with their own installer (sbka, sbkb), with
-# keys made in SoftHSM and certificates from a CA made here; then runs tests/e2e
-# (build tag e2e) against them. Every secret (Vault token, HSM PINs, FCM and APNs keys) is
-# generated here, into a temporary directory that is deleted at exit.
+# connector (O.md), the POS test terminal and test website (Q.md), risk (S.md) and cards (T.md)
+# end to end, every service as a local process: no Docker needed. After the tests, tests/dlp
+# scans every database and service log for card numbers (ADR-0025, 7(b)).
+# Starts PostgreSQL, Redis, a dev Vault (Transit), a SoftHSM token, the bank, iBURAQ, push and
+# card simulators, the payment services, the notification service, the risk engine, the token
+# service, the cell router behind an edge stand-in, and two bank connectors installed with their
+# own installer (sbka, sbkb), with keys made in SoftHSM and certificates from a CA made here; then
+# runs tests/e2e (build tag e2e) against them. Every secret (Vault token, HSM PINs, FCM, APNs and
+# card scheme keys) is generated here, into a temporary directory that is deleted at exit.
 # Needs: java 21, go, PostgreSQL binaries, redis-server, vault, softhsm2-util, openssl; node 22
 # with Playwright's Chromium for the test website (skipped without npm).
 #
@@ -60,6 +61,7 @@ BANK_PORT=8091 IBURAQ_PORT=8092 VAULT_SVC_PORT=8095 TRUST_PORT=8096 PR_PORT=8097
 PUSH_PORT=8089 APNS_PORT=8443 NOTIFICATIONS_PORT=8094
 EDGE_PORT=8445 CELL_PORT=8446 ROUTER_PORT=8447
 RISK_PORT=8100 MODEL_PORT=8101
+CARDS_PORT=8102 TOKEN_PORT=8103
 CONN_A_PORT=18443 CONN_A_LOCAL=18080 CONN_A_MGMT=19080 CONN_B_PORT=18444 CONN_B_LOCAL=18081 CONN_B_MGMT=19081
 
 echo "== build"
@@ -76,7 +78,8 @@ PYTHONPATH="$ROOT/ml/risk" "$RISK_PYTHON" "$ROOT/tests/e2e/risk_model.py" --out 
 (cd "$ROOT" && go build -o "$WORK/bin/bank" ./sim/bank/cmd/bank && go build -o "$WORK/bin/iburaq" ./sim/iburaq/cmd/iburaq \
   && go build -o "$WORK/bin/push" ./sim/push/cmd/push && go build -o "$WORK/bin/notifications" ./services/notifications \
   && go build -o "$WORK/bin/cell-router" ./services/cell-router && go build -o "$WORK/bin/edge" ./tests/e2e/edge \
-  && go build -o "$WORK/bin/facepal-connector" ./connector/cmd/facepal-connector)
+  && go build -o "$WORK/bin/facepal-connector" ./connector/cmd/facepal-connector \
+  && go build -o "$WORK/bin/cards" ./sim/cards/cmd/cards && go build -o "$WORK/bin/token-service" ./services/token-service)
 # Stage Q: the POS test terminal (plain JVM, no Android SDK) and checkout.js, checked against dist/.
 (cd "$ROOT/pos" && ./gradlew -q -Ppos.jvmOnly=true :test-terminal:installDist)
 E2E_TEST_TERMINAL=$ROOT/pos/test-terminal/build/install/facepal-test-terminal/bin/facepal-test-terminal
@@ -98,7 +101,7 @@ $AS_PG mkdir -p "$WORK/pg"
 $AS_PG "$PG_BIN/initdb" -D "$WORK/pg" -U facepal --auth=trust -E UTF8 --no-sync >/dev/null
 $AS_PG "$PG_BIN/pg_ctl" -D "$WORK/pg" -w -l "$WORK/pg/log" start \
   -o "-p $PG_PORT -k $WORK/pg -c listen_addresses=127.0.0.1 -c fsync=off" >/dev/null
-for db in payment_request fpid_vault transaction_engine merchant_api notifications risk_engine; do
+for db in payment_request fpid_vault transaction_engine merchant_api notifications risk_engine token_service; do
   "$PG_BIN/psql" -q -h 127.0.0.1 -p $PG_PORT -U facepal -d postgres -c "CREATE DATABASE $db"
 done
 
@@ -114,7 +117,7 @@ echo $! >"$WORK/run/vault.pid"
 export VAULT_ADDR=http://127.0.0.1:$VAULT_PORT
 wait_http "$VAULT_ADDR/v1/sys/health" vault
 VAULT_TOKEN=$VAULT_TOKEN "$VAULT" secrets enable transit >/dev/null
-for k in fpid-vault transaction-engine notifications; do
+for k in fpid-vault transaction-engine notifications token-service; do
   VAULT_TOKEN=$VAULT_TOKEN "$VAULT" write -f "transit/keys/$k" derived=true exportable=false >/dev/null
 done
 mkdir -p "$WORK/softhsm/tokens"
@@ -167,6 +170,25 @@ PORT=$PUSH_PORT APNS_PORT=$APNS_PORT MANAGEMENT_PORT=9089 FCM_PUBLIC_KEY_FILE="$
   "$WORK/bin/push" >"$WORK/log/push.log" 2>&1 &
 echo $! >"$WORK/run/push.pid"
 
+# Stage T (ADR-0025): the card simulator plays Visa (VTS), Mastercard (MDES) and the merchant's
+# acquirer. The VTS API key and shared secret and the MDES signing key are made now; the
+# simulator gets the secret and the public half. Notifications go to the token service.
+mkdir -m 700 "$WORK/cards"
+secret >"$WORK/cards/vts-api-key"
+secret >"$WORK/cards/vts-secret"
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$WORK/cards/mdes.key" 2>/dev/null
+openssl pkey -in "$WORK/cards/mdes.key" -pubout -out "$WORK/cards/mdes.pub"
+PORT=$CARDS_PORT MANAGEMENT_PORT=9102 VTS_API_KEY="$(cat "$WORK/cards/vts-api-key")" VTS_SHARED_SECRET_FILE="$WORK/cards/vts-secret" \
+  MDES_CONSUMER_KEY=facepal-e2e MDES_PUBLIC_KEY_FILE="$WORK/cards/mdes.pub" \
+  NOTIFY_VTS_URL=http://127.0.0.1:$TOKEN_PORT/v1/schemes/visa/notifications \
+  NOTIFY_MDES_URL=http://127.0.0.1:$TOKEN_PORT/v1/schemes/mastercard/notifications \
+  "$WORK/bin/cards" >"$WORK/log/cards.log" 2>&1 &
+echo $! >"$WORK/run/cards.pid"
+# The token service reads the acquirers from the tenant files: Sandbox Bank A (the merchant's
+# bank) takes cards through the simulator's acquirer, in a copy of tenants/ made for this run.
+cp -r "$ROOT/tenants" "$WORK/tenants"
+printf '\ncards:\n  acquirer_url: http://127.0.0.1:%s/acquirer\n' $CARDS_PORT >>"$WORK/tenants/sbka.yaml"
+
 # Shared settings for the Kotlin services; each gets its own ports and database below.
 common_env() {
   cat <<EOF
@@ -184,6 +206,7 @@ PAYMENT_REQUEST_URL=http://127.0.0.1:$PR_PORT
 MERCHANT_API_URL=http://127.0.0.1:$MERCHANT_PORT
 RISK_ENGINE_URL=http://127.0.0.1:$RISK_PORT
 NOTIFICATIONS_URL=http://127.0.0.1:$NOTIFICATIONS_PORT
+TOKEN_SERVICE_URL=http://127.0.0.1:$TOKEN_PORT
 REDIS_HOST=127.0.0.1
 REDIS_PORT=$REDIS_PORT
 EOF
@@ -218,6 +241,15 @@ DATABASE_URL="postgres://127.0.0.1:$PG_PORT/notifications?sslmode=disable" DB_US
   PORT=$NOTIFICATIONS_PORT MANAGEMENT_PORT=9094 \
   "$WORK/bin/notifications" >"$WORK/log/notifications.log" 2>&1 &
 echo $! >"$WORK/run/notifications.pid"
+# Stage T: the token service (Go, the PCI segment). It reports card outcomes to the engine.
+DATABASE_URL="postgres://127.0.0.1:$PG_PORT/token_service?sslmode=disable" DB_USERNAME=facepal \
+  DB_CREDENTIALS_FILE="$WORK/none" VAULT_ADDR=$VAULT_ADDR VAULT_TOKEN_FILE="$WORK/vault-token" TENANTS_DIR="$WORK/tenants" \
+  VTS_BASE_URL=http://127.0.0.1:$CARDS_PORT VTS_API_KEY_FILE="$WORK/cards/vts-api-key" VTS_SHARED_SECRET_FILE="$WORK/cards/vts-secret" \
+  MDES_BASE_URL=http://127.0.0.1:$CARDS_PORT MDES_SIGNING_KEY_FILE="$WORK/cards/mdes.key" MDES_CONSUMER_KEY=facepal-e2e \
+  MDES_TOKEN_REQUESTOR_ID=50123456789 CARD_RESULTS_URL=http://127.0.0.1:$ENGINE_PORT/internal/v1/card-results \
+  PORT=$TOKEN_PORT MANAGEMENT_PORT=9103 \
+  "$WORK/bin/token-service" >"$WORK/log/token-service.log" 2>&1 &
+echo $! >"$WORK/run/token-service.pid"
 # Stage S: the risk model server and the risk engine (rules, Redis features, the model).
 (cd "$ROOT/ml/risk" && exec "$RISK_PYTHON" -m facepal_risk serve --model "$WORK/riskmodel" --port $MODEL_PORT) \
   >"$WORK/log/risk-model.log" 2>&1 &
@@ -241,6 +273,8 @@ wait_http http://127.0.0.1:$MODEL_PORT/v2/health/ready risk-model
 for m in 9095 9096 9097 9098 9099 9100; do wait_http "http://127.0.0.1:$m/actuator/health/readiness" "service on $m"; done
 wait_http http://127.0.0.1:9089/readyz push-sim
 wait_http http://127.0.0.1:9094/readyz notifications
+wait_http http://127.0.0.1:9102/readyz cards-sim
+wait_http http://127.0.0.1:9103/readyz token-service
 
 # kill -9 the engine and start it again (used by the process-level chaos test).
 cat >"$WORK/run/restart-engine.sh" <<EOF
@@ -302,9 +336,14 @@ PAYMENT_REQUEST_URL=http://127.0.0.1:$PR_PORT FPID_VAULT_URL=http://127.0.0.1:$V
   MERCHANT_API_URL=http://127.0.0.1:$MERCHANT_PORT NOTIFICATIONS_URL=http://127.0.0.1:$NOTIFICATIONS_PORT \
   RISK_ENGINE_URL=http://127.0.0.1:$RISK_PORT \
   PUSH_SIM_URL=http://127.0.0.1:$PUSH_PORT \
+  CARDS_SIM_URL=http://127.0.0.1:$CARDS_PORT TOKEN_SERVICE_URL=http://127.0.0.1:$TOKEN_PORT \
   E2E_RESTART_ENGINE="$WORK/run/restart-engine.sh" \
   E2E_TEST_TERMINAL="$E2E_TEST_TERMINAL" E2E_CHECKOUT_DIR="$E2E_CHECKOUT_DIR" \
   E2E_PAYER_CONNECTOR_LOCAL=http://127.0.0.1:$CONN_B_LOCAL E2E_PAYER_CONNECTOR=https://127.0.0.1:$CONN_B_PORT \
   E2E_PAYER_CONNECTOR_MGMT=http://127.0.0.1:$CONN_B_MGMT E2E_MERCHANT_CONNECTOR_MGMT=http://127.0.0.1:$CONN_A_MGMT \
   E2E_EDGE_URL=https://127.0.0.1:$EDGE_PORT E2E_PKI="$PKI" E2E_EDGE_LOG="$WORK/log/edge.log" E2E_HSM_LIB="$SOFTHSM_LIB" E2E_HSM_SLOT="$SLOT" E2E_HSM_PIN_FILE="$WORK/softhsm/pin" \
   go test -tags e2e -count=1 -v ./tests/e2e/
+
+echo "== DLP: no card numbers in any database or service log (the card simulator plays the issuer)"
+go run ./tests/dlp -db "postgres://facepal@127.0.0.1:$PG_PORT/postgres?sslmode=disable" -logs "$WORK/log" \
+  -skip cards.log -expect token_service.cards,token_service.instructions

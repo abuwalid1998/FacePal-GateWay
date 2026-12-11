@@ -1,5 +1,5 @@
-# Zone labels drive the admission policies: cell and edge namespaces only run signed images, and
-# cell, edge and data namespaces get a default-deny NetworkPolicy (kyverno/policies).
+# Zone labels drive the admission policies: cell, edge and pci namespaces only run signed images,
+# and cell, edge, data and pci namespaces get a default-deny NetworkPolicy (kyverno/policies).
 # Cell namespaces (cell-01, ...) are created by the services ApplicationSet with the same label.
 apiVersion: v1
 kind: Namespace
@@ -20,3 +20,12 @@ kind: Namespace
 metadata:
   name: ml
   labels: { facepal.io/zone: ml }
+---
+# The PCI segment (stage T, ADR-0025): the token service alone, on the pci node group. Default
+# deny, signed images by digest; ingress only from the cells' FPID vault and transaction engine
+# (services/token-service/deploy-pci/values.yaml). The only place a card's token digits exist.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pci
+  labels: { facepal.io/zone: pci }

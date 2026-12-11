@@ -30,8 +30,9 @@ type Service struct {
 	Acquirer *Acquirer
 	// AcquirerURL is the merchant's bank's card-acquiring-v1 base URL ("" if it acquires no cards).
 	AcquirerURL func(tenant string) string
-	// Results is the engine's POST /internal/v1/card-results.
-	Results     string
+	// Results is the engine's POST /internal/v1/card-results for a card of the given bank: the
+	// engine in that bank's cell, where the payer's payments run (ADR-0014).
+	Results     func(tenant string) string
 	ResultsHTTP *http.Client
 	// VTSSecret verifies Visa's notifications.
 	VTSSecret []byte
@@ -585,23 +586,23 @@ func (s *Service) Tick(ctx context.Context) {
 	now := s.Now()
 	rows, err := s.DB.Query(ctx, `UPDATE instructions SET report_due = $2 WHERE payment_id IN (
 		SELECT payment_id FROM instructions WHERE report_due <= $1 ORDER BY report_due LIMIT 50 FOR UPDATE SKIP LOCKED)
-		RETURNING payment_id, end_to_end_id, report_tries`, now, now.Add(time.Minute))
+		RETURNING payment_id, end_to_end_id, report_tries, tenant_id`, now, now.Add(time.Minute))
 	type due struct {
-		id, e2e string
-		tries   int
+		id, e2e, tenant string
+		tries           int
 	}
 	var reports []due
 	if err == nil {
 		for rows.Next() {
 			var d due
-			if rows.Scan(&d.id, &d.e2e, &d.tries) == nil {
+			if rows.Scan(&d.id, &d.e2e, &d.tries, &d.tenant) == nil {
 				reports = append(reports, d)
 			}
 		}
 		rows.Close()
 	}
 	for _, d := range reports {
-		if err := s.report(ctx, d.id, d.e2e); err != nil {
+		if err := s.report(ctx, d.id, d.e2e, d.tenant); err != nil {
 			s.Log.WarnContext(ctx, "card result not delivered, will retry", "payment_id", d.id, "error", redact(err))
 			_, _ = s.DB.Exec(ctx, `UPDATE instructions SET report_tries = report_tries + 1,
 				report_due = $2::timestamptz + make_interval(secs => LEAST(300, 5 * power(2, LEAST(report_tries, 6))))
@@ -631,9 +632,13 @@ func (s *Service) Tick(ctx context.Context) {
 }
 
 // report posts CREDITED to the engine's card results, keyed so a repeat is harmless.
-func (s *Service) report(ctx context.Context, id, e2e string) error {
+func (s *Service) report(ctx context.Context, id, e2e, tenant string) error {
+	target := s.Results(tenant)
+	if target == "" {
+		return fmt.Errorf("card results: no cell for the card's bank")
+	}
 	body, _ := json.Marshal(map[string]string{"payment_id": id, "end_to_end_id": e2e, "status": "CREDITED"})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.Results, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}

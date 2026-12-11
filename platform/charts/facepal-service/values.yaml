@@ -46,6 +46,11 @@ networkPolicy:
   allowFromServices: []  # when set, only these services of the same cell, not every pod in it
   allowEgressTo: []      # [{ namespace: data, port: 5433 }]
   allowEgressToServices: []  # services of the same cell this one calls, e.g. [trust-engine]
+  # For a service that runs once per site outside the cells (the token service in pci): these
+  # services, in any cell namespace, may call it / are called by it. allowFromCellServices
+  # replaces the same-cell default.
+  allowFromCellServices: []
+  allowEgressToCellServices: []
   # HTTPS (443) to public addresses only: private, loopback, link-local and CGNAT ranges stay
   # closed, so a webhook URL cannot reach the cluster or cloud metadata (ADR-0017). Off by default.
   allowInternetHttps: false

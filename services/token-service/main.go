@@ -116,7 +116,6 @@ func configure(db *pgxpool.Pool, log *slog.Logger) (*Service, error) {
 		Cipher:      &crypto.Transit{Address: env("VAULT_ADDR", "https://vault.vault:8200"), TokenFile: env("VAULT_TOKEN_FILE", "/vault/secrets/token"), Key: env("TRANSIT_KEY", "token-service")},
 		Schemes:     map[string]Scheme{},
 		Acquirer:    &Acquirer{HTTP: acquirerHTTP},
-		Results:     env("CARD_RESULTS_URL", "http://transaction-engine.facepal:8080/internal/v1/card-results"),
 		ResultsHTTP: &http.Client{Timeout: 10 * time.Second},
 	}
 	if base := os.Getenv("VTS_BASE_URL"); base != "" {
@@ -147,11 +146,20 @@ func configure(db *pgxpool.Pool, log *slog.Logger) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	acquirers := map[string]string{}
+	// CARD_RESULTS_URL names the engine; {cell} is the cell of the card holder's bank.
+	results := env("CARD_RESULTS_URL", "http://transaction-engine.{cell}:8080/internal/v1/card-results")
+	acquirers, cells := map[string]string{}, map[string]string{}
 	for _, t := range ts {
 		acquirers[t.ID] = strings.TrimRight(t.Cards.AcquirerURL, "/")
+		cells[t.ID] = t.Cell
 	}
 	s.AcquirerURL = func(tenant string) string { return acquirers[tenant] }
+	s.Results = func(tenant string) string {
+		if cells[tenant] == "" {
+			return ""
+		}
+		return strings.ReplaceAll(results, "{cell}", cells[tenant])
+	}
 	return s, nil
 }
 
