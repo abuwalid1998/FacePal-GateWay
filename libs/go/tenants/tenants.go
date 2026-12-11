@@ -23,6 +23,13 @@ type Tenant struct {
 	Suspended  bool       `yaml:"suspended" json:"suspended"`
 	RateLimits RateLimits `yaml:"rate_limits" json:"rate_limits"`
 	Clients    Clients    `yaml:"clients" json:"clients"`
+	Cards      Cards      `yaml:"cards" json:"cards"`
+}
+
+// Cards is the bank's card acquiring, for merchants it acquires (stage T, ADR-0025): the base
+// URL of its card-acquiring-v1 API. Empty: its merchants take no card payments.
+type Cards struct {
+	AcquirerURL string `yaml:"acquirer_url" json:"acquirer_url,omitempty"`
 }
 
 // RateLimits is the tenant's share of the edge: a token bucket.
