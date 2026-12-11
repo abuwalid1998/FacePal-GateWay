@@ -8,6 +8,7 @@ import example.facepal.transactionengine.exceptions.Exceptions
 import example.facepal.transactionengine.exceptions.Signer
 import example.facepal.transactionengine.gateway.GatewayReads
 import example.facepal.transactionengine.integrations.IntegrationMonitor
+import example.facepal.transactionengine.reports.Reports
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
@@ -30,7 +31,19 @@ class GatewayController(
     private val reads: GatewayReads,
     private val exceptions: Exceptions,
     private val integrations: IntegrationMonitor,
+    private val reports: Reports,
 ) {
+    /** gateway-v1 `getReportData` (RP-F1, ADR-0030): aggregates for the payer's bank, never a customer field. */
+    @GetMapping("/reports/{reportId}")
+    fun reportData(
+        @RequestHeader(TENANT) tenant: String,
+        @PathVariable reportId: String,
+        @RequestParam(required = false) from: String?,
+        @RequestParam(required = false) to: String?,
+        @RequestParam(name = "time_zone", required = false, defaultValue = "Asia/Hebron") timeZone: String,
+        @RequestParam(name = "merchant_id", required = false) merchantId: String?,
+    ): Map<String, Any?> = reports.run(tenant, reportId, from, to, timeZone, merchantId)
+
     /** gateway-v1 `getIntegrationStatus` (IN-01, ADR-0029): iBURAQ and the bank connector, as last checked. */
     @GetMapping("/integrations/status")
     fun integrationStatus(@RequestHeader(TENANT) tenant: String): Map<String, Any?> =

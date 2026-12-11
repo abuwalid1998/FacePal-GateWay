@@ -103,6 +103,36 @@ const series = Array.from({ length: 12 }, (_, h) => {
   return { bucket: new Date(Date.parse("2027-01-13T00:00:00Z") + h * 3_600_000).toISOString(), count, value: `${count * 63}.50` };
 });
 
+/** A stored report run (ADR-0030): 40 days of RP-01, enough to print over more than one page. */
+export const reportRun = {
+  id: "rpr_0123456789abcdef01234567",
+  report_id: "RP-01",
+  from: "2026-12-04",
+  to: "2027-01-12",
+  time_zone: "Asia/Hebron",
+  requested_by: "u_1042",
+  requested_name: "Rana Haddad",
+  requested_at: "2027-01-13T08:00:00Z",
+  row_count: 40,
+  sha256: "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b",
+  regulatory: false,
+  keep_until: "2028-02-13T08:00:00Z",
+  watermark: "Requested by Rana Haddad (u_1042) at 2027-01-13T08:00:00Z. Confidential: for the bank's staff only.",
+  columns: ["date", "funding_source", "currency", "payments", "credited", "failed", "in_progress", "success_rate", "credited_value"],
+  rows: Array.from({ length: 40 }, (_, i) => {
+    const day = new Date(Date.parse("2026-12-04T00:00:00Z") + i * 86_400_000).toISOString().slice(0, 10);
+    const n = 900 + ((i * 37) % 300);
+    return [day, "account", "ILS", String(n), String(n - 12), "9", "3", "0.9867", `${n * 61}.50`];
+  }),
+};
+
+const reportCatalogue = [
+  ...["RP-01", "RP-02", "RP-03", "RP-04", "RP-05", "RP-06", "RP-07", "RP-08"].map((id) => ({ id, group: "payments", available: ["RP-01", "RP-03", "RP-04", "RP-05"].includes(id), regulatory: false })),
+  ...["RP-09", "RP-10", "RP-11", "RP-12"].map((id) => ({ id, group: "face", available: false, regulatory: false })),
+  { id: "RP-29", group: "regulatory", available: false, regulatory: false },
+  { id: "RP-30", group: "platform", available: true, regulatory: false },
+];
+
 export function routes(modules = ["overview", "live_monitor", "transactions", "face_recognition", "fraud_centre", "customers", "merchants", "exceptions", "reports", "integrations", "notifications"]) {
   return {
     "/api/me": { user_id: "u_1042", display_name: "Rana Haddad", roles: ["OPS"], modules, csrf_token: "csrf", expires_at: "2027-01-13T16:00:00Z" },
@@ -114,6 +144,9 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     "/api/exceptions": { items: exceptions, next_cursor: null },
     "/api/integrations/status": { reported: true, items: integrations },
     "/api/actions": pendingActions,
+    "/api/reports": { items: reportCatalogue },
+    "/api/reports/runs": { items: [reportRun] },
+    [`/api/reports/runs/${reportRun.id}`]: reportRun,
   };
 }
 

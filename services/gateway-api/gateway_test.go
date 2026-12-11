@@ -58,8 +58,12 @@ func TestTheTableMatchesTheBRD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ops) != 47 {
-		t.Fatalf("gateway-v1 has 47 operations, table has %d", len(ops))
+	if len(ops) != 48 {
+		t.Fatalf("gateway-v1 has 48 operations, table has %d", len(ops))
+	}
+	// ADR-0030: report data is a read, run by the dashboard for its user.
+	if ops["getReportData"].Actor {
+		t.Fatal("getReportData carries no acting user")
 	}
 	recall := ops["requestRecall"]
 	if !recall.Actor || !recall.Checker || strings.Join(recall.Makers, ",") != "FRA,OPS" || strings.Join(recall.Checkers, ",") != "FRM,SUP" {

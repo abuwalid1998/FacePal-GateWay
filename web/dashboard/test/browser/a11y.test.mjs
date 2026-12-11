@@ -58,6 +58,8 @@ describe("accessibility", () => {
       ["/exceptions/ex_03", ".detail .fix-buttons"],
       ["/exceptions/approvals", ".inbox li"],
       ["/integrations", ".services li"],
+      ["/reports?report=RP-01", ".run-form"],
+      ["/reports/runs/rpr_0123456789abcdef01234567", "table.report-table tbody tr"],
     ]) {
       it(`CM-04 ${path} in ${lang} has no WCAG 2.2 AA violations`, async () => {
         const page = await open(path, { lang, waitFor });
@@ -66,6 +68,22 @@ describe("accessibility", () => {
       });
     }
   }
+
+  it("RP-F3 printed, a report hides the menu and repeats the watermark at the foot of every page", async () => {
+    const page = await open("/reports/runs/rpr_0123456789abcdef01234567", { waitFor: "table.report-table tbody tr" });
+    await page.emulateMedia({ media: "print" });
+    assert.equal(await page.locator("nav.menu").isVisible(), false);
+    assert.equal(await page.locator(".report-tools").isVisible(), false);
+    const mark = page.locator(".report-watermark-print");
+    assert.equal(await mark.isVisible(), true);
+    assert.equal(await mark.evaluate((el) => getComputedStyle(el).position), "fixed");
+    assert.match(await mark.textContent(), /Requested by Rana Haddad \(u_1042\)/);
+    assert.equal(await page.locator(".report-table thead").evaluate((el) => getComputedStyle(el).display), "table-header-group");
+    const pdf = await page.pdf({ format: "A4" });
+    const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+    assert.ok(pages > 1, `the 40 rows print over ${pages} page(s)`);
+    await page.close();
+  });
 
   it("CM-04 RS-08 an open fix form with its reason error passes too, and is reached by keyboard", async () => {
     const page = await open("/exceptions/ex_03", { waitFor: ".detail .fix-buttons" });

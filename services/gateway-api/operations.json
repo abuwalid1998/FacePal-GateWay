@@ -139,6 +139,12 @@
     "actor": false,
     "checker": false
   },
+  "getReportData": {
+    "method": "GET",
+    "path": "/reports/{report_id}",
+    "actor": false,
+    "checker": false
+  },
   "getSdkSettings": {
     "method": "GET",
     "path": "/sdk/settings",

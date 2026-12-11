@@ -31,6 +31,11 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   health strip on every page (`components/HealthStrip.tsx`) ask `GET /api/integrations/status`
   every 30 seconds. Every state has an icon and words; rates are decimal strings turned into
   percentages with integer arithmetic. Services nothing measures yet are named, never given a state.
+- Reports (`src/reports.ts`, `pages/Reports.tsx`, ADR-0030): the catalogue the BFF cut to the
+  user's roles, grouped as the BRD groups it; a run form (`POST /api/reports/runs`, a fresh
+  Idempotency-Key per form); the user's runs; one run on screen with its watermark, also at the
+  foot of every printed page (print or save as PDF). The CSV link is the BFF's stored file. Rates
+  and amounts are formatted with integer arithmetic; each date sits in its own `<bdi dir="ltr">`.
 - Test names start with the BRD requirement ID they prove.
 - Never store customer data in the browser. `localStorage` holds only the language and the
   user's saved filters (TX-02).

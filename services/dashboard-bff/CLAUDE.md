@@ -39,6 +39,13 @@ are actions (`update_exception`, `match_reconciliation`, `adjust_fee`, `write_of
 `GET /api/integrations/status` (IN-01, ADR-0029) puts first a `gateway` entry measured from the
 BFF's own gateway calls (`reads/GatewayHealth.kt`, the last 5 minutes, in memory), then what
 the cell reports; with no answer from the gateway it still answers, `reported: false`.
+Reports (`reports/`, ADR-0030): `GET /api/reports` (the catalogue cut to what the roles may
+run), `POST /api/reports/runs` (Idempotency-Key; RP-01, 03, 04, 05, 30 from gateway-v1
+`getReportData`, RP-31 and RP-32 from this BFF's own tables), `GET /api/reports/runs` (your own
+runs), `GET /api/reports/runs/{id}` and `/file` (the stored CSV, `X-Content-SHA256`). Each
+report's columns are allow-listed; the CSV carries the watermark first and last, and is kept
+in `report_runs` with its SHA-256 for 13 months (regulatory 10 years). Runs and downloads are
+audited.
 `GET /api/events` (LM-01) relays gateway-v1 `streamEvents` as unnamed SSE frames rebuilt from
 an allow-list (`reads/Events.kt`); it needs `journey.view`, and the browser reconnects with
 `Last-Event-ID` when the gateway ends a stream.

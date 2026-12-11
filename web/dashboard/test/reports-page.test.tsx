@@ -1,0 +1,126 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../src/App";
+
+const run = {
+  id: "rpr_0123456789abcdef01234567",
+  report_id: "RP-01",
+  from: "2027-01-12",
+  to: "2027-01-12",
+  time_zone: "Asia/Hebron",
+  requested_by: "u_7",
+  requested_name: "Rana Haddad",
+  requested_at: "2027-01-13T08:00:00Z",
+  row_count: 1,
+  sha256: "9f".repeat(32),
+  regulatory: false,
+  keep_until: "2028-02-13T08:00:00Z",
+  watermark: "Requested by Rana Haddad (u_7) at 2027-01-13T08:00:00Z. Confidential: for the bank's staff only.",
+  columns: ["date", "funding_source", "currency", "payments", "credited", "failed", "in_progress", "success_rate", "credited_value"],
+  rows: [["2027-01-12", "account", "ILS", "1203", "1180", "20", "3", "0.9809", "74250.00"]],
+};
+
+let posts: { path: string; headers: Record<string, string>; body: unknown }[];
+let postAnswer: { status: number; body: unknown };
+
+beforeEach(() => {
+  posts = [];
+  postAnswer = { status: 201, body: run };
+  window.history.replaceState(null, "", "/");
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    const url = new URL(input, "https://dashboard.test");
+    if (init?.method === "POST") {
+      posts.push({ path: url.pathname, headers: init.headers as Record<string, string>, body: JSON.parse(init.body as string) });
+      return new Response(JSON.stringify(postAnswer.body), { status: postAnswer.status, headers: { "Content-Type": "application/json" } });
+    }
+    const routes: Record<string, unknown> = {
+      "/api/me": { user_id: "u_7", display_name: "Rana Haddad", roles: ["OPS"], modules: ["reports"], csrf_token: "c", expires_at: "2027-01-01T00:00:00Z" },
+      "/api/reports": {
+        items: [
+          { id: "RP-01", group: "payments", available: true, regulatory: false },
+          { id: "RP-02", group: "payments", available: false, regulatory: false },
+          { id: "RP-05", group: "payments", available: true, regulatory: false },
+          { id: "RP-09", group: "face", available: false, regulatory: false },
+        ],
+      },
+      "/api/reports/runs": { items: [run] },
+      [`/api/reports/runs/${run.id}`]: run,
+    };
+    const body = routes[url.pathname];
+    return new Response(JSON.stringify(body ?? { code: "NOT_FOUND" }), { status: body ? 200 : 404, headers: { "Content-Type": "application/json" } });
+  });
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("reports", () => {
+  it("RP-F1 the catalogue groups the user's reports and marks those that come later", async () => {
+    window.history.replaceState(null, "", "/reports");
+    render(<App />);
+    const payments = (await screen.findByRole("heading", { name: "Payments and operations" })).closest("div")!;
+    expect(within(payments).getByRole("link", { name: "RP-01 Daily payments summary" })).toBeInTheDocument();
+    expect(within(payments).queryByRole("link", { name: /RP-02/ })).toBeNull();
+    expect(within(payments).getByText("Hourly volume and peak load").closest("li")).toHaveTextContent("Comes in a later release");
+    expect(screen.getByRole("heading", { name: "Face recognition" })).toBeInTheDocument();
+    expect(screen.getByText("Choose a report from the list to run it.")).toBeInTheDocument();
+    const history = screen.getByRole("heading", { name: "Your runs" }).closest("section")!;
+    expect(within(history).getByRole("link", { name: "RP-01 Daily payments summary" })).toHaveAttribute("href", `/reports/runs/${run.id}`);
+    expect(within(history).getByRole("link", { name: /Download CSV/ })).toHaveAttribute("href", `/api/reports/runs/${run.id}/file`);
+  });
+
+  it("RP-F1 a run checks the period, sends one Idempotency-Key with the CSRF token, and opens the result", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/reports?report=RP-01");
+    render(<App />);
+    const form = (await screen.findByRole("heading", { name: "RP-01 Daily payments summary", level: 2 })).closest("form")!;
+    const from = within(form).getByLabelText("From");
+    await user.clear(from);
+    await user.type(from, "2027-01-20");
+    await user.click(within(form).getByRole("button", { name: "Run report" }));
+    expect(within(form).getByText(/Choose a start and end date, in order/)).toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+
+    await user.clear(from);
+    await user.type(from, "2027-01-01");
+    const to = within(form).getByLabelText("To");
+    await user.clear(to);
+    await user.type(to, "2027-01-12");
+    await user.type(within(form).getByLabelText("Merchant ID (optional)"), "mer_001");
+    await user.click(within(form).getByRole("button", { name: "Run report" }));
+    await waitFor(() => expect(window.location.pathname).toBe(`/reports/runs/${run.id}`));
+    expect(posts).toHaveLength(1);
+    expect(posts[0]!.path).toBe("/api/reports/runs");
+    expect(posts[0]!.headers["X-CSRF-Token"]).toBe("c");
+    expect(posts[0]!.headers["Idempotency-Key"]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(posts[0]!.body).toMatchObject({ report_id: "RP-01", from: "2027-01-01", to: "2027-01-12", time_zone: "Asia/Hebron", merchant_id: "mer_001" });
+  });
+
+  it("RP-F1 a refusal says what to do next", async () => {
+    postAnswer = { status: 422, body: { code: "TOO_MANY_ROWS" } };
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/reports?report=RP-05");
+    render(<App />);
+    const form = (await screen.findByRole("heading", { name: "RP-05 Exceptions ageing", level: 2 })).closest("form")!;
+    expect(form).toHaveTextContent("Shows how things stand now");
+    expect(within(form).queryByLabelText("Merchant ID (optional)")).toBeNull();
+    await user.click(within(form).getByRole("button", { name: "Run report" }));
+    expect(await within(form).findByRole("alert")).toHaveTextContent("over 100,000 rows. Choose a shorter period.");
+  });
+
+  it("RP-F3 RP-F4 a run shows its watermark, its figures as percentages and amounts, and its file's hash", async () => {
+    window.history.replaceState(null, "", `/reports/runs/${run.id}`);
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "RP-01 Daily payments summary", level: 1 })).toBeInTheDocument();
+    const main = screen.getByRole("main");
+    expect(main).toHaveTextContent("Requested by Rana Haddad (u_7) at 13/01/2027, 10:00:00. Confidential: for the bank's staff only.");
+    const table = within(main).getByRole("table");
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toContain("Success rate");
+    expect(table).toHaveTextContent("98.09%");
+    expect(table).toHaveTextContent("Account");
+    expect(table).toHaveTextContent("74,250.00 ILS");
+    expect(main).toHaveTextContent("9f".repeat(32));
+    expect(within(main).getByRole("link", { name: "Download CSV" })).toHaveAttribute("href", `/api/reports/runs/${run.id}/file`);
+    expect(within(main).getByRole("button", { name: "Print or save as PDF" })).toBeInTheDocument();
+  });
+});

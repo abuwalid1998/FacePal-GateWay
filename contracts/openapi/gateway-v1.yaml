@@ -51,6 +51,8 @@ tags:
   description: 'Dashboard module: Reconciliation.'
 - name: Integrations
   description: 'Dashboard module: Integrations.'
+- name: Reports
+  description: 'Dashboard module: Reports.'
 paths:
   /stats:
     get:
@@ -1694,6 +1696,71 @@ paths:
           $ref: '#/components/responses/Problem'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /reports/{report_id}:
+    get:
+      tags:
+      - Reports
+      operationId: getReportData
+      summary: The figures of one payment report for a period
+      description: The figures of one payment report for a period (RP-F1, ADR-0030). Aggregates only, never a
+        customer field; every cell is a string (counts, decimal amounts, 4-decimal rates) or null. The dashboard
+        adds the watermark and keeps the file. Used by the dashboard's Reports module (BRD).
+      parameters:
+      - $ref: '#/components/parameters/Traceparent'
+      - name: report_id
+        in: path
+        required: true
+        description: RP-01 daily payments summary, RP-03 success and failure, RP-04 time-to-credit, RP-05 exceptions
+          ageing (a snapshot at `generated_at`; the period is ignored), RP-30 integration health (ADR-0029 incidents).
+        schema:
+          type: string
+          enum:
+          - RP-01
+          - RP-03
+          - RP-04
+          - RP-05
+          - RP-30
+      - name: from
+        in: query
+        required: true
+        description: First day of the period, inclusive, in `time_zone`.
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        description: Last day of the period, inclusive, in `time_zone`. At most 400 days after `from`.
+        schema:
+          type: string
+          format: date
+      - name: time_zone
+        in: query
+        required: false
+        description: IANA time zone that days are counted in.
+        schema:
+          type: string
+          default: Asia/Hebron
+      - name: merchant_id
+        in: query
+        required: false
+        description: Only this merchant's payments (RP-01, RP-03, RP-04).
+        schema:
+          type: string
+          pattern: ^mer_[0-9A-Za-z]{1,40}$
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportData'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 components:
   securitySchemes:
     oauth2:
@@ -2700,6 +2767,45 @@ components:
           - amount_differs
         exception_id:
           type: string
+    ReportData:
+      type: object
+      required:
+      - report_id
+      - from
+      - to
+      - time_zone
+      - generated_at
+      - columns
+      - rows
+      properties:
+        report_id:
+          type: string
+          example: RP-01
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        time_zone:
+          type: string
+        generated_at:
+          $ref: '#/components/schemas/Timestamp'
+        columns:
+          type: array
+          description: Column names, snake_case, in order.
+          items:
+            type: string
+            pattern: ^[a-z][a-z0-9_]{0,39}$
+        rows:
+          type: array
+          items:
+            type: array
+            items:
+              type:
+              - string
+              - 'null'
+              maxLength: 80
     IntegrationStatus:
       type: object
       required:

@@ -9,6 +9,7 @@ import { Exceptions } from "./pages/Exceptions";
 import { Integrations } from "./pages/Integrations";
 import { Live } from "./pages/Live";
 import { Overview } from "./pages/Overview";
+import { Reports } from "./pages/Reports";
 import { Transactions } from "./pages/Transactions";
 import { navigate, useLocation } from "./router";
 
@@ -82,6 +83,7 @@ export function App() {
     page = <Transactions userId={me.user_id} paymentId={id ? decodeURIComponent(id) : undefined} />;
   } else if (current.id === "exceptions") page = <Exceptions me={me} path={path} />;
   else if (current.id === "integrations") page = <Integrations />;
+  else if (current.id === "reports") page = <Reports me={me} path={path} />;
   else page = <NotBuilt title={t(moduleKey(current))} />;
 
   return (

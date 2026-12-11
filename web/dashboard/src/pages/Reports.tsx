@@ -1,0 +1,394 @@
+// Reports (BRD "Report catalogue", RP-F1, RP-F3 to RP-F5, ADR-0030): the reports the user's
+// roles may run, a run form, the user's own runs, and one run on screen with its watermark on
+// every printed page. The CSV is the BFF's stored file, byte for byte, with its SHA-256.
+import { useEffect, useState, type FormEvent } from "react";
+import { ApiError, getJson, newKey, postJson, type Me } from "../api";
+import { dateTime, shortTime } from "../format";
+import { useI18n, type Key } from "../i18n";
+import {
+  BY_MERCHANT,
+  GROUPS,
+  MERCHANT,
+  SNAPSHOT,
+  ZONES,
+  cellText,
+  defaultPeriod,
+  fileUrl,
+  isNumeric,
+  validPeriod,
+  type CatalogueItem,
+  type Run,
+  type RunSummary,
+} from "../reports";
+import { navigate, useLocation } from "../router";
+
+const nameKey = (id: string) => `rpn.${id}` as Key;
+
+/** Each date in its own isolate, so an Arabic line never reorders a date's digits. */
+function Period({ from, to }: { from: string; to: string }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <bdi dir="ltr">{from}</bdi> {t("rp.until")} <bdi dir="ltr">{to}</bdi>
+    </>
+  );
+}
+
+/** Code values shown in words on screen; the CSV keeps the codes. */
+const CODED = new Set(["funding_source", "station", "age_band", "dormant", "unmasked", "service"]);
+const VALUES = new Set(["account", "card", "gateway", "bank", "iburaq", "connector", "end_to_end", "under_1h", "1h_to_4h", "4h_to_24h", "1d_to_3d", "over_3d", "yes", "no"]);
+
+export function Reports({ me, path }: { me: Me; path: string }) {
+  const runId = path.startsWith("/reports/runs/") ? decodeURIComponent(path.split("/")[3] ?? "") : undefined;
+  return runId ? <RunView id={runId} /> : <Catalogue me={me} />;
+}
+
+function Catalogue({ me }: { me: Me }) {
+  const { t, locale } = useI18n();
+  const { search } = useLocation();
+  const [items, setItems] = useState<CatalogueItem[] | null>(null);
+  const [runs, setRuns] = useState<RunSummary[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const chosen = items?.find((i) => i.id === search.get("report") && i.available);
+
+  useEffect(() => {
+    getJson<{ items: CatalogueItem[] }>("/api/reports")
+      .then((r) => setItems(r.items))
+      .catch(() => setFailed(true));
+    getJson<{ items: RunSummary[] }>("/api/reports/runs")
+      .then((r) => setRuns(r.items))
+      .catch(() => setFailed(true));
+  }, []);
+
+  return (
+    <div className="page reports">
+      <header className="page-head">
+        <h1>{t("module.reports")}</h1>
+      </header>
+      {failed && (
+        <p className="notice" role="status">
+          {t("failed")}
+        </p>
+      )}
+      <div className="reports-layout">
+        <section className="report-list" aria-labelledby="catalogue-title" aria-busy={items === null}>
+          <h2 id="catalogue-title">{t("rp.catalogue")}</h2>
+          {items?.length === 0 && <p>{t("rp.none")}</p>}
+          {GROUPS.filter((g) => items?.some((i) => i.group === g)).map((g) => (
+            <div key={g} className="report-group">
+              <h3 id={`rpg-${g}`}>{t(`rpg.${g}` as Key)}</h3>
+              <ul aria-labelledby={`rpg-${g}`}>
+                {items!
+                  .filter((i) => i.group === g)
+                  .map((i) => (
+                    <li key={i.id} className={i.available ? undefined : "later"}>
+                      {i.available ? (
+                        <a
+                          href={`/reports?report=${i.id}`}
+                          aria-current={chosen?.id === i.id ? "true" : undefined}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            navigate(`/reports?report=${i.id}`);
+                          }}
+                        >
+                          <span className="report-id">{i.id}</span> {t(nameKey(i.id))}
+                        </a>
+                      ) : (
+                        <span>
+                          <span className="report-id">{i.id}</span> {t(nameKey(i.id))} <span className="tag">{t("rp.later")}</span>
+                        </span>
+                      )}
+                      {i.regulatory && <span className="tag">{t("rp.regulatory")}</span>}
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ))}
+        </section>
+        <section className="report-run" aria-labelledby="run-title">
+          {chosen ? <RunForm key={chosen.id} report={chosen} me={me} /> : <p id="run-title">{t("rp.choose")}</p>}
+        </section>
+      </div>
+      <section aria-labelledby="history-title" className="report-history">
+        <h2 id="history-title">{t("rp.history")}</h2>
+        {runs?.length === 0 && <p>{t("rp.historyEmpty")}</p>}
+        {runs && runs.length > 0 && (
+          <table className="data">
+            <thead>
+              <tr>
+                <th scope="col">{t("rp.col.report")}</th>
+                <th scope="col">{t("rp.col.period")}</th>
+                <th scope="col" className="num">
+                  {t("rp.col.rows")}
+                </th>
+                <th scope="col">{t("rp.col.runAt")}</th>
+                <th scope="col">
+                  <span className="visually-hidden">{t("rp.download")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <a
+                      href={`/reports/runs/${r.id}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigate(`/reports/runs/${r.id}`);
+                      }}
+                    >
+                      <bdi>{r.report_id}</bdi> {t(nameKey(r.report_id))}
+                    </a>
+                  </td>
+                  <td>
+                    <Period from={r.from} to={r.to} />
+                  </td>
+                  <td className="num">{r.row_count}</td>
+                  <td>
+                    <time dateTime={r.requested_at} title={dateTime(r.requested_at, locale)}>
+                      {shortTime(r.requested_at, locale)}
+                    </time>
+                  </td>
+                  <td>
+                    <a href={fileUrl(r.id)} download>
+                      {t("rp.download")}
+                      <span className="visually-hidden">
+                        {" "}
+                        {r.report_id} {r.from}
+                      </span>
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function RunForm({ report, me }: { report: CatalogueItem; me: Me }) {
+  const { t } = useI18n();
+  const [form, setForm] = useState({ ...defaultPeriod(), time_zone: ZONES[0] as string, merchant_id: "" });
+  const [key] = useState(newKey);
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const periodBad = tried && !validPeriod(form.from, form.to);
+  const merchantBad = tried && form.merchant_id !== "" && !MERCHANT.test(form.merchant_id);
+
+  const submit = async (ev: FormEvent) => {
+    ev.preventDefault();
+    setTried(true);
+    if (!validPeriod(form.from, form.to) || (form.merchant_id !== "" && !MERCHANT.test(form.merchant_id))) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const body = {
+        report_id: report.id,
+        from: form.from,
+        to: form.to,
+        time_zone: form.time_zone,
+        ...(BY_MERCHANT.has(report.id) && form.merchant_id ? { merchant_id: form.merchant_id } : {}),
+      };
+      const run = await postJson<Run>("/api/reports/runs", me.csrf_token, body, key);
+      navigate(`/reports/runs/${run.id}`);
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : "NETWORK";
+      setError(code === "TOO_MANY_ROWS" || code === "GATEWAY_UNAVAILABLE" ? t(`rp.refused.${code}` as Key) : t("rp.refused", { code }));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="run-form" onSubmit={(ev) => void submit(ev)} noValidate aria-labelledby="run-title">
+      <h2 id="run-title">
+        <span className="report-id">{report.id}</span> {t(nameKey(report.id))}
+      </h2>
+      {SNAPSHOT.has(report.id) && <p className="hint">{t("rp.snapshot")}</p>}
+      <fieldset aria-describedby={periodBad ? "period-error" : undefined}>
+        <legend>{t("rp.col.period")}</legend>
+        <label>
+          {t("rp.from")}
+          <input type="date" required value={form.from} aria-invalid={periodBad || undefined} onChange={(e) => setForm((f) => ({ ...f, from: e.target.value }))} />
+        </label>
+        <label>
+          {t("rp.to")}
+          <input type="date" required value={form.to} aria-invalid={periodBad || undefined} onChange={(e) => setForm((f) => ({ ...f, to: e.target.value }))} />
+        </label>
+      </fieldset>
+      {periodBad && (
+        <p id="period-error" className="field-error">
+          {t("rp.badPeriod")}
+        </p>
+      )}
+      <label>
+        {t("rp.zone")}
+        <select value={form.time_zone} onChange={(e) => setForm((f) => ({ ...f, time_zone: e.target.value }))}>
+          {ZONES.map((z) => (
+            <option key={z} value={z}>
+              {t(`rp.zone.${z}` as Key)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {BY_MERCHANT.has(report.id) && (
+        <>
+          <label>
+            {t("rp.merchant")}
+            <input
+              value={form.merchant_id}
+              dir="ltr"
+              spellCheck={false}
+              aria-invalid={merchantBad || undefined}
+              aria-describedby={merchantBad ? "merchant-error" : "merchant-help"}
+              onChange={(e) => setForm((f) => ({ ...f, merchant_id: e.target.value.trim() }))}
+            />
+          </label>
+          <p id="merchant-help" className="hint">
+            {t("rp.merchantHelp")}
+          </p>
+          {merchantBad && (
+            <p id="merchant-error" className="field-error">
+              {t("rp.badMerchant")}
+            </p>
+          )}
+        </>
+      )}
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="submit" disabled={busy}>
+        {busy ? t("rp.running") : t("rp.run")}
+      </button>
+    </form>
+  );
+}
+
+function RunView({ id }: { id: string }) {
+  const { t, locale } = useI18n();
+  const [run, setRun] = useState<Run | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  useEffect(() => {
+    getJson<Run>(`/api/reports/runs/${encodeURIComponent(id)}`)
+      .then(setRun)
+      .catch((e) => setFailed(e instanceof ApiError ? e.code : "NETWORK"));
+  }, [id]);
+
+  const back = (
+    <a
+      href="/reports"
+      className="report-back"
+      onClick={(e) => {
+        e.preventDefault();
+        navigate("/reports");
+      }}
+    >
+      {t("rp.back")}
+    </a>
+  );
+  if (!run) {
+    return (
+      <div className="page reports">
+        {back}
+        <h1>{t("module.reports")}</h1>
+        {failed ? <p role="status">{t("rp.refused", { code: failed })}</p> : <p aria-busy="true">{t("loading")}</p>}
+      </div>
+    );
+  }
+  const watermark = t("rp.watermark", { name: run.requested_name ?? run.requested_by, id: run.requested_by, time: dateTime(run.requested_at, locale) });
+  return (
+    <article className="page reports report-view" aria-labelledby="report-title">
+      {back}
+      <header className="page-head">
+        <h1 id="report-title">
+          <span className="report-id">{run.report_id}</span> {t(nameKey(run.report_id))}
+        </h1>
+        <div className="report-tools">
+          <a className="button" href={fileUrl(run.id)} download>
+            {t("rp.download")}
+          </a>
+          <button type="button" className="quiet" onClick={() => window.print()}>
+            {t("rp.print")}
+          </button>
+        </div>
+      </header>
+      <dl className="fields report-meta">
+        <div>
+          <dt>{t("rp.col.period")}</dt>
+          <dd>
+            <Period from={run.from} to={run.to} />
+          </dd>
+        </div>
+        <div>
+          <dt>{t("rp.zone")}</dt>
+          <dd>{t(`rp.zone.${run.time_zone}` as Key)}</dd>
+        </div>
+        {run.merchant_id && (
+          <div>
+            <dt>{t("rp.merchant")}</dt>
+            <dd>
+              <bdi>{run.merchant_id}</bdi>
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt>{t("rp.rows")}</dt>
+          <dd>{run.row_count}</dd>
+        </div>
+        <div>
+          <dt>{t("rp.keepUntil")}</dt>
+          <dd>
+            <bdi>{run.keep_until.slice(0, 10)}</bdi>
+          </dd>
+        </div>
+        <div className="report-hash">
+          <dt>{t("rp.hash")}</dt>
+          <dd>
+            <code dir="ltr">{run.sha256}</code>
+          </dd>
+        </div>
+      </dl>
+      <p className="report-watermark">{watermark}</p>
+      {run.rows.length === 0 ? (
+        <p>{t("rp.empty")}</p>
+      ) : (
+        <div className="table-scroll" tabIndex={0} role="region" aria-labelledby="report-title">
+          <table className="data report-table">
+            <thead>
+              <tr>
+                {run.columns.map((c) => (
+                  <th key={c} scope="col" className={isNumeric(c) ? "num" : undefined}>
+                    {t(`col.${c}` as Key) ?? c}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {run.rows.map((row, i) => (
+                <tr key={i}>
+                  {row.map((v, j) => {
+                    const c = run.columns[j]!;
+                    return (
+                      <td key={c} className={isNumeric(c) ? "num" : undefined}>
+                        <bdi>{CODED.has(c) && v && VALUES.has(v) ? t(`rv.${v}` as Key) : cellText(c, v, row, run.columns, locale)}</bdi>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="report-watermark report-watermark-print" aria-hidden="true">
+        {watermark}
+      </p>
+    </article>
+  );
+}

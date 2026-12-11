@@ -1,0 +1,98 @@
+// Reports (BRD "Report catalogue", RP-F1, RP-F3 to RP-F5, ADR-0030). The BFF decides who may run
+// what, fetches the figures, adds the watermark and keeps the file with its SHA-256; this file
+// only says how the catalogue is grouped and how a cell reads on screen.
+import { percent } from "./integrations";
+import { formatAmount } from "./money";
+
+export interface CatalogueItem {
+  id: string;
+  group: string;
+  available: boolean;
+  regulatory: boolean;
+}
+
+export interface RunSummary {
+  id: string;
+  report_id: string;
+  from: string;
+  to: string;
+  time_zone: string;
+  merchant_id?: string | null;
+  requested_by: string;
+  requested_name?: string | null;
+  requested_at: string;
+  row_count: number;
+  sha256: string;
+  regulatory: boolean;
+  keep_until: string;
+  watermark: string;
+}
+
+export interface Run extends RunSummary {
+  columns: string[];
+  rows: (string | null)[][];
+}
+
+/** The BRD's seven groups, in its order. */
+export const GROUPS = ["payments", "face", "fraud", "money", "regulatory", "platform", "access"] as const;
+
+/** Reports whose figures can be cut to one merchant (gateway-v1 `merchant_id`). */
+export const BY_MERCHANT = new Set(["RP-01", "RP-03", "RP-04"]);
+
+/** Reports that are a snapshot now; the period does not change them. */
+export const SNAPSHOT = new Set(["RP-05"]);
+
+export const ZONES = ["Asia/Hebron", "UTC"] as const;
+
+const RATE = new Set(["success_rate", "share_of_all", "availability"]);
+const MONEY = new Set(["credited_value"]);
+const COUNT = new Set([
+  "payments",
+  "credited",
+  "failed",
+  "in_progress",
+  "p50_ms",
+  "p95_ms",
+  "over_10s",
+  "open",
+  "past_due",
+  "sign_ins",
+  "role_changes",
+  "position",
+  "incidents",
+  "open_now",
+  "minutes_affected",
+]);
+
+/** Right-aligned on screen: counts, rates and amounts. */
+export const isNumeric = (column: string) => COUNT.has(column) || RATE.has(column) || MONEY.has(column);
+
+/** A cell as shown: rates as percentages and amounts grouped, both by integer arithmetic; empty as a dash. */
+export function cellText(column: string, value: string | null, row: (string | null)[], columns: string[], locale: string): string {
+  if (value === null || value === "") return "–";
+  if (RATE.has(column)) return percent(value) || value;
+  if (MONEY.has(column)) return formatAmount(value, row[columns.indexOf("currency")] ?? "", locale);
+  return value;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const toDay = (d: Date) => d.toISOString().slice(0, 10);
+
+/** Yesterday to yesterday, in the calendar of [now]; daily reports default to the last whole day. */
+export function defaultPeriod(now: Date = new Date()): { from: string; to: string } {
+  const y = toDay(new Date(now.getTime() - 86_400_000));
+  return { from: y, to: y };
+}
+
+/** The BFF's own rule: real dates, `to` on or after `from`, at most 400 days apart. */
+export function validPeriod(from: string, to: string): boolean {
+  if (!DAY.test(from) || !DAY.test(to)) return false;
+  const f = Date.parse(`${from}T00:00:00Z`);
+  const t = Date.parse(`${to}T00:00:00Z`);
+  if (Number.isNaN(f) || Number.isNaN(t) || toDay(new Date(f)) !== from || toDay(new Date(t)) !== to) return false;
+  return t >= f && (t - f) / 86_400_000 <= 400;
+}
+
+export const MERCHANT = /^mer_[0-9A-Za-z]{1,40}$/;
+
+export const fileUrl = (id: string) => `/api/reports/runs/${encodeURIComponent(id)}/file`;

@@ -18,7 +18,7 @@ export const MODULES: Module[] = [
   { id: "customers", path: "/customers", group: "investigate", built: false },
   { id: "merchants", path: "/merchants", group: "investigate", built: false },
   { id: "exceptions", path: "/exceptions", group: "act", built: true },
-  { id: "reports", path: "/reports", group: "report", built: false },
+  { id: "reports", path: "/reports", group: "report", built: true },
   { id: "integrations", path: "/integrations", group: "configure", built: true },
   { id: "administration", path: "/administration", group: "configure", built: false },
   { id: "notifications", path: "/notifications", group: "all", built: false },

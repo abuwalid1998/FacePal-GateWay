@@ -1,0 +1,429 @@
+package example.facepal.dashboardbff.reports
+
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.module.kotlin.readValue
+import example.facepal.dashboardbff.actions.GatewayClient
+import example.facepal.dashboardbff.audit.AuditLog
+import example.facepal.dashboardbff.auth.OidcClient.Companion.sha256
+import example.facepal.dashboardbff.auth.Session
+import example.facepal.dashboardbff.policy.CustomRoles
+import example.facepal.dashboardbff.policy.Policy
+import example.facepal.kit.ApiProblem
+import org.springframework.http.HttpStatus
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Component
+import java.security.MessageDigest
+import java.sql.Timestamp
+import java.time.Clock
+import java.time.DateTimeException
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoUnit
+
+/** One report of the BRD catalogue. [source] is where its figures come from; null until that service exists. */
+data class ReportDef(
+    val id: String,
+    val group: String,
+    val permission: String,
+    val source: String?,
+    val columns: List<String> = emptyList(),
+) {
+    val regulatory: Boolean get() = permission == "reports.regulatory"
+}
+
+data class RunRequest(val reportId: String, val from: String, val to: String, val timeZone: String? = null, val merchantId: String? = null)
+
+/**
+ * Reports (BRD 'Report catalogue', RP-F1 and RP-F3 to RP-F5, ADR-0030). The policy decides who may
+ * run each report; payment reports come from gateway-v1 `getReportData` as aggregates, the access
+ * review and audit extract from this BFF's own tables. Every file carries the requester's name and
+ * the time at its top and bottom (RP-F3) and is kept with its SHA-256 (RP-F4, RP-F5). Columns are
+ * allow-listed per report: a column the gateway adds is refused, never shown.
+ */
+@Component
+class Reports(
+    private val jdbc: JdbcClient,
+    private val policy: Policy,
+    private val customRoles: CustomRoles,
+    private val gateway: GatewayClient,
+    private val audit: AuditLog,
+    private val mapper: ObjectMapper,
+    private val clock: Clock,
+) {
+    /** The catalogue, cut to the reports this user's roles may run. */
+    fun catalogue(s: Session): Map<String, Any?> {
+        val user = customRoles.user(s)
+        val may = CATALOGUE.map { it.permission }.toSet().associateWith { policy.view(user, it).allow }
+        return mapOf(
+            "items" to
+                CATALOGUE.filter { may[it.permission] == true }.map {
+                    mapOf("id" to it.id, "group" to it.group, "available" to (it.source != null), "regulatory" to it.regulatory)
+                },
+        )
+    }
+
+    fun run(s: Session, idempotencyKey: String, req: RunRequest): Map<String, Any?> {
+        if (idempotencyKey.isBlank() || idempotencyKey.length > 255) bad("Idempotency-Key is 1 to 255 characters")
+        val def = CATALOGUE.firstOrNull { it.id == req.reportId } ?: throw ApiProblem(HttpStatus.NOT_FOUND, "NOT_FOUND", "no such report")
+        permitted(s, def)
+        if (def.source == null) throw ApiProblem(HttpStatus.CONFLICT, "REPORT_NOT_AVAILABLE", "this report comes with a later release")
+        val params = params(req)
+        val paramsJson = mapper.writeValueAsString(params)
+        val id = "rpr_" + sha256("${s.tenant}\u0000${s.userId}\u0000$idempotencyKey").take(24)
+        find(s, id)?.let { existing ->
+            if (existing.reportId != def.id || existing.params != paramsJson) {
+                throw ApiProblem(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT", "Idempotency-Key reused with a different request")
+            }
+            return existing.view(withData = true)
+        }
+        val now = clock.instant().truncatedTo(ChronoUnit.SECONDS)
+        val (columns, rows) =
+            when (def.source) {
+                "gateway" -> fromGateway(def, params)
+                else -> fromBff(s, def, params, now)
+            }
+        if (rows.size > MAX_ROWS) {
+            throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "TOO_MANY_ROWS", "over $MAX_ROWS rows; choose a shorter period")
+        }
+        val watermark = watermark(s, now)
+        val title = "FacePal ${def.id} from ${params["from"]} to ${params["to"]} (${params["time_zone"]})"
+        val csv = csv(title, watermark, columns, rows)
+        val hash = MessageDigest.getInstance("SHA-256").digest(csv.toByteArray()).joinToString("") { "%02x".format(it) }
+        val keep = now.atOffset(ZoneOffset.UTC).let { if (def.regulatory) it.plusYears(10) else it.plusMonths(13) }.toInstant()
+        jdbc
+            .sql(
+                """
+                INSERT INTO report_runs (id, tenant_id, report_id, params, requested_by, requested_name, roles, requested_at, row_count,
+                                         data, file_csv, sha256, regulatory, keep_until)
+                VALUES (:id, :t, :r, :p, :u, :name, :roles, :now, :n, :data, :csv, :hash, :reg, :keep)
+                ON CONFLICT (id) DO NOTHING
+                """.trimIndent(),
+            ).param("id", id)
+            .param("t", s.tenant)
+            .param("r", def.id)
+            .param("p", paramsJson)
+            .param("u", s.userId)
+            .param("name", s.displayName)
+            .param("roles", s.roles.joinToString(","))
+            .param("now", Timestamp.from(now))
+            .param("n", rows.size)
+            .param("data", mapper.writeValueAsString(mapOf("columns" to columns, "rows" to rows)))
+            .param("csv", csv)
+            .param("hash", hash)
+            .param("reg", def.regulatory)
+            .param("keep", Timestamp.from(keep))
+            .update()
+        audit.append(s.tenant, s.userId, s.roles, "report.run", "${def.id}:$id", "OK")
+        // RP-F5: files past their keeping time go as new ones arrive.
+        jdbc.sql("DELETE FROM report_runs WHERE keep_until < :now").param("now", Timestamp.from(now)).update()
+        return find(s, id)!!.view(withData = true)
+    }
+
+    /** The user's own runs, newest first. */
+    fun history(s: Session): Map<String, Any?> = mapOf(
+        "items" to
+            jdbc
+                .sql("$SELECT WHERE tenant_id = :t AND requested_by = :u ORDER BY requested_at DESC, id DESC LIMIT 50")
+                .param("t", s.tenant)
+                .param("u", s.userId)
+                .query { rs, _ -> row(rs) }
+                .list()
+                .map { it.view(withData = false) },
+    )
+
+    fun get(s: Session, id: String): Map<String, Any?> = own(s, id).view(withData = true)
+
+    /** The file exactly as stored; the policy is asked again, as roles may have changed since the run. */
+    fun file(s: Session, id: String): Pair<String, Run> {
+        val run = own(s, id)
+        audit.append(s.tenant, s.userId, s.roles, "report.download", "${run.reportId}:$id", "OK")
+        return run.csv to run
+    }
+
+    // ---- sources --------------------------------------------------------------------------------
+
+    private fun fromGateway(def: ReportDef, params: Map<String, String>): Pair<List<String>, List<List<String?>>> {
+        val r = gateway.read("/reports/${def.id}", params.entries.map { it.key to it.value })
+        if (r.status == 400) throw ApiProblem(HttpStatus.BAD_REQUEST, r.code ?: "INVALID_REQUEST", "the gateway refused the parameters")
+        if (r.status == null || r.status !in 200..299) {
+            throw ApiProblem(HttpStatus.BAD_GATEWAY, "GATEWAY_UNAVAILABLE", "the gateway did not answer; try again")
+        }
+        val body = r.body.orEmpty()
+        val columns = (body["columns"] as? List<*>)?.map { it as? String }
+        if (columns != def.columns) throw ApiProblem(HttpStatus.BAD_GATEWAY, "UNEXPECTED_REPORT", "the report's columns changed")
+        val rows =
+            (body["rows"] as? List<*>).orEmpty().map { row ->
+                val cells = row as? List<*>
+                if (cells == null || cells.size != columns.size || cells.any { it != null && (it !is String || it.length > 80) }) {
+                    throw ApiProblem(HttpStatus.BAD_GATEWAY, "UNEXPECTED_REPORT", "a row does not match the report's columns")
+                }
+                cells.map { it as String? }
+            }
+        return def.columns to rows
+    }
+
+    private fun fromBff(s: Session, def: ReportDef, params: Map<String, String>, now: Instant): Pair<List<String>, List<List<String?>>> {
+        val zone = ZoneId.of(params.getValue("time_zone"))
+        val start = Timestamp.from(LocalDate.parse(params["from"]).atStartOfDay(zone).toInstant())
+        val end = Timestamp.from(LocalDate.parse(params["to"]).plusDays(1).atStartOfDay(zone).toInstant())
+        val rows =
+            when (def.id) {
+                // RP-31: everyone who has signed in to this dashboard, with their roles at the last sign-in.
+                "RP-31" ->
+                    jdbc
+                        .sql(
+                            """
+                            SELECT l.user_id, l.display_name, l.roles, l.created_at,
+                                   (SELECT count(*) FROM sessions x WHERE x.tenant_id = :t AND x.user_id = l.user_id
+                                      AND x.created_at >= :start AND x.created_at < :end) AS sign_ins,
+                                   (SELECT count(*) FROM actions a WHERE a.tenant_id = :t AND a.action = 'change_user_roles'
+                                      AND a.target = l.user_id AND a.status = 'DONE'
+                                      AND a.updated_at >= :start AND a.updated_at < :end) AS role_changes
+                            FROM (SELECT DISTINCT ON (user_id) user_id, display_name, roles, created_at FROM sessions
+                                  WHERE tenant_id = :t ORDER BY user_id, created_at DESC) l
+                            ORDER BY l.user_id
+                            LIMIT $LIMIT
+                            """.trimIndent(),
+                        ).param("t", s.tenant)
+                        .param("start", start)
+                        .param("end", end)
+                        .query { rs, _ ->
+                            val last = rs.getTimestamp("created_at").toInstant()
+                            listOf(
+                                rs.getString("user_id"),
+                                rs.getString("display_name"),
+                                rs.getString("roles").replace(",", " "),
+                                last.truncatedTo(ChronoUnit.SECONDS).toString(),
+                                rs.getLong("sign_ins").toString(),
+                                rs.getLong("role_changes").toString(),
+                                if (last.isBefore(now.minus(DORMANT))) "yes" else "no",
+                            )
+                        }.list()
+                // RP-32: the audit chain for the period, with each entry's hash so it can be checked.
+                else ->
+                    jdbc
+                        .sql(
+                            """
+                            SELECT position, at, user_id, roles, event, object, outcome, unmasked, trace_id, hash FROM audit_log
+                            WHERE tenant_id = :t AND at >= :start AND at < :end ORDER BY position LIMIT $LIMIT
+                            """.trimIndent(),
+                        ).param("t", s.tenant)
+                        .param("start", start)
+                        .param("end", end)
+                        .query { rs, _ ->
+                            listOf(
+                                rs.getLong("position").toString(),
+                                rs.getTimestamp("at").toInstant().toString(),
+                                rs.getString("user_id"),
+                                rs.getString("roles").replace(",", " "),
+                                rs.getString("event"),
+                                rs.getString("object"),
+                                rs.getString("outcome"),
+                                if (rs.getBoolean("unmasked")) "yes" else "no",
+                                rs.getString("trace_id"),
+                                rs.getString("hash"),
+                            )
+                        }.list()
+            }
+        return def.columns to rows
+    }
+
+    // ---- helpers --------------------------------------------------------------------------------
+
+    data class Run(
+        val id: String,
+        val reportId: String,
+        val params: String,
+        val requestedBy: String,
+        val requestedName: String?,
+        val requestedAt: Instant,
+        val rowCount: Int,
+        val data: String,
+        val csv: String,
+        val sha256: String,
+        val regulatory: Boolean,
+        val keepUntil: Instant,
+    )
+
+    private fun Run.view(withData: Boolean): Map<String, Any?> {
+        val p: Map<String, Any?> = mapper.readValue(params)
+        return mapOf(
+            "id" to id,
+            "report_id" to reportId,
+            "from" to p["from"],
+            "to" to p["to"],
+            "time_zone" to p["time_zone"],
+            "merchant_id" to p["merchant_id"],
+            "requested_by" to requestedBy,
+            "requested_name" to requestedName,
+            "requested_at" to requestedAt.toString(),
+            "row_count" to rowCount,
+            "sha256" to sha256,
+            "regulatory" to regulatory,
+            "keep_until" to keepUntil.toString(),
+            "watermark" to watermark(requestedName, requestedBy, requestedAt),
+        ) + (if (withData) mapper.readValue<Map<String, Any?>>(data) else emptyMap())
+    }
+
+    private fun own(s: Session, id: String): Run {
+        if (!RUN_ID.matches(id)) throw ApiProblem(HttpStatus.NOT_FOUND, "NOT_FOUND", "no such run")
+        val run = find(s, id)?.takeIf { it.requestedBy == s.userId } ?: throw ApiProblem(HttpStatus.NOT_FOUND, "NOT_FOUND", "no such run")
+        permitted(s, CATALOGUE.first { it.id == run.reportId })
+        return run
+    }
+
+    private fun find(s: Session, id: String): Run? = jdbc
+        .sql("$SELECT WHERE id = :id AND tenant_id = :t")
+        .param("id", id)
+        .param("t", s.tenant)
+        .query { rs, _ -> row(rs) }
+        .optional()
+        .orElse(null)
+
+    private fun row(rs: java.sql.ResultSet) = Run(
+        id = rs.getString("id"),
+        reportId = rs.getString("report_id"),
+        params = rs.getString("params"),
+        requestedBy = rs.getString("requested_by"),
+        requestedName = rs.getString("requested_name"),
+        requestedAt = rs.getTimestamp("requested_at").toInstant(),
+        rowCount = rs.getInt("row_count"),
+        data = rs.getString("data"),
+        csv = rs.getString("file_csv"),
+        sha256 = rs.getString("sha256"),
+        regulatory = rs.getBoolean("regulatory"),
+        keepUntil = rs.getTimestamp("keep_until").toInstant(),
+    )
+
+    private fun permitted(s: Session, def: ReportDef) {
+        val d = policy.view(customRoles.user(s), def.permission)
+        if (!d.allow) {
+            val status = if (d.reason == "POLICY_UNAVAILABLE") HttpStatus.SERVICE_UNAVAILABLE else HttpStatus.FORBIDDEN
+            throw ApiProblem(status, d.reason ?: "NOT_PERMITTED", "Not permitted")
+        }
+    }
+
+    private fun watermark(s: Session, at: Instant) = watermark(s.displayName, s.userId, at)
+
+    companion object {
+        const val MAX_ROWS = 100_000
+        private const val LIMIT = MAX_ROWS + 1
+        private val DORMANT = Duration.ofDays(90)
+        private val RUN_ID = Regex("^rpr_[0-9a-f]{24}$")
+        private val MERCHANT = Regex("^mer_[0-9A-Za-z]{1,40}$")
+        private const val SELECT =
+            "SELECT id, report_id, params, requested_by, requested_name, requested_at, row_count, data, file_csv, sha256, regulatory, " +
+                "keep_until FROM report_runs"
+
+        private fun gw(vararg columns: String) = columns.toList()
+
+        /** The BRD's 32 reports in its seven groups. The ones with a source can be run now. */
+        val CATALOGUE: List<ReportDef> =
+            listOf(
+                ReportDef(
+                    "RP-01",
+                    "payments",
+                    "reports.run",
+                    "gateway",
+                    gw("date", "funding_source", "currency", "payments", "credited", "failed", "in_progress", "success_rate") +
+                        "credited_value",
+                ),
+                ReportDef("RP-02", "payments", "reports.run", null),
+                ReportDef(
+                    "RP-03",
+                    "payments",
+                    "reports.run",
+                    "gateway",
+                    gw("status", "reason_code", "station", "payments", "share_of_all"),
+                ),
+                ReportDef(
+                    "RP-04",
+                    "payments",
+                    "reports.run",
+                    "gateway",
+                    gw("date", "station", "payments", "p50_ms", "p95_ms", "over_10s"),
+                ),
+                ReportDef("RP-05", "payments", "reports.run", "gateway", gw("type", "age_band", "open", "past_due", "oldest_raised_at")),
+            ) +
+                listOf("RP-06", "RP-07", "RP-08").map { ReportDef(it, "payments", "reports.run", null) } +
+                listOf("RP-09", "RP-10", "RP-11", "RP-12").map { ReportDef(it, "face", "reports.run", null) } +
+                (13..20).map { ReportDef("RP-%02d".format(it), "fraud", "reports.run", null) } +
+                (21..25).map { ReportDef("RP-$it", "money", "reports.run", null) } +
+                listOf("RP-26", "RP-27", "RP-28").map { ReportDef(it, "regulatory", "reports.regulatory", null) } +
+                listOf(
+                    ReportDef("RP-29", "regulatory", "reports.run", null),
+                    ReportDef(
+                        "RP-30",
+                        "platform",
+                        "reports.run",
+                        "gateway",
+                        gw("service", "incidents", "open_now", "minutes_affected", "availability"),
+                    ),
+                    ReportDef(
+                        "RP-31",
+                        "access",
+                        "admin.users_roles",
+                        "bff",
+                        gw("user_id", "display_name", "roles", "last_sign_in", "sign_ins", "role_changes", "dormant"),
+                    ),
+                    ReportDef(
+                        "RP-32",
+                        "access",
+                        "admin.audit_log",
+                        "bff",
+                        gw("position", "at", "user_id", "roles", "event", "object", "outcome", "unmasked", "trace_id", "hash"),
+                    ),
+                )
+
+        fun watermark(name: String?, userId: String, at: Instant) =
+            "Requested by ${name ?: userId} ($userId) at $at. Confidential: for the bank's staff only."
+
+        /** The validated parameters, in a fixed order, with the time zone filled in. */
+        fun params(req: RunRequest): Map<String, String> {
+            val zone = req.timeZone ?: "Asia/Hebron"
+            try {
+                ZoneId.of(zone)
+            } catch (e: DateTimeException) {
+                bad("unknown time zone")
+            }
+            val (from, to) =
+                try {
+                    LocalDate.parse(req.from) to LocalDate.parse(req.to)
+                } catch (e: DateTimeParseException) {
+                    bad("from and to are dates like 2026-12-01")
+                }
+            if (to.isBefore(from) || ChronoUnit.DAYS.between(from, to) > 400) bad("to is on or after from, and at most 400 days later")
+            if (req.merchantId != null && !MERCHANT.matches(req.merchantId)) bad("merchant_id is mer_ and letters or digits")
+            return linkedMapOf("from" to req.from, "to" to req.to, "time_zone" to zone) +
+                (req.merchantId?.let { mapOf("merchant_id" to it) } ?: emptyMap())
+        }
+
+        /**
+         * RFC 4180 CSV in UTF-8 with a byte-order mark (so spreadsheet programs read Arabic names), the
+         * watermark as the first and last lines (RP-F3). A cell that a spreadsheet would run as a
+         * formula is prefixed with an apostrophe.
+         */
+        fun csv(title: String, watermark: String, columns: List<String>, rows: List<List<String?>>): String {
+            val b = StringBuilder("")
+            fun line(cells: List<String?>) = cells.joinToString(",") { cell(it) }.also { b.append(it).append("\r\n") }
+            line(listOf(title))
+            line(listOf(watermark))
+            line(columns)
+            rows.forEach { line(it) }
+            line(listOf(watermark))
+            return b.toString()
+        }
+
+        private fun cell(v: String?): String {
+            if (v == null) return ""
+            val safe = if (v.isNotEmpty() && v[0] in "=+-@\t\r") "'$v" else v
+            return if (safe.any { it in ",\"\r\n" }) "\"" + safe.replace("\"", "\"\"") + "\"" else safe
+        }
+
+        private fun bad(detail: String): Nothing = throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", detail)
+    }
+}
