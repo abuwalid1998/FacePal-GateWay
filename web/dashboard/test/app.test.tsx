@@ -145,11 +145,12 @@ describe("overview", () => {
     render(<App />);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.selectOptions(await screen.findByRole("combobox", { name: "Period" }), "7d");
-    await waitFor(() => expect(calls.at(-1)?.searchParams.get("period")).toBe("7d"));
-    const before = calls.length;
+    const stats = () => calls.filter((c) => c.pathname === "/api/stats");
+    await waitFor(() => expect(stats().at(-1)?.searchParams.get("period")).toBe("7d"));
+    const before = stats().length;
     await act(async () => vi.advanceTimersByTime(30_000));
-    await waitFor(() => expect(calls.length).toBe(before + 1));
-    expect(calls.at(-1)?.searchParams.get("period")).toBe("7d");
+    await waitFor(() => expect(stats().length).toBe(before + 1));
+    expect(stats().at(-1)?.searchParams.get("period")).toBe("7d");
     expect(screen.getByRole("combobox", { name: "Period" })).toHaveValue("7d");
     await user.click(screen.getByRole("button", { name: "Pause refresh" }));
     const paused = calls.length;

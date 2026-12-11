@@ -27,6 +27,8 @@ API (the dashboard's own, not a contract: only `web/dashboard` calls it): `GET /
 `GET /auth/callback`, `POST /auth/logout`, `GET /api/me`, `POST /api/actions`,
 `GET /api/actions[?status=]`, `GET /api/actions/{id}`, `POST /api/actions/{id}/approve|reject|return|cancel`,
 `POST /api/actions/approve-bulk` (at most 50), `GET /api/audit/verify`.
+`GET /api/actions` marks each PENDING item `may_decide` (asked of the policy; never for your own), so the
+approvals inbox lists only what the reader may approve; the BFF still checks again on approve.
 Reads (`reads/`, ADR-0027): `GET /api/stats`, `GET /api/payments`, `GET /api/payments/{id}`,
 `GET /api/payments/{id}/journey`. Each asks the policy first, passes an allow-listed query to
 gateway-v1 and rebuilds the answer from an allow-list of fields: customer identifiers masked for

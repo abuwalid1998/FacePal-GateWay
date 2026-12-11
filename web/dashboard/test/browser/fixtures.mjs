@@ -43,6 +43,54 @@ export const liveEvents = [
   occurred_at: at(i * 100),
 }));
 
+/** Exceptions relative to now, so countdowns read the same on any day (RS-02). */
+const inMinutes = (n) => new Date(Date.now() + n * 60_000).toISOString();
+const exceptions = [
+  ["ex_01", "EX-02", "pay_01JHX4BZ7T", "OPEN", -25, "1250.00", ["retry_technical_reject", "update_exception"], undefined],
+  ["ex_02", "EX-01", "pay_01JHX4BV1M", "IN_PROGRESS", 35, "342.10", ["send_inquiry", "update_exception"], "u_1042"],
+  ["ex_03", "EX-08", "pay_01JHX4BK6E", "AWAITING_APPROVAL", 2 * 1440 + 300, "4800.00", ["request_recall", "request_refund", "update_exception", "write_off_exception"], "u_2001"],
+  ["ex_04", "EX-07", "pay_01JHX4BQ0K", "OPEN", 1300, "19.99", ["match_reconciliation", "update_exception"], undefined],
+].map(([id, type, payment_id, status, due, amount, allowed_actions, owner]) => ({
+  id,
+  type,
+  payment_id,
+  status,
+  ...(owner ? { owner } : {}),
+  due_at: inMinutes(due),
+  raised_at: inMinutes(-90),
+  amount,
+  currency: "ILS",
+  payment_status: type === "EX-02" ? "REJECTED" : "SENT",
+  ...(type === "EX-02" ? { payment_reason_code: "AB05" } : {}),
+  history: [
+    { at: inMinutes(-90), after_status: "OPEN", reason: type === "EX-02" ? "AB05" : "raised" },
+    ...(owner ? [{ at: inMinutes(-60), before_status: "OPEN", after_status: "IN_PROGRESS", owner, actor: owner, reason: "taking this one" }] : []),
+  ],
+  allowed_actions,
+}));
+
+const action = (id, kind, target, params, maker_id, may_decide, moves_money = true) => ({
+  id,
+  action: kind,
+  target,
+  params,
+  reason: "Customer reports the payment twice on the statement",
+  maker_id,
+  maker_role: "OPS",
+  status: "PENDING",
+  checkers: ["SUP"],
+  moves_money,
+  expires_at: inMinutes(600),
+  created_at: inMinutes(-12),
+  may_decide,
+});
+const pendingActions = [
+  action("act_01", "request_recall", "pay_01JHX4BK6E", { reason_code: "DUPL" }, "u_2001", true),
+  action("act_02", "request_recall", "pay_01JHX4BZ7T", { reason_code: "TECH" }, "u_2002", true),
+  action("act_03", "request_refund", "pay_01JHX4C2Q8", { amount: "20.00", currency: "ILS" }, "u_2001", true),
+  action("act_04", "write_off_exception", "ex_04", {}, "u_1042", false, false),
+];
+
 const series = Array.from({ length: 12 }, (_, h) => {
   const count = [3, 1, 0, 2, 8, 21, 34, 41, 38, 29, 17, 9][h];
   return { bucket: new Date(Date.parse("2027-01-13T00:00:00Z") + h * 3_600_000).toISOString(), count, value: `${count * 63}.50` };
@@ -56,6 +104,8 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     "/api/payments/pay_01JHX4C2Q8": { ...payments[0], terminal_id: "term_001_01", funding_source_type: "account", station: "settled", masked: false },
     "/api/payments/pay_01JHX4C2Q8/journey": { items: journey, next_cursor: null },
     "/api/events": liveEvents,
+    "/api/exceptions": { items: exceptions, next_cursor: null },
+    "/api/actions": pendingActions,
   };
 }
 

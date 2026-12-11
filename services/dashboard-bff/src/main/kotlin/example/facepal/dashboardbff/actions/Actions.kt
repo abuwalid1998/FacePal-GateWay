@@ -41,6 +41,8 @@ data class ActionView(
     val resultStatus: Int?,
     val resultCode: String?,
     val createdAt: Instant,
+    /** In lists only: whether the reader may approve, reject or send back this PENDING action (RS-05). */
+    val mayDecide: Boolean? = null,
 )
 
 data class BulkResult(val id: String, val status: String?, val code: String?)
@@ -206,13 +208,23 @@ class Actions(
 
     fun get(s: Session, id: String): ActionView = find(s.tenant, id) ?: throw notFound()
 
-    fun list(s: Session, status: String?, limit: Int = 100): List<ActionView> =
-        jdbc.sql("$SELECT WHERE tenant_id = :t AND (CAST(:st AS VARCHAR) IS NULL OR status = :st) ORDER BY created_at DESC LIMIT :n")
+    fun list(s: Session, status: String?, limit: Int = 100): List<ActionView> {
+        val user = customRoles.user(s)
+        val decided = HashMap<Pair<String, String>, Boolean>()
+        return jdbc.sql("$SELECT WHERE tenant_id = :t AND (CAST(:st AS VARCHAR) IS NULL OR status = :st) ORDER BY created_at DESC LIMIT :n")
             .param("t", s.tenant)
             .param("st", status)
             .param("n", limit.coerceIn(1, 500))
             .query { rs, _ -> view(rs) }
             .list()
+            .map { a ->
+                if (a.status != "PENDING") return@map a
+                // The policy decides, once per action and maker; never your own (BR-09).
+                val may = a.makerId != s.userId &&
+                    decided.getOrPut(a.action to a.makerId) { policy.approve(user, a.action, a.makerId).allow }
+                a.copy(mayDecide = may)
+            }
+    }
 
     @Scheduled(fixedDelayString = "\${dashboard-bff.actions.sweep:PT30S}")
     fun sweep() {

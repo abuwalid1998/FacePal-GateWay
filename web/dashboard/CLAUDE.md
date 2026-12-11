@@ -21,6 +21,12 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   blocked and unknown stay until a person acknowledges them (LM-04). Above 200 payments the
   stations show counts by state (AN-06); with reduced motion it is a table (AN-08). Filters
   never ask the server again (LM-02).
+- Exceptions (`src/exceptions.ts`, `pages/Exceptions.tsx`, RS-02 to RS-08): countdowns to the
+  service level, red once past it; the buttons are only the `allowed_actions` the BFF sent, and
+  every fix is an action (`POST /api/actions`, a fresh Idempotency-Key per proposal) with a
+  reason. The approvals inbox (`/exceptions/approvals`) lists `may_decide` items; bulk approval
+  takes one kind of action, at most 50 (RS-05). Overview shows the five nearest their service
+  level only when the roles open Exceptions.
 - Test names start with the BRD requirement ID they prove.
 - Never store customer data in the browser. `localStorage` holds only the language and the
   user's saved filters (TX-02).

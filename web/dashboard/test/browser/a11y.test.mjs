@@ -53,6 +53,37 @@ describe("accessibility", () => {
   }
 
   for (const lang of ["en", "ar"]) {
+    for (const [path, waitFor] of [
+      ["/exceptions", "table.data tbody tr"],
+      ["/exceptions/ex_03", ".detail .fix-buttons"],
+      ["/exceptions/approvals", ".inbox li"],
+    ]) {
+      it(`CM-04 ${path} in ${lang} has no WCAG 2.2 AA violations`, async () => {
+        const page = await open(path, { lang, waitFor });
+        assert.deepEqual(await axe(page), []);
+        await page.close();
+      });
+    }
+  }
+
+  it("CM-04 RS-08 an open fix form with its reason error passes too, and is reached by keyboard", async () => {
+    const page = await open("/exceptions/ex_03", { waitFor: ".detail .fix-buttons" });
+    await page.getByRole("button", { name: "Request a refund" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByText("Give a reason before sending.").waitFor();
+    assert.equal(await page.getByLabel("Amount to refund (ILS)").inputValue(), "4800.00");
+    assert.deepEqual(await axe(page), []);
+    await page.close();
+  });
+
+  it("RS-02 the overview's needs-attention panel lists the exception past its service level first", async () => {
+    const page = await open("/overview", { waitFor: ".ov-attention li" });
+    assert.match(await page.locator(".ov-attention li").first().innerText(), /EX-02[\s\S]*overdue by 2\d min/);
+    await page.close();
+  });
+
+  for (const lang of ["en", "ar"]) {
     it(`CM-04 /live in ${lang}, with payments at every kind of station, has no WCAG 2.2 AA violations`, async () => {
       const page = await open("/live", { lang, waitFor: ".attention li" });
       assert.equal(await page.locator(".live-dot").count(), 9);

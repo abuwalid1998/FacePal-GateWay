@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ApiError, getJson, type Me } from "./api";
 import { I18nContext, i18n, useI18n as i18nFromContext, type Lang } from "./i18n";
 import { GROUPS, groupKey, moduleKey, moduleOf, visible } from "./modules";
+import { Exceptions } from "./pages/Exceptions";
 import { Live } from "./pages/Live";
 import { Overview } from "./pages/Overview";
 import { Transactions } from "./pages/Transactions";
@@ -72,12 +73,13 @@ export function App() {
   let page;
   if (!current) page = null;
   else if (!permitted) page = <Denied />;
-  else if (current.id === "overview") page = <Overview />;
+  else if (current.id === "overview") page = <Overview exceptions={me.modules.includes("exceptions")} />;
   else if (current.id === "live_monitor") page = <Live />;
   else if (current.id === "transactions") {
     const id = path.split("/")[2];
     page = <Transactions userId={me.user_id} paymentId={id ? decodeURIComponent(id) : undefined} />;
-  } else page = <NotBuilt title={t(moduleKey(current))} />;
+  } else if (current.id === "exceptions") page = <Exceptions me={me} path={path} />;
+  else page = <NotBuilt title={t(moduleKey(current))} />;
 
   return (
     <I18nContext.Provider value={text}>

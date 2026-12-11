@@ -227,4 +227,19 @@ class ActionsTest : BffTest() {
         }
         assertFalse(gateway.calls.isEmpty())
     }
+
+    @Test
+    fun `RS-05 the approvals inbox says which pending actions the reader may decide`() {
+        val ops = signIn("u_ops_inbox", "OPS")
+        ops.post("/api/actions", recall.replace("pay_9001", "pay_9101")).andExpect { status { isCreated() } }
+        ops.get("/api/actions?status=PENDING").andExpect {
+            jsonPath("$[?(@.target == 'pay_9101')].may_decide") { value(false) } // never your own
+        }
+        signIn("u_sup_inbox", "SUP").get("/api/actions?status=PENDING").andExpect {
+            jsonPath("$[?(@.target == 'pay_9101')].may_decide") { value(true) }
+        }
+        signIn("u_fra_inbox", "FRA").get("/api/actions?status=PENDING").andExpect {
+            jsonPath("$[?(@.target == 'pay_9101')].may_decide") { value(false) } // FRA makes recalls; FRM checks them
+        }
+    }
 }

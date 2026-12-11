@@ -1,15 +1,18 @@
 // Overview (BRD OV): key figures for the period, the trend with a table view, and a refresh
 // every 30 seconds that keeps the period and the view as they were.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getJson, type Stats } from "../api";
+import { getJson, type Page, type Stats } from "../api";
+import { due, dueText, type ExceptionItem } from "../exceptions";
 import { timeOfDay } from "../format";
 import { useI18n, type Key } from "../i18n";
 import { formatAmount, percent } from "../money";
+import { navigate } from "../router";
 
 export const PERIODS = ["15m", "1h", "today", "yesterday", "7d", "30d"] as const;
 export const REFRESH_MS = 30_000;
 
-export function Overview() {
+/** `exceptions`: the user's roles open the Exceptions module, so the panel may show. */
+export function Overview({ exceptions = false }: { exceptions?: boolean }) {
   const { t, locale } = useI18n();
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>("today");
   const [stats, setStats] = useState<Stats | null>(null);
@@ -17,6 +20,7 @@ export function Overview() {
   const [paused, setPaused] = useState(false);
   const [asTable, setAsTable] = useState(false);
   const [updated, setUpdated] = useState<string | null>(null);
+  const [attention, setAttention] = useState<ExceptionItem[] | null>(null);
   const inflight = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
@@ -27,11 +31,15 @@ export function Overview() {
       const s = await getJson<Stats>("/api/stats", { period, time_zone: "Asia/Hebron" }, ctl.signal);
       setStats(s);
       setFailed(false);
+      if (exceptions) {
+        const p = await getJson<Page<ExceptionItem>>("/api/exceptions", { limit: "5" }, ctl.signal).catch(() => null);
+        if (p) setAttention(p.items);
+      }
       setUpdated(new Date().toISOString());
     } catch (e) {
       if ((e as Error).name !== "AbortError") setFailed(true);
     }
-  }, [period]);
+  }, [period, exceptions]);
 
   useEffect(() => {
     void load();
@@ -99,6 +107,8 @@ export function Overview() {
         ))}
       </dl>
 
+      {exceptions && attention && <Attention items={attention} />}
+
       <section className="trend" aria-labelledby="trend-title">
         <div className="section-head">
           <h2 id="trend-title">{t("trend")}</h2>
@@ -152,5 +162,47 @@ export function Overview() {
         )}
       </section>
     </div>
+  );
+}
+
+/** RS-02 on the overview: the five open exceptions nearest their service level, oldest first. */
+function Attention({ items }: { items: ExceptionItem[] }) {
+  const { t } = useI18n();
+  const now = Date.now();
+  const breached = items.filter((e) => due(e.due_at, now).breached).length;
+  const open = (href: string) => (ev: { preventDefault(): void }) => {
+    ev.preventDefault();
+    navigate(href);
+  };
+  return (
+    <section className="ov-attention" aria-labelledby="ov-attention-title">
+      <div className="section-head">
+        <h2 id="ov-attention-title">{t("needsAttention")}</h2>
+        <a href="/exceptions" onClick={open("/exceptions")}>
+          {t("ex.openQueue")}
+        </a>
+      </div>
+      {items.length === 0 ? (
+        <p className="empty">{t("ex.allClear")}</p>
+      ) : (
+        <>
+          <p className="note">{breached > 0 ? t("ex.soonestBreached", { n: breached }) : t("ex.soonest")}</p>
+          <ul>
+            {items.map((e) => {
+              const href = `/exceptions/${encodeURIComponent(e.id)}`;
+              return (
+                <li key={e.id}>
+                  <a href={href} onClick={open(href)}>
+                    <span className="ex-code">{e.type}</span> {t(`ex.${e.type}` as Key)}
+                  </a>
+                  <bdi className="id">{e.payment_id}</bdi>
+                  <span className={due(e.due_at, now).breached ? "overdue" : "muted"}>{dueText(t, e.due_at, now)}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }

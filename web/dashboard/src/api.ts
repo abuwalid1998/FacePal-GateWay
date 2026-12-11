@@ -70,3 +70,18 @@ export interface Stats {
   totals?: { count?: number; approved?: number; declined?: number; value?: string; currency?: string };
   series: { bucket: string; count: number; value: string }[];
 }
+
+/** A write: same origin, the session's CSRF token and, where the BFF wants one, an Idempotency-Key. */
+export async function postJson<T>(path: string, csrf: string, body: unknown, idempotencyKey?: string): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-Token": csrf };
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+  const r = await fetch(path, { method: "POST", credentials: "same-origin", headers, body: JSON.stringify(body) });
+  if (!r.ok) {
+    const b = (await r.json().catch(() => ({}))) as { code?: string };
+    throw new ApiError(r.status, b.code ?? `HTTP_${r.status}`);
+  }
+  return (await r.json()) as T;
+}
+
+/** A new key per proposal; a retry of the same proposal reuses it so the BFF answers once. */
+export const newKey = () => crypto.randomUUID();
