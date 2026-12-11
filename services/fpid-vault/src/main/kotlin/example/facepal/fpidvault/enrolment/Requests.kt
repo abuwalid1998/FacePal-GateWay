@@ -54,6 +54,8 @@ data class Revocation(val reason: String)
 object Validation {
     val FPID = Regex("^fp_[0-9A-HJKMNP-TV-Z]{26}$")
     val DEVICE_ID = Regex("^dev_[0-9A-HJKMNP-TV-Z]{26}$")
+    val CARD_REF = Regex("^ctr_[0-9A-HJKMNP-TV-Z]{26}$")
+    private val CARD_SCHEMES = setOf("visa", "mastercard")
     private val COORD = Regex("^[A-Za-z0-9_-]{43}$")
     private val PLATFORMS = setOf("android", "ios")
     private val KEY_STORAGE = setOf("strongbox", "tee", "secure_enclave", "software_sandbox")
@@ -82,6 +84,12 @@ object Validation {
         check(b.accounts.count { it.default == true } <= 1, "at most one account is the default")
         b.accounts.forEach { a ->
             check(a.type in ACCOUNT_TYPES, "accounts[].type must be one of $ACCOUNT_TYPES")
+            // ADR-0025: cards are linked only through linkCard, and only the token service mints
+            // card references; no other account may look like one.
+            if (a.type == "network_token") {
+                throw ApiProblem(HttpStatus.BAD_REQUEST, "CARDS_ARE_LINKED_SEPARATELY", "link cards with POST /v1/fpids/{fpid}/cards")
+            }
+            check(!a.reference.startsWith("ctr_"), "accounts[].reference may not use the card reference form")
             check(a.reference.isNotBlank() && a.reference.length <= 64, "accounts[].reference is 1 to 64 characters")
             check((a.label?.length ?: 0) <= 40, "accounts[].label is at most 40 characters")
             if (looksLikeCardNumber(a.reference)) {
@@ -94,6 +102,19 @@ object Validation {
         val perPayment = Money.of(l.perPayment, l.currency)
         val perDay = Money.of(l.perDay, l.currency)
         check(perPayment > Money.zero(l.currency) && perPayment <= perDay, "limits: 0 < per_payment <= per_day")
+    }
+
+    fun linkCard(b: example.facepal.fpidvault.cards.LinkCard) {
+        check(b.scheme in CARD_SCHEMES, "scheme must be one of $CARD_SCHEMES")
+        check(b.provisioningPayload.length in 1..8192, "provisioning_payload is 1 to 8192 characters")
+        check((b.label?.length ?: 0) <= 40, "label is at most 40 characters")
+        if (looksLikeCardNumber(b.provisioningPayload)) {
+            throw ApiProblem(
+                HttpStatus.BAD_REQUEST,
+                "CARD_NUMBER_REFUSED",
+                "send the issuer's push-provisioning payload, never a card number",
+            )
+        }
     }
 
     fun revocation(r: Revocation) = check(r.reason in REVOKE_REASONS, "reason must be one of $REVOKE_REASONS")

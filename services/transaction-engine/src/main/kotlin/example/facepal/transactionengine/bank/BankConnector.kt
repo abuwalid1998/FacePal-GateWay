@@ -1,5 +1,6 @@
 package example.facepal.transactionengine.bank
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import org.springframework.web.client.RestClient
 
@@ -21,6 +22,8 @@ data class BankInstruction(
     @JsonProperty("step_up_confirmed") val stepUpConfirmed: Boolean,
     @JsonProperty("callback_url") val callbackUrl: String,
     @JsonProperty("original_end_to_end_id") val originalEndToEndId: String? = null,
+    /** Set for the card rail only (ADR-0025); never sent to a bank. */
+    @get:JsonIgnore val card: CardContext? = null,
 )
 
 /**

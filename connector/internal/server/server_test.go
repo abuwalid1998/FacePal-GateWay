@@ -279,3 +279,48 @@ func TestEnrolmentsAreForwardedButFaceDataNeverLeavesTheBank(t *testing.T) {
 		t.Fatalf("gateway saw %v", w.gw.got)
 	}
 }
+
+func TestCardLinksAreForwardedButCardNumbersNeverLeaveTheBank(t *testing.T) {
+	w := newWorld(t)
+	h := w.s.LocalRoutes()
+	const fpid = "fp_01JF8Q2K9D4X7M5N3P2R6S8T0A"
+	body := `{"scheme":"visa","provisioning_payload":"eyJhbGciOiJSU0EtT0FFUC0yNTYifQ.opaque","label":"Visa"}`
+	if rec := post(h, "/local/v1/fpids/"+fpid+"/cards", body, "Idempotency-Key", "link-1"); rec.Code != 201 ||
+		w.gw.got[0] != "POST /v1/fpids/"+fpid+"/cards key=link-1" || w.gw.bodies[0] != body {
+		t.Fatalf("forward: %d %v", rec.Code, w.gw.got)
+	}
+	for _, bad := range []string{
+		`{"scheme":"visa","provisioning_payload":"4111 1111 1111 1111"}`,
+		`{"scheme":"visa","provisioning_payload":"x","label":"4111-1111-1111-1111"}`,
+		`{"scheme":"visa","pan":"x"}`,
+	} {
+		if rec := post(h, "/local/v1/fpids/"+fpid+"/cards", bad, "Idempotency-Key", "link-2"); rec.Code != 400 {
+			t.Errorf("%s: %d", bad, rec.Code)
+		}
+	}
+	if rec := post(h, "/local/v1/fpids/fp_bad/cards", body, "Idempotency-Key", "link-3"); rec.Code != 404 {
+		t.Fatalf("bad fpid: %d", rec.Code)
+	}
+	del := func(path, key string) int {
+		req := httptest.NewRequest("DELETE", path, nil)
+		if key != "" {
+			req.Header.Set("Idempotency-Key", key)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	card := "/local/v1/fpids/" + fpid + "/cards/ctr_01JF8Q2K9D4X7M5N3P2R6S8T0B"
+	if c := del(card, ""); c != 400 {
+		t.Fatalf("unlink without a key: %d", c)
+	}
+	if c := del("/local/v1/fpids/"+fpid+"/cards/acc_1", "u-1"); c != 404 {
+		t.Fatalf("not a card reference: %d", c)
+	}
+	if c := del(card, "u-1"); c/100 != 2 || w.gw.got[len(w.gw.got)-1] != "DELETE /v1/fpids/"+fpid+"/cards/ctr_01JF8Q2K9D4X7M5N3P2R6S8T0B key=u-1" {
+		t.Fatalf("unlink: %d %v", c, w.gw.got)
+	}
+	if len(w.gw.got) != 2 {
+		t.Fatalf("gateway saw %v", w.gw.got)
+	}
+}

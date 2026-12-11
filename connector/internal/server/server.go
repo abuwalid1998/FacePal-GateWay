@@ -49,6 +49,7 @@ var (
 	paymentID = regexp.MustCompile(`^(pay|rf)_[0-9A-HJKMNP-TV-Z]{26}$`)
 	deviceID  = regexp.MustCompile(`^dev_[0-9A-HJKMNP-TV-Z]{26}$`)
 	fpidForm  = regexp.MustCompile(`^fp_[0-9A-HJKMNP-TV-Z]{26}$`)
+	cardForm  = regexp.MustCompile(`^ctr_[0-9A-HJKMNP-TV-Z]{26}$`)
 	e2eForm   = regexp.MustCompile(`^[A-Za-z0-9]{1,35}$`)
 	reason    = regexp.MustCompile(`^[A-Za-z0-9_]{1,35}$`)
 	// The same rule as contracts/contracts_test.go: no field for face data or card numbers.
@@ -149,6 +150,26 @@ func (s *Server) LocalRoutes() http.Handler {
 		}
 		s.forward(w, r, http.MethodDelete, "/v1/fpids/"+r.PathValue("fpid"), false)
 	})
+	// Cards (ADR-0025): the bank, as issuer, sends the scheme's push-provisioning payload, never
+	// a card number.
+	mux.HandleFunc("POST /local/v1/fpids/{fpid}/cards", func(w http.ResponseWriter, r *http.Request) {
+		if !fpidForm.MatchString(r.PathValue("fpid")) {
+			httpkit.Problem(w, http.StatusNotFound, "FPID_NOT_FOUND", "")
+			return
+		}
+		s.forward(w, r, http.MethodPost, "/v1/fpids/"+r.PathValue("fpid")+"/cards", true)
+	})
+	mux.HandleFunc("DELETE /local/v1/fpids/{fpid}/cards/{cardRef}", func(w http.ResponseWriter, r *http.Request) {
+		if !fpidForm.MatchString(r.PathValue("fpid")) || !cardForm.MatchString(r.PathValue("cardRef")) {
+			httpkit.Problem(w, http.StatusNotFound, "CARD_NOT_FOUND", "")
+			return
+		}
+		if k := r.Header.Get("Idempotency-Key"); k == "" || len(k) > 255 {
+			httpkit.Problem(w, http.StatusBadRequest, "IDEMPOTENCY_KEY_REQUIRED", "every write takes an Idempotency-Key")
+			return
+		}
+		s.forward(w, r, http.MethodDelete, "/v1/fpids/"+r.PathValue("fpid")+"/cards/"+r.PathValue("cardRef"), false)
+	})
 	return httpkit.Chain(mux, httpkit.Trace)
 }
 
@@ -231,6 +252,10 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, method, path st
 
 func forbiddenField(v any) string {
 	switch t := v.(type) {
+	case string:
+		if cardLike(t) {
+			return "a card number"
+		}
 	case map[string]any:
 		for k, child := range t {
 			if forbidden.MatchString(k) {
@@ -311,4 +336,27 @@ func (s *Server) Run(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// cardLike: 13 to 19 digits (spaces and dashes ignored) passing the Luhn check, a card number in
+// any field, whatever its name.
+func cardLike(v string) bool {
+	digits := strings.NewReplacer(" ", "", "-", "").Replace(v)
+	if len(digits) < 13 || len(digits) > 19 {
+		return false
+	}
+	sum := 0
+	for i := len(digits) - 1; i >= 0; i-- {
+		d := int(digits[i] - '0')
+		if d < 0 || d > 9 {
+			return false
+		}
+		if (len(digits)-1-i)%2 == 1 {
+			if d *= 2; d > 9 {
+				d -= 9
+			}
+		}
+		sum += d
+	}
+	return sum%10 == 0
 }

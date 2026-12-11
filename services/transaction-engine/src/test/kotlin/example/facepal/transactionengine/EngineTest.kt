@@ -8,6 +8,7 @@ import example.facepal.transactionengine.bank.BankAnswer
 import example.facepal.transactionengine.bank.BankConnector
 import example.facepal.transactionengine.bank.BankInstruction
 import example.facepal.transactionengine.bank.BankUnavailable
+import example.facepal.transactionengine.bank.CardRail
 import example.facepal.transactionengine.payments.Payments
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -96,7 +97,10 @@ class EngineTest(
     @Autowired val payments: Payments,
     @Autowired val bank: ScriptedBank,
     @Autowired val clock: TestClock,
+    @Autowired val cardRail: CardRail,
 ) {
+    val cards: ScriptedBank get() = cardRail.connector as ScriptedBank
+
     companion object {
         @JvmStatic
         @DynamicPropertySource
@@ -120,10 +124,17 @@ class EngineTest(
         @Bean
         @Primary
         fun scriptedBank() = ScriptedBank()
+
+        @Bean
+        @Primary
+        fun scriptedCardRail() = CardRail(ScriptedBank())
     }
 
     @BeforeEach
-    fun reset() = bank.reset()
+    fun reset() {
+        bank.reset()
+        cards.reset()
+    }
 
     fun handoff(amount: String = "87.50", ref: String = "acct_tok_" + UUID.randomUUID().toString().take(8)): Map<String, Any?> {
         val pay = Ids.new("pay", clock.now)
@@ -555,5 +566,83 @@ class EngineTest(
         accept(handoff() + ("risk" to stepUp)).andExpect { status { isBadRequest() } }
         val noUntil = handoff() + ("risk" to mapOf("score" to 72, "band" to "HIGH", "action" to "HOLD", "model_version" to "m"))
         accept(noUntil).andExpect { status { isBadRequest() } }
+    }
+
+    fun cardRef() = Ids.new("ctr", clock.now)
+
+    fun cardResult(id: String, status: String) = mvc.post("/internal/v1/card-results") {
+        header("Idempotency-Key", "crd-$id")
+        contentType = MediaType.APPLICATION_JSON
+        content = mapper.writeValueAsString(mapOf("payment_id" to id, "status" to status))
+    }
+
+    @Test
+    fun `a payment from a linked card runs on the card rail, through the merchant's acquirer`() {
+        val body = handoff(ref = cardRef())
+        val id = start(body)
+        drive(id)
+        assertEquals("SENT", status(id))
+        assertTrue(bank.calls.isEmpty(), "the payer's bank is not asked for a card payment")
+        val call = cards.calls.single()
+        val instruction = call.instruction!!
+        assertEquals("ins-$id", call.key)
+        assertEquals(body["source_account_ref"], instruction.debtorAccountRef)
+        assertNull(instruction.creditorIban, "a card payment goes to the acquirer, not the merchant's account")
+        val card = instruction.card!!
+        assertEquals("sbkb", card.payerTenantId)
+        assertEquals("sbka", card.acquirerTenantId)
+        assertEquals("mer_001", card.merchantId)
+        assertEquals("term_001_01", card.terminalId)
+        cardResult(id, "CREDITED").andExpect { status { isNoContent() } }
+        cardResult(id, "CREDITED").andExpect { status { isNoContent() } } // a repeat
+        assertEquals("CREDITED", status(id))
+        assertEquals(listOf("CREATED", "AUTHORISED", "SUBMITTED", "SENT", "CREDITED"), path(id))
+        // No card refunds yet (ADR-0025).
+        mvc.post("/internal/v1/refunds") {
+            header("Idempotency-Key", UUID.randomUUID().toString())
+            contentType = MediaType.APPLICATION_JSON
+            content =
+                mapper.writeValueAsString(
+                    mapOf(
+                        "payment_id" to id,
+                        "merchant_id" to "mer_001",
+                        "merchant_tenant_id" to "sbka",
+                        "amount" to "10.00",
+                        "currency" to "ILS",
+                    ),
+                )
+        }.andExpect {
+            status { isUnprocessableEntity() }
+            jsonPath("$.code") { value("CARD_REFUND_NOT_SUPPORTED") }
+        }
+    }
+
+    @Test
+    fun `card declines keep the network's code, and card results are for card payments only`() {
+        cards.onInstruct = { BankAnswer("DECLINED", "CARD_DECLINED:51") }
+        val id = start(handoff(ref = cardRef()))
+        drive(id)
+        assertEquals("DECLINED", status(id))
+        val reason = jdbc.sql("SELECT reason_code FROM payments WHERE id = :id").param("id", id).query(String::class.java).single()
+        assertEquals("CARD_DECLINED:51", reason)
+        val bankPayment = start()
+        drive(bankPayment)
+        cardResult(bankPayment, "CREDITED").andExpect { status { isNotFound() } }
+        assertEquals("SENT", status(bankPayment))
+    }
+
+    @Test
+    fun `an unanswered card instruction is asked about, then reversed`() {
+        cards.onInstruct = { throw BankUnavailable("token service down") }
+        cards.onCancel = { BankAnswer("CANCELLED") }
+        val id = start(handoff(ref = cardRef()))
+        repeat(3) {
+            drive(id)
+            clock.advance(Duration.ofSeconds(31))
+        }
+        drive(id)
+        assertEquals(listOf("instruct", "instruct", "instruct", "cancel"), cards.calls.map { it.kind })
+        assertTrue(cards.calls.all { it.paymentId == id } && bank.calls.isEmpty())
+        assertEquals("DECLINED", status(id))
     }
 }

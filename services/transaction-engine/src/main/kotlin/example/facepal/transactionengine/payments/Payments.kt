@@ -14,6 +14,8 @@ import example.facepal.transactionengine.bank.BankAnswer
 import example.facepal.transactionengine.bank.BankConnector
 import example.facepal.transactionengine.bank.BankInstruction
 import example.facepal.transactionengine.bank.BankUnavailable
+import example.facepal.transactionengine.bank.CardContext
+import example.facepal.transactionengine.bank.CardRail
 import example.facepal.transactionengine.notify.MerchantNotifications
 import example.facepal.transactionengine.notify.PaymentFact
 import example.facepal.transactionengine.refunds.Refund
@@ -87,6 +89,8 @@ data class Payment(
     val nextActionAt: Instant?,
     val createdAt: Instant,
     val updatedAt: Instant,
+    /** `bank`, or `card` for a linked card's ctr_ reference (ADR-0025). */
+    val rail: String = "bank",
 )
 
 /** Settings that tests shorten; production uses design 4.5's values. */
@@ -118,6 +122,8 @@ class Payments(
     private val callbackUrl: String,
     private val notifications: MerchantNotifications,
     private val timings: EngineTimings = EngineTimings(),
+    /** The card rail (the token service); payments from a linked card go there. */
+    private val cards: CardRail? = null,
 ) {
     private val log = LoggerFactory.getLogger(Payments::class.java)
 
@@ -136,9 +142,9 @@ class Payments(
                     """
                     INSERT INTO payments (id, request_id, tenant_id, merchant_tenant_id, merchant_id, terminal_id, order_reference, amount,
                                           currency, status, end_to_end_id, source_ref_enc, device_id, step_up_confirmed, risk_score,
-                                          risk_band, risk_model_version, created_at, updated_at)
+                                          risk_band, risk_model_version, rail, created_at, updated_at)
                     VALUES (:id, :rq, :tenant, :mt, :merchant, :terminal, :order, :amount, :currency, 'CREATED', :e2e, :ref, :device, :stepup,
-                            :score, :band, :model, :now, :now)
+                            :score, :band, :model, :rail, :now, :now)
                     """.trimIndent(),
                 ).param("id", h.paymentId)
                 .param("rq", h.requestId)
@@ -156,6 +162,7 @@ class Payments(
                 .param("score", h.risk?.score, java.sql.Types.INTEGER)
                 .param("band", h.risk?.band, java.sql.Types.VARCHAR)
                 .param("model", h.risk?.modelVersion, java.sql.Types.VARCHAR)
+                .param("rail", railOf(h.sourceAccountRef))
                 .param("now", Timestamp.from(now))
                 .update()
             audit(h.paymentId, h.payerTenantId, null, State.CREATED, null, now)
@@ -261,6 +268,7 @@ class Payments(
     fun drive(id: String) {
         val claimed: Pair<Payment, Action>? = tx.execute { plan(id) }
         val (p, action) = claimed ?: return
+        val bank = if (p.rail == "card") cards?.connector ?: error("no card rail configured") else this.bank
         val answer =
             try {
                 when (action) {
@@ -589,7 +597,31 @@ class Payments(
     private fun instruction(p: Payment): BankInstruction {
         val c = creditors.find(p.merchantId) ?: error("merchant ${p.merchantId} vanished")
         val ref = p.sourceRefEnc?.let { cipher.decrypt(it, p.id) } ?: error("payment ${p.id} has no account reference")
+        if (p.rail == "card") {
+            // The card is paid through the merchant's acquirer, not into the merchant's account.
+            val card = CardContext(p.tenantId, p.merchantId, c.name, p.merchantTenantId, p.terminalId)
+            return BankInstruction(
+                p.id,
+                p.endToEndId,
+                ref,
+                amount = p.amount,
+                currency = p.currency,
+                stepUpConfirmed = p.stepUpConfirmed,
+                callbackUrl = callbackUrl,
+                card = card,
+            )
+        }
         return BankInstruction(p.id, p.endToEndId, ref, c.iban, c.bic, c.name, p.amount, p.currency, p.stepUpConfirmed, callbackUrl)
+    }
+
+    /** The token service's result on the card rail: only for card payments. */
+    fun cardResult(r: BankResult) {
+        if (load(r.paymentId, lock = false)?.rail !=
+            "card"
+        ) {
+            throw ApiProblem(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "no such card payment")
+        }
+        bankResult(r, null)
     }
 
     private fun claim(id: String): Payment? = jdbc
@@ -630,9 +662,13 @@ class Payments(
         nextActionAt = rs.getTimestamp("next_action_at")?.toInstant(),
         createdAt = rs.getTimestamp("created_at").toInstant(),
         updatedAt = rs.getTimestamp("updated_at").toInstant(),
+        rail = rs.getString("rail"),
     )
 
     private companion object {
+        /** Only the token service mints ctr_ references; the FPID vault refuses them elsewhere. */
+        fun railOf(sourceRef: String) = if (sourceRef.startsWith("ctr_")) "card" else "bank"
+
         val BANDS = setOf("LOW", "MEDIUM", "HIGH", "CRITICAL")
         val DECLINE_CODES = setOf("RISK_CRITICAL", "LIMIT_EXCEEDED", "DEVICE_BLOCKED")
     }

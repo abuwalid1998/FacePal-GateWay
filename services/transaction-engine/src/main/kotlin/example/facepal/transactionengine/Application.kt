@@ -8,10 +8,12 @@ import example.facepal.crypto.VaultTransit
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
 import example.facepal.transactionengine.bank.BankConnector
+import example.facepal.transactionengine.bank.CardRail
 import example.facepal.transactionengine.bank.ConnectorBankConnector
 import example.facepal.transactionengine.bank.ConnectorDirectory
 import example.facepal.transactionengine.bank.InstructionKey
 import example.facepal.transactionengine.bank.SimBankConnector
+import example.facepal.transactionengine.bank.TokenServiceRail
 import example.facepal.transactionengine.notify.HttpMerchantEvents
 import example.facepal.transactionengine.notify.MerchantEvents
 import example.facepal.transactionengine.notify.MerchantNotifications
@@ -54,6 +56,9 @@ data class EngineProperties(
     val bankTimeout: Duration = Duration.ofSeconds(5),
     val callbackUrl: String = "http://transaction-engine:8080/internal/v1/bank-results",
     val merchantApiUrl: String = "http://merchant-api:8080",
+    /** The token service (stage T, ADR-0025): the card rail. */
+    val tokenServiceUrl: String = "http://token-service.pci:8080",
+    val tokenServiceTimeout: Duration = Duration.ofSeconds(15),
     val transit: Transit = Transit(),
 ) {
     /** The engine's client certificate for connectors and FacePal's connector CA, PEM files rendered by Vault PKI. */
@@ -181,7 +186,19 @@ class Application {
         p: EngineProperties,
         timings: EngineTimings,
         notifications: MerchantNotifications,
-    ) = Payments(jdbc, tx, outbox, idempotency, bank, creditors, cipher, mapper, clock, p.callbackUrl, notifications, timings)
+        cards: CardRail,
+    ) = Payments(jdbc, tx, outbox, idempotency, bank, creditors, cipher, mapper, clock, p.callbackUrl, notifications, timings, cards)
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun cardRail(p: EngineProperties, builder: RestClient.Builder): CardRail {
+        val factory =
+            SimpleClientHttpRequestFactory().apply {
+                setConnectTimeout(Duration.ofMillis(500))
+                setReadTimeout(p.tokenServiceTimeout)
+            }
+        return CardRail(TokenServiceRail(builder.clone().baseUrl(p.tokenServiceUrl).requestFactory(factory).build()))
+    }
 
     @Bean
     @ConditionalOnProperty("transaction-engine.worker.enabled", havingValue = "true", matchIfMissing = true)

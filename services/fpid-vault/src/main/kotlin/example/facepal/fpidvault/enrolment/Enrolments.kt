@@ -9,6 +9,7 @@ import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
 import example.facepal.data.OutboxEvent
 import example.facepal.data.StoredResponse
+import example.facepal.fpidvault.cards.Cards
 import example.facepal.fpidvault.tenants.Tenant
 import example.facepal.fpidvault.tenants.TenantDirectory
 import example.facepal.kit.ApiProblem
@@ -53,6 +54,7 @@ class Enrolments(
     private val evidence: EvidenceChecker,
     private val mapper: ObjectMapper,
     private val clock: Clock,
+    private val cards: Cards,
 ) {
     private val log = LoggerFactory.getLogger(Enrolments::class.java)
 
@@ -242,7 +244,11 @@ class Enrolments(
         if (!MessageDigest.isEqual(row.second.toByteArray(), customerHmac.toByteArray())) {
             throw ApiProblem(HttpStatus.CONFLICT, "FPID_CUSTOMER_MISMATCH", "the FPID belongs to another customer")
         }
-        jdbc.sql("DELETE FROM accounts WHERE fpid = :id").param("id", fpid).update()
+        // Linked cards stay: they are not the bank's enrolment accounts (ADR-0025).
+        jdbc.sql("DELETE FROM accounts WHERE fpid = :id AND type <> 'network_token'").param("id", fpid).update()
+        if (body.accounts.any { it.default == true }) {
+            jdbc.sql("UPDATE accounts SET is_default = false WHERE fpid = :id").param("id", fpid).update()
+        }
         jdbc
             .sql(
                 """
@@ -296,6 +302,7 @@ class Enrolments(
                     .orElse(null) ?: throw fpidNotFound()
             if (status == "SWITCHED_OFF") return@executeWithoutResult
             val now = Timestamp.from(clock.instant())
+            cards.queueAllOf(tenantId, fpid) // every linked card is deleted at the scheme
             jdbc.sql("DELETE FROM accounts WHERE fpid = :id").param("id", fpid).update()
             jdbc
                 .sql(
@@ -322,6 +329,7 @@ class Enrolments(
             event(tenantId, fpid, "FPID_SWITCHED_OFF", mapOf("reason" to "switch_off"))
             log.info("switched off tenant={} fpid={}", tenantId, fpid)
         }
+        cards.drain()
     }
 
     /**

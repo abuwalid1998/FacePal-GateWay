@@ -10,6 +10,11 @@ and `POST /internal/v1/bank-results` (the simulator's callback, `bank-mode: sim`
   payer's bank decides (`POST /internal/v1/payments/{id}/hold-decisions`, release or decline)
   or the hold runs out (HOLD_EXPIRED, at most 15 minutes); DECLINE is recorded as
   CREATED -> DECLINED and the bank is never asked.
+- Cards (stage T, ADR-0025): a payment whose source is a `ctr_` card reference is fixed to the
+  card rail at hand-over (`payments.rail`). Its instruction goes to the token service
+  (`TokenServiceRail`), which answers like a bank; CREDITED arrives on
+  `POST /internal/v1/card-results` (card payments only). The state machine is unchanged. Card
+  refunds are refused with `CARD_REFUND_NOT_SUPPORTED` until acquirer refunds exist.
 - `state/Transitions.kt` is the single source of truth for states, transitions and timeouts.
   `TransitionsTest` checks it against the table in docs/design/solution-design.md 4.5, so a
   change to one without the other fails. Red zone: solution architect and security lead.

@@ -87,6 +87,14 @@ class Refunds(
                 throw ApiProblem(HttpStatus.CONFLICT, "PAYMENT_NOT_REFUNDABLE", "only a credited payment can be refunded")
             }
             if (r.currency != p.currency) throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "CURRENCY_MISMATCH", "the payment's currency")
+            if (p.rail == "card") {
+                // ADR-0025: a card refund is a refund authorisation at the acquirer, not built yet.
+                throw ApiProblem(
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "CARD_REFUND_NOT_SUPPORTED",
+                    "card payments cannot be refunded through FacePal yet",
+                )
+            }
             val left = Money.of(p.amount, p.currency) - total(p.id, includePending = true)
             if (Money.of(r.amount, r.currency) > left) {
                 throw ApiProblem(

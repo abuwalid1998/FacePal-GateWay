@@ -95,6 +95,20 @@ class PaymentController(private val payments: Payments, private val refunds: Ref
         return ResponseEntity.noContent().build()
     }
 
+    /**
+     * The token service's result on the card rail (ADR-0025): CREDITED once the acquirer approved.
+     * In-cell only (the network policy admits the token service); card payments only.
+     */
+    @PostMapping("/internal/v1/card-results")
+    fun cardResult(@RequestHeader("Idempotency-Key") key: String, @RequestBody raw: String): ResponseEntity<Void> {
+        val result = read<BankResult>(raw)
+        if (!RESULT_ID.matches(result.paymentId) || !result.paymentId.startsWith("pay_")) {
+            throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "payment_id")
+        }
+        payments.cardResult(result)
+        return ResponseEntity.noContent().build()
+    }
+
     private fun apply(result: BankResult, tenant: String?) {
         if (!RESULT_ID.matches(result.paymentId)) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "payment_id")
         if (result.paymentId.startsWith("rf_")) {

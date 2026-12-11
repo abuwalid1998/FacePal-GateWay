@@ -5,6 +5,9 @@ import example.facepal.crypto.FieldCipher
 import example.facepal.crypto.VaultTransit
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
+import example.facepal.fpidvault.cards.Cards
+import example.facepal.fpidvault.cards.HttpTokenService
+import example.facepal.fpidvault.cards.TokenService
 import example.facepal.fpidvault.crypto.AndroidKeyAttestation
 import example.facepal.fpidvault.crypto.AppAttest
 import example.facepal.fpidvault.crypto.FileIntegrityKeys
@@ -27,6 +30,7 @@ import org.springframework.boot.runApplication
 import org.springframework.context.annotation.Bean
 import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.client.RestClient
 import java.io.File
@@ -38,6 +42,8 @@ data class FpidVaultProperties(
     val tenantsDir: String = "/etc/facepal/tenants",
     val trustEngineUrl: String = "http://trust-engine:8080",
     val trustEngineTimeout: Duration = Duration.ofSeconds(2),
+    val tokenServiceUrl: String = "http://token-service.pci:8080",
+    val tokenServiceTimeout: Duration = Duration.ofSeconds(15),
     val transit: Transit = Transit(),
     val attestation: Attestation = Attestation(),
 ) {
@@ -66,6 +72,7 @@ data class FpidVaultProperties(
 
 @SpringBootApplication
 @EnableConfigurationProperties(FpidVaultProperties::class)
+@EnableScheduling
 class Application {
     @Bean
     @ConditionalOnMissingBean
@@ -110,6 +117,22 @@ class Application {
         HttpEvidenceChecker(builder.clone().baseUrl(p.trustEngineUrl).requestFactory(factory(p.trustEngineTimeout)).build())
 
     @Bean
+    @ConditionalOnMissingBean
+    fun tokenService(p: FpidVaultProperties, builder: RestClient.Builder, mapper: ObjectMapper): TokenService =
+        HttpTokenService(builder.clone().baseUrl(p.tokenServiceUrl).requestFactory(factory(p.tokenServiceTimeout)).build(), mapper)
+
+    @Bean
+    fun cards(
+        jdbc: JdbcClient,
+        tx: TransactionTemplate,
+        idempotency: IdempotentResponses,
+        cipher: FieldCipher,
+        tokens: TokenService,
+        mapper: ObjectMapper,
+        clock: Clock,
+    ) = Cards(jdbc, tx, idempotency, cipher, tokens, mapper, clock)
+
+    @Bean
     fun enrolments(
         jdbc: JdbcClient,
         tx: TransactionTemplate,
@@ -121,7 +144,8 @@ class Application {
         evidence: EvidenceChecker,
         mapper: ObjectMapper,
         clock: Clock,
-    ) = Enrolments(jdbc, tx, outbox, idempotency, tenants, cipher, attestation, evidence, mapper, clock)
+        cards: Cards,
+    ) = Enrolments(jdbc, tx, outbox, idempotency, tenants, cipher, attestation, evidence, mapper, clock, cards)
 
     private fun factory(read: Duration) = SimpleClientHttpRequestFactory().apply {
         setConnectTimeout(Duration.ofMillis(500))

@@ -7,6 +7,8 @@ import com.nimbusds.jose.jwk.ECKey
 import example.facepal.crypto.LocalVault
 import example.facepal.crypto.TestKeys
 import example.facepal.data.LocalPostgres
+import example.facepal.fpidvault.cards.Cards
+import example.facepal.fpidvault.cards.Tokenised
 import example.facepal.fpidvault.enrolment.EvidenceChecker
 import example.facepal.fpidvault.enrolment.EvidenceVerdict
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -56,6 +58,8 @@ class ApplicationTest(
     @Autowired val jdbc: JdbcClient,
     @Autowired val mapper: ObjectMapper,
     @Autowired val evidence: ScriptedEvidence,
+    @Autowired val tokens: ScriptedTokenService,
+    @Autowired val cards: Cards,
 ) {
     companion object {
         const val DB = "fpid_vault_app"
@@ -77,11 +81,16 @@ class ApplicationTest(
         @Bean
         @Primary
         fun scriptedEvidence() = ScriptedEvidence()
+
+        @Bean
+        @Primary
+        fun scriptedTokenService() = ScriptedTokenService()
     }
 
     @BeforeEach
     fun reset() {
         evidence.answer = EvidenceVerdict(true, null)
+        tokens.reset()
     }
 
     fun customer() = "cust-" + UUID.randomUUID()
@@ -363,5 +372,138 @@ class ApplicationTest(
             contentType = MediaType.APPLICATION_JSON
             content = mapper.writeValueAsString(enrolment())
         }.andExpect { status { isBadRequest() } }
+    }
+
+    fun linkCard(
+        fpid: String,
+        tenant: String = "sbka",
+        key: String = UUID.randomUUID().toString(),
+        body: Map<String, Any> = mapOf(
+            "scheme" to "visa",
+            "provisioning_payload" to "eyJhbGciOiJSU0EtT0FFUC0yNTYifQ.opaque",
+            "label" to "Visa 1111",
+        ),
+    ) = mvc.post("/v1/fpids/$fpid/cards") {
+        header("X-FacePal-Tenant", tenant)
+        header("Idempotency-Key", key)
+        contentType = MediaType.APPLICATION_JSON
+        content = mapper.writeValueAsString(body)
+    }
+
+    fun unlinkCard(fpid: String, card: String, tenant: String = "sbka", key: String = UUID.randomUUID().toString()) =
+        mvc.delete("/v1/fpids/$fpid/cards/$card") {
+            header("X-FacePal-Tenant", tenant)
+            header("Idempotency-Key", key)
+        }
+
+    fun pendingDeletions(fpid: String) =
+        jdbc.sql("SELECT count(*) FROM card_deletions WHERE fpid = :f").param("f", fpid).query(Int::class.java).single()
+
+    @Test
+    fun `a linked card becomes one of the FPID's accounts, named by its card reference`() {
+        val device = TestDevice()
+        val fpid = json(enrol(enrolment(device)).andExpect { status { isCreated() } })["fpid"].asText()
+        val key = UUID.randomUUID().toString()
+        val r = json(linkCard(fpid, key = key).andExpect { status { isCreated() } })
+        val card = r["card_ref"].asText()
+        assertTrue(Regex("^ctr_[0-9A-HJKMNP-TV-Z]{26}$").matches(card))
+        assertEquals("visa", r["scheme"].asText())
+        assertEquals("1111", r["last4"].asText())
+        assertEquals("ACTIVE", r["status"].asText())
+        assertEquals("2029-11", r["token_expires"].asText())
+        assertEquals(r, json(linkCard(fpid, key = key).andExpect { status { isCreated() } })) // a repeat
+        // The phone may now sign the card as its source: the trust engine sees the reference.
+        assertTrue(json(lookup(device.keyId))["account_refs"].map { it.asText() }.contains(card))
+        val stored = jdbc.sql("SELECT reference_enc FROM accounts WHERE fpid = :f AND type = 'network_token'").param("f", fpid)
+            .query(String::class.java).single()
+        assertTrue(stored.startsWith("vault:v1:") && !stored.contains(card), "the card reference is encrypted")
+    }
+
+    @Test
+    fun `adding a device keeps the FPID's cards`() {
+        val customer = customer()
+        val fpid = json(enrol(enrolment(customerRef = customer)).andExpect { status { isCreated() } })["fpid"].asText()
+        val card = json(linkCard(fpid).andExpect { status { isCreated() } })["card_ref"].asText()
+        val second = TestDevice()
+        enrol(enrolment(second, customerRef = customer, fpid = fpid)).andExpect { status { isCreated() } }
+        assertTrue(json(lookup(second.keyId))["account_refs"].map { it.asText() }.contains(card))
+    }
+
+    @Test
+    fun `card links are refused for other banks, card numbers and scheme refusals`() {
+        val fpid = json(enrol(enrolment()).andExpect { status { isCreated() } })["fpid"].asText()
+        linkCard(fpid, tenant = "sbkb").andExpect {
+            status { isNotFound() }
+            jsonPath("$.code") { value("FPID_NOT_FOUND") }
+        }
+        linkCard(fpid, body = mapOf("scheme" to "visa", "provisioning_payload" to "4111111111111111")).andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("CARD_NUMBER_REFUSED") }
+        }
+        linkCard(fpid, body = mapOf("scheme" to "amex", "provisioning_payload" to "x")).andExpect { status { isBadRequest() } }
+        linkCard(fpid, body = mapOf("scheme" to "visa", "provisioning_payload" to "x", "pan" to "1")).andExpect {
+            status { isBadRequest() }
+        }
+        tokens.refuse = Tokenised.Refused(422, """{"code":"CARD_NOT_ELIGIBLE","status":422}""")
+        val key = UUID.randomUUID().toString()
+        linkCard(fpid, key = key).andExpect {
+            status { isUnprocessableEntity() }
+            jsonPath("$.code") { value("CARD_NOT_ELIGIBLE") }
+        }
+        tokens.refuse = null
+        linkCard(fpid, key = key).andExpect { status { isUnprocessableEntity() } } // remembered
+        tokens.down = true
+        val retry = UUID.randomUUID().toString()
+        linkCard(fpid, key = retry).andExpect {
+            status { isServiceUnavailable() }
+            jsonPath("$.code") { value("SCHEME_UNAVAILABLE") }
+        }
+        tokens.down = false
+        linkCard(fpid, key = retry).andExpect { status { isCreated() } } // not remembered: the retry links
+        // Enrolment cannot add cards, nor anything that looks like a card reference.
+        enrol(enrolment(accounts = listOf(mapOf("type" to "network_token", "reference" to "tok_1")))).andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("CARDS_ARE_LINKED_SEPARATELY") }
+        }
+        enrol(enrolment(accounts = listOf(mapOf("type" to "account_token", "reference" to "ctr_01JF8Q2K9D4X7M5N3P2R6S8T0A")))).andExpect {
+            status { isBadRequest() }
+        }
+    }
+
+    @Test
+    fun `unlinking stops the card at once and deletes it at the token service, retrying until it answers`() {
+        val device = TestDevice()
+        val fpid = json(enrol(enrolment(device)).andExpect { status { isCreated() } })["fpid"].asText()
+        val card = json(linkCard(fpid).andExpect { status { isCreated() } })["card_ref"].asText()
+        unlinkCard(fpid, card, tenant = "sbkb").andExpect { status { isNotFound() } }
+        unlinkCard(fpid, "ctr_01JF8Q2K9D4X7M5N3P2R6S8T0A").andExpect {
+            status { isNotFound() }
+            jsonPath("$.code") { value("CARD_NOT_FOUND") }
+        }
+        tokens.down = true
+        val key = UUID.randomUUID().toString()
+        unlinkCard(fpid, card, key = key).andExpect { status { isNoContent() } }
+        unlinkCard(fpid, card, key = key).andExpect { status { isNoContent() } } // a repeat
+        assertFalse(json(lookup(device.keyId))["account_refs"].map { it.asText() }.contains(card))
+        assertEquals(1, pendingDeletions(fpid))
+        tokens.down = false
+        jdbc.sql("UPDATE card_deletions SET due_at = now() WHERE fpid = :f").param("f", fpid).update()
+        cards.drain()
+        assertEquals(0, pendingDeletions(fpid))
+        assertTrue(tokens.deleted.contains(card))
+    }
+
+    @Test
+    fun `switching off deletes every linked card`() {
+        val fpid = json(enrol(enrolment()).andExpect { status { isCreated() } })["fpid"].asText()
+        val a = json(linkCard(fpid).andExpect { status { isCreated() } })["card_ref"].asText()
+        val b = json(
+            linkCard(fpid, body = mapOf("scheme" to "mastercard", "provisioning_payload" to "PAR0123", "default" to true))
+                .andExpect { status { isCreated() } },
+        )["card_ref"].asText()
+        mvc.delete("/v1/fpids/$fpid") { header("X-FacePal-Tenant", "sbka") }.andExpect { status { isNoContent() } }
+        assertTrue(tokens.deleted.containsAll(listOf(a, b)))
+        assertEquals(0, pendingDeletions(fpid))
+        linkCard(fpid).andExpect { status { isNotFound() } }
     }
 }

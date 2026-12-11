@@ -158,6 +158,58 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '502': { $ref: '#/components/responses/Problem' }
 
+  /local/v1/fpids/{fpid}/cards:
+    post:
+      tags: [Local]
+      operationId: forwardCardLink
+      summary: Forward a card link to FacePal
+      description: |
+        The body is payment-v1 LinkCard: the push-provisioning payload the bank, as issuer,
+        obtained from the card scheme (ADR-0025). The connector refuses any field holding a card
+        number. FacePal's answer is returned as it came.
+      security: []
+      parameters:
+        - name: fpid
+          in: path
+          required: true
+          schema: { type: string, pattern: '^fp_[0-9A-HJKMNP-TV-Z]{26}$' }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: payment-v1 LinkCard }
+      responses:
+        '201': { description: Linked (payment-v1 LinkedCard) }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+
+  /local/v1/fpids/{fpid}/cards/{cardRef}:
+    delete:
+      tags: [Local]
+      operationId: forwardCardUnlink
+      summary: Forward a card unlink to FacePal
+      description: FacePal stops the card at once and deletes its network token at the scheme.
+      security: []
+      parameters:
+        - name: fpid
+          in: path
+          required: true
+          schema: { type: string, pattern: '^fp_[0-9A-HJKMNP-TV-Z]{26}$' }
+        - name: cardRef
+          in: path
+          required: true
+          schema: { type: string, pattern: '^ctr_[0-9A-HJKMNP-TV-Z]{26}$' }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '204': { description: Unlinked }
+        '404': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+
   /healthz:
     get:
       tags: [Management]
