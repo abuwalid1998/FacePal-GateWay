@@ -20,6 +20,13 @@ clients:
   oauth_client_ids:
     - sbka-dashboard
     - sbka-connector
+# The bank's dashboard BFF (stage U, ADR-0026): only this OAuth client may call gateway-v1, and
+# its actions must carry X-FacePal-Actor headers signed by one of these keys (Vault Transit key
+# "dashboard-bff", public half only). Empty in the sandbox: the keys are added when the bank's BFF
+# is deployed (stage U part 4); until then gateway-api refuses every action (ACTOR_UNKNOWN_KEY).
+dashboard:
+  client_id: sbka-dashboard
+  actor_keys: []
 # Face check thresholds the trust engine applies to the liveness evidence (design 4.6, 4.8).
 # A score exactly on a threshold passes. Changing them needs the bank's and FacePal's sign-off.
 face_check:

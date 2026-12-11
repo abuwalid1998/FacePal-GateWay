@@ -1,0 +1,322 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/abuwalid1998/facepal-gateway/libs/go/actor"
+	"github.com/abuwalid1998/facepal-gateway/libs/go/tenants"
+)
+
+var update = flag.Bool("update", false, "rewrite operations.json")
+
+func TestOperationsAreCurrent(t *testing.T) {
+	contract, err := os.ReadFile("../../contracts/openapi/gateway-v1.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, err := os.ReadFile("../dashboard-bff/policy/data.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops, err := buildOperations(contract, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := json.MarshalIndent(ops, "", "  ")
+	want = append(want, '\n')
+	if *update {
+		if err := os.WriteFile("operations.json", want, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if !bytes.Equal(want, operationsJSON) {
+		t.Fatal("operations.json is stale: go test ./services/gateway-api -run TestOperationsAreCurrent -update")
+	}
+}
+
+func TestTheTableMatchesTheBRD(t *testing.T) {
+	ops, err := loadOperations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ops) != 46 {
+		t.Fatalf("gateway-v1 has 46 operations, table has %d", len(ops))
+	}
+	recall := ops["requestRecall"]
+	if !recall.Actor || !recall.Checker || strings.Join(recall.Makers, ",") != "FRA,OPS" || strings.Join(recall.Checkers, ",") != "FRM,SUP" {
+		t.Fatalf("requestRecall: %+v", recall)
+	}
+	if ops["getPaymentDetail"].Actor {
+		t.Fatal("reads carry no acting user")
+	}
+	if ex := ops["updateException"]; strings.Join(ex.Makers, ",") != "OPS,SUP" || strings.Join(ex.Checkers, ",") != "SUP" {
+		t.Fatalf("updateException: %+v", ex)
+	}
+}
+
+func TestEveryUpstreamIsAGatewayOperation(t *testing.T) {
+	ops, _ := loadOperations()
+	ups, err := loadUpstreams()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for op := range ups {
+		if _, ok := ops[op]; !ok {
+			t.Errorf("upstreams.yaml names %s, which gateway-v1 does not have", op)
+		}
+	}
+}
+
+// --- the front door ------------------------------------------------------------------------
+
+type rig struct {
+	t        *testing.T
+	key      *ecdsa.PrivateKey
+	gw       *Gateway
+	upstream *httptest.Server
+	got      []*http.Request
+	bodies   []string
+}
+
+func newRig(t *testing.T) *rig {
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	ops, _ := loadOperations()
+	r := &rig{t: t, key: k}
+	r.upstream = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		b, _ := io.ReadAll(req.Body)
+		r.got = append(r.got, req)
+		r.bodies = append(r.bodies, string(b))
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(201)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	t.Cleanup(r.upstream.Close)
+	r.gw = &Gateway{
+		Cell: "cell-01",
+		Tenants: map[string]tenants.Tenant{
+			"sbka": {ID: "sbka", Cell: "cell-01", Dashboard: tenants.Dashboard{ClientID: "sbka-dashboard"}},
+			"sbkb": {ID: "sbkb", Cell: "cell-01"},
+			"sbkc": {ID: "sbkc", Cell: "cell-02", Dashboard: tenants.Dashboard{ClientID: "sbkc-dashboard"}},
+		},
+		Verifier: &actor.Verifier{Keys: actor.TenantKeys{"sbka": {"dashboard-bff-v1": &k.PublicKey}}, Replay: &actor.MemoryReplay{}},
+		Ops:      ops,
+		Upstreams: map[string]Upstream{
+			"requestRecall":         {Service: "transaction-engine", Prefix: "/internal/gateway"},
+			"resendMerchantWebhook": {Service: "notifications"},
+			"getPaymentDetail":      {Service: "transaction-engine", Prefix: "/internal/gateway"},
+		},
+		Resolve:   func(string) string { return r.upstream.URL },
+		Transport: http.DefaultTransport,
+		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	return r
+}
+
+func (r *rig) sign(typ, sub, role, op string, extra map[string]any) string {
+	jti := make([]byte, 16)
+	_, _ = rand.Read(jti)
+	c := map[string]any{
+		"iss": "dashboard:sbka", "aud": "facepal-gateway", "sub": sub, "role": role, "base": role, "tenant": "sbka", "op": op,
+		"iat": time.Now().Unix(), "exp": time.Now().Unix() + 60, "jti": hex.EncodeToString(jti),
+	}
+	for k, v := range extra {
+		c[k] = v
+	}
+	p, _ := json.Marshal(c)
+	enc := base64.RawURLEncoding.EncodeToString
+	in := enc([]byte(fmt.Sprintf(`{"alg":"ES256","kid":"dashboard-bff-v1","typ":%q}`, typ))) + "." + enc(p)
+	d := sha256.Sum256([]byte(in))
+	rr, ss, _ := ecdsa.Sign(rand.Reader, r.key, d[:])
+	sig := make([]byte, 64)
+	rr.FillBytes(sig[:32])
+	ss.FillBytes(sig[32:])
+	return in + "." + enc(sig)
+}
+
+type call struct {
+	method, path, op, tenant, client, caller, actor, checker, body string
+	extra                                                          map[string]string
+}
+
+func (r *rig) do(c call) *httptest.ResponseRecorder {
+	if c.tenant == "" {
+		c.tenant = "sbka"
+	}
+	if c.client == "" {
+		c.client = "sbka-dashboard"
+	}
+	if c.caller == "" {
+		c.caller = "oauth"
+	}
+	req := httptest.NewRequest(c.method, c.path, strings.NewReader(c.body)).WithContext(context.Background())
+	req.Header.Set("X-FacePal-Operation", c.op)
+	req.Header.Set("X-FacePal-Tenant", c.tenant)
+	req.Header.Set("X-FacePal-Client", c.client)
+	req.Header.Set("X-FacePal-Caller", c.caller)
+	req.Header.Set("Idempotency-Key", "act_1")
+	if c.actor != "" {
+		req.Header.Set("X-FacePal-Actor", c.actor)
+	}
+	if c.checker != "" {
+		req.Header.Set("X-FacePal-Checker", c.checker)
+	}
+	for k, v := range c.extra {
+		req.Header.Set(k, v)
+	}
+	w := httptest.NewRecorder()
+	r.gw.ServeHTTP(w, req)
+	return w
+}
+
+func problemCode(w *httptest.ResponseRecorder) string {
+	var p struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &p)
+	return p.Code
+}
+
+const recallBody = `{"reason_code":"DUPL"}`
+
+func (r *rig) checkerFor(sub, role, body string) string {
+	sum := sha256.Sum256([]byte(body))
+	return r.sign(actor.CheckerType, sub, role, "requestRecall", map[string]any{"action": "act_1", "req": base64.RawURLEncoding.EncodeToString(sum[:])})
+}
+
+func TestARecallSignedByMakerAndCheckerReachesItsOwnerWithVerifiedIdentities(t *testing.T) {
+	r := newRig(t)
+	w := r.do(call{
+		method: "POST", path: "/v1/payments/pay_1/recalls", op: "requestRecall", body: recallBody,
+		actor:   r.sign(actor.ActorType, "u_ops", "OPS", "requestRecall", nil),
+		checker: r.checkerFor("u_sup", "SUP", recallBody),
+		extra:   map[string]string{"X-FacePal-Actor-Sub": "spoofed"},
+	})
+	if w.Code != 201 {
+		t.Fatalf("got %d %s", w.Code, w.Body)
+	}
+	got := r.got[0]
+	if got.URL.Path != "/internal/gateway/v1/payments/pay_1/recalls" || r.bodies[0] != recallBody {
+		t.Fatalf("forwarded %s %q", got.URL.Path, r.bodies[0])
+	}
+	h := got.Header
+	if h.Get("X-FacePal-Actor-Sub") != "u_ops" || h.Get("X-FacePal-Actor-Base") != "OPS" || h.Get("X-FacePal-Checker-Sub") != "u_sup" || h.Get("X-FacePal-Checker-Role") != "SUP" {
+		t.Fatalf("identities: %v", h)
+	}
+	if h.Get("X-FacePal-Actor") != "" || h.Get("X-FacePal-Checker") != "" {
+		t.Fatal("the signed headers must not travel further")
+	}
+	if h.Get("Idempotency-Key") != "act_1" || h.Get("X-FacePal-Tenant") != "sbka" {
+		t.Fatalf("headers: %v", h)
+	}
+}
+
+func TestRefusals(t *testing.T) {
+	cases := map[string]struct {
+		c      func(r *rig) call
+		status int
+		code   string
+	}{
+		"another bank's OAuth client": {func(r *rig) call {
+			return call{method: "GET", path: "/v1/payments/pay_1", op: "getPaymentDetail", client: "sbka-connector"}
+		}, 403, "NOT_THE_DASHBOARD_CLIENT"},
+		"a merchant": {func(r *rig) call {
+			return call{method: "GET", path: "/v1/payments/pay_1", op: "getPaymentDetail", caller: "merchant"}
+		}, 403, "NOT_THE_DASHBOARD_CLIENT"},
+		"a bank without a dashboard": {func(r *rig) call {
+			return call{method: "GET", path: "/v1/payments/pay_1", op: "getPaymentDetail", tenant: "sbkb", client: "sbkb-dashboard"}
+		}, 403, "NOT_THE_DASHBOARD_CLIENT"},
+		"a bank of another cell": {func(r *rig) call {
+			return call{method: "GET", path: "/v1/payments/pay_1", op: "getPaymentDetail", tenant: "sbkc", client: "sbkc-dashboard"}
+		}, 421, "WRONG_CELL"},
+		"no operation": {func(r *rig) call { return call{method: "GET", path: "/v1/x", op: "nope"} }, 404, "UNKNOWN_OPERATION"},
+		"an action without an actor": {func(r *rig) call {
+			return call{method: "POST", path: "/v1/payments/pay_1/recalls", op: "requestRecall", body: recallBody}
+		}, 403, "ACTOR_REQUIRED"},
+		"a support agent making a recall": {func(r *rig) call {
+			return call{method: "POST", path: "/v1/payments/pay_1/recalls", op: "requestRecall", body: recallBody,
+				actor: r.sign(actor.ActorType, "u_csa", "CSA", "requestRecall", nil), checker: r.checkerFor("u_sup", "SUP", recallBody)}
+		}, 403, "ROLE_NOT_PERMITTED"},
+		"a money-moving action without a checker": {func(r *rig) call {
+			return call{method: "POST", path: "/v1/payments/pay_1/recalls", op: "requestRecall", body: recallBody,
+				actor: r.sign(actor.ActorType, "u_ops", "OPS", "requestRecall", nil)}
+		}, 403, "CHECKER_REQUIRED"},
+		"the maker as checker": {func(r *rig) call {
+			return call{method: "POST", path: "/v1/payments/pay_1/recalls", op: "requestRecall", body: recallBody,
+				actor: r.sign(actor.ActorType, "u_ops", "OPS", "requestRecall", nil), checker: r.checkerFor("u_ops", "SUP", recallBody)}
+		}, 403, "CHECKER_IS_MAKER"},
+		"a checker whose role may not approve": {func(r *rig) call {
+			return call{method: "POST", path: "/v1/payments/pay_1/recalls", op: "requestRecall", body: recallBody,
+				actor: r.sign(actor.ActorType, "u_ops", "OPS", "requestRecall", nil), checker: r.checkerFor("u_ops2", "OPS", recallBody)}
+		}, 403, "CHECKER_ROLE_NOT_PERMITTED"},
+		"a body changed after approval": {func(r *rig) call {
+			return call{method: "POST", path: "/v1/payments/pay_1/recalls", op: "requestRecall", body: `{"reason_code":"FRAD"}`,
+				actor: r.sign(actor.ActorType, "u_ops", "OPS", "requestRecall", nil), checker: r.checkerFor("u_sup", "SUP", recallBody)}
+		}, 403, "CHECKER_WRONG_BODY"},
+		"an actor signed for another operation": {func(r *rig) call {
+			return call{method: "POST", path: "/v1/payments/pay_1/recalls", op: "requestRecall", body: recallBody,
+				actor: r.sign(actor.ActorType, "u_ops", "OPS", "sendStatusInquiry", nil)}
+		}, 403, "ACTOR_WRONG_OPERATION"},
+		"an action no role may do yet": {func(r *rig) call {
+			return call{method: "POST", path: "/v1/face-checks/fc_1/labels", op: "labelFaceCheck", body: `{}`,
+				actor: r.sign(actor.ActorType, "u_fra", "FRA", "labelFaceCheck", nil)}
+		}, 403, "OPERATION_NOT_PERMITTED"},
+		"a verified action with no owner yet": {func(r *rig) call {
+			return call{method: "POST", path: "/v1/payments/pay_1/inquiries", op: "sendStatusInquiry",
+				actor: r.sign(actor.ActorType, "u_ops", "OPS", "sendStatusInquiry", nil)}
+		}, 501, "OPERATION_NOT_AVAILABLE"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			w := r.do(tc.c(r))
+			if w.Code != tc.status || problemCode(w) != tc.code {
+				t.Fatalf("want %d %s, got %d %s", tc.status, tc.code, w.Code, w.Body)
+			}
+			if len(r.got) != 0 {
+				t.Fatal("a refused call must not reach the owner")
+			}
+		})
+	}
+}
+
+func TestASignedHeaderCannotBeReplayed(t *testing.T) {
+	r := newRig(t)
+	c := call{method: "POST", path: "/v1/payments/pay_1/merchant-notifications", op: "resendMerchantWebhook",
+		actor: r.sign(actor.ActorType, "u_ops", "OPS", "resendMerchantWebhook", nil)}
+	if w := r.do(c); w.Code != 201 {
+		t.Fatalf("first: %d %s", w.Code, w.Body)
+	}
+	if w := r.do(c); w.Code != 403 || problemCode(w) != "ACTOR_REPLAYED" {
+		t.Fatalf("second: %d %s", w.Code, w.Body)
+	}
+	if r.got[0].URL.Path != "/v1/payments/pay_1/merchant-notifications" {
+		t.Fatalf("notifications keeps its path: %s", r.got[0].URL.Path)
+	}
+}
+
+func TestReadsNeedOnlyTheDashboardClient(t *testing.T) {
+	r := newRig(t)
+	w := r.do(call{method: "GET", path: "/v1/payments/pay_1", op: "getPaymentDetail", extra: map[string]string{"Authorization": "Bearer leaked"}})
+	if w.Code != 201 || r.got[0].Header.Get("Authorization") != "" {
+		t.Fatalf("got %d, auth %q", w.Code, r.got[0].Header.Get("Authorization"))
+	}
+}

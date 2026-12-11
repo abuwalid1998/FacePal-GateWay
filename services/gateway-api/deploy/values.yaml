@@ -1,0 +1,27 @@
+# Deployment values for this service; the base chart is platform/charts/facepal-service.
+# The services ApplicationSet deploys it into every cell (platform/cells/*.yaml).
+name: gateway-api
+image:
+  repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/gateway-api
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # set by the release pipeline
+resources:
+  requests: { cpu: 100m, memory: 64Mi }
+  limits: { cpu: "1", memory: 256Mi }
+serviceMonitor: false   # Go services export metrics over OTLP to the collector
+env:
+  # The replay store for X-FacePal-Actor / -Checker jti values (table actor_replay).
+  DATABASE_URL: postgres://yugabytedb-tserver.data:5433/gateway_api?sslmode=require
+  DB_CREDENTIALS_FILE: /vault/secrets/db
+  # Each bank's dashboard client ID and actor public keys (tenants/<id>.yaml, "dashboard").
+  FACEPAL_TENANTS_DIR: /etc/facepal/tenants
+  UPSTREAM_URL: http://{service}:8080
+vault:
+  database: { enabled: true, path: database/creds/gateway-api }
+outbox:
+  enabled: false
+networkPolicy:
+  # Only the cell router, from the edge, sends gateway-v1 here (ADR-0026).
+  allowFromNamespaces: [edge]
+  allowEgressTo: [{ namespace: data, port: 5433 }]
+  # The owners in upstreams.yaml; each joins this list when its upstream entry is added.
+  allowEgressToServices: [notifications]

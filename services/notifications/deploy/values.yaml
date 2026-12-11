@@ -36,9 +36,10 @@ outbox:
   enabled: true
   database: notifications
 networkPolicy:
-  # The dashboard's stream and resend arrive through the edge; merchant-api hands webhooks over (ADR-0018).
+  # The dashboard's stream arrives through the edge; its resend through gateway-api, which checks
+  # the acting user (ADR-0026); merchant-api hands webhooks over (ADR-0018).
   allowFromNamespaces: [edge]
-  allowFromServices: [merchant-api]   # payment-request joins when it asks for pushes (stage Q)
+  allowFromServices: [merchant-api, gateway-api]   # payment-request joins when it asks for pushes (stage Q)
   allowEgressTo: [{ namespace: data, port: 5433 }, { namespace: kafka, port: 9092 }]
   # Webhooks to merchants' and banks' HTTPS endpoints; FCM and APNs. Public addresses only.
   allowInternetHttps: true

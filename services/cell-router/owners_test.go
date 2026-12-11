@@ -22,13 +22,13 @@ func TestEveryContractOperationHasAnOwner(t *testing.T) {
 	if got := owners.Service("payment-v1", "submitApproval"); got != "payment-request" {
 		t.Fatalf("submitApproval owned by %q", got)
 	}
-	if got := owners.Service("gateway-v1", "searchPayments"); got != "dashboard-bff" {
-		t.Fatalf("gateway-v1 default owner %q", got)
-	}
-	for _, op := range []string{"streamEvents", "resendMerchantWebhook"} {
-		if got := owners.Service("gateway-v1", op); got != "notifications" {
-			t.Fatalf("%s owned by %q", op, got)
+	for _, op := range []string{"searchPayments", "resendMerchantWebhook"} {
+		if got := owners.Service("gateway-v1", op); got != "gateway-api" {
+			t.Fatalf("%s owned by %q: dashboard actions must pass the actor check", op, got)
 		}
+	}
+	if got := owners.Service("gateway-v1", "streamEvents"); got != "notifications" {
+		t.Fatalf("streamEvents owned by %q", got)
 	}
 }
 

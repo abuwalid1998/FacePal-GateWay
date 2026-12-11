@@ -1,0 +1,7 @@
+# Which cell service serves each gateway-v1 operation once the gateway has checked the caller and
+# the signed acting user (ADR-0026). An operation not listed here answers 501
+# OPERATION_NOT_AVAILABLE. Owners add their operations as they build them (stage U parts 3 and 4):
+# reads and actions on payments come from the transaction engine, face checks from the trust
+# engine, fraud from the risk engine, customers from the FPID vault, merchants from the
+# merchant API, under /internal/gateway (prefix) with the same path as gateway-v1.
+resendMerchantWebhook: { service: notifications, prefix: "" }   # ADR-0018, served at /v1/...

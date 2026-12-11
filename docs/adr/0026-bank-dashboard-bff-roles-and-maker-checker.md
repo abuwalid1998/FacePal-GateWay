@@ -52,7 +52,8 @@ not the gateway.
 
 ## Decision
 - **1(b): two services.** The `gateway-v1` owner in `owners.yaml` becomes `gateway-api`
-  (`streamEvents` and `resendMerchantWebhook` stay with notifications, ADR-0018).
+  (`streamEvents` stays with notifications, ADR-0018; `resendMerchantWebhook` reaches
+  notifications through gateway-api, see the stage U part 2 notes).
   `dashboard-bff` is a client of the edge (OAuth 2.0 client credentials, ADR-0012). The browser
   reaches only the BFF, which serves `web/dashboard`.
 - **2(b): OPA sidecar.** `services/dashboard-bff/policy/` (the sidecar's bundle) holds the Rego:
@@ -71,7 +72,7 @@ not the gateway.
 - **3(b): signed actor and checker.**
   - The BFF signs ES256 with Transit key `dashboard-bff` (ecdsa-p256, not exportable).
   - `X-FacePal-Actor` claims: `iss` = `dashboard:<tenant>`, `aud` = `facepal-gateway`, `sub`
-    (user), `role`, `tenant`, `op` (operation ID), `iat`, `exp` (60 s) and `jti`.
+    (user), `role`, `base` (part 2 notes), `tenant`, `op` (operation ID), `iat`, `exp` (60 s) and `jti`.
   - `X-FacePal-Checker` adds `action` (the BFF's action ID) and `req`, the SHA-256 of the
     request body, so an approval cannot be reused for another body.
   - The gateway verifies both headers against the public keys in the bank's tenant file
@@ -128,6 +129,34 @@ Choices made while building `services/dashboard-bff`, recorded here as CLAUDE.md
   Vault database role in part 4.
 - `change_user_roles` is decided by the policy but not run yet: it changes Keycloak, not the
   gateway, and comes with the Administration module.
+
+## Implementation notes (stage U part 2)
+Choices made while building `services/gateway-api` and `libs/go/actor`:
+- **The resend goes through gateway-api.** `resendMerchantWebhook` is a maker action, so it
+  must pass the actor check. Options: (a) notifications verifies the headers itself; (b) the
+  router sends it to gateway-api, which verifies and forwards it to notifications unchanged.
+  (b) was chosen: one service verifies every dashboard action, and notifications keeps its
+  API. `streamEvents` is a read and stays routed straight to notifications.
+- **A `base` claim.** A bank may define custom roles (BRD "Administration"), which the
+  gateway does not know. The signed headers carry `role` (what the user holds) and `base`
+  (the standard role it derives from); the gateway checks `base`. `base` defaults to `role`.
+- **The gateway's table is generated.** `services/gateway-api/operations.json` is built from
+  gateway-v1 (which operations carry `X-FacePal-Actor` and `X-FacePal-Checker`) and the BFF's
+  policy data (which base roles may make and check each action); a test fails when it is
+  stale. Several dashboard actions share one operation (the three exception updates), so the
+  gateway checks the union of their roles; the BFF's policy makes the finer decision. An
+  operation that carries an actor but that no action names is refused (OPERATION_NOT_PERMITTED).
+- **Owners are added one by one.** `upstreams.yaml` names the cell service and path prefix
+  for each operation; until an owner serves an operation (under `/internal/gateway`), the
+  gateway verifies the call and answers 501 OPERATION_NOT_AVAILABLE. Owners receive the
+  verified identities as plain `X-FacePal-Actor-Sub|Role|Base` and `X-FacePal-Checker-…`
+  headers and never the signed ones; gateway-api deletes any such header that arrives.
+- **Only the bank's dashboard client.** gateway-api refuses any caller but the OAuth client
+  named in the bank's `dashboard.client_id` (NOT_THE_DASHBOARD_CLIENT), so the bank's
+  connector credentials cannot read the dashboard API. Reads carry no actor: the BFF decides
+  them with the policy and audits them.
+- **Replay** is refused by storing each `jti` until its `exp` (table `actor_replay` in
+  database `gateway_api`, swept each minute). A database error answers 503, never a pass.
 
 ## Consequences
 - The gateway trusts no header it cannot verify. A compromised BFF can still act as its own

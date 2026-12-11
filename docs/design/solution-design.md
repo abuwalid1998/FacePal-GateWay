@@ -47,7 +47,7 @@ Component numbers follow [TS, "Tech stack behind each component"].
 | 18 | ML platform | `ml/` | S, R |
 | 19 | Security services (HSM, Vault, PKI, SPIRE) | `platform/security`, `infra/` | F |
 | 20 | Observability | `platform/observability` | H |
-| 21 | Bank dashboard and BFF | `web/dashboard`, `services/dashboard-bff` | U |
+| 21 | Bank dashboard and BFF | `web/dashboard`, `services/dashboard-bff` (per bank), `services/gateway-api` (in each cell) | U |
 | 22 | Agentic AI platform | later (stage Z) | Z |
 | 23 | Bank connector | `connector/` | O (stub in L) |
 | 24–31 | Bank, PMA and external systems | `sim/` simulators | I |

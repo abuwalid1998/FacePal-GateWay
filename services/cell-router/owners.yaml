@@ -26,5 +26,6 @@ merchant-v1:
   listTerminals: merchant-api
 gateway-v1:
   streamEvents: notifications            # stage N, ADR-0018
-  resendMerchantWebhook: notifications   # stage N, ADR-0018
-  "*": dashboard-bff
+  # Every other dashboard call goes to gateway-api, which checks the signed actor headers and
+  # forwards to the owner (ADR-0026); the resend reaches notifications through it.
+  "*": gateway-api                       # stage U, ADR-0026

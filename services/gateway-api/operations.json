@@ -1,0 +1,360 @@
+{
+  "blockCustomer": {
+    "method": "POST",
+    "path": "/customers/{fpid}/blocks",
+    "actor": true,
+    "checker": false,
+    "makers": [
+      "CMP",
+      "CSA",
+      "FRA",
+      "FRM"
+    ]
+  },
+  "changeCustomerLimits": {
+    "method": "PATCH",
+    "path": "/customers/{fpid}/limits",
+    "actor": true,
+    "checker": true
+  },
+  "createFraudCase": {
+    "method": "POST",
+    "path": "/fraud/cases",
+    "actor": true,
+    "checker": false
+  },
+  "createRefundForPayment": {
+    "method": "POST",
+    "path": "/refunds",
+    "actor": true,
+    "checker": true,
+    "makers": [
+      "FRA",
+      "OPS"
+    ],
+    "checkers": [
+      "FRM",
+      "SUP"
+    ]
+  },
+  "decideHold": {
+    "method": "POST",
+    "path": "/fraud/holds/{id}/decision",
+    "actor": true,
+    "checker": false,
+    "makers": [
+      "CMP",
+      "FRA",
+      "FRM"
+    ]
+  },
+  "forceReEnrolment": {
+    "method": "POST",
+    "path": "/customers/{fpid}/re-enrolments",
+    "actor": true,
+    "checker": false
+  },
+  "getCustomer": {
+    "method": "GET",
+    "path": "/customers/{fpid}",
+    "actor": false,
+    "checker": false
+  },
+  "getFaceCheck": {
+    "method": "GET",
+    "path": "/face-checks/{id}",
+    "actor": false,
+    "checker": false
+  },
+  "getFraudCase": {
+    "method": "GET",
+    "path": "/fraud/cases/{id}",
+    "actor": false,
+    "checker": false
+  },
+  "getIntegrationSettings": {
+    "method": "GET",
+    "path": "/integrations/{service}/settings",
+    "actor": false,
+    "checker": false
+  },
+  "getIntegrationStatus": {
+    "method": "GET",
+    "path": "/integrations/status",
+    "actor": false,
+    "checker": false
+  },
+  "getMerchant": {
+    "method": "GET",
+    "path": "/merchants/{id}",
+    "actor": false,
+    "checker": false
+  },
+  "getPaymentDetail": {
+    "method": "GET",
+    "path": "/payments/{id}",
+    "actor": false,
+    "checker": false
+  },
+  "getPaymentEvidence": {
+    "method": "GET",
+    "path": "/payments/{id}/evidence",
+    "actor": false,
+    "checker": false
+  },
+  "getPaymentJourney": {
+    "method": "GET",
+    "path": "/payments/{id}/journey",
+    "actor": false,
+    "checker": false
+  },
+  "getPaymentMessages": {
+    "method": "GET",
+    "path": "/payments/{id}/messages",
+    "actor": false,
+    "checker": false
+  },
+  "getPaymentRisk": {
+    "method": "GET",
+    "path": "/payments/{id}/risk",
+    "actor": false,
+    "checker": false
+  },
+  "getRecall": {
+    "method": "GET",
+    "path": "/recalls/{id}",
+    "actor": false,
+    "checker": false
+  },
+  "getSdkSettings": {
+    "method": "GET",
+    "path": "/sdk/settings",
+    "actor": false,
+    "checker": false
+  },
+  "getStats": {
+    "method": "GET",
+    "path": "/stats",
+    "actor": false,
+    "checker": false
+  },
+  "getWatchlists": {
+    "method": "GET",
+    "path": "/fraud/watchlists",
+    "actor": false,
+    "checker": false
+  },
+  "labelFaceCheck": {
+    "method": "POST",
+    "path": "/face-checks/{id}/labels",
+    "actor": true,
+    "checker": false
+  },
+  "listExceptions": {
+    "method": "GET",
+    "path": "/exceptions",
+    "actor": false,
+    "checker": false
+  },
+  "listFaceChecks": {
+    "method": "GET",
+    "path": "/face-checks",
+    "actor": false,
+    "checker": false
+  },
+  "listFraudAlerts": {
+    "method": "GET",
+    "path": "/fraud/alerts",
+    "actor": false,
+    "checker": false
+  },
+  "listFraudRules": {
+    "method": "GET",
+    "path": "/fraud/rules",
+    "actor": false,
+    "checker": false
+  },
+  "listMerchants": {
+    "method": "GET",
+    "path": "/merchants",
+    "actor": false,
+    "checker": false
+  },
+  "listReconciliationBreaks": {
+    "method": "GET",
+    "path": "/reconciliation/breaks",
+    "actor": false,
+    "checker": false
+  },
+  "listReconciliationRuns": {
+    "method": "GET",
+    "path": "/reconciliation/runs",
+    "actor": false,
+    "checker": false
+  },
+  "listSdkDevices": {
+    "method": "GET",
+    "path": "/sdk/devices",
+    "actor": false,
+    "checker": false
+  },
+  "proposeRuleChange": {
+    "method": "POST",
+    "path": "/fraud/rules/proposals",
+    "actor": true,
+    "checker": false
+  },
+  "putIntegrationSettings": {
+    "method": "PUT",
+    "path": "/integrations/{service}/settings",
+    "actor": true,
+    "checker": true,
+    "makers": [
+      "ENG"
+    ],
+    "checkers": [
+      "ENG"
+    ]
+  },
+  "putSdkSettings": {
+    "method": "PUT",
+    "path": "/sdk/settings",
+    "actor": true,
+    "checker": true,
+    "makers": [
+      "ENG"
+    ],
+    "checkers": [
+      "FRM"
+    ]
+  },
+  "putWatchlists": {
+    "method": "PUT",
+    "path": "/fraud/watchlists",
+    "actor": true,
+    "checker": false
+  },
+  "reinstateMerchant": {
+    "method": "DELETE",
+    "path": "/merchants/{id}/suspensions/{suspensionId}",
+    "actor": true,
+    "checker": true
+  },
+  "requestRecall": {
+    "method": "POST",
+    "path": "/payments/{id}/recalls",
+    "actor": true,
+    "checker": true,
+    "makers": [
+      "FRA",
+      "OPS"
+    ],
+    "checkers": [
+      "FRM",
+      "SUP"
+    ]
+  },
+  "resendMerchantWebhook": {
+    "method": "POST",
+    "path": "/payments/{id}/merchant-notifications",
+    "actor": true,
+    "checker": false,
+    "makers": [
+      "OPS",
+      "SUP"
+    ]
+  },
+  "retryTechnicalReject": {
+    "method": "POST",
+    "path": "/payments/{id}/retries",
+    "actor": true,
+    "checker": true,
+    "makers": [
+      "OPS"
+    ],
+    "checkers": [
+      "SUP"
+    ]
+  },
+  "searchPayments": {
+    "method": "GET",
+    "path": "/payments",
+    "actor": false,
+    "checker": false
+  },
+  "sendStatusInquiry": {
+    "method": "POST",
+    "path": "/payments/{id}/inquiries",
+    "actor": true,
+    "checker": false,
+    "makers": [
+      "FRA",
+      "FRM",
+      "OPS",
+      "SUP"
+    ]
+  },
+  "streamEvents": {
+    "method": "GET",
+    "path": "/events/stream",
+    "actor": false,
+    "checker": false
+  },
+  "suspendMerchant": {
+    "method": "POST",
+    "path": "/merchants/{id}/suspensions",
+    "actor": true,
+    "checker": true,
+    "makers": [
+      "CMP",
+      "FRA"
+    ],
+    "checkers": [
+      "FRM"
+    ]
+  },
+  "unblockCustomer": {
+    "method": "DELETE",
+    "path": "/customers/{fpid}/blocks/{blockId}",
+    "actor": true,
+    "checker": true,
+    "makers": [
+      "FRA"
+    ],
+    "checkers": [
+      "FRM"
+    ]
+  },
+  "updateException": {
+    "method": "PATCH",
+    "path": "/exceptions/{id}",
+    "actor": true,
+    "checker": true,
+    "makers": [
+      "OPS",
+      "SUP"
+    ],
+    "checkers": [
+      "SUP"
+    ]
+  },
+  "updateFraudAlert": {
+    "method": "PATCH",
+    "path": "/fraud/alerts/{id}",
+    "actor": true,
+    "checker": false
+  },
+  "updateFraudCase": {
+    "method": "PATCH",
+    "path": "/fraud/cases/{id}",
+    "actor": true,
+    "checker": true,
+    "makers": [
+      "FRA"
+    ],
+    "checkers": [
+      "CMP",
+      "FRM"
+    ]
+  }
+}
