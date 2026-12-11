@@ -16,6 +16,8 @@ payment-v1:
   createEnrolment: fpid-vault
   revokeDevice: fpid-vault
   switchOffFacePal: fpid-vault
+  linkCard: fpid-vault                  # stage T, ADR-0025
+  unlinkCard: fpid-vault                # stage T, ADR-0025
 merchant-v1:
   merchantCreatePaymentRequest: merchant-api
   merchantWaitForResult: merchant-api

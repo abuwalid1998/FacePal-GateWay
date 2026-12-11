@@ -109,6 +109,8 @@ spec:
         - { method: POST, path: { type: RegularExpression, value: "^/v1/devices/[A-Za-z0-9_.~-]+/revocations$" } }  # revokeDevice
         - { method: POST, path: { type: Exact, value: "/v1/enrolments" } }  # createEnrolment
         - { method: DELETE, path: { type: RegularExpression, value: "^/v1/fpids/[A-Za-z0-9_.~-]+$" } }  # switchOffFacePal
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/fpids/[A-Za-z0-9_.~-]+/cards$" } }  # linkCard
+        - { method: DELETE, path: { type: RegularExpression, value: "^/v1/fpids/[A-Za-z0-9_.~-]+/cards/[A-Za-z0-9_.~-]+$" } }  # unlinkCard
         - { method: POST, path: { type: Exact, value: "/v1/payment-requests" } }  # createPaymentRequest
         - { method: GET, path: { type: RegularExpression, value: "^/v1/payment-requests/[A-Za-z0-9_.~-]+$" } }  # getPaymentRequest
         - { method: POST, path: { type: RegularExpression, value: "^/v1/payment-requests/[A-Za-z0-9_.~-]+/approval$" } }  # submitApproval

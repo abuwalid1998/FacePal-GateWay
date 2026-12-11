@@ -104,3 +104,20 @@ func TestRequestsGoToTheOwningServiceInTheTenantsCell(t *testing.T) {
 }
 
 func writeFile(path, body string) error { return os.WriteFile(path, []byte(body), 0o600) }
+
+func TestInternalContractsAreNeverRouted(t *testing.T) {
+	specs, err := LoadSpecs("../../contracts/openapi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, internal := range []string{"risk-v1", "token-v1"} {
+		if _, ok := specs[internal]; ok {
+			t.Fatalf("%s is an in-cell API but the edge loaded it", internal)
+		}
+	}
+	for _, public := range []string{"payment-v1", "merchant-v1", "gateway-v1"} {
+		if _, ok := specs[public]; !ok {
+			t.Fatalf("%s not loaded", public)
+		}
+	}
+}

@@ -369,14 +369,14 @@ func TestEveryContractOperationIsRouted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int{"payment-v1": 13, "merchant-v1": 5, "gateway-v1": 46}
+	want := map[string]int{"payment-v1": 15, "merchant-v1": 5, "gateway-v1": 46}
 	for api, n := range want {
 		if got := len(specs[api].Ops); got != n {
 			t.Fatalf("%s: %d operations, want %d", api, got, n)
 		}
 		for _, op := range specs[api].Ops {
 			path := op.Template
-			for _, p := range []string{"{requestId}", "{paymentId}", "{refundId}", "{deviceId}", "{fpid}", "{id}", "{tenantId}"} {
+			for _, p := range []string{"{requestId}", "{paymentId}", "{refundId}", "{deviceId}", "{fpid}", "{cardRef}", "{id}", "{tenantId}"} {
 				path = strings.ReplaceAll(path, p, "x1")
 			}
 			path = regexpParam.ReplaceAllString(path, "x1")

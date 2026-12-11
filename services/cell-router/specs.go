@@ -31,7 +31,9 @@ type Spec struct {
 
 var regexpParam = regexp.MustCompile(`\{[^/}]+\}`)
 
-// LoadSpecs reads every OpenAPI file in dir; the API name is the file name without .yaml.
+// LoadSpecs reads every public OpenAPI file in dir; the API name is the file name without .yaml.
+// A contract whose first server is not https (risk-v1, token-v1: in-cell and PCI segment APIs)
+// is internal: the edge never routes to it, so it is skipped.
 func LoadSpecs(dir string) (map[string]*Spec, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
 	if err != nil {
@@ -54,9 +56,14 @@ func LoadSpecs(dir string) (map[string]*Spec, error) {
 		}
 		base := ""
 		if len(doc.Servers) > 0 {
-			if u, err := url.Parse(doc.Servers[0].URL); err == nil {
-				base = strings.TrimRight(u.Path, "/")
+			u, err := url.Parse(doc.Servers[0].URL)
+			if err != nil {
+				return nil, fmt.Errorf("%s: server URL: %w", f, err)
 			}
+			if u.Scheme != "https" {
+				continue
+			}
+			base = strings.TrimRight(u.Path, "/")
 		}
 		name := strings.TrimSuffix(filepath.Base(f), ".yaml")
 		spec := &Spec{Name: name}
