@@ -1,6 +1,7 @@
 package example.facepal.dashboardbff.actions
 
 import com.nimbusds.jose.util.JSONObjectUtils
+import example.facepal.dashboardbff.admin.UserRoles
 import example.facepal.dashboardbff.audit.AuditLog
 import example.facepal.dashboardbff.auth.OidcClient.Companion.sha256
 import example.facepal.dashboardbff.auth.Session
@@ -68,12 +69,18 @@ class Actions(
     private val gateway: GatewayClient,
     private val audit: AuditLog,
     private val clock: Clock,
+    private val userRoles: UserRoles,
 ) {
     private val log = LoggerFactory.getLogger(Actions::class.java)
 
     fun propose(s: Session, idempotencyKey: String, req: ProposeRequest): ActionView {
         val params = req.params.orEmpty()
-        Catalog.build(req.action, req.target, params, req.reason) // refuses a malformed request now
+        // Refuses a malformed request now; the dashboard's own actions are checked by their executor.
+        if (req.action == Catalog.CHANGE_USER_ROLES) {
+            userRoles.check(s, req.target, params, req.reason)
+        } else {
+            Catalog.build(req.action, req.target, params, req.reason)
+        }
         val id = "act_" + sha256("${s.tenant}\u0000${s.userId}\u0000$idempotencyKey").take(24)
         val paramsJson = JSONObjectUtils.toJSONString(params)
         find(s.tenant, id)?.let { existing ->
@@ -265,24 +272,11 @@ class Actions(
         if (claimed != 1) return
         val (a, tenant) =
             jdbc.sql("$SELECT WHERE id = :id").param("id", id).query { rs, _ -> view(rs) to rs.getString("tenant_id") }.single()
-        val call = Catalog.build(a.action, a.target, a.params, a.reason)
         val result =
-            try {
-                val actor = headers.actor(a.makerId, a.makerRole, a.makerBase, call.operationId)
-                val checker = a.checkerId?.let {
-                    headers.checker(
-                        it,
-                        a.checkerRole!!,
-                        a.checkerBase ?: a.checkerRole,
-                        call.operationId,
-                        id,
-                        call.body ?: ByteArray(0),
-                    )
-                }
-                gateway.send(call, id, actor, checker)
-            } catch (e: example.facepal.crypto.VaultUnavailable) {
-                log.warn("signing unavailable for an action; will retry")
-                GatewayResult(null, "SIGNING_UNAVAILABLE")
+            if (a.action == Catalog.CHANGE_USER_ROLES) {
+                userRoles.execute(tenant, id, a.target, a.params)
+            } else {
+                send(a, id)
             }
         val final =
             when {
@@ -290,6 +284,32 @@ class Actions(
                 result.retryable && attempts + 1 < MAX_ATTEMPTS -> null
                 else -> "FAILED"
             }
+        record(tenant, a, id, final, result)
+    }
+
+    /** Signs the actor (and checker) headers and sends the action to gateway-v1. */
+    private fun send(a: ActionView, id: String): GatewayResult {
+        val call = Catalog.build(a.action, a.target, a.params, a.reason)
+        return try {
+            val actor = headers.actor(a.makerId, a.makerRole, a.makerBase, call.operationId)
+            val checker = a.checkerId?.let {
+                headers.checker(
+                    it,
+                    a.checkerRole!!,
+                    a.checkerBase ?: a.checkerRole,
+                    call.operationId,
+                    id,
+                    call.body ?: ByteArray(0),
+                )
+            }
+            gateway.send(call, id, actor, checker)
+        } catch (e: example.facepal.crypto.VaultUnavailable) {
+            log.warn("signing unavailable for an action; will retry")
+            GatewayResult(null, "SIGNING_UNAVAILABLE")
+        }
+    }
+
+    private fun record(tenant: String, a: ActionView, id: String, final: String?, result: GatewayResult) {
         tx.executeWithoutResult {
             jdbc.sql(
                 "UPDATE actions SET status = COALESCE(:st, status), result_status = :rs, result_code = :rc, updated_at = :now WHERE id = :id",

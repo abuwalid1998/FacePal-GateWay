@@ -22,8 +22,9 @@ clients:
     - sbkc-connector
 # The bank's dashboard BFF (stage U, ADR-0026): only this OAuth client may call gateway-v1, and
 # its actions must carry X-FacePal-Actor headers signed by one of these keys (Vault Transit key
-# "dashboard-bff", public half only). Empty in the sandbox: the keys are added when the bank's BFF
-# is deployed (stage U part 4); until then gateway-api refuses every action (ACTOR_UNKNOWN_KEY).
+# "dashboard-bff-sbkc", public halves only, written by libs/go/actor/cmd/actor-keys, ADR-0031).
+# Empty until the bank's BFF is deployed; until then gateway-api refuses every action
+# (ACTOR_UNKNOWN_KEY).
 dashboard:
   client_id: sbkc-dashboard
   actor_keys: []

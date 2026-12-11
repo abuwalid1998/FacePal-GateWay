@@ -2,7 +2,12 @@
 # Configures Vault for FacePal (make vault, after the key ceremony). Idempotent.
 # Needs: VAULT_ADDR, VAULT_TOKEN (an operator token from the ceremony, never stored),
 #        DB_HOST, DB_PORT, DB_ADMIN_USER, DB_ADMIN_PASSWORD (rotated by Vault straight away).
-# Optional: SERVICES (space separated), DB_DEFAULT_TTL, DB_MAX_TTL, SKIP_K8S=1 for local tests.
+# Optional: SERVICES (space separated), DASHBOARD_TENANTS (default: every tenants/*.yaml id),
+#           DB_DEFAULT_TTL, DB_MAX_TTL, SKIP_K8S=1 for local tests.
+# Each service's database has a NOLOGIN owner role <db>_owner. Each bank's dashboard BFF has its
+# own database dashboard_bff_<tenant> with two NOLOGIN roles, created with the database:
+# dashboard_bff_<tenant>_owner (the migration job) and dashboard_bff_<tenant>_app (the pods,
+# which cannot change the audit log). See ADR-0031.
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${VAULT_ADDR:?}" "${VAULT_TOKEN:?}" "${DB_HOST:?}" "${DB_ADMIN_USER:?}" "${DB_ADMIN_PASSWORD:?}"
@@ -13,7 +18,11 @@ if [ -z "${SERVICES:-}" ]; then
   SERVICES=$(grep -l 'database/creds/' ../../../services/*/deploy/values.yaml ../../../services/*/deploy-*/values.yaml 2>/dev/null \
     | sed -E 's|.*/services/([^/]+)/deploy[^/]*/values.yaml|\1|' | sort -u | tr '\n' ' ')
 fi
+SERVICES=$(echo " $SERVICES " | sed 's/ dashboard-bff / /g') # per bank, below
 [ -n "${SERVICES// /}" ] || { echo "no services need database credentials" >&2; exit 1; }
+if [ -z "${DASHBOARD_TENANTS:-}" ]; then
+  DASHBOARD_TENANTS=$(sed -n 's/^id: *\([a-z0-9]*\).*/\1/p' ../../../tenants/*.yaml | sort -u | tr '\n' ' ')
+fi
 DB_DEFAULT_TTL=${DB_DEFAULT_TTL:-1h}
 DB_MAX_TTL=${DB_MAX_TTL:-24h}
 
@@ -33,13 +42,35 @@ if [ "${ROTATE_ROOT:-1}" = 1 ]; then
   vault write -force database/rotate-root/yugabytedb >/dev/null
 fi
 
+# A login that owns: every session runs SET ROLE <db>_owner, so the tables it creates belong to
+# the owner role, not to a login Vault drops at the end of the lease.
+owner_role() { # name, db
+  vault write "database/roles/$1" db_name=yugabytedb \
+    default_ttl="$DB_DEFAULT_TTL" max_ttl="$DB_MAX_TTL" \
+    creation_statements="CREATE ROLE \"{{name}}\" WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}' IN ROLE ${2}_owner; ALTER ROLE \"{{name}}\" SET role = '${2}_owner';" \
+    revocation_statements="REASSIGN OWNED BY \"{{name}}\" TO ${2}_owner; DROP OWNED BY \"{{name}}\"; DROP ROLE IF EXISTS \"{{name}}\";" >/dev/null
+}
+
 for svc in $SERVICES; do
   db=${svc//-/_}
-  vault write "database/roles/$svc" db_name=yugabytedb \
-    default_ttl="$DB_DEFAULT_TTL" max_ttl="$DB_MAX_TTL" \
-    creation_statements="CREATE ROLE \"{{name}}\" WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}' IN ROLE ${db}_owner;" \
-    revocation_statements="REASSIGN OWNED BY \"{{name}}\" TO ${db}_owner; DROP OWNED BY \"{{name}}\"; DROP ROLE IF EXISTS \"{{name}}\";" >/dev/null
+  owner_role "$svc" "$db"
   sed "s/SERVICE/$svc/g" policies/service.hcl.tmpl | vault policy write "$svc" - >/dev/null
+done
+
+# One dashboard BFF per bank (ADR-0026, ADR-0031): its own database, logins, policy and signing
+# key, so one bank's BFF can neither read another's tables nor sign another's actor headers.
+for t in $DASHBOARD_TENANTS; do
+  db=dashboard_bff_$t
+  # The pods: only what the migrations grant to <db>_app; no ownership, so no trigger switching.
+  vault write "database/roles/dashboard-bff-$t" db_name=yugabytedb \
+    default_ttl="$DB_DEFAULT_TTL" max_ttl="$DB_MAX_TTL" \
+    creation_statements="CREATE ROLE \"{{name}}\" WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}' IN ROLE ${db}_app;" \
+    revocation_statements="DROP ROLE IF EXISTS \"{{name}}\";" >/dev/null
+  # The migration job (Flyway, an Argo CD pre-sync hook) owns the schema.
+  owner_role "dashboard-bff-$t-migrate" "$db"
+  sed "s/TENANT/$t/g" policies/dashboard-bff.hcl.tmpl | vault policy write "dashboard-bff-$t" - >/dev/null
+  echo "path \"database/creds/dashboard-bff-$t-migrate\" { capabilities = [\"read\"] }" |
+    vault policy write "dashboard-bff-$t-migrate" - >/dev/null
 done
 
 # Workload login: a pod's service account in a cell namespace maps to its service policy; the
@@ -53,6 +84,15 @@ if [ "${SKIP_K8S:-0}" != 1 ]; then
     vault write "auth/kubernetes/role/$svc" \
       bound_service_account_names="$svc" bound_service_account_namespaces="$ns" \
       policies="$svc" token_ttl=1h token_max_ttl=4h >/dev/null
+  done
+  # Each bank's BFF runs in its own namespace, dashboard-<tenant>, outside the cells.
+  for t in $DASHBOARD_TENANTS; do
+    vault write "auth/kubernetes/role/dashboard-bff-$t" \
+      bound_service_account_names=dashboard-bff bound_service_account_namespaces="dashboard-$t" \
+      policies="dashboard-bff-$t" token_ttl=1h token_max_ttl=4h >/dev/null
+    vault write "auth/kubernetes/role/dashboard-bff-$t-migrate" \
+      bound_service_account_names=dashboard-bff-migrate bound_service_account_namespaces="dashboard-$t" \
+      policies="dashboard-bff-$t-migrate" token_ttl=15m token_max_ttl=30m >/dev/null
   done
   vault policy write cert-manager policies/cert-manager.hcl >/dev/null
   vault write auth/kubernetes/role/cert-manager bound_service_account_names=cert-manager \
@@ -75,4 +115,10 @@ for k in fpid-vault transaction-engine notifications token-service; do
   vault read "transit/keys/$k" >/dev/null 2>&1 || \
     vault write -f "transit/keys/$k" derived=true exportable=false allow_plaintext_backup=false >/dev/null
 done
-echo "Vault configured for: $SERVICES"
+# Signing: each bank's dashboard BFF signs its actor headers (ES256, ADR-0026) with its own key.
+# The public halves go into the bank's tenant file with libs/go/actor/cmd/actor-keys (ADR-0031).
+for t in $DASHBOARD_TENANTS; do
+  vault read "transit/keys/dashboard-bff-$t" >/dev/null 2>&1 || \
+    vault write "transit/keys/dashboard-bff-$t" type=ecdsa-p256 exportable=false allow_plaintext_backup=false >/dev/null
+done
+echo "Vault configured for: $SERVICES; dashboards: $DASHBOARD_TENANTS"

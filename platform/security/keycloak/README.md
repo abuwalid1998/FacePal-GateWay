@@ -18,6 +18,11 @@ Bank users do not live in the staff realm. Each bank has its own realm, `bank-<t
 - Client `dashboard-bff`: confidential, code flow only, PKCE S256, one redirect URI.
 - Sessions: 15 minutes idle, 8 hours at most, one per user (`user-session-limits`), as AD-04
   asks; the BFF enforces the same limits on its own session.
+- Groups `dashboard-adm` to `dashboard-exe` each hold one realm role. They carry the roles a
+  bank administrator gives in the dashboard (AD-02, ADR-0031): the BFF adds or removes a
+  membership only after a second administrator approves, through client `dashboard-bff-admin`
+  (service account only; `view-users`, `manage-users`, `query-groups`). The identity provider's
+  FORCE mappers never remove roles that come from groups, so these changes last.
 - The write-off checker's flag is the user attribute `dashboard_elevated`, put in the ID token.
 - The sandbox's synthetic users (one per role, plus a second supervisor) have no credentials in
   this file: each sets a password and a one-time-code app at first sign-in.

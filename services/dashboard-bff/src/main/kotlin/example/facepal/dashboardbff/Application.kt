@@ -2,6 +2,8 @@ package example.facepal.dashboardbff
 
 import example.facepal.dashboardbff.actions.GatewayClient
 import example.facepal.dashboardbff.actions.HttpGatewayClient
+import example.facepal.dashboardbff.admin.HttpKeycloakAdmin
+import example.facepal.dashboardbff.admin.KeycloakAdmin
 import example.facepal.dashboardbff.auth.OidcClient
 import example.facepal.dashboardbff.policy.OpaPolicy
 import example.facepal.dashboardbff.policy.Policy
@@ -32,6 +34,8 @@ data class DashboardProperties(
     val opa: Opa = Opa(),
     val transit: Transit = Transit(),
     val gateway: Gateway = Gateway(),
+    val keycloakAdmin: KeycloakAdmin = KeycloakAdmin(),
+    val siem: Siem = Siem(),
 ) {
     /** AD-04: 15 minutes idle, 8 hours at most; a sign-in must finish within [loginTimeout]. */
     data class Session(
@@ -76,6 +80,32 @@ data class DashboardProperties(
         val clientSecretFile: String = "/vault/secrets/gateway-client-secret",
         val timeout: Duration = Duration.ofSeconds(10),
     )
+
+    /** The bank realm's admin API for approved role changes (AD-02, ADR-0031), client credentials. */
+    data class KeycloakAdmin(
+        /** Keycloak's base URL, e.g. https://sso.sbka.facepal.example (the admin API is under /admin/realms). */
+        val url: String = "",
+        val realm: String = "",
+        val tokenUrl: String = "",
+        val clientId: String = "dashboard-bff-admin",
+        val clientSecretFile: String = "/vault/secrets/keycloak-admin-secret",
+        val timeout: Duration = Duration.ofSeconds(5),
+    )
+
+    /**
+     * AD-06: audit entries forwarded to the bank's SIEM as RFC 5424 syslog over TLS (RFC 5425).
+     * Off while [address] is empty. `tcp` without TLS is for local tests only.
+     */
+    data class Siem(
+        /** host:port, e.g. siem.sbka.bank.example:6514. */
+        val address: String = "",
+        val transport: String = "tls",
+        /** PEM file with the CA that signed the SIEM's certificate; the JDK's trust store when empty. */
+        val caFile: String = "",
+        val every: Duration = Duration.ofSeconds(5),
+        val batch: Int = 500,
+        val timeout: Duration = Duration.ofSeconds(10),
+    )
 }
 
 @SpringBootApplication
@@ -106,6 +136,10 @@ class Application {
     @ConditionalOnMissingBean
     fun gatewayClient(p: DashboardProperties, clock: Clock, health: GatewayHealth): GatewayClient =
         HttpGatewayClient(p.gateway, clock, health)
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun keycloakAdmin(p: DashboardProperties, clock: Clock): KeycloakAdmin = HttpKeycloakAdmin(p.keycloakAdmin, clock)
 }
 
 fun main(args: Array<String>) {

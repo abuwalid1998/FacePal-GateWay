@@ -28,14 +28,15 @@ type Tenant struct {
 }
 
 // Dashboard is the bank's dashboard BFF as the gateway knows it (stage U, ADR-0026): its OAuth
-// client, which alone may call gateway-v1 for this bank, and the public halves of its Transit
-// key `dashboard-bff`, which sign X-FacePal-Actor and X-FacePal-Checker.
+// client, which alone may call gateway-v1 for this bank, and the public halves of its own Transit
+// key `dashboard-bff-<tenant>`, which sign X-FacePal-Actor and X-FacePal-Checker. Written by
+// libs/go/actor/cmd/actor-keys (ADR-0031).
 type Dashboard struct {
 	ClientID  string     `yaml:"client_id" json:"client_id,omitempty"`
 	ActorKeys []ActorKey `yaml:"actor_keys" json:"actor_keys,omitempty"`
 }
 
-// ActorKey is one key version: kid "dashboard-bff-v<n>" and its PEM public key.
+// ActorKey is one key version: kid "dashboard-bff-<tenant>-v<n>" and its PEM public key.
 type ActorKey struct {
 	Kid string `yaml:"kid" json:"kid"`
 	PEM string `yaml:"pem" json:"pem"`

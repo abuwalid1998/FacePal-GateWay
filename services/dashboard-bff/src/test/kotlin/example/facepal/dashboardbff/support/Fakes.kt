@@ -220,3 +220,151 @@ object LocalOpa {
         error("opa did not start: ${log.readText()}")
     }
 }
+
+/**
+ * The bank realm's admin API as UserRoles uses it: client-credentials token, a user's groups, the
+ * `dashboard-<role>` groups, joining, leaving and logging out. Records every call.
+ */
+class FakeKeycloakAdmin {
+    data class Call(val method: String, val path: String)
+
+    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    val base = "http://127.0.0.1:${server.address.port}"
+    val realm = "bank-sbka"
+    val calls = CopyOnWriteArrayList<Call>()
+
+    /** Group name to ID; the realm's eleven standard role groups unless a test removes one. */
+    val groups = ConcurrentHashMap<String, String>()
+
+    /** User ID to the IDs of their groups. */
+    val members = ConcurrentHashMap<String, MutableSet<String>>()
+
+    /** While set, every admin call answers 503. */
+    @Volatile var down = false
+
+    init {
+        reset()
+        server.createContext("/realms/$realm/protocol/openid-connect/token") { ex ->
+            val f = form(ex.requestBody.readAllBytes().decodeToString())
+            if (f["grant_type"] != "client_credentials" || f["client_id"] != "dashboard-bff-admin" || f["client_secret"] != SECRET) {
+                ex.reply(401, """{"error":"invalid_client"}""")
+            } else {
+                ex.reply(200, """{"access_token":"kc-admin-token","expires_in":300,"token_type":"Bearer"}""")
+            }
+        }
+        server.createContext("/admin/realms/$realm") { ex ->
+            val path = ex.requestURI.path.removePrefix("/admin/realms/$realm")
+            calls += Call(ex.requestMethod, path)
+            val parts = path.trim('/').split('/')
+            when {
+                ex.requestHeaders.getFirst("Authorization") != "Bearer kc-admin-token" -> ex.reply(401, "{}")
+                down -> ex.reply(503, "{}")
+                ex.requestMethod == "GET" && parts == listOf("groups") -> {
+                    val q = form(ex.requestURI.rawQuery.orEmpty())["search"].orEmpty()
+                    val found = groups.filterKeys { it.contains(q) }.map { (n, id) -> """{"id":"$id","name":"$n","path":"/$n"}""" }
+                    ex.reply(200, found.joinToString(",", "[", "]"))
+                }
+                parts.size >= 2 && parts[0] == "users" && !members.containsKey(parts[1]) -> ex.reply(404, """{"error":"User not found"}""")
+                ex.requestMethod == "GET" && parts.size == 3 && parts[2] == "groups" -> {
+                    val mine = members.getValue(parts[1]).map { id -> groups.entries.first { it.value == id }.key }
+                    ex.reply(200, mine.joinToString(",", "[", "]") { """{"id":"${groups[it]}","name":"$it"}""" })
+                }
+                parts.size == 4 && parts[2] == "groups" && parts[3] in groups.values -> {
+                    val mine = members.getValue(parts[1])
+                    if (ex.requestMethod == "PUT") {
+                        mine += parts[3]
+                        ex.reply(204, "")
+                    } else if (ex.requestMethod == "DELETE" && mine.remove(parts[3])) {
+                        ex.reply(204, "")
+                    } else {
+                        ex.reply(404, "{}")
+                    }
+                }
+                ex.requestMethod == "POST" && parts.size == 3 && parts[2] == "logout" -> ex.reply(204, "")
+                else -> ex.reply(404, "{}")
+            }
+        }
+        server.start()
+    }
+
+    fun reset() {
+        calls.clear()
+        down = false
+        members.clear()
+        groups.clear()
+        listOf("ADM", "VWR", "OPS", "SUP", "FRA", "FRM", "CMP", "CSA", "ENG", "AUD", "EXE").forEach {
+            groups["dashboard-${it.lowercase()}"] = java.util.UUID.randomUUID().toString()
+        }
+    }
+
+    fun groupsOf(user: String): Set<String> = members[user].orEmpty().map { id -> groups.entries.first { it.value == id }.key }.toSet()
+
+    companion object {
+        const val SECRET = "keycloak-admin-test-secret"
+    }
+}
+
+/**
+ * The bank's SIEM: a syslog-over-TLS listener (RFC 5425) with a certificate keytool makes now for
+ * 127.0.0.1. It splits octet-counted frames and keeps every message; while [down] it drops each
+ * connection before the handshake.
+ */
+class FakeSiem {
+    private val dir: File = Files.createTempDirectory("siem").toFile()
+    private val pass = java.util.UUID.randomUUID().toString()
+    val caFile = File(dir, "ca.pem")
+    val messages = CopyOnWriteArrayList<String>()
+
+    @Volatile var down = false
+    private val server: javax.net.ssl.SSLServerSocket
+    val address: String
+
+    init {
+        val keytool = File(System.getProperty("java.home"), "bin/keytool").path
+        val store = File(dir, "siem.p12").path
+        fun run(vararg args: String) {
+            val p = ProcessBuilder(keytool, *args).redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText()
+            check(p.waitFor() == 0) { "keytool: $out" }
+        }
+        run(
+            "-genkeypair", "-alias", "siem", "-keyalg", "EC", "-groupname", "secp256r1", "-dname", "CN=siem.test",
+            "-ext", "SAN=ip:127.0.0.1", "-validity", "2", "-storetype", "PKCS12", "-keystore", store, "-storepass", pass,
+        )
+        run("-exportcert", "-rfc", "-alias", "siem", "-keystore", store, "-storepass", pass, "-file", caFile.path)
+        val ks = java.security.KeyStore.getInstance("PKCS12").apply { File(store).inputStream().use { load(it, pass.toCharArray()) } }
+        val kmf = javax.net.ssl.KeyManagerFactory.getInstance(javax.net.ssl.KeyManagerFactory.getDefaultAlgorithm())
+        kmf.init(ks, pass.toCharArray())
+        val ctx = javax.net.ssl.SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) }
+        server =
+            ctx.serverSocketFactory.createServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1")) as javax.net.ssl.SSLServerSocket
+        address = "127.0.0.1:${server.localPort}"
+        Thread {
+            while (!server.isClosed) {
+                val s = runCatching { server.accept() }.getOrNull() ?: continue
+                if (down) {
+                    runCatching { s.setSoLinger(true, 0) }
+                    s.close()
+                    continue
+                }
+                Thread { runCatching { s.use { read(it.getInputStream()) } } }.apply { isDaemon = true }.start()
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    private fun read(input: java.io.InputStream) {
+        val data = java.io.DataInputStream(java.io.BufferedInputStream(input))
+        while (true) {
+            val len = StringBuilder()
+            while (true) {
+                val c = data.read()
+                if (c < 0) return
+                if (c == ' '.code) break
+                len.append(c.toChar())
+            }
+            val bytes = ByteArray(len.toString().toInt())
+            data.readFully(bytes)
+            messages += bytes.decodeToString()
+        }
+    }
+}

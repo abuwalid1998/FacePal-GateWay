@@ -60,6 +60,25 @@ class RealmTest {
     }
 
     @Test
+    fun `AD-02 each role has its dashboard group, changed only by the admin client's narrow service account`() {
+        val groups = list(realm["groups"]).associateBy { it["name"] }
+        assertEquals(policyRoles.map { "dashboard-" + it.lowercase() }.toSet(), groups.keys)
+        policyRoles.forEach { assertEquals(listOf(it), groups.getValue("dashboard-" + it.lowercase())["realmRoles"]) }
+
+        val admin = list(realm["clients"]).single { it["clientId"] == "dashboard-bff-admin" }
+        assertTrue(admin["serviceAccountsEnabled"] as Boolean)
+        listOf("publicClient", "standardFlowEnabled", "implicitFlowEnabled", "directAccessGrantsEnabled").forEach {
+            assertFalse(admin[it] as Boolean, it)
+        }
+        val account = list(realm["users"]).single { it["serviceAccountClientId"] == "dashboard-bff-admin" }
+        assertEquals(
+            mapOf("realm-management" to listOf("view-users", "manage-users", "query-groups")),
+            account["clientRoles"],
+        )
+        assertFalse("realmRoles" in account)
+    }
+
+    @Test
     fun `no credentials or secrets in the realm file`() {
         val text = File(root, "platform/security/keycloak/realm-bank-sbka.json").readText()
         assertFalse("\"credentials\"" in text)

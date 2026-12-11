@@ -17,11 +17,21 @@ as an OAuth client. Roles and maker-checker are decided here, never in the brows
   parameters; `Actions` keeps PENDING / EXECUTING / DONE / FAILED / REJECTED / RETURNED /
   CANCELLED / EXPIRED. The action ID comes from the maker's Idempotency-Key and is the
   Idempotency-Key sent to the gateway; a stuck EXECUTING action is sent again with the same key.
-- `signing/`: `X-FacePal-Actor` and `X-FacePal-Checker`, ES256 through Vault Transit key
-  `dashboard-bff` (ecdsa-p256, not exportable), 60 seconds, unique `jti`; the checker header
-  binds the action ID and the SHA-256 of the exact body.
+- `signing/`: `X-FacePal-Actor` and `X-FacePal-Checker`, ES256 through the bank's own Vault
+  Transit key `dashboard-bff-<tenant>` (ecdsa-p256, not exportable), 60 seconds, unique `jti`;
+  the checker header binds the action ID and the SHA-256 of the exact body. The public halves
+  reach the bank's tenant file with `libs/go/actor/cmd/actor-keys` (ADR-0031).
 - `audit/`: append-only `audit_log` (a trigger refuses UPDATE, DELETE, TRUNCATE), hash chained;
   `GET /api/audit/verify` recomputes it. Entries hold IDs and codes, never customer data.
+  The pods log in as a member of the app role (`dashboard_bff_<tenant>_app`, Flyway placeholder
+  `app_role`), which may only SELECT and INSERT on `audit_log`; only the migration login owns
+  the schema (ADR-0031). Every new table needs its grant to `${app_role}` in its migration
+  (`AppRoleTest`). `SiemForwarder` sends each entry to the bank's SIEM as RFC 5424 syslog over
+  TLS every 5 seconds, at least once, from `siem_cursor` (AD-06); `dashboard_siem_lag_seconds`.
+- `admin/` (ADR-0031): `change_user_roles` runs here, not through the gateway. Once a second
+  administrator approves, `UserRoles` adds or removes the user's `dashboard-<role>` groups in
+  the bank's Keycloak realm (client `dashboard-bff-admin`, service account only) and ends their
+  sessions; nobody changes their own roles. Roles from the bank's directory change at the bank.
 
 API (the dashboard's own, not a contract: only `web/dashboard` calls it): `GET /auth/login`,
 `GET /auth/callback`, `POST /auth/logout`, `GET /api/me`, `POST /api/actions`,
@@ -58,4 +68,6 @@ Rules:
 - Change `policy/data.json` only from the BRD, and change `dashboard_test.rego`'s copy of the
   matrix in the same commit; CatalogTest keeps the catalog, the policy and gateway-v1 in step.
 - Never log tokens, the CSRF token, signed headers or customer data.
+- Never give the app role UPDATE, DELETE or TRUNCATE on `audit_log`, and never run the pods
+  as the owner.
 - Not deployed into the cells: the per-bank deployment (with the OPA sidecar) comes with stage U part 4.

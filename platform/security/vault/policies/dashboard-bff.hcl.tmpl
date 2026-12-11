@@ -1,0 +1,19 @@
+# One bank's dashboard BFF (TENANT is substituted by configure.sh; ADR-0026, ADR-0031): its
+# runtime database login (a member of dashboard_bff_TENANT_app, which cannot change the audit
+# log), its secrets, and signing with its own Transit key. It may read the key's public halves
+# but never export or rotate it, and nothing of another bank.
+path "database/creds/dashboard-bff-TENANT" {
+  capabilities = ["read"]
+}
+
+path "kv/data/facepal/dashboard-bff-TENANT/*" {
+  capabilities = ["read"]
+}
+
+path "transit/sign/dashboard-bff-TENANT" {
+  capabilities = ["update"]
+}
+
+path "transit/keys/dashboard-bff-TENANT" {
+  capabilities = ["read"]
+}

@@ -157,8 +157,11 @@ object Catalog {
         body = { _, _, reason -> mapOf("fix" to kind, "reason" to reason) },
     )
 
-    /** Actions the dashboard runs itself rather than through the gateway (none yet in this part). */
-    val notThroughGateway = setOf("change_user_roles")
+    /** AD-02: run by the BFF itself in the bank's Keycloak realm (admin/UserRoles, ADR-0031). */
+    const val CHANGE_USER_ROLES = "change_user_roles"
+
+    /** Actions the dashboard runs itself rather than through the gateway. */
+    val notThroughGateway = setOf(CHANGE_USER_ROLES)
 
     val actions: Set<String> get() = specs.keys
 
@@ -169,11 +172,7 @@ object Catalog {
     /** Checks [target] and [params] and builds the call; throws a 400 problem naming what is wrong. */
     fun build(action: String, target: String, params: Map<String, Any?>, reason: String): GatewayCall {
         val spec =
-            specs[action] ?: if (action in notThroughGateway) {
-                throw ApiProblem(HttpStatus.NOT_IMPLEMENTED, "ACTION_NOT_AVAILABLE", "this action is not available yet")
-            } else {
-                throw ApiProblem(HttpStatus.BAD_REQUEST, "UNKNOWN_ACTION", "unknown action")
-            }
+            specs[action] ?: throw ApiProblem(HttpStatus.BAD_REQUEST, "UNKNOWN_ACTION", "unknown action")
         if (!ID.matches(target)) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_TARGET", "target must be an ID")
         if (reason.isBlank() ||
             reason.length > 500

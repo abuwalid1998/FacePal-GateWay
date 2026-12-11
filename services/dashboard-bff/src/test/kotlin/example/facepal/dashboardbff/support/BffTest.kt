@@ -45,6 +45,7 @@ class TestClockConfig {
         "dashboard-bff.tenant=sbka",
         "dashboard-bff.public-url=https://dashboard.sbka.test",
         "dashboard-bff.actions.sweep=PT24H",
+        "dashboard-bff.siem.every=PT24H",
     ],
 )
 @AutoConfigureMockMvc
@@ -55,6 +56,8 @@ abstract class BffTest {
     companion object {
         val idp = FakeIdp("dashboard-bff", "oidc-" + UUID.randomUUID())
         val gateway = FakeGateway()
+        val keycloak = FakeKeycloakAdmin()
+        val siem = FakeSiem()
         private val secrets: File = Files.createTempDirectory("bff-secrets").toFile()
 
         @JvmStatic
@@ -66,6 +69,7 @@ abstract class BffTest {
             check(key.statusCode() in 200..299) { "transit key: ${key.statusCode()}" }
             File(secrets, "oidc").writeText(idp.clientSecret)
             File(secrets, "gateway").writeText(FakeGateway.SECRET)
+            File(secrets, "keycloak").writeText(FakeKeycloakAdmin.SECRET)
             r.add("dashboard-bff.transit.address") { vault.address }
             r.add("dashboard-bff.transit.token-file") { vault.tokenFile }
             r.add("dashboard-bff.opa.url") { LocalOpa.url }
@@ -78,6 +82,12 @@ abstract class BffTest {
             r.add("dashboard-bff.gateway.token-url") { "${gateway.base}/token" }
             r.add("dashboard-bff.gateway.client-id") { "dashboard-bff-sbka" }
             r.add("dashboard-bff.gateway.client-secret-file") { File(secrets, "gateway").path }
+            r.add("dashboard-bff.keycloak-admin.url") { keycloak.base }
+            r.add("dashboard-bff.keycloak-admin.realm") { keycloak.realm }
+            r.add("dashboard-bff.keycloak-admin.token-url") { "${keycloak.base}/realms/${keycloak.realm}/protocol/openid-connect/token" }
+            r.add("dashboard-bff.keycloak-admin.client-secret-file") { File(secrets, "keycloak").path }
+            r.add("dashboard-bff.siem.address") { siem.address }
+            r.add("dashboard-bff.siem.ca-file") { siem.caFile.path }
         }
     }
 
@@ -85,6 +95,7 @@ abstract class BffTest {
     fun resetFakes() {
         gateway.calls.clear()
         gateway.answers.clear()
+        keycloak.reset()
     }
 
     /** Starts the sign-in, lets the fake IdP sign [sub] in and returns the callback's answer. */

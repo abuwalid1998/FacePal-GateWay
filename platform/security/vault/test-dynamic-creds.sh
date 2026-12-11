@@ -18,14 +18,21 @@ echo "$admin_pw" > "$work/pw"; chmod 644 "$work/pw"
 export PGPASSWORD=$admin_pw
 psql -h 127.0.0.1 -p "$port" -U admin -d postgres -q \
   -c "CREATE ROLE trust_engine_owner NOLOGIN" -c "CREATE DATABASE trust_engine OWNER trust_engine_owner" \
-  -c "GRANT trust_engine_owner TO admin WITH ADMIN OPTION"
+  -c "GRANT trust_engine_owner TO admin WITH ADMIN OPTION" \
+
+for t in sbka sbkb; do # two banks' dashboard BFFs, as the database is created for each (ADR-0031)
+  psql -h 127.0.0.1 -p "$port" -U admin -d postgres -q \
+    -c "CREATE ROLE dashboard_bff_${t}_owner NOLOGIN" -c "CREATE ROLE dashboard_bff_${t}_app NOLOGIN" \
+    -c "CREATE DATABASE dashboard_bff_$t OWNER dashboard_bff_${t}_owner" \
+    -c "GRANT dashboard_bff_${t}_owner TO admin WITH ADMIN OPTION" -c "GRANT dashboard_bff_${t}_app TO admin WITH ADMIN OPTION"
+done
 
 export VAULT_TOKEN=$(head -c 18 /dev/urandom | base64 | tr -d '/+=') VAULT_ADDR="http://127.0.0.1:$vport"
 vault server -dev -dev-listen-address="127.0.0.1:$vport" -dev-root-token-id="$VAULT_TOKEN" >"$work/vault.log" 2>&1 & vpid=$!
 for _ in $(seq 50); do vault status >/dev/null 2>&1 && break; sleep 0.2; done
 
 DB_HOST=127.0.0.1 DB_PORT=$port DB_ADMIN_USER=admin DB_ADMIN_PASSWORD=$admin_pw DB_SSLMODE=disable \
-  SERVICES=trust-engine DB_DEFAULT_TTL=4s DB_MAX_TTL=8s SKIP_K8S=1 "$here/configure.sh"
+  SERVICES=trust-engine DASHBOARD_TENANTS='sbka sbkb' DB_DEFAULT_TTL=4s DB_MAX_TTL=8s SKIP_K8S=1 "$here/configure.sh"
 
 echo "1. The admin password no longer works (Vault rotated it):"
 if psql -h 127.0.0.1 -p "$port" -U admin -d postgres -tAc "select 1" >/dev/null 2>&1; then echo "   FAIL"; exit 1; fi
@@ -37,6 +44,41 @@ pass=$(echo "$creds" | python3 -c 'import json,sys; print(json.load(sys.stdin)["
 ttl=$(echo "$creds" | python3 -c 'import json,sys; print(json.load(sys.stdin)["lease_duration"])')
 echo "2. The service gets its own short-lived login (lease ${ttl}s) and can use its database:"
 PGPASSWORD=$pass psql -h 127.0.0.1 -p "$port" -U "$user" -d trust_engine -tAc "create table t(i int); drop table t;" >/dev/null
+echo "   ok"
+# psql as a fresh login from Vault role $1 on database $2; the lease is short, so one per call.
+as_login() {
+  local c u p
+  c=$(vault read -format=json "database/creds/$1")
+  u=$(echo "$c" | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["username"])')
+  p=$(echo "$c" | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["password"])')
+  shift
+  PGPASSWORD=$p psql -h 127.0.0.1 -p "$port" -U "$u" -v ON_ERROR_STOP=1 -q "$@"
+}
+mig=$here/../../../services/dashboard-bff/src/main/resources/db/migration
+echo "2b. A bank's dashboard BFF migration login creates tables owned by its owner role (ADR-0031):"
+for t in sbka sbkb; do
+  cat "$mig"/V*.sql | sed "s/\${app_role}/dashboard_bff_${t}_app/g" > "$work/migrate-$t.sql"
+  as_login "dashboard-bff-$t-migrate" -d "dashboard_bff_$t" -f "$work/migrate-$t.sql" >/dev/null 2>&1 || { echo "   FAIL: migrations ($t)"; exit 1; }
+done
+owners=$(as_login dashboard-bff-sbka-migrate -d dashboard_bff_sbka -tAc "select string_agg(distinct tableowner, ',') from pg_tables where schemaname = 'public'")
+[ "$owners" = dashboard_bff_sbka_owner ] || { echo "   FAIL: tables owned by $owners"; exit 1; }
+echo "   ok"
+echo "2c. Its runtime login appends to the audit log and cannot change it or switch the trigger off:"
+as_login dashboard-bff-sbka -d dashboard_bff_sbka -c "insert into audit_log values ('t', 1, 'aud_1', now(), 'u', '', 'login', 'dashboard', 'OK', false, null, '0', '1')" >/dev/null
+for sql in "update audit_log set outcome = 'X'" "delete from audit_log" "truncate audit_log" \
+           "alter table audit_log disable trigger audit_log_no_change" "drop table audit_log"; do
+  if as_login dashboard-bff-sbka -d dashboard_bff_sbka -c "$sql" >/dev/null 2>&1; then echo "   FAIL: $sql worked"; exit 1; fi
+done
+as_login dashboard-bff-sbka -d dashboard_bff_sbka -c "update actions set updated_at = now() where false" >/dev/null
+echo "   ok"
+echo "2d. Another bank's BFF login cannot even connect to this bank's database:"
+if as_login dashboard-bff-sbkb -d dashboard_bff_sbka -tAc "select 1" >/dev/null 2>&1; then echo "   FAIL"; exit 1; fi
+as_login dashboard-bff-sbkb -d dashboard_bff_sbkb -tAc "select count(*) from audit_log" >/dev/null
+echo "   ok"
+echo "2e. Each bank's BFF signs with its own non-exportable key:"
+for t in sbka sbkb; do
+  vault read -format=json "transit/keys/dashboard-bff-$t" | python3 -c 'import json,sys; d=json.load(sys.stdin)["data"]; assert d["type"]=="ecdsa-p256" and not d["exportable"], d'
+done
 echo "   ok"
 echo "3. After the lease ends the login is gone:"
 sleep $((ttl + 3))

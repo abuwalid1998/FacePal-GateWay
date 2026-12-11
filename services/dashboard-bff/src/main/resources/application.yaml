@@ -22,6 +22,9 @@ spring:
       maximum-pool-size: 10
   flyway:
     enabled: true
+    placeholders:
+      # The role the pods log in under (ADR-0031): dashboard_bff_<tenant>_app in the sites.
+      app_role: ${DB_APP_ROLE:dashboard_bff_app}
 server:
   port: ${PORT:8080}
   shutdown: graceful
@@ -65,8 +68,19 @@ dashboard-bff:
   transit:
     address: ${VAULT_ADDR:http://vault.vault:8200}
     token-file: ${VAULT_TOKEN_FILE:/vault/secrets/token}
+    key: ${TRANSIT_KEY:dashboard-bff}   # dashboard-bff-<tenant> in the sites, one key per bank
   gateway:
     url: ${GATEWAY_URL:https://gateway.facepal.example/v1}
     token-url: ${GATEWAY_TOKEN_URL:}
     client-id: ${GATEWAY_CLIENT_ID:}
     client-secret-file: ${GATEWAY_CLIENT_SECRET_FILE:/vault/secrets/gateway-client-secret}
+  # Approved role changes (AD-02, ADR-0031): the realm's admin API as client dashboard-bff-admin.
+  keycloak-admin:
+    url: ${KEYCLOAK_URL:}
+    realm: ${KEYCLOAK_REALM:}
+    token-url: ${OIDC_ISSUER:}/protocol/openid-connect/token
+    client-secret-file: ${KEYCLOAK_ADMIN_SECRET_FILE:/vault/secrets/keycloak-admin-secret}
+  # AD-06: the audit log to the bank's SIEM (syslog over TLS). Empty address: not forwarded.
+  siem:
+    address: ${SIEM_ADDRESS:}
+    ca-file: ${SIEM_CA_FILE:}

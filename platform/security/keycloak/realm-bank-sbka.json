@@ -373,6 +373,85 @@
       }
     ]
   },
+  "groups": [
+    {
+      "name": "dashboard-adm",
+      "path": "/dashboard-adm",
+      "realmRoles": [
+        "ADM"
+      ]
+    },
+    {
+      "name": "dashboard-vwr",
+      "path": "/dashboard-vwr",
+      "realmRoles": [
+        "VWR"
+      ]
+    },
+    {
+      "name": "dashboard-ops",
+      "path": "/dashboard-ops",
+      "realmRoles": [
+        "OPS"
+      ]
+    },
+    {
+      "name": "dashboard-sup",
+      "path": "/dashboard-sup",
+      "realmRoles": [
+        "SUP"
+      ]
+    },
+    {
+      "name": "dashboard-fra",
+      "path": "/dashboard-fra",
+      "realmRoles": [
+        "FRA"
+      ]
+    },
+    {
+      "name": "dashboard-frm",
+      "path": "/dashboard-frm",
+      "realmRoles": [
+        "FRM"
+      ]
+    },
+    {
+      "name": "dashboard-cmp",
+      "path": "/dashboard-cmp",
+      "realmRoles": [
+        "CMP"
+      ]
+    },
+    {
+      "name": "dashboard-csa",
+      "path": "/dashboard-csa",
+      "realmRoles": [
+        "CSA"
+      ]
+    },
+    {
+      "name": "dashboard-eng",
+      "path": "/dashboard-eng",
+      "realmRoles": [
+        "ENG"
+      ]
+    },
+    {
+      "name": "dashboard-aud",
+      "path": "/dashboard-aud",
+      "realmRoles": [
+        "AUD"
+      ]
+    },
+    {
+      "name": "dashboard-exe",
+      "path": "/dashboard-exe",
+      "realmRoles": [
+        "EXE"
+      ]
+    }
+  ],
   "clients": [
     {
       "clientId": "dashboard-bff",
@@ -436,6 +515,22 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "dashboard-bff-admin",
+      "name": "FacePal bank dashboard: approved role changes",
+      "description": "Service account only. The BFF adds and removes dashboard-<role> group memberships after a second administrator approves (AD-02, ADR-0031).",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "access.token.lifespan": "300"
+      }
     }
   ],
   "users": [
@@ -599,6 +694,18 @@
         "UPDATE_PASSWORD",
         "CONFIGURE_TOTP"
       ]
+    },
+    {
+      "username": "service-account-dashboard-bff-admin",
+      "enabled": true,
+      "serviceAccountClientId": "dashboard-bff-admin",
+      "clientRoles": {
+        "realm-management": [
+          "view-users",
+          "manage-users",
+          "query-groups"
+        ]
+      }
     }
   ],
   "scopeMappings": [
