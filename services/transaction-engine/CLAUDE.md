@@ -15,6 +15,12 @@ gateway-api, for the payer's bank only. Read-only: the journey is derived from
   and checker, from `X-FacePal-Actor-*` and `X-FacePal-Checker-*`, which gateway-api sets after
   verifying the signed headers). Every change is a row in `exception_changes` (RS-08).
 
+- Integration status (ADR-0029, `integrations/`): every 30 seconds (where the worker runs) the
+  `IntegrationMonitor` pings each bank connector's `connector.health_url` (tenant file, or
+  CONNECTOR_HEALTH_URLS; the simulator's `/healthz` in sim mode) and works out iBURAQ's state
+  from the pacs.002 answers in `payment_transitions` (card payments excluded). States live in
+  `integration_status`, incidents in `integration_incidents` (IN-03); gateway-v1
+  `getIntegrationStatus` reads them. Codes and numbers only.
 - Risk (stage S, ADR-0024): a hand-over carries the risk verdict. HOLD waits in HELD until the
   payer's bank decides (`POST /internal/v1/payments/{id}/hold-decisions`, release or decline)
   or the hold runs out (HOLD_EXPIRED, at most 15 minutes); DECLINE is recorded as

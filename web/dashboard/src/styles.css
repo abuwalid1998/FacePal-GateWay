@@ -1128,6 +1128,111 @@ select:invalid:focus {
   border-block-end: 1px solid var(--rule);
 }
 
+/* --- integrations (IN-01) --------------------------------------------------------------- */
+
+.istate-operational {
+  --istate: var(--teal);
+}
+
+.istate-degraded {
+  --istate: var(--amber);
+}
+
+.istate-down {
+  --istate: var(--red);
+}
+
+.istate-maintenance {
+  --istate: var(--ink-soft);
+}
+
+.health-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: calc(var(--space) * -0.5) 0 var(--space);
+  padding: 0.4rem 0.75rem;
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+  border-inline-start: 4px solid var(--teal);
+  background: var(--surface);
+}
+
+.health-strip p {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+
+.health-strip.troubled {
+  color: var(--ink);
+  border-inline-start-color: var(--red);
+  background: var(--red-wash);
+}
+
+.health-item {
+  font-weight: 600;
+  color: var(--istate);
+}
+
+.services {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: var(--space);
+}
+
+.service {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-block-start: 6px solid var(--istate);
+  padding: var(--space) calc(var(--space) * 1.25);
+}
+
+.service h2 {
+  margin: 0 0 0.25rem;
+  font-size: var(--step-1);
+}
+
+.service-state {
+  margin: 0 0 var(--space);
+  color: var(--istate);
+  font-size: var(--step-1);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+}
+
+.service-reason {
+  flex-basis: 100%;
+  font-size: var(--step--1);
+  color: var(--ink);
+}
+
+.service .fields {
+  margin: 0;
+}
+
+.service dd {
+  white-space: nowrap;
+}
+
+.not-monitored {
+  margin-block-start: calc(var(--space) * 2);
+}
+
+.not-monitored ul {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  color: var(--ink-soft);
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

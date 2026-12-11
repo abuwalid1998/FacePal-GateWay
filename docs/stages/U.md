@@ -1,6 +1,6 @@
 # Stage U: Bank dashboard
 
-Status: In progress (parts 1 to 3 of 4: ADR-0026, policy, Keycloak realm, BFF core; gateway-api; dashboard reads (ADR-0027) and web/dashboard with Overview, the live monitor over SSE, Transactions and the journey replay. Part 4 under way: exceptions in the transaction engine (ADR-0028); the Exceptions page with service-level countdowns, the allowed fixes and the approvals inbox, and the Overview's needs-attention panel)
+Status: In progress (parts 1 to 3 of 4: ADR-0026, policy, Keycloak realm, BFF core; gateway-api; dashboard reads (ADR-0027) and web/dashboard with Overview, the live monitor over SSE, Transactions and the journey replay. Part 4 under way: exceptions in the transaction engine (ADR-0028); the Exceptions page with service-level countdowns, the allowed fixes and the approvals inbox, and the Overview's needs-attention panel; integration status (ADR-0029) with the Integrations page and the health strip)
 
 Goal: The console from the Bank Dashboard BRD, ready for bank staff
 

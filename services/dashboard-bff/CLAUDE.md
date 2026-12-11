@@ -36,6 +36,9 @@ a masked view, `risk_band` only with `fraud_scores`. Unmasked views are audited 
 `GET /api/exceptions` (RS-02, RS-03, ADR-0028) adds to each item the fixes its type allows
 that the user's roles may start (`allowed_actions`, asked of the policy); the fixes themselves
 are actions (`update_exception`, `match_reconciliation`, `adjust_fee`, `write_off_exception`).
+`GET /api/integrations/status` (IN-01, ADR-0029) puts first a `gateway` entry measured from the
+BFF's own gateway calls (`reads/GatewayHealth.kt`, the last 5 minutes, in memory), then what
+the cell reports; with no answer from the gateway it still answers, `reported: false`.
 `GET /api/events` (LM-01) relays gateway-v1 `streamEvents` as unnamed SSE frames rebuilt from
 an allow-list (`reads/Events.kt`); it needs `journey.view`, and the browser reconnects with
 `Last-Event-ID` when the gateway ends a stream.

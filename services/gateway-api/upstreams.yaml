@@ -14,3 +14,5 @@ getStats: { service: transaction-engine, prefix: /internal/gateway }
 listExceptions: { service: transaction-engine, prefix: /internal/gateway }
 updateException: { service: transaction-engine, prefix: /internal/gateway }
 applyExceptionFix: { service: transaction-engine, prefix: /internal/gateway }
+# Stage U part 4 (ADR-0029): iBURAQ and the bank connector, measured by the transaction engine.
+getIntegrationStatus: { service: transaction-engine, prefix: /internal/gateway }

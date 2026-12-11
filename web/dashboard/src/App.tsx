@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { ApiError, getJson, type Me } from "./api";
 import { I18nContext, i18n, useI18n as i18nFromContext, type Lang } from "./i18n";
 import { GROUPS, groupKey, moduleKey, moduleOf, visible } from "./modules";
+import { HealthStrip } from "./components/HealthStrip";
 import { Exceptions } from "./pages/Exceptions";
+import { Integrations } from "./pages/Integrations";
 import { Live } from "./pages/Live";
 import { Overview } from "./pages/Overview";
 import { Transactions } from "./pages/Transactions";
@@ -79,6 +81,7 @@ export function App() {
     const id = path.split("/")[2];
     page = <Transactions userId={me.user_id} paymentId={id ? decodeURIComponent(id) : undefined} />;
   } else if (current.id === "exceptions") page = <Exceptions me={me} path={path} />;
+  else if (current.id === "integrations") page = <Integrations />;
   else page = <NotBuilt title={t(moduleKey(current))} />;
 
   return (
@@ -121,6 +124,7 @@ export function App() {
           </div>
         </nav>
         <main id="main" tabIndex={-1}>
+          {me.modules.includes("integrations") && current?.id !== "integrations" && <HealthStrip />}
           {page}
         </main>
       </div>

@@ -5,6 +5,7 @@ import example.facepal.dashboardbff.actions.HttpGatewayClient
 import example.facepal.dashboardbff.auth.OidcClient
 import example.facepal.dashboardbff.policy.OpaPolicy
 import example.facepal.dashboardbff.policy.Policy
+import example.facepal.dashboardbff.reads.GatewayHealth
 import example.facepal.dashboardbff.signing.ActorHeaders
 import example.facepal.dashboardbff.signing.TransitJwsSigner
 import org.springframework.boot.autoconfigure.SpringBootApplication
@@ -103,7 +104,8 @@ class Application {
 
     @Bean
     @ConditionalOnMissingBean
-    fun gatewayClient(p: DashboardProperties, clock: Clock): GatewayClient = HttpGatewayClient(p.gateway, clock)
+    fun gatewayClient(p: DashboardProperties, clock: Clock, health: GatewayHealth): GatewayClient =
+        HttpGatewayClient(p.gateway, clock, health)
 }
 
 fun main(args: Array<String>) {

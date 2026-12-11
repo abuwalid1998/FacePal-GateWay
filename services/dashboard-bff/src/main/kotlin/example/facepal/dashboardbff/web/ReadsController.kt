@@ -31,6 +31,10 @@ class ReadsController(private val reads: Reads, private val events: Events) {
     @GetMapping("/api/exceptions")
     fun exceptions(request: HttpServletRequest): Map<String, Any?> = reads.exceptions(SessionInterceptor.session(request), query(request))
 
+    /** IN-01: the status page and every user's health strip (ADR-0029). */
+    @GetMapping("/api/integrations/status")
+    fun integrations(request: HttpServletRequest): Map<String, Any?> = reads.integrations(SessionInterceptor.session(request))
+
     /** LM-01: the live stream (Server-Sent Events); the browser reconnects with Last-Event-ID. */
     @GetMapping("/api/events")
     fun events(

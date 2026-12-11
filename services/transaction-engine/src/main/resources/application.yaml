@@ -26,6 +26,9 @@ transaction-engine:
   bank-mode: ${BANK_MODE:connector}
   bank-url: ${BANK_URL:http://bank-sim:8091}
   connector-urls: ${CONNECTOR_URLS:}
+  # Connector heartbeats (ADR-0029): the simulator's /healthz in sim mode, connector.health_url per bank otherwise.
+  bank-health-url: ${BANK_HEALTH_URL:http://bank-sim:9091/healthz}
+  connector-health-urls: ${CONNECTOR_HEALTH_URLS:}
   connector-tls:
     certificate-file: ${CONNECTOR_TLS_CERT_FILE:/vault/secrets/connector-client.crt}
     private-key-file: ${CONNECTOR_TLS_KEY_FILE:/vault/secrets/connector-client.key}

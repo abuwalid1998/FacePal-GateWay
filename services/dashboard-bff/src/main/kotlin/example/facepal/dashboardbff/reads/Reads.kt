@@ -22,6 +22,7 @@ class Reads(
     private val customRoles: CustomRoles,
     private val gateway: GatewayClient,
     private val audit: AuditLog,
+    private val health: GatewayHealth,
 ) {
     fun stats(s: Session, query: Map<String, String?>): Map<String, Any?> {
         allowed(s, "overview.view")
@@ -75,6 +76,26 @@ class Reads(
         )
     }
 
+    /**
+     * IN-01 (ADR-0029): the gateway as this BFF measures it, then what the cell measured (iBURAQ,
+     * the bank connector). The page still answers when the gateway does not: the gateway shows
+     * Down and the rest is absent, with `reported: false`.
+     */
+    fun integrations(s: Session): Map<String, Any?> {
+        allowed(s, "integrations.status")
+        val r = gateway.read("/integrations/status", emptyList())
+        val reported = r.status != null && r.status in 200..299
+        val cell =
+            if (reported) {
+                items(r.body.orEmpty()).filter {
+                    SERVICE.matches(it["service"] as? String ?: "") && it["service"] != "gateway"
+                }.map { keep(it, INTEGRATION) }
+            } else {
+                emptyList()
+            }
+        return mapOf("items" to listOf(health.status()) + cell, "reported" to reported)
+    }
+
     // ---- helpers -------------------------------------------------------------------------------
 
     private fun allowed(s: Session, permission: String): Decision {
@@ -107,6 +128,20 @@ class Reads(
         private val ID = Regex("^[a-z]{2,4}_[0-9A-Za-z]{1,40}$")
         private val STATS_QUERY = listOf("period", "from", "to", "time_zone")
         private val PAGE_QUERY = listOf("limit", "cursor")
+        private val SERVICE = Regex("^[a-z_]{1,30}$")
+        private val INTEGRATION =
+            setOf(
+                "service",
+                "state",
+                "state_reason",
+                "since",
+                "checked_at",
+                "last_success_at",
+                "latency_ms_p95",
+                "error_rate",
+                "answers",
+                "unknown_count",
+            )
         private val SEARCH_QUERY = listOf("q", "status", "merchant_id", "amount_min", "amount_max", "from", "to") + PAGE_QUERY
         private val SUMMARY =
             setOf(

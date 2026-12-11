@@ -7,6 +7,7 @@ import example.facepal.transactionengine.exceptions.ExceptionUpdate
 import example.facepal.transactionengine.exceptions.Exceptions
 import example.facepal.transactionengine.exceptions.Signer
 import example.facepal.transactionengine.gateway.GatewayReads
+import example.facepal.transactionengine.integrations.IntegrationMonitor
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
@@ -25,7 +26,16 @@ import org.springframework.web.bind.annotation.RestController
  */
 @RestController
 @RequestMapping("/internal/gateway/v1")
-class GatewayController(private val reads: GatewayReads, private val exceptions: Exceptions) {
+class GatewayController(
+    private val reads: GatewayReads,
+    private val exceptions: Exceptions,
+    private val integrations: IntegrationMonitor,
+) {
+    /** gateway-v1 `getIntegrationStatus` (IN-01, ADR-0029): iBURAQ and the bank connector, as last checked. */
+    @GetMapping("/integrations/status")
+    fun integrationStatus(@RequestHeader(TENANT) tenant: String): Map<String, Any?> =
+        mapOf("items" to integrations.list(tenant), "next_cursor" to null)
+
     @GetMapping("/payments")
     fun searchPayments(
         @RequestHeader(TENANT) tenant: String,

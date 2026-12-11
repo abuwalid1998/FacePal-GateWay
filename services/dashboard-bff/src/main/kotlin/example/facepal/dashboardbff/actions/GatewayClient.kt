@@ -2,6 +2,7 @@ package example.facepal.dashboardbff.actions
 
 import com.nimbusds.jose.util.JSONObjectUtils
 import example.facepal.dashboardbff.DashboardProperties
+import example.facepal.dashboardbff.reads.GatewayHealth
 import example.facepal.kit.TraceHolder
 import java.io.File
 import java.net.URI
@@ -40,7 +41,8 @@ interface GatewayClient {
  * gateway-v1 over the edge with OAuth 2.0 client credentials (ADR-0012); mutual TLS is the
  * proxy's job in the cluster. The token is kept until 30 seconds before it expires.
  */
-class HttpGatewayClient(private val p: DashboardProperties.Gateway, private val clock: Clock) : GatewayClient {
+class HttpGatewayClient(private val p: DashboardProperties.Gateway, private val clock: Clock, private val health: GatewayHealth? = null) :
+    GatewayClient {
     private val http = HttpClient.newBuilder().connectTimeout(p.timeout).build()
 
     @Volatile private var token: Pair<String, Instant>? = null
@@ -60,11 +62,13 @@ class HttpGatewayClient(private val p: DashboardProperties.Gateway, private val 
         checker?.let { builder.header("X-FacePal-Checker", it) }
         TraceHolder.get()?.let { builder.header("traceparent", it) }
         val response =
-            try {
-                http.send(builder.build(), HttpResponse.BodyHandlers.ofString())
-            } catch (e: java.io.IOException) {
-                return GatewayResult(null, "GATEWAY_UNAVAILABLE")
-            }
+            measured {
+                try {
+                    http.send(builder.build(), HttpResponse.BodyHandlers.ofString())
+                } catch (e: java.io.IOException) {
+                    null
+                }
+            } ?: return GatewayResult(null, "GATEWAY_UNAVAILABLE")
         if (response.statusCode() == 401) token = null
         val code =
             if (response.statusCode() in 200..299) {
@@ -88,11 +92,13 @@ class HttpGatewayClient(private val p: DashboardProperties.Gateway, private val 
                 .GET()
                 .build()
         val response =
-            try {
-                http.send(request, HttpResponse.BodyHandlers.ofString())
-            } catch (e: java.io.IOException) {
-                return GatewayRead(null, "GATEWAY_UNAVAILABLE", null)
-            }
+            measured {
+                try {
+                    http.send(request, HttpResponse.BodyHandlers.ofString())
+                } catch (e: java.io.IOException) {
+                    null
+                }
+            } ?: return GatewayRead(null, "GATEWAY_UNAVAILABLE", null)
         if (response.statusCode() == 401) token = null
         val json = runCatching { JSONObjectUtils.parse(response.body()) }.getOrNull()
         if (response.statusCode() in 200..299) return GatewayRead(response.statusCode(), null, json ?: emptyMap())
@@ -111,15 +117,25 @@ class HttpGatewayClient(private val p: DashboardProperties.Gateway, private val 
                 .GET()
         lastEventId?.let { builder.header("Last-Event-ID", it) }
         val response =
-            try {
-                http.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
-            } catch (e: java.io.IOException) {
-                return GatewayStream(null, "GATEWAY_UNAVAILABLE", null)
-            }
+            measured {
+                try {
+                    http.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
+                } catch (e: java.io.IOException) {
+                    null
+                }
+            } ?: return GatewayStream(null, "GATEWAY_UNAVAILABLE", null)
         if (response.statusCode() == 200) return GatewayStream(200, null, response.body())
         response.body().close()
         if (response.statusCode() == 401) token = null
         return GatewayStream(response.statusCode(), "HTTP_${response.statusCode()}", null)
+    }
+
+    /** Times one call to gateway-v1 and tells [health] whether it was answered (ADR-0029). */
+    private fun <T> measured(call: () -> HttpResponse<T>?): HttpResponse<T>? {
+        val start = System.nanoTime()
+        val response = call()
+        health?.record(response?.statusCode(), (System.nanoTime() - start) / 1_000_000)
+        return response
     }
 
     private fun bearer(): String {

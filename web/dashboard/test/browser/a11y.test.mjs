@@ -57,6 +57,7 @@ describe("accessibility", () => {
       ["/exceptions", "table.data tbody tr"],
       ["/exceptions/ex_03", ".detail .fix-buttons"],
       ["/exceptions/approvals", ".inbox li"],
+      ["/integrations", ".services li"],
     ]) {
       it(`CM-04 ${path} in ${lang} has no WCAG 2.2 AA violations`, async () => {
         const page = await open(path, { lang, waitFor });
@@ -74,6 +75,12 @@ describe("accessibility", () => {
     await page.getByText("Give a reason before sending.").waitFor();
     assert.equal(await page.getByLabel("Amount to refund (ILS)").inputValue(), "4800.00");
     assert.deepEqual(await axe(page), []);
+    await page.close();
+  });
+
+  it("IN-01 every page carries the health strip, naming what is not operational", async () => {
+    const page = await open("/transactions", { waitFor: ".health-strip" });
+    assert.match(await page.locator(".health-strip").innerText(), /iBURAQ instant payments: Degraded, over 5% of payments rejected/);
     await page.close();
   });
 

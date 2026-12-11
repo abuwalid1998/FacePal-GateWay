@@ -15,6 +15,10 @@ import example.facepal.transactionengine.bank.InstructionKey
 import example.facepal.transactionengine.bank.SimBankConnector
 import example.facepal.transactionengine.bank.TokenServiceRail
 import example.facepal.transactionengine.exceptions.Exceptions
+import example.facepal.transactionengine.integrations.HealthProbe
+import example.facepal.transactionengine.integrations.HttpHealthProbe
+import example.facepal.transactionengine.integrations.IntegrationMonitor
+import example.facepal.transactionengine.integrations.IntegrationMonitorJob
 import example.facepal.transactionengine.notify.HttpMerchantEvents
 import example.facepal.transactionengine.notify.MerchantEvents
 import example.facepal.transactionengine.notify.MerchantNotifications
@@ -40,6 +44,7 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.client.RestClient
+import java.net.URI
 import java.net.http.HttpClient
 import java.time.Clock
 import java.time.Duration
@@ -52,6 +57,10 @@ data class EngineProperties(
     val bankMode: String = "connector",
     val bankUrl: String = "http://bank-sim:8091",
     val connectorUrls: String = "",
+    /** The bank simulator's health check, for every bank in `sim` mode (ADR-0029). */
+    val bankHealthUrl: String = "http://bank-sim:9091/healthz",
+    /** Overrides `connector.health_url` per bank: "sbka=https://...,sbkb=https://..." (ADR-0029). */
+    val connectorHealthUrls: String = "",
     val connectorTls: ConnectorTls = ConnectorTls(),
     val signing: Signing = Signing(),
     val bankTimeout: Duration = Duration.ofSeconds(5),
@@ -118,6 +127,19 @@ class Application {
         val index = if (s.slot == null && s.slotListIndex == null) 0 else s.slotListIndex
         val key = InstructionKey({ Pkcs11Token(Pkcs11Config(s.library, s.pinFile, s.slot, index)) }, s.keyAlias, s.allowKeyCreation)
         key.warmUp()
+        val http = connectorHttp(p)
+        val factory = JdkClientHttpRequestFactory(http).apply { setReadTimeout(p.bankTimeout) }
+        return ConnectorBankConnector(
+            key::get,
+            ConnectorDirectory.load(p.tenantsDir, p.connectorUrls),
+            builder.clone().requestFactory(factory).build(),
+            mapper,
+            clock,
+        )
+    }
+
+    /** The engine's mutual-TLS client for bank connectors (ADR-0019). */
+    private fun connectorHttp(p: EngineProperties): HttpClient {
         val tls =
             SslBundle
                 .of(
@@ -128,16 +150,28 @@ class Application {
                         PemSslStoreDetails.forCertificate("file:" + p.connectorTls.caFile),
                     ),
                 ).createSslContext()
-        val http = HttpClient.newBuilder().sslContext(tls).connectTimeout(Duration.ofSeconds(2)).build()
-        val factory = JdkClientHttpRequestFactory(http).apply { setReadTimeout(p.bankTimeout) }
-        return ConnectorBankConnector(
-            key::get,
-            ConnectorDirectory.load(p.tenantsDir, p.connectorUrls),
-            builder.clone().requestFactory(factory).build(),
-            mapper,
-            clock,
-        )
+        return HttpClient.newBuilder().sslContext(tls).connectTimeout(Duration.ofSeconds(2)).build()
     }
+
+    /** Connector heartbeats (ADR-0029 2b): the simulator for every bank in `sim` mode. */
+    @Bean
+    @ConditionalOnMissingBean
+    fun healthProbe(p: EngineProperties): HealthProbe {
+        if (p.bankMode == "sim") {
+            val url = URI(p.bankHealthUrl)
+            val http = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(500)).build()
+            return HttpHealthProbe(HttpHealthProbe.tenantIds(p.tenantsDir).associateWith { url }, http)
+        }
+        return HttpHealthProbe(HttpHealthProbe.connectorUrls(p.tenantsDir, p.connectorHealthUrls), connectorHttp(p))
+    }
+
+    @Bean
+    fun integrationMonitor(jdbc: JdbcClient, tx: TransactionTemplate, clock: Clock, probe: HealthProbe, p: EngineProperties) =
+        IntegrationMonitor(jdbc, tx, clock, probe, HttpHealthProbe.tenantIds(p.tenantsDir))
+
+    @Bean
+    @ConditionalOnProperty("transaction-engine.worker.enabled", havingValue = "true", matchIfMissing = true)
+    fun integrationMonitorJob(monitor: IntegrationMonitor) = IntegrationMonitorJob(monitor)
 
     @Bean
     @ConditionalOnMissingBean

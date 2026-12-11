@@ -91,6 +91,13 @@ const pendingActions = [
   action("act_04", "write_off_exception", "ex_04", {}, "u_1042", false, false),
 ];
 
+/** The status page (IN-01, ADR-0029): iBURAQ degraded by rejects, the rest operational. */
+const integrations = [
+  { service: "gateway", state: "OPERATIONAL", since: inMinutes(-600), checked_at: inMinutes(0), last_success_at: inMinutes(0), latency_ms_p95: 84, error_rate: "0.0000", answers: 212 },
+  { service: "iburaq", state: "DEGRADED", state_reason: "REJECT_RATE", since: inMinutes(-7), checked_at: inMinutes(0), last_success_at: inMinutes(-1), latency_ms_p95: 3400, error_rate: "0.0714", answers: 42, unknown_count: 1 },
+  { service: "connector", state: "OPERATIONAL", since: inMinutes(-1440), checked_at: inMinutes(0), last_success_at: inMinutes(0), latency_ms_p95: 41, error_rate: "0.0000", answers: 10 },
+];
+
 const series = Array.from({ length: 12 }, (_, h) => {
   const count = [3, 1, 0, 2, 8, 21, 34, 41, 38, 29, 17, 9][h];
   return { bucket: new Date(Date.parse("2027-01-13T00:00:00Z") + h * 3_600_000).toISOString(), count, value: `${count * 63}.50` };
@@ -105,6 +112,7 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     "/api/payments/pay_01JHX4C2Q8/journey": { items: journey, next_cursor: null },
     "/api/events": liveEvents,
     "/api/exceptions": { items: exceptions, next_cursor: null },
+    "/api/integrations/status": { reported: true, items: integrations },
     "/api/actions": pendingActions,
   };
 }

@@ -2720,6 +2720,36 @@ components:
           $ref: '#/components/schemas/Timestamp'
         latency_ms_p95:
           type: integer
+        since:
+          description: When the current state began (ADR-0029).
+          $ref: '#/components/schemas/Timestamp'
+        checked_at:
+          $ref: '#/components/schemas/Timestamp'
+        error_rate:
+          description: Share of failed heartbeats or rejected messages in the window, a decimal string.
+          type: string
+          pattern: '^(0\.[0-9]{4}|1\.0000)$'
+          example: '0.0125'
+        answers:
+          description: How many heartbeats or messages the figures cover.
+          type: integer
+          minimum: 0
+        unknown_count:
+          description: Payments waiting in UNKNOWN (iburaq only).
+          type: integer
+          minimum: 0
+        state_reason:
+          description: Why the state is not OPERATIONAL (ADR-0029).
+          type: string
+          enum:
+          - NO_HEARTBEAT
+          - HEARTBEAT_ERRORS
+          - NO_PACS002
+          - REJECT_RATE
+          - UNKNOWN_STATUS
+          - SLOW
+          - NO_ANSWER
+          - ERRORS
     IntegrationSettings:
       type: object
       description: References only (e.g. vault:pki/bank-ps-001); never secret values.
