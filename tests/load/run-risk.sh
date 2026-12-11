@@ -48,9 +48,9 @@ for _ in $(seq 1 120); do curl -fsS -o /dev/null http://127.0.0.1:9100/actuator/
 curl -fsS -o /dev/null http://127.0.0.1:9100/actuator/health/readiness || { tail -30 "$WORK/log/risk-engine.log"; exit 1; }
 
 # A short warm-up (JIT, connection pools, the model's metadata), then the measured run.
-k6 run -q -e RISK_ENGINE_URL=http://127.0.0.1:$RISK_PORT -e RATE=50 -e DURATION=20s -e P95_MS=1000 \
+k6 run -q --no-usage-report -e RISK_ENGINE_URL=http://127.0.0.1:$RISK_PORT -e RATE=50 -e DURATION=20s -e P95_MS=1000 \
   "$ROOT/tests/load/risk-engine.js" >/dev/null || true
-k6 run -e RISK_ENGINE_URL=http://127.0.0.1:$RISK_PORT -e RATE="${RATE:-1000}" -e DURATION="${DURATION:-2m}" \
+k6 run --no-usage-report -e RISK_ENGINE_URL=http://127.0.0.1:$RISK_PORT -e RATE="${RATE:-1000}" -e DURATION="${DURATION:-2m}" \
   ${K6_SUMMARY:+--summary-export "$K6_SUMMARY"} "$ROOT/tests/load/risk-engine.js"
 # The risk engine's own view: assessment latency percentiles and decisions per band.
 curl -fsS http://127.0.0.1:9100/actuator/prometheus | grep -E '^facepal_risk_(assessment|decisions)' | head -20 || true

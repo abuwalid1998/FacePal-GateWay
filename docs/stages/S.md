@@ -77,7 +77,22 @@ merchant's bank cannot decide), Critical is declined and the device blocked, and
 the bank's limit is declined. The e2e serves a fixed model built at test time, because the
 synthetic baseline's night feature moves a payment by up to 56 points (ADR-0024).
 
-Measured: see "Load test" below.
+Load test (`make load-risk`, k6 v1.8.3, one minute per rate). Everything ran on one 4-CPU,
+16 GB build machine: k6, the risk engine (one JVM), PostgreSQL, Redis and one model server
+process. scoreRisk latency as k6 saw it, no failed requests at any rate:
+
+| Rate (per second) | p50 | p95 | p99 | Dropped | Gate |
+|---|---|---|---|---|---|
+| 300 | 5.7 ms | 19.6 ms | 43.2 ms | 0 | p95 passes |
+| 450 | 9.1 ms | 176 ms | 335 ms | 79 | fails |
+| 600 (40 s) | 811 ms | 2.44 s | 3.28 s | 1,173 | fails |
+| 1,000 | 2.59 s | 6.07 s | 9.9 s | 21,622 | fails |
+
+At 300 per second the engine's own histogram read p50 4.6 ms, p95 9.8 ms and p99 14 ms. From
+about 450 per second the machine runs out of CPU: the engine takes about 1.8 cores and the
+Python model server one (a single process). So the stage gate (1,000 per second per cell, p95
+under 100 ms) is **not yet shown**. It is to be run in a cell, with the engine's replicas and
+at least two model server replicas (the chart's `minReplicas`), as listed in open items.
 
 Changes from the plan:
 
@@ -87,8 +102,9 @@ Changes from the plan:
 
 Open items:
 
-- The k6 gate (1,000 payments per second, p95 under 100 ms) has to be run in a cell; the
-  number below is from one build machine.
+- The k6 gate (1,000 payments per second, p95 under 100 ms) has to be run in a cell. On one
+  shared 4-CPU machine p95 stays under 100 ms up to 300 per second (table above). If one model
+  server replica is still the limit in a cell, run it with several workers.
 - The SDKs show generic text for `STEP_UP_REQUIRED`, `RISK_CRITICAL`, `LIMIT_EXCEEDED` and
   `DEVICE_BLOCKED`; starting the second look by themselves is the next SDK release.
 - The FPID vault's per-customer limits are not yet checked in the payment path.
