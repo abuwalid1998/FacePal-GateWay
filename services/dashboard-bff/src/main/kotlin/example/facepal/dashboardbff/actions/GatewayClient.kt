@@ -1,0 +1,94 @@
+package example.facepal.dashboardbff.actions
+
+import com.nimbusds.jose.util.JSONObjectUtils
+import example.facepal.dashboardbff.DashboardProperties
+import example.facepal.kit.TraceHolder
+import java.io.File
+import java.net.URI
+import java.net.URLEncoder
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Clock
+import java.time.Instant
+
+/** The gateway's answer: its status and, for a refusal, its problem code. Null status: no answer. */
+data class GatewayResult(val status: Int?, val code: String?) {
+    val succeeded get() = status != null && status in 200..299
+
+    /** Worth sending again with the same Idempotency-Key: no answer, a 5xx or 429. */
+    val retryable get() = status == null || status >= 500 || status == 429
+}
+
+interface GatewayClient {
+    fun send(call: GatewayCall, idempotencyKey: String, actor: String, checker: String?): GatewayResult
+}
+
+/**
+ * gateway-v1 over the edge with OAuth 2.0 client credentials (ADR-0012); mutual TLS is the
+ * proxy's job in the cluster. The token is kept until 30 seconds before it expires.
+ */
+class HttpGatewayClient(private val p: DashboardProperties.Gateway, private val clock: Clock) : GatewayClient {
+    private val http = HttpClient.newBuilder().connectTimeout(p.timeout).build()
+
+    @Volatile private var token: Pair<String, Instant>? = null
+
+    override fun send(call: GatewayCall, idempotencyKey: String, actor: String, checker: String?): GatewayResult {
+        val bearer = runCatching { bearer() }.getOrElse { return GatewayResult(null, "GATEWAY_TOKEN_UNAVAILABLE") }
+        val body = call.body?.let { HttpRequest.BodyPublishers.ofByteArray(it) } ?: HttpRequest.BodyPublishers.noBody()
+        val builder =
+            HttpRequest
+                .newBuilder(URI.create(p.url.trimEnd('/') + call.path))
+                .timeout(p.timeout)
+                .header("Authorization", "Bearer $bearer")
+                .header("Idempotency-Key", idempotencyKey)
+                .header("X-FacePal-Actor", actor)
+                .method(call.method, body)
+        if (call.body != null) builder.header("Content-Type", "application/json")
+        checker?.let { builder.header("X-FacePal-Checker", it) }
+        TraceHolder.get()?.let { builder.header("traceparent", it) }
+        val response =
+            try {
+                http.send(builder.build(), HttpResponse.BodyHandlers.ofString())
+            } catch (e: java.io.IOException) {
+                return GatewayResult(null, "GATEWAY_UNAVAILABLE")
+            }
+        if (response.statusCode() == 401) token = null
+        val code =
+            if (response.statusCode() in 200..299) {
+                null
+            } else {
+                runCatching { JSONObjectUtils.parse(response.body())["code"] as? String }.getOrNull()
+                    ?.takeIf { CODE.matches(it) } ?: "HTTP_${response.statusCode()}"
+            }
+        return GatewayResult(response.statusCode(), code)
+    }
+
+    private fun bearer(): String {
+        val now = clock.instant()
+        token?.let { (t, until) -> if (now.isBefore(until)) return t }
+        val form =
+            mapOf(
+                "grant_type" to "client_credentials",
+                "client_id" to p.clientId,
+                "client_secret" to File(p.clientSecretFile).readText().trim(),
+            ).entries.joinToString("&") { "${it.key}=${URLEncoder.encode(it.value, Charsets.UTF_8)}" }
+        val response =
+            http.send(
+                HttpRequest.newBuilder(URI.create(p.tokenUrl)).timeout(p.timeout)
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .POST(HttpRequest.BodyPublishers.ofString(form)).build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
+        check(response.statusCode() == 200) { "token endpoint answered ${response.statusCode()}" }
+        val json = JSONObjectUtils.parse(response.body())
+        val t = json["access_token"] as String
+        val lifetime = (json["expires_in"] as? Number)?.toLong() ?: 60L
+        token = t to now.plusSeconds((lifetime - 30).coerceAtLeast(1))
+        return t
+    }
+
+    companion object {
+        private val CODE = Regex("^[A-Z0-9_:.]{1,80}$")
+    }
+}

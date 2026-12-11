@@ -101,6 +101,34 @@ not the gateway.
   - `GET /api/audit/verify` recomputes the chain.
   Unmasked views are counted per user per day (BR-10).
 
+## Implementation notes (stage U part 1)
+Choices made while building `services/dashboard-bff`, recorded here as CLAUDE.md asks:
+- **Action ID from the Idempotency-Key.** The action ID is a hash of tenant, maker and the
+  maker's Idempotency-Key, so a repeated request finds the same action, never a second one.
+  Wrapping the gateway call in the generic idempotency table was rejected: a crash after the
+  gateway answered would roll back the action and a retry would send a new key.
+- **Stuck calls are sent again, not failed.** A gateway timeout, 5xx or 429 leaves the action
+  `EXECUTING`; a sweep sends it again with the same key and freshly signed headers, up to 10
+  times, then marks it `FAILED`. The approval itself is never repeated.
+- **The policy names the role.** Act and approve decisions return `role`, the user's role that
+  grants them (the first in sorted order); the signed header carries that one role.
+- **Callback page, not a redirect.** `/auth/callback` answers with a page that moves to `/`:
+  after the identity provider's cross-site redirect, browsers would not send the new
+  SameSite=Strict cookie on a 302's next request. The sign-in cookie itself is SameSite=Lax.
+- **CSRF token as well.** Writes carry `X-CSRF-Token` from `GET /api/me`, in addition to
+  SameSite=Strict, for browsers or proxies that do not honour SameSite.
+- **The elevated flag** for the write-off checker is a realm user attribute,
+  `dashboard_elevated`, mapped into the ID token; the policy reads it as `input.user.elevated`.
+- **One session per user is enforced twice:** Keycloak's `user-session-limits` and the BFF's
+  own session table, which ends the older session at sign-in.
+- **Bulk approval** refuses a batch that mixes action types (BULK_MIXED_TYPES).
+- **The audit chain head.** `audit_head` keeps each tenant's last position and hash, locked
+  while appending; verification compares it with the last entry, so a deleted tail shows.
+  The grant-level refusal (no UPDATE or DELETE for the BFF's database role) comes with the
+  Vault database role in part 4.
+- `change_user_roles` is decided by the policy but not run yet: it changes Keycloak, not the
+  gateway, and comes with the Administration module.
+
 ## Consequences
 - The gateway trusts no header it cannot verify. A compromised BFF can still act as its own
   bank's users, but not as another bank's, and money still needs two different signed users.

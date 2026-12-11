@@ -204,14 +204,14 @@ flowchart LR
 | E | Environment as code | 🟢 | R | FaceReader | 🟢 |
 | F | Security foundations | 🟢 | S | Risk engine and ML | 🟢 |
 | G | Edge and gateway | 🟢 | T | Card tokens | 🟢 |
-| H | Service template | 🟢 | U | Bank dashboard | ⚪ |
+| H | Service template | 🟢 | U | Bank dashboard | 🟡 |
 | I | Simulators | 🟢 | V | Reconciliation | ⚪ |
 | J | Trust engine | 🟢 | W | Hardening | ⚪ |
 | K | FPID vault | 🟢 | X | Approvals | ⚪ |
 | L | Transaction engine | 🟢 | Y | Production | ⚪ |
 | M | Merchant API | 🟢 | Z | Pilot and scale | ⚪ |
 
-🟢 built, awaiting human review · ⚪ not started.
+🟢 built, awaiting human review · 🟡 in progress · ⚪ not started.
 "Built" means the code and tests are in; each stage's sign-off belongs to the named human
 reviewers. The live tracker is [docs/stages/README.md](docs/stages/README.md).
 

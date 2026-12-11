@@ -1,0 +1,622 @@
+{
+  "realm": "bank-sbka",
+  "displayName": "Sandbox Bank A dashboard",
+  "enabled": true,
+  "sslRequired": "all",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "loginWithEmailAllowed": false,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "permanentLockout": false,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 900,
+  "ssoSessionMaxLifespan": 28800,
+  "offlineSessionIdleTimeout": 0,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA256",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "passwordPolicy": "length(14) and notUsername and passwordHistory(12)",
+  "browserFlow": "bank-sign-in",
+  "attributes": {
+    "facepal.tenant": "sbka"
+  },
+  "identityProviders": [
+    {
+      "alias": "bank-idp",
+      "displayName": "Sandbox Bank A sign-on",
+      "providerId": "oidc",
+      "enabled": true,
+      "trustEmail": false,
+      "storeToken": false,
+      "linkOnly": false,
+      "firstBrokerLoginFlowAlias": "first broker login",
+      "postBrokerLoginFlowAlias": "bank-second-factor",
+      "config": {
+        "issuer": "https://idp.sbka.sandbox.bank.example",
+        "authorizationUrl": "https://idp.sbka.sandbox.bank.example/authorize",
+        "tokenUrl": "https://idp.sbka.sandbox.bank.example/token",
+        "jwksUrl": "https://idp.sbka.sandbox.bank.example/jwks",
+        "validateSignature": "true",
+        "useJwksUrl": "true",
+        "clientId": "facepal-dashboard",
+        "clientSecret": "${vault.bank-idp-client-secret}",
+        "clientAuthMethod": "client_secret_post",
+        "pkceEnabled": "true",
+        "pkceMethod": "S256",
+        "syncMode": "FORCE",
+        "defaultScope": "openid profile"
+      }
+    }
+  ],
+  "identityProviderMappers": [
+    {
+      "name": "bank group facepal-adm to ADM",
+      "identityProviderAlias": "bank-idp",
+      "identityProviderMapper": "oidc-advanced-role-idp-mapper",
+      "config": {
+        "syncMode": "FORCE",
+        "claims": "[{\"key\": \"groups\", \"value\": \"facepal-adm\"}]",
+        "role": "ADM",
+        "are.claim.values.regex": "false"
+      }
+    },
+    {
+      "name": "bank group facepal-vwr to VWR",
+      "identityProviderAlias": "bank-idp",
+      "identityProviderMapper": "oidc-advanced-role-idp-mapper",
+      "config": {
+        "syncMode": "FORCE",
+        "claims": "[{\"key\": \"groups\", \"value\": \"facepal-vwr\"}]",
+        "role": "VWR",
+        "are.claim.values.regex": "false"
+      }
+    },
+    {
+      "name": "bank group facepal-ops to OPS",
+      "identityProviderAlias": "bank-idp",
+      "identityProviderMapper": "oidc-advanced-role-idp-mapper",
+      "config": {
+        "syncMode": "FORCE",
+        "claims": "[{\"key\": \"groups\", \"value\": \"facepal-ops\"}]",
+        "role": "OPS",
+        "are.claim.values.regex": "false"
+      }
+    },
+    {
+      "name": "bank group facepal-sup to SUP",
+      "identityProviderAlias": "bank-idp",
+      "identityProviderMapper": "oidc-advanced-role-idp-mapper",
+      "config": {
+        "syncMode": "FORCE",
+        "claims": "[{\"key\": \"groups\", \"value\": \"facepal-sup\"}]",
+        "role": "SUP",
+        "are.claim.values.regex": "false"
+      }
+    },
+    {
+      "name": "bank group facepal-fra to FRA",
+      "identityProviderAlias": "bank-idp",
+      "identityProviderMapper": "oidc-advanced-role-idp-mapper",
+      "config": {
+        "syncMode": "FORCE",
+        "claims": "[{\"key\": \"groups\", \"value\": \"facepal-fra\"}]",
+        "role": "FRA",
+        "are.claim.values.regex": "false"
+      }
+    },
+    {
+      "name": "bank group facepal-frm to FRM",
+      "identityProviderAlias": "bank-idp",
+      "identityProviderMapper": "oidc-advanced-role-idp-mapper",
+      "config": {
+        "syncMode": "FORCE",
+        "claims": "[{\"key\": \"groups\", \"value\": \"facepal-frm\"}]",
+        "role": "FRM",
+        "are.claim.values.regex": "false"
+      }
+    },
+    {
+      "name": "bank group facepal-cmp to CMP",
+      "identityProviderAlias": "bank-idp",
+      "identityProviderMapper": "oidc-advanced-role-idp-mapper",
+      "config": {
+        "syncMode": "FORCE",
+        "claims": "[{\"key\": \"groups\", \"value\": \"facepal-cmp\"}]",
+        "role": "CMP",
+        "are.claim.values.regex": "false"
+      }
+    },
+    {
+      "name": "bank group facepal-csa to CSA",
+      "identityProviderAlias": "bank-idp",
+      "identityProviderMapper": "oidc-advanced-role-idp-mapper",
+      "config": {
+        "syncMode": "FORCE",
+        "claims": "[{\"key\": \"groups\", \"value\": \"facepal-csa\"}]",
+        "role": "CSA",
+        "are.claim.values.regex": "false"
+      }
+    },
+    {
+      "name": "bank group facepal-eng to ENG",
+      "identityProviderAlias": "bank-idp",
+      "identityProviderMapper": "oidc-advanced-role-idp-mapper",
+      "config": {
+        "syncMode": "FORCE",
+        "claims": "[{\"key\": \"groups\", \"value\": \"facepal-eng\"}]",
+        "role": "ENG",
+        "are.claim.values.regex": "false"
+      }
+    },
+    {
+      "name": "bank group facepal-aud to AUD",
+      "identityProviderAlias": "bank-idp",
+      "identityProviderMapper": "oidc-advanced-role-idp-mapper",
+      "config": {
+        "syncMode": "FORCE",
+        "claims": "[{\"key\": \"groups\", \"value\": \"facepal-aud\"}]",
+        "role": "AUD",
+        "are.claim.values.regex": "false"
+      }
+    },
+    {
+      "name": "bank group facepal-exe to EXE",
+      "identityProviderAlias": "bank-idp",
+      "identityProviderMapper": "oidc-advanced-role-idp-mapper",
+      "config": {
+        "syncMode": "FORCE",
+        "claims": "[{\"key\": \"groups\", \"value\": \"facepal-exe\"}]",
+        "role": "EXE",
+        "are.claim.values.regex": "false"
+      }
+    }
+  ],
+  "authenticationFlows": [
+    {
+      "alias": "bank-sign-in",
+      "description": "Bank users come through the bank's identity provider; the sandbox's synthetic users sign in here with a password and a one-time code. One session per user (AD-04).",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "autheticatorFlow": false
+        },
+        {
+          "authenticator": "identity-provider-redirector",
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "authenticatorConfig": "to-bank-idp",
+          "autheticatorFlow": false
+        },
+        {
+          "flowAlias": "sandbox-password-and-otp",
+          "requirement": "ALTERNATIVE",
+          "priority": 30,
+          "autheticatorFlow": true
+        }
+      ]
+    },
+    {
+      "alias": "sandbox-password-and-otp",
+      "description": "Password, then a TOTP code: always both.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-password-form",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "authenticatorConfig": "amr-pwd",
+          "autheticatorFlow": false
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "authenticatorConfig": "amr-otp",
+          "autheticatorFlow": false
+        },
+        {
+          "authenticator": "user-session-limits",
+          "requirement": "REQUIRED",
+          "priority": 30,
+          "authenticatorConfig": "one-session",
+          "autheticatorFlow": false
+        }
+      ]
+    },
+    {
+      "alias": "bank-second-factor",
+      "description": "After the bank's sign-on: a one-time code here too, so amr always shows a second factor.",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-otp-form",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "authenticatorConfig": "amr-otp-broker",
+          "autheticatorFlow": false
+        },
+        {
+          "authenticator": "user-session-limits",
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "authenticatorConfig": "one-session-broker",
+          "autheticatorFlow": false
+        }
+      ]
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "to-bank-idp",
+      "config": {
+        "defaultProvider": "bank-idp"
+      }
+    },
+    {
+      "alias": "amr-pwd",
+      "config": {
+        "default.reference.value": "pwd",
+        "default.reference.maxAge": "28800"
+      }
+    },
+    {
+      "alias": "amr-otp",
+      "config": {
+        "default.reference.value": "otp",
+        "default.reference.maxAge": "28800"
+      }
+    },
+    {
+      "alias": "amr-otp-broker",
+      "config": {
+        "default.reference.value": "otp",
+        "default.reference.maxAge": "28800"
+      }
+    },
+    {
+      "alias": "one-session",
+      "config": {
+        "realmLimit": "0",
+        "userRealmLimit": "1",
+        "userClientLimit": "0",
+        "behavior": "Terminate oldest session"
+      }
+    },
+    {
+      "alias": "one-session-broker",
+      "config": {
+        "realmLimit": "0",
+        "userRealmLimit": "1",
+        "userClientLimit": "0",
+        "behavior": "Terminate oldest session"
+      }
+    }
+  ],
+  "requiredActions": [
+    {
+      "alias": "CONFIGURE_TOTP",
+      "name": "Configure OTP",
+      "providerId": "CONFIGURE_TOTP",
+      "enabled": true,
+      "defaultAction": true,
+      "priority": 10
+    },
+    {
+      "alias": "UPDATE_PASSWORD",
+      "name": "Update Password",
+      "providerId": "UPDATE_PASSWORD",
+      "enabled": true,
+      "defaultAction": false,
+      "priority": 20
+    }
+  ],
+  "roles": {
+    "realm": [
+      {
+        "name": "ADM",
+        "description": "Bank administrator: users, roles, sign-on settings; no payment actions"
+      },
+      {
+        "name": "VWR",
+        "description": "Operations viewer: statistics and payments, read only, masked"
+      },
+      {
+        "name": "OPS",
+        "description": "Payments operations officer: fix failed payments, inquiries, recalls and refunds (maker)"
+      },
+      {
+        "name": "SUP",
+        "description": "Payments operations supervisor: approves recalls, refunds and manual retries (checker)"
+      },
+      {
+        "name": "FRA",
+        "description": "Fraud analyst: fraud alerts, face fraud, cases, temporary blocks"
+      },
+      {
+        "name": "FRM",
+        "description": "Fraud manager: confirm fraud, close cases, unblock, approve SDK changes"
+      },
+      {
+        "name": "CMP",
+        "description": "Compliance and AML officer: AML alerts, STR drafts, regulatory reports"
+      },
+      {
+        "name": "CSA",
+        "description": "Customer support agent: find a customer's payment and explain its status (masked)"
+      },
+      {
+        "name": "ENG",
+        "description": "Integration engineer: PMA, SDK and gateway settings and health; no customer data"
+      },
+      {
+        "name": "AUD",
+        "description": "Auditor: read everything including the audit log; no actions"
+      },
+      {
+        "name": "EXE",
+        "description": "Executive: statistics and reports, aggregated only"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "dashboard-bff",
+      "name": "FacePal bank dashboard",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "redirectUris": [
+        "https://dashboard.sbka.sandbox.facepal.example/auth/callback"
+      ],
+      "webOrigins": [
+        "https://dashboard.sbka.sandbox.facepal.example"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://dashboard.sbka.sandbox.facepal.example/",
+        "client_session_idle_timeout": "900",
+        "client_session_max_lifespan": "28800",
+        "id.token.signed.response.alg": "RS256"
+      },
+      "fullScopeAllowed": false,
+      "protocolMappers": [
+        {
+          "name": "amr",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-amr-mapper",
+          "config": {
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "introspection.token.claim": "false"
+          }
+        },
+        {
+          "name": "dashboard roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "realm_access.roles",
+            "multivalued": "true",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "elevated",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "dashboard_elevated",
+            "claim.name": "dashboard_elevated",
+            "jsonType.label": "boolean",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "sandbox-adm",
+      "enabled": true,
+      "firstName": "Sandbox",
+      "lastName": "ADM",
+      "realmRoles": [
+        "ADM"
+      ],
+      "requiredActions": [
+        "UPDATE_PASSWORD",
+        "CONFIGURE_TOTP"
+      ]
+    },
+    {
+      "username": "sandbox-vwr",
+      "enabled": true,
+      "firstName": "Sandbox",
+      "lastName": "VWR",
+      "realmRoles": [
+        "VWR"
+      ],
+      "requiredActions": [
+        "UPDATE_PASSWORD",
+        "CONFIGURE_TOTP"
+      ]
+    },
+    {
+      "username": "sandbox-ops",
+      "enabled": true,
+      "firstName": "Sandbox",
+      "lastName": "OPS",
+      "realmRoles": [
+        "OPS"
+      ],
+      "requiredActions": [
+        "UPDATE_PASSWORD",
+        "CONFIGURE_TOTP"
+      ]
+    },
+    {
+      "username": "sandbox-sup",
+      "enabled": true,
+      "firstName": "Sandbox",
+      "lastName": "SUP",
+      "realmRoles": [
+        "SUP"
+      ],
+      "requiredActions": [
+        "UPDATE_PASSWORD",
+        "CONFIGURE_TOTP"
+      ],
+      "attributes": {
+        "dashboard_elevated": [
+          "true"
+        ]
+      }
+    },
+    {
+      "username": "sandbox-fra",
+      "enabled": true,
+      "firstName": "Sandbox",
+      "lastName": "FRA",
+      "realmRoles": [
+        "FRA"
+      ],
+      "requiredActions": [
+        "UPDATE_PASSWORD",
+        "CONFIGURE_TOTP"
+      ]
+    },
+    {
+      "username": "sandbox-frm",
+      "enabled": true,
+      "firstName": "Sandbox",
+      "lastName": "FRM",
+      "realmRoles": [
+        "FRM"
+      ],
+      "requiredActions": [
+        "UPDATE_PASSWORD",
+        "CONFIGURE_TOTP"
+      ]
+    },
+    {
+      "username": "sandbox-cmp",
+      "enabled": true,
+      "firstName": "Sandbox",
+      "lastName": "CMP",
+      "realmRoles": [
+        "CMP"
+      ],
+      "requiredActions": [
+        "UPDATE_PASSWORD",
+        "CONFIGURE_TOTP"
+      ]
+    },
+    {
+      "username": "sandbox-csa",
+      "enabled": true,
+      "firstName": "Sandbox",
+      "lastName": "CSA",
+      "realmRoles": [
+        "CSA"
+      ],
+      "requiredActions": [
+        "UPDATE_PASSWORD",
+        "CONFIGURE_TOTP"
+      ]
+    },
+    {
+      "username": "sandbox-eng",
+      "enabled": true,
+      "firstName": "Sandbox",
+      "lastName": "ENG",
+      "realmRoles": [
+        "ENG"
+      ],
+      "requiredActions": [
+        "UPDATE_PASSWORD",
+        "CONFIGURE_TOTP"
+      ]
+    },
+    {
+      "username": "sandbox-aud",
+      "enabled": true,
+      "firstName": "Sandbox",
+      "lastName": "AUD",
+      "realmRoles": [
+        "AUD"
+      ],
+      "requiredActions": [
+        "UPDATE_PASSWORD",
+        "CONFIGURE_TOTP"
+      ]
+    },
+    {
+      "username": "sandbox-exe",
+      "enabled": true,
+      "firstName": "Sandbox",
+      "lastName": "EXE",
+      "realmRoles": [
+        "EXE"
+      ],
+      "requiredActions": [
+        "UPDATE_PASSWORD",
+        "CONFIGURE_TOTP"
+      ]
+    },
+    {
+      "username": "sandbox-sup-2",
+      "enabled": true,
+      "firstName": "Sandbox",
+      "lastName": "SUP two",
+      "realmRoles": [
+        "SUP"
+      ],
+      "requiredActions": [
+        "UPDATE_PASSWORD",
+        "CONFIGURE_TOTP"
+      ]
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "dashboard-bff",
+      "roles": [
+        "ADM",
+        "VWR",
+        "OPS",
+        "SUP",
+        "FRA",
+        "FRM",
+        "CMP",
+        "CSA",
+        "ENG",
+        "AUD",
+        "EXE"
+      ]
+    }
+  ]
+}

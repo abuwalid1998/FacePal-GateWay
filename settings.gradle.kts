@@ -44,3 +44,6 @@ project(":services:merchant-api").projectDir = file("services/merchant-api")
 
 include(":services:risk-engine")
 project(":services:risk-engine").projectDir = file("services/risk-engine")
+
+include(":services:dashboard-bff")
+project(":services:dashboard-bff").projectDir = file("services/dashboard-bff")

@@ -57,14 +57,21 @@ jobs:
           curl -fsSLO https://releases.hashicorp.com/vault/$V/$F
           curl -fsSL https://releases.hashicorp.com/vault/$V/vault_${V}_SHA256SUMS | grep " $F$" | sha256sum -c -
           unzip -q $F vault && sudo mv vault /usr/local/bin/ && rm $F
+      - name: OPA (the dashboard BFF's policy sidecar, ADR-0026)
+        run: |
+          V=v1.4.2; F=opa_linux_amd64_static
+          curl -fsSLo opa https://github.com/open-policy-agent/opa/releases/download/$V/$F
+          echo "2c0ccdbbe0b8e2a5d12d9c42d92f1f34f494ffb32d1f3c4ddc36101be637d66f  opa" | sha256sum -c -
+          chmod +x opa && sudo mv opa /usr/local/bin/
       - run: make lint-kotlin
-      - name: Kotlin tests (real PostgreSQL, SoftHSM, Redis and Vault; never skipped in CI)
+      - name: Kotlin tests (real PostgreSQL, SoftHSM, Redis, Vault and OPA; never skipped in CI)
         run: make test-kotlin
         env:
           FACEPAL_REQUIRE_POSTGRES: '1'
           FACEPAL_REQUIRE_SOFTHSM: '1'
           FACEPAL_REQUIRE_REDIS: '1'
           FACEPAL_REQUIRE_VAULT: '1'
+          FACEPAL_REQUIRE_OPA: '1'
       - name: Fuzz the approval parsers and the trust engine briefly (Jazzer)
         run: |
           for t in challengeParser jwsParser verifier; do

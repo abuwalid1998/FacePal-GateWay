@@ -39,6 +39,11 @@
 /libs/go/dlp/                             @facepal/security @facepal/pci-assessor
 /tests/dlp/                               @facepal/security @facepal/pci-assessor
 
+# Bank dashboard (ADR-0026): who may do what, and the signed acting user
+/services/dashboard-bff/policy/                                            @facepal/security @facepal/solution-architect
+/services/dashboard-bff/src/main/kotlin/example/facepal/dashboardbff/signing/  @facepal/security
+/services/dashboard-bff/src/main/kotlin/example/facepal/dashboardbff/auth/     @facepal/security
+
 # Infrastructure and policies: platform lead plus a second engineer
 /infra/                                   @facepal/platform
 /platform/security/                       @facepal/platform @facepal/security

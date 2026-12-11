@@ -1,6 +1,6 @@
 # Stage U: Bank dashboard
 
-Status: Not started
+Status: In progress (part 1 of 4: ADR-0026, policy, Keycloak realm, BFF core)
 
 Goal: The console from the Bank Dashboard BRD, ready for bank staff
 

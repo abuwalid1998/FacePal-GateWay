@@ -5,3 +5,6 @@ configMapGenerator:
   - name: keycloak-realm-facepal-staff
     files: [realm-facepal-staff.json]
     options: { disableNameSuffixHash: true }
+  - name: keycloak-realm-bank-sbka
+    files: [realm-bank-sbka.json]
+    options: { disableNameSuffixHash: true }

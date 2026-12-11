@@ -1,0 +1,69 @@
+spring:
+  application:
+    name: dashboard-bff
+  threads:
+    virtual:
+      enabled: true
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: non_null
+  # Database credentials come from Vault (dynamic, short-lived), rendered by the Vault agent to
+  # /vault/secrets/db. Locally they come from DB_* variables.
+  config:
+    import: optional:file:/vault/secrets/db[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/dashboard_bff}
+    username: ${db.username:${DB_USERNAME:yugabyte}}
+    password: ${db.password:${DB_PASSWORD:}}
+    hikari:
+      maximum-pool-size: 10
+  flyway:
+    enabled: true
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+      transport: grpc
+  observations:
+    key-values:
+      facepal.cell: ${FACEPAL_CELL:local}
+
+# One BFF per bank (ADR-0026). Secrets are files from the Vault agent; see deploy/values.yaml.
+dashboard-bff:
+  tenant: ${DASHBOARD_TENANT:}
+  public-url: ${DASHBOARD_PUBLIC_URL:http://localhost:8080}
+  session:
+    secure-cookies: ${DASHBOARD_SECURE_COOKIES:true}
+  oidc:
+    issuer: ${OIDC_ISSUER:}
+    authorization-endpoint: ${OIDC_ISSUER:}/protocol/openid-connect/auth
+    token-endpoint: ${OIDC_ISSUER:}/protocol/openid-connect/token
+    jwks-uri: ${OIDC_ISSUER:}/protocol/openid-connect/certs
+    end-session-endpoint: ${OIDC_ISSUER:}/protocol/openid-connect/logout
+    client-secret-file: ${OIDC_CLIENT_SECRET_FILE:/vault/secrets/oidc-client-secret}
+  opa:
+    url: ${OPA_URL:http://127.0.0.1:8181}
+  transit:
+    address: ${VAULT_ADDR:http://vault.vault:8200}
+    token-file: ${VAULT_TOKEN_FILE:/vault/secrets/token}
+  gateway:
+    url: ${GATEWAY_URL:https://gateway.facepal.example/v1}
+    token-url: ${GATEWAY_TOKEN_URL:}
+    client-id: ${GATEWAY_CLIENT_ID:}
+    client-secret-file: ${GATEWAY_CLIENT_SECRET_FILE:/vault/secrets/gateway-client-secret}

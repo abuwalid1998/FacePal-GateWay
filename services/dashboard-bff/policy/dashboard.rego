@@ -86,19 +86,21 @@ unmasked_ok(perm) if {
 
 # --- act (maker) ---------------------------------------------------------------------------
 
-may_make(rule) if {
-	some role in input.user.roles
+may_make_as(role, rule) if {
 	base_of(role) in rule.makers
 	level(role, rule.permission) in {"A", "P"}
 }
 
 # Standard roles named in the maker list act even where the matrix spells the permission
 # differently (for example resending a webhook under payment.inquiry).
-may_make(rule) if {
-	some role in input.user.roles
+may_make_as(role, rule) if {
 	standard(role)
 	role in rule.makers
 }
+
+# The user's roles that may make the action; the first one, in sorted order, is the role the
+# signed X-FacePal-Actor header names.
+making_roles(rule) := sort([role | some role in input.user.roles; may_make_as(role, rule)])
 
 own_roles if {
 	input.request.action == "change_user_roles"
@@ -111,10 +113,11 @@ decision := {
 	"checkers": rule.checkers,
 	"expires_minutes": rule.expires_minutes,
 	"moves_money": rule.moves_money,
+	"role": making_roles(rule)[0],
 } if {
 	input.request.kind == "act"
 	rule := d.actions[input.request.action]
-	may_make(rule)
+	count(making_roles(rule)) > 0
 	not own_roles
 }
 
@@ -131,29 +134,29 @@ decision := {"allow": false, "reason": "OWN_ROLES"} if {
 
 # --- approve (checker) ---------------------------------------------------------------------
 
-may_check(rule) if {
-	some role in input.user.roles
-	base_of(role) in rule.checkers
+may_check_as(role, rule) if {
 	standard(role)
+	role in rule.checkers
 }
 
-may_check(rule) if {
-	some role in input.user.roles
+may_check_as(role, rule) if {
 	not standard(role)
 	base_of(role) in rule.checkers
 	level(role, rule.permission) in {"A", "P"}
 }
 
+checking_roles(rule) := sort([role | some role in input.user.roles; may_check_as(role, rule)])
+
 elevated_ok(rule) if not rule.checker_elevated
 
 elevated_ok(_) if input.user.elevated == true
 
-decision := {"allow": true} if {
+decision := {"allow": true, "role": checking_roles(rule)[0]} if {
 	input.request.kind == "approve"
 	rule := d.actions[input.request.action]
 	count(rule.checkers) > 0
 	input.request.maker != input.user.id
-	may_check(rule)
+	count(checking_roles(rule)) > 0
 	elevated_ok(rule)
 	not own_roles
 }

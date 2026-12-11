@@ -104,6 +104,18 @@ test_br_09_maker_cannot_approve_own_action if {
 	approve("u_2077", ["SUP"], "request_recall", "u_1042").allow
 }
 
+# The signed headers name one role: the one that grants the act or the approval.
+test_decisions_name_the_granting_role if {
+	act("u", ["CSA", "OPS"], "request_recall").role == "OPS"
+	approve("c", ["AUD", "SUP"], "request_recall", "m").role == "SUP"
+	r := dashboard.decision with input as {
+		"user": user("n", ["OPS-NIGHT"]),
+		"custom_roles": {"OPS-NIGHT": {"base": "OPS", "grants": {"payment.inquiry": "A"}}},
+		"request": {"kind": "act", "action": "send_inquiry"},
+	}
+	r.role == "OPS-NIGHT"
+}
+
 # Every money-moving action needs a second person (stage U "Done when").
 test_every_money_moving_action_needs_a_checker if {
 	moving := [name | some name, rule in data.facepal.dashboard_tables.actions; rule.moves_money]
