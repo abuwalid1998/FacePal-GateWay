@@ -9,6 +9,7 @@ Synthetic partners for tests, `make dev` and the sandbox. No real bank, account 
 | iDplus | `sim/idplus` | 8093 | digital identity checks at enrolment |
 | Push | `sim/push` | 8089 (FCM, admin), 8443 (APNs, TLS) | Firebase Cloud Messaging and Apple Push, for the notification service (stage N) |
 | Cards | `sim/cards` | 8095 | the card world for stage T (ADR-0025): issuer push provisioning, Visa Token Service and Mastercard MDES (token requestor APIs), the card network and its issuers, and an acquirer running `contracts/pci/card-acquiring-v1.yaml` |
+| Sign-in | `sim/signin` | 8105 | Keycloak for the bank dashboard (stage U, ADR-0033): a bank realm's code flow with PKCE (roles, `amr`), client-credentials tokens for gateway-v1 (`facepal-clients`), the JWKS. Users through `POST /admin/users`, chosen with `login_hint` |
 
 ## Choosing a failure
 

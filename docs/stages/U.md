@@ -1,6 +1,6 @@
 # Stage U: Bank dashboard
 
-Status: In progress (parts 1 to 3 of 4: ADR-0026, policy, Keycloak realm, BFF core; gateway-api; dashboard reads (ADR-0027) and web/dashboard with Overview, the live monitor over SSE, Transactions and the journey replay. Part 4 under way: exceptions in the transaction engine (ADR-0028); the Exceptions page with service-level countdowns, the allowed fixes and the approvals inbox, and the Overview's needs-attention panel; integration status (ADR-0029) with the Integrations page and the health strip; reports (ADR-0030): RP-01, 03, 04, 05, 30, 31 and 32 run on demand, watermarked, hashed and kept, with the Reports page and a print view; ADR-0031: role changes through Keycloak groups after a second administrator approves, a runtime database role that cannot change the audit log, audit forwarding to the bank's SIEM over syslog/TLS, and one signing key per bank with the actor-keys tool; ADR-0032: the BFF serves the pages with a strict CSP and security headers shared with the browser tests, migrations in a PreSync job, the OPA sidecar image, and one release per bank in its own namespace through the `dashboards` ApplicationSet and the edge's `dashboards` listener)
+Status: In progress. Parts 1 to 4 are built and await review; the six modules still to build are listed under part 5 below.
 
 Goal: The console from the Bank Dashboard BRD, ready for bank staff
 
@@ -10,12 +10,12 @@ Build: React front end and Kotlin backend-for-frontend; Keycloak sign-in; eleven
 
 Tasks:
 
-- [ ] U.1 dashboard-bff with OPA roles and maker-checker
-- [ ] U.2 Keycloak sign-in, eleven roles
-- [ ] U.3 Modules in BRD order, one requirement ID per test
-- [ ] U.4 Live monitor with the journey animation over SSE
-- [ ] U.5 Exceptions EX-01 to EX-10 with allowed fixes
-- [ ] U.6 Accessibility checks
+- [x] U.1 dashboard-bff with OPA roles and maker-checker
+- [x] U.2 Keycloak sign-in, eleven roles
+- [ ] U.3 Modules in BRD order, one requirement ID per test (6 of 12 modules)
+- [x] U.4 Live monitor with the journey animation over SSE
+- [ ] U.5 Exceptions EX-01 to EX-10 with allowed fixes (EX-01, 02, 03 and 10 are raised)
+- [x] U.6 Accessibility checks
 
 Agent prompt:
 
@@ -25,12 +25,64 @@ Read docs/design/dashboard-brd.md and contracts/openapi/gateway-v1.yaml. Build w
 
 Done when:
 
-- [ ] The BRD's acceptance tests pass
-- [ ] an action that moves money cannot complete without a second approver
-- [ ] accessibility checks pass
+- [ ] The BRD's acceptance tests pass (for the modules built so far)
+- [x] an action that moves money cannot complete without a second approver
+- [x] accessibility checks pass
 
 Human review: Product owner, a pilot bank's operations and fraud teams
 
 What was built and what changed from the plan:
 
-_Filled in when the stage is done._
+Built in four parts. The decisions are ADR-0026 to ADR-0033.
+
+- Part 1 (ADR-0026): the BFF core:
+  - OpenID Connect sign-in with PKCE against the bank's Keycloak realm, with a second factor
+    required (`amr`);
+  - sessions that follow AD-04, a `__Host-` cookie and CSRF tokens;
+  - the eleven roles and the BRD matrix as an OPA policy that fails closed;
+  - maker-checker with eight action states;
+  - actor and checker headers signed with ES256 through Vault Transit;
+  - a hash-chained audit log that cannot be changed.
+- Part 2: `services/gateway-api`, gateway-v1 inside each cell. Only the bank's dashboard client
+  may call it. It verifies the signed headers against the bank's keys and the makers and
+  checkers of each operation, keeps a replay store, and forwards each call to its owner.
+- Part 3 (ADR-0027): reads through gateway-v1 and `web/dashboard`, a React console in English
+  and Arabic: Overview, the live monitor over SSE with the journey animation, Transactions and
+  the journey replay.
+- Part 4:
+  - exceptions in the engine with the Exceptions page and the approvals inbox (ADR-0028);
+  - integration status (ADR-0029);
+  - reports RP-01, 03, 04, 05, 30, 31 and 32, watermarked, hashed and kept (ADR-0030);
+  - role changes through Keycloak groups, a database role that cannot change the audit log,
+    SIEM forwarding and one signing key per bank (ADR-0031);
+  - the pages served by the BFF with a strict CSP, migrations in a PreSync job, and one release
+    per bank (ADR-0032);
+  - the dashboard end to end (ADR-0033).
+- End to end (`tests/e2e/dashboard_test.go`, ADR-0033), against every service:
+  - Sandbox Bank B's staff sign in through `sim/signin`; without a second factor the sign-in is
+    refused;
+  - an operator finds a payment that was just credited, through the edge with an OAuth token,
+    the cell router, gateway-api and the engine, with no customer identifier reaching the
+    browser; a viewer reads it too but may not start an action;
+  - one person proposes a refund and another approves it. gateway-api verifies both headers,
+    signed with the bank's own Vault key, whose public half `actor-keys` wrote into the tenant
+    file;
+  - the audit chain verifies, and a page arrives with the security headers.
+
+Changed from the plan:
+
+- Refunds and recalls through the dashboard reach gateway-api and are verified there. No cell
+  service takes them yet, so they end FAILED with OPERATION_NOT_AVAILABLE. A 501 is now final
+  instead of being sent again (ADR-0033).
+- Reports: 7 of the 32 run. The rest are listed in the catalogue but not served yet.
+- Exceptions: the engine raises EX-01, EX-02, EX-03 and EX-10. EX-04 to EX-09 need stage V
+  (reconciliation) and the connector's reports.
+
+Part 5, still to build:
+
+- Modules: Face recognition checks (scores only), Fraud centre, Customers, Merchants,
+  Administration (users and where each role comes from, settings IN-04, maintenance windows
+  IN-08) and Notifications (including email alerts).
+- The cell services that will take dashboard refunds, recalls, inquiries and repairs.
+- The remaining reports.
+- The BRD acceptance run with a pilot bank's operations and fraud teams.

@@ -16,7 +16,8 @@ through the edge as an OAuth client. Roles and maker-checker are decided here, n
 - `actions/`: maker-checker. `Catalog` maps each action to its gateway-v1 operation and checks
   parameters; `Actions` keeps PENDING / EXECUTING / DONE / FAILED / REJECTED / RETURNED /
   CANCELLED / EXPIRED. The action ID comes from the maker's Idempotency-Key and is the
-  Idempotency-Key sent to the gateway; a stuck EXECUTING action is sent again with the same key.
+  Idempotency-Key sent to the gateway; a stuck EXECUTING action is sent again with the same key
+  (no answer, 429 or a 5xx; a 501 OPERATION_NOT_AVAILABLE fails it at once, ADR-0033).
 - `signing/`: `X-FacePal-Actor` and `X-FacePal-Checker`, ES256 through the bank's own Vault
   Transit key `dashboard-bff-<tenant>` (ecdsa-p256, not exportable), 60 seconds, unique `jti`;
   the checker header binds the action ID and the SHA-256 of the exact body. The public halves
@@ -73,7 +74,8 @@ an allow-list (`reads/Events.kt`); it needs `journey.view`, and the browser reco
 
 Commands: `./gradlew :services:dashboard-bff:test` (needs PostgreSQL binaries, `vault` and
 `opa` on PATH or VAULT_BIN / OPA_BIN; CI sets FACEPAL_REQUIRE_OPA=1),
-`./scripts/policies.sh test` for the Rego alone.
+`./scripts/policies.sh test` for the Rego alone. `make e2e` runs Sandbox Bank B's BFF against
+every service, signed in through `sim/signin` (`tests/e2e/dashboard_test.go`, ADR-0033).
 
 Rules:
 - Change `policy/data.json` only from the BRD, and change `dashboard_test.rego`'s copy of the

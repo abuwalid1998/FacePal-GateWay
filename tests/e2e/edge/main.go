@@ -2,11 +2,14 @@
 // listener in front of the real cell router, and the cell's service routing behind it. Local
 // only; production uses platform/edge.
 //
-//	front  TLS on FRONT_ADDR; verifies client certificates against CA_FILE and passes the subject
-//	       to the cell router as Envoy does (X-Forwarded-Client-Cert), with X-FacePal-API: payment-v1.
-//	cell   HTTP on CELL_ADDR; sends each request the router forwards to the service that owns its
-//	       operation (X-FacePal-Operation, services/cell-router/owners.yaml), SERVICE_URLS
-//	       "transaction-engine=http://127.0.0.1:8098,...".
+//	front    TLS on FRONT_ADDR; verifies client certificates against CA_FILE and passes the subject
+//	         to the cell router as Envoy does (X-Forwarded-Client-Cert), with X-FacePal-API: payment-v1.
+//	gateway  TLS on GATEWAY_ADDR (optional): the gateway-v1 host, X-FacePal-API: gateway-v1. The
+//	         bearer token goes on to the cell router, which verifies it (OAUTH_JWKS_URL).
+//	cell     HTTP on CELL_ADDR; sends each request the router forwards to the service that owns its
+//	         operation (X-FacePal-Operation, services/cell-router/owners.yaml), SERVICE_URLS
+//	         "transaction-engine=http://127.0.0.1:8098,...". It also plays the cell's service names
+//	         for gateway-api, which reaches http://{service}:8080 through it as HTTP_PROXY.
 package main
 
 import (
@@ -70,27 +73,28 @@ func run() error {
 	}
 
 	toRouter := httputil.NewSingleHostReverseProxy(router)
-	front := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for k := range r.Header { // nothing a caller sends may look like the edge's own word
-			// The phone's device proof is a credential the router checks (ADR-0020), not an identity header.
-			if strings.EqualFold(k, "X-FacePal-App-Attestation") {
-				continue
-			}
-			if strings.HasPrefix(strings.ToLower(k), "x-facepal-") || strings.EqualFold(k, "X-Forwarded-Client-Cert") {
-				r.Header.Del(k)
-			}
+	front := func(api string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			edge(r, api)
+			toRouter.ServeHTTP(w, r)
 		}
-		if r.TLS != nil && len(r.TLS.VerifiedChains) > 0 {
-			leaf := r.TLS.VerifiedChains[0][0]
-			sum := sha256.Sum256(leaf.Raw)
-			r.Header.Set("X-Forwarded-Client-Cert", fmt.Sprintf(`Hash=%s;Subject="%s"`, hex.EncodeToString(sum[:]), leaf.Subject.String()))
-		}
-		r.Header.Set("X-FacePal-API", "payment-v1")
-		toRouter.ServeHTTP(w, r)
-	})
+	}
 	cell := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A request through the proxy names its service in the absolute URL (gateway-api's upstreams).
+		if r.URL.IsAbs() {
+			name := r.URL.Hostname()
+			svc := services[name]
+			if svc == nil {
+				http.Error(w, "no service "+name, http.StatusBadGateway)
+				return
+			}
+			r.URL.Scheme, r.URL.Host, r.Host = "", "", svc.Host
+			log.Info("in cell", "service", name, "path", r.URL.Path)
+			httputil.NewSingleHostReverseProxy(svc).ServeHTTP(w, r)
+			return
+		}
 		op := r.Header.Get("X-FacePal-Operation")
-		svc := services[owners["payment-v1"][op]]
+		svc := services[owner(owners, op)]
 		if svc == nil {
 			http.Error(w, "no service for "+op, http.StatusBadGateway)
 			return
@@ -104,9 +108,54 @@ func run() error {
 		log.Error("cell stopped", "error", srv.ListenAndServe())
 		os.Exit(1)
 	}()
-	srv := &http.Server{Addr: os.Getenv("FRONT_ADDR"), Handler: front, ReadHeaderTimeout: 5 * time.Second,
-		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, ClientCAs: cas, ClientAuth: tls.VerifyClientCertIfGiven,
-			MinVersion: tls.VersionTLS12}}
-	log.Info("edge listening", "front", srv.Addr, "cell", os.Getenv("CELL_ADDR"))
+	tlsConfig := &tls.Config{Certificates: []tls.Certificate{cert}, ClientCAs: cas, ClientAuth: tls.VerifyClientCertIfGiven,
+		MinVersion: tls.VersionTLS12}
+	if addr := os.Getenv("GATEWAY_ADDR"); addr != "" {
+		go func() {
+			srv := &http.Server{Addr: addr, Handler: front("gateway-v1"), ReadHeaderTimeout: 5 * time.Second,
+				TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}}
+			log.Error("gateway stopped", "error", srv.ListenAndServeTLS("", ""))
+			os.Exit(1)
+		}()
+	}
+	srv := &http.Server{Addr: os.Getenv("FRONT_ADDR"), Handler: front("payment-v1"), ReadHeaderTimeout: 5 * time.Second,
+		TLSConfig: tlsConfig}
+	log.Info("edge listening", "front", srv.Addr, "gateway", os.Getenv("GATEWAY_ADDR"), "cell", os.Getenv("CELL_ADDR"))
 	return srv.ListenAndServeTLS("", "")
+}
+
+var credentialHeaders = map[string]bool{"X-Facepal-App-Attestation": true, "X-Facepal-Actor": true, "X-Facepal-Checker": true}
+
+// edge does what Envoy does before the cell router: drops anything that looks like its own
+// headers, passes a verified client certificate's subject and names the API.
+func edge(r *http.Request, api string) {
+	for k := range r.Header { // nothing a caller sends may look like the edge's own word
+		// Credentials checked further in, not the edge's own word, pass as at the real edge: the
+		// phone's device proof (the router, ADR-0020) and the dashboard's signed acting user and
+		// checker (gateway-api, ADR-0026).
+		if credentialHeaders[http.CanonicalHeaderKey(k)] {
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(k), "x-facepal-") || strings.EqualFold(k, "X-Forwarded-Client-Cert") {
+			r.Header.Del(k)
+		}
+	}
+	if r.TLS != nil && len(r.TLS.VerifiedChains) > 0 {
+		leaf := r.TLS.VerifiedChains[0][0]
+		sum := sha256.Sum256(leaf.Raw)
+		r.Header.Set("X-Forwarded-Client-Cert", fmt.Sprintf(`Hash=%s;Subject="%s"`, hex.EncodeToString(sum[:]), leaf.Subject.String()))
+	}
+	r.Header.Set("X-FacePal-API", api)
+}
+
+// owner is the service of an operation: the router has already checked the operation against
+// its contract, and operation IDs are unique across the APIs. Any other gateway-v1 operation
+// goes to gateway-api ("*").
+func owner(owners map[string]map[string]string, op string) string {
+	for _, api := range []string{"payment-v1", "merchant-v1", "gateway-v1"} {
+		if s, ok := owners[api][op]; ok {
+			return s
+		}
+	}
+	return owners["gateway-v1"]["*"]
 }

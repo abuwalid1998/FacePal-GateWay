@@ -94,7 +94,7 @@ jobs:
           python-version: '3.13'
       - name: The risk model server (stage S)
         run: python -m pip install -r ml/risk/requirements.txt
-      - name: End to end, milestones 1 to T (every service, the risk engine and model, the token service and card simulator, two bank connectors, the POS test terminal and the test website; kill -9 chaos included), then the card-number DLP scan
+      - name: End to end, milestones 1 to U (every service, the risk engine and model, the token service and card simulator, two bank connectors, the POS test terminal and the test website, and a bank's dashboard signed in through the sign-in simulator; kill -9 chaos included), then the card-number DLP scan
         run: sudo apt-get install -y -q postgresql && RISK_PYTHON="$(command -v python)" ./tests/e2e/run.sh
       - uses: actions/upload-artifact@v4
         if: failure()

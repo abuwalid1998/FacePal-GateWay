@@ -17,8 +17,11 @@ import java.time.Instant
 data class GatewayResult(val status: Int?, val code: String?) {
     val succeeded get() = status != null && status in 200..299
 
-    /** Worth sending again with the same Idempotency-Key: no answer, a 5xx or 429. */
-    val retryable get() = status == null || status >= 500 || status == 429
+    /**
+     * Worth sending again with the same Idempotency-Key: no answer, a 5xx or 429. Not 501: the
+     * cell does not serve the operation yet (OPERATION_NOT_AVAILABLE), and asking again will not change that.
+     */
+    val retryable get() = status == null || (status >= 500 && status != 501) || status == 429
 }
 
 /** A read's answer: the status (null: no answer), the problem code, and the JSON object. */

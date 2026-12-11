@@ -229,6 +229,26 @@ class ActionsTest : BffTest() {
     }
 
     @Test
+    fun `an operation the cell does not serve yet fails at once instead of being sent again`() {
+        gateway.answer("/inquiries", 501, """{"code":"OPERATION_NOT_AVAILABLE"}""")
+        val ops = signIn("u_ops_501", "OPS")
+        val id =
+            idOf(
+                ops.post(
+                    "/api/actions",
+                    """{"action":"send_inquiry","target":"pay_n1","reason":"not served yet"}""",
+                ).andReturn().response.contentAsString,
+            )
+        ops.get("/api/actions/$id").andExpect {
+            jsonPath("$.status") { value("FAILED") }
+            jsonPath("$.result_code") { value("OPERATION_NOT_AVAILABLE") }
+        }
+        TestClock.advance(Duration.ofMinutes(1))
+        actions.resumeStuck()
+        assertEquals(1, gateway.calls.count { it.headers["idempotency-key"] == id })
+    }
+
+    @Test
     fun `RS-05 the approvals inbox says which pending actions the reader may decide`() {
         val ops = signIn("u_ops_inbox", "OPS")
         ops.post("/api/actions", recall.replace("pay_9001", "pay_9101")).andExpect { status { isCreated() } }

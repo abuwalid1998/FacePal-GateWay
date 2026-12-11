@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # Milestone 1 (docs/stages/L.md), the merchant checkout (M.md), notifications (N.md), the bank
-# connector (O.md), the POS test terminal and test website (Q.md), risk (S.md) and cards (T.md)
-# end to end, every service as a local process: no Docker needed. After the tests, tests/dlp
+# connector (O.md), the POS test terminal and test website (Q.md), risk (S.md), cards (T.md) and
+# the bank dashboard (U.md) end to end, every service as a local process: no Docker needed. After the tests, tests/dlp
 # scans every database and service log for card numbers (ADR-0025, 7(b)).
 # Starts PostgreSQL, Redis, a dev Vault (Transit), a SoftHSM token, the bank, iBURAQ, push and
 # card simulators, the payment services, the notification service, the risk engine, the token
 # service, the cell router behind an edge stand-in, and two bank connectors installed with their
-# own installer (sbka, sbkb), with keys made in SoftHSM and certificates from a CA made here; then
-# runs tests/e2e (build tag e2e) against them. Every secret (Vault token, HSM PINs, FCM, APNs and
+# own installer (sbka, sbkb), with keys made in SoftHSM and certificates from a CA made here, and
+# Sandbox Bank B's dashboard: the sign-in simulator (sim/signin), gateway-api and the dashboard
+# BFF with its policy in OPA and its own Transit signing key, whose public half reaches the bank's
+# tenant file through actor-keys; then runs tests/e2e (build tag e2e) against them. Every secret (Vault token, HSM PINs, FCM, APNs and
 # card scheme keys) is generated here, into a temporary directory that is deleted at exit.
-# Needs: java 21, go, PostgreSQL binaries, redis-server, vault, softhsm2-util, openssl; node 22
-# with Playwright's Chromium for the test website (skipped without npm).
+# Needs: java 21, go, PostgreSQL binaries, redis-server, vault, opa, softhsm2-util, openssl; node
+# 22 with Playwright's Chromium for the test website and the dashboard pages (skipped without npm).
 #
 #   ./tests/e2e/run.sh            build, start, test, stop
 #   KEEP=1 ./tests/e2e/run.sh     leave everything running afterwards (logs in $WORK/log)
@@ -50,6 +52,8 @@ need openssl "apt install openssl"
 need python3 "Python 3.11+"
 VAULT=${VAULT_BIN:-$(command -v vault || true)}
 [[ -x "$VAULT" ]] || { echo "missing: vault (set VAULT_BIN)"; exit 2; }
+OPA=${OPA_BIN:-$(command -v opa || true)}
+[[ -x "$OPA" ]] || { echo "missing: opa, the dashboard BFF's policy engine (set OPA_BIN)"; exit 2; }
 PG_BIN=${PG_BIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1 || true)}
 [[ -x "$PG_BIN/pg_ctl" ]] || { echo "missing: PostgreSQL binaries (set PG_BIN)"; exit 2; }
 SOFTHSM_LIB=${SOFTHSM_LIB:-$(ls /usr/lib/softhsm/libsofthsm2.so /usr/lib/*/softhsm/libsofthsm2.so /opt/homebrew/lib/softhsm/libsofthsm2.so 2>/dev/null | head -1 || true)}
@@ -62,12 +66,13 @@ PUSH_PORT=8089 APNS_PORT=8443 NOTIFICATIONS_PORT=8094
 EDGE_PORT=8445 CELL_PORT=8446 ROUTER_PORT=8447
 RISK_PORT=8100 MODEL_PORT=8101
 CARDS_PORT=8102 TOKEN_PORT=8103
+BFF_PORT=8104 SIGNIN_PORT=8105 GATEWAY_API_PORT=8106 OPA_PORT=58181 GATEWAY_EDGE_PORT=8448
 CONN_A_PORT=18443 CONN_A_LOCAL=18080 CONN_A_MGMT=19080 CONN_B_PORT=18444 CONN_B_LOCAL=18081 CONN_B_MGMT=19081
 
 echo "== build"
 (cd "$ROOT" && ./gradlew -q :services:fpid-vault:bootJar :services:trust-engine:bootJar \
   :services:payment-request:bootJar :services:transaction-engine:bootJar :services:merchant-api:bootJar \
-  :services:risk-engine:bootJar)
+  :services:risk-engine:bootJar :services:dashboard-bff:bootJar)
 if [[ -z "${RISK_PYTHON:-}" ]]; then
   python3 -m venv "$WORK/riskvenv" && "$WORK/riskvenv/bin/pip" install -q -r "$ROOT/ml/risk/requirements.txt"
   RISK_PYTHON="$WORK/riskvenv/bin/python"
@@ -79,7 +84,9 @@ PYTHONPATH="$ROOT/ml/risk" "$RISK_PYTHON" "$ROOT/tests/e2e/risk_model.py" --out 
   && go build -o "$WORK/bin/push" ./sim/push/cmd/push && go build -o "$WORK/bin/notifications" ./services/notifications \
   && go build -o "$WORK/bin/cell-router" ./services/cell-router && go build -o "$WORK/bin/edge" ./tests/e2e/edge \
   && go build -o "$WORK/bin/facepal-connector" ./connector/cmd/facepal-connector \
-  && go build -o "$WORK/bin/cards" ./sim/cards/cmd/cards && go build -o "$WORK/bin/token-service" ./services/token-service)
+  && go build -o "$WORK/bin/cards" ./sim/cards/cmd/cards && go build -o "$WORK/bin/token-service" ./services/token-service \
+  && go build -o "$WORK/bin/signin" ./sim/signin/cmd/signin && go build -o "$WORK/bin/gateway-api" ./services/gateway-api \
+  && go build -o "$WORK/bin/actor-keys" ./libs/go/actor/cmd/actor-keys)
 # Stage Q: the POS test terminal (plain JVM, no Android SDK) and checkout.js, checked against dist/.
 (cd "$ROOT/pos" && ./gradlew -q -Ppos.jvmOnly=true :test-terminal:installDist)
 E2E_TEST_TERMINAL=$ROOT/pos/test-terminal/build/install/facepal-test-terminal/bin/facepal-test-terminal
@@ -88,6 +95,11 @@ if command -v npm >/dev/null 2>&1; then
   (cd "$ROOT/web/checkout" && npm ci --no-audit --no-fund --silent && npm run --silent check) && E2E_CHECKOUT_DIR=$ROOT/web/checkout
 else
   echo "npm not found: the test website (checkout.js) is skipped"
+fi
+# Stage U: the dashboard's pages, served by the BFF with its security headers (ADR-0032).
+E2E_DASHBOARD_PAGES=""
+if command -v npm >/dev/null 2>&1; then
+  (cd "$ROOT/web/dashboard" && npm ci --no-audit --no-fund --silent && npm run --silent build) && E2E_DASHBOARD_PAGES=$ROOT/web/dashboard/dist
 fi
 
 wait_http() { # url, name
@@ -101,7 +113,7 @@ $AS_PG mkdir -p "$WORK/pg"
 $AS_PG "$PG_BIN/initdb" -D "$WORK/pg" -U facepal --auth=trust -E UTF8 --no-sync >/dev/null
 $AS_PG "$PG_BIN/pg_ctl" -D "$WORK/pg" -w -l "$WORK/pg/log" start \
   -o "-p $PG_PORT -k $WORK/pg -c listen_addresses=127.0.0.1 -c fsync=off" >/dev/null
-for db in payment_request fpid_vault transaction_engine merchant_api notifications risk_engine token_service; do
+for db in payment_request fpid_vault transaction_engine merchant_api notifications risk_engine token_service dashboard_bff gateway_api; do
   "$PG_BIN/psql" -q -h 127.0.0.1 -p $PG_PORT -U facepal -d postgres -c "CREATE DATABASE $db"
 done
 
@@ -120,6 +132,8 @@ VAULT_TOKEN=$VAULT_TOKEN "$VAULT" secrets enable transit >/dev/null
 for k in fpid-vault transaction-engine notifications token-service; do
   VAULT_TOKEN=$VAULT_TOKEN "$VAULT" write -f "transit/keys/$k" derived=true exportable=false >/dev/null
 done
+# Sandbox Bank B's dashboard signs its actor headers with its own key (ADR-0031).
+VAULT_TOKEN=$VAULT_TOKEN "$VAULT" write -f transit/keys/dashboard-bff-sbkb type=ecdsa-p256 exportable=false >/dev/null
 mkdir -p "$WORK/softhsm/tokens"
 printf 'directories.tokendir = %s\nobjectstore.backend = file\nlog.level = ERROR\n' "$WORK/softhsm/tokens" >"$WORK/softhsm/softhsm2.conf"
 export SOFTHSM2_CONF="$WORK/softhsm/softhsm2.conf"
@@ -153,6 +167,20 @@ echo $! >"$WORK/run/bank.pid"
 PORT=$IBURAQ_PORT MANAGEMENT_PORT=9092 DEFAULT_CALLBACK=http://127.0.0.1:$BANK_PORT/iburaq/pacs.002 RECON_DIR="$WORK/recon" \
   "$WORK/bin/iburaq" >"$WORK/log/iburaq.log" 2>&1 &
 echo $! >"$WORK/run/iburaq.pid"
+
+# Stage U: the sign-in simulator plays the bank's Keycloak realm (bank-sbkb, the dashboard's code
+# flow) and FacePal's client realm (facepal-clients, the BFF's gateway token). Client secrets are
+# made now, files only.
+DASH=$WORK/dashboard
+mkdir -m 700 "$DASH"
+for f in oidc-client-secret gateway-client-secret keycloak-admin-secret; do secret >"$DASH/$f"; done
+cat >"$DASH/clients.json" <<EOF
+[{"id": "dashboard-bff", "secret_file": "$DASH/oidc-client-secret", "redirect_uris": ["http://127.0.0.1:$BFF_PORT/auth/callback"]},
+ {"id": "dashboard-bff-admin", "secret_file": "$DASH/keycloak-admin-secret"},
+ {"id": "sbkb-dashboard", "secret_file": "$DASH/gateway-client-secret", "audience": "facepal-api"}]
+EOF
+PORT=$SIGNIN_PORT MANAGEMENT_PORT=9105 CLIENTS_FILE="$DASH/clients.json" "$WORK/bin/signin" >"$WORK/log/signin.log" 2>&1 &
+echo $! >"$WORK/run/signin.pid"
 
 # Push: a test FCM service account (RSA), an APNs signing key (P-256) and the APNs simulator's
 # TLS certificate, made now and thrown away at exit. The simulator gets the public halves.
@@ -289,13 +317,15 @@ chmod +x "$WORK/run/restart-engine.sh"
 
 echo "== edge and bank connectors"
 # The real cell router behind the edge stand-in; the cell side routes by operation (owners.yaml).
-TENANTS_DIR="$ROOT/tenants" CONTRACTS_DIR="$ROOT/contracts/openapi" CELL_URLS="cell-01=http://127.0.0.1:$CELL_PORT,cell-02=http://127.0.0.1:$CELL_PORT" \
+OAUTH_JWKS_URL=http://127.0.0.1:$SIGNIN_PORT/realms/facepal-clients/protocol/openid-connect/certs \
+  OAUTH_ISSUER=http://127.0.0.1:$SIGNIN_PORT/realms/facepal-clients \
+  TENANTS_DIR="$ROOT/tenants" CONTRACTS_DIR="$ROOT/contracts/openapi" CELL_URLS="cell-01=http://127.0.0.1:$CELL_PORT,cell-02=http://127.0.0.1:$CELL_PORT" \
   ATTESTATION_MODE=device DEVICE_DIRECTORY_URLS="cell-01=http://127.0.0.1:$VAULT_SVC_PORT,cell-02=http://127.0.0.1:$VAULT_SVC_PORT" \
   PORT=$ROUTER_PORT MANAGEMENT_PORT=9447 "$WORK/bin/cell-router" >"$WORK/log/cell-router.log" 2>&1 &
 echo $! >"$WORK/run/cell-router.pid"
-FRONT_ADDR=127.0.0.1:$EDGE_PORT CELL_ADDR=127.0.0.1:$CELL_PORT CA_FILE="$PKI/ca.crt" TLS_CERT_FILE="$PKI/edge.crt" \
+FRONT_ADDR=127.0.0.1:$EDGE_PORT GATEWAY_ADDR=127.0.0.1:$GATEWAY_EDGE_PORT CELL_ADDR=127.0.0.1:$CELL_PORT CA_FILE="$PKI/ca.crt" TLS_CERT_FILE="$PKI/edge.crt" \
   TLS_KEY_FILE="$PKI/edge.key" ROUTER_URL=http://127.0.0.1:$ROUTER_PORT OWNERS_FILE="$ROOT/services/cell-router/owners.yaml" \
-  SERVICE_URLS="transaction-engine=http://127.0.0.1:$ENGINE_PORT,fpid-vault=http://127.0.0.1:$VAULT_SVC_PORT,payment-request=http://127.0.0.1:$PR_PORT" \
+  SERVICE_URLS="transaction-engine=http://127.0.0.1:$ENGINE_PORT,fpid-vault=http://127.0.0.1:$VAULT_SVC_PORT,payment-request=http://127.0.0.1:$PR_PORT,gateway-api=http://127.0.0.1:$GATEWAY_API_PORT,notifications=http://127.0.0.1:$NOTIFICATIONS_PORT" \
   "$WORK/bin/edge" >"$WORK/log/edge.log" 2>&1 &
 echo $! >"$WORK/run/edge.pid"
 wait_http http://127.0.0.1:9447/readyz cell-router
@@ -329,7 +359,48 @@ connector() { # <bank> <instructions port> <local port> <management port>
 connector sbka $CONN_A_PORT $CONN_A_LOCAL $CONN_A_MGMT
 connector sbkb $CONN_B_PORT $CONN_B_LOCAL $CONN_B_MGMT
 
-echo "== milestone 1, the merchant checkout, notifications, the test terminal and the test website"
+echo "== the bank dashboard: gateway-api, OPA and Sandbox Bank B's BFF"
+# The BFF's public key goes into the bank's tenant file (a copy for this run), as an operator
+# does with actor-keys after configure.sh made the key (ADR-0031); gateway-api trusts only it.
+VAULT_TOKEN=$VAULT_TOKEN "$WORK/bin/actor-keys" -tenant sbkb -file "$WORK/tenants/sbkb.yaml" -write >"$WORK/log/actor-keys.log"
+# gateway-api in the cell. It reaches the owning services by their cell names
+# (http://{service}:8080); here the edge stand-in's cell side plays those names, as a proxy.
+HTTP_PROXY=http://127.0.0.1:$CELL_PORT http_proxy=http://127.0.0.1:$CELL_PORT NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost \
+  DATABASE_URL="postgres://127.0.0.1:$PG_PORT/gateway_api?sslmode=disable" DB_USERNAME=facepal DB_CREDENTIALS_FILE="$WORK/none" \
+  FACEPAL_TENANTS_DIR="$WORK/tenants" FACEPAL_CELL=cell-01 UPSTREAM_URL='http://{service}:8080' \
+  PORT=$GATEWAY_API_PORT MANAGEMENT_PORT=9106 "$WORK/bin/gateway-api" >"$WORK/log/gateway-api.log" 2>&1 &
+echo $! >"$WORK/run/gateway-api.pid"
+# The policy sidecar: the same bundle the image builds in (services/dashboard-bff/policy/Dockerfile).
+mkdir "$DASH/policy"
+cp "$ROOT/services/dashboard-bff/policy/dashboard.rego" "$ROOT/services/dashboard-bff/policy/data.json" "$DASH/policy/"
+"$OPA" run --server --addr 127.0.0.1:$OPA_PORT --disable-telemetry --log-level error "$DASH/policy" >"$WORK/log/opa.log" 2>&1 &
+echo $! >"$WORK/run/opa.pid"
+# Migrations as the owner, in migration-only mode (the chart's PreSync job, ADR-0032); the BFF
+# itself then logs in as a member of the bank's app role, with Flyway off.
+(cd "$WORK" && FACEPAL_MIGRATE_ONLY=true DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/dashboard_bff DB_USERNAME=facepal \
+  DB_CREDENTIALS_FILE="$WORK/none" DB_APP_ROLE=dashboard_bff_sbkb_app java -jar "$ROOT/services/dashboard-bff/build/libs/app.jar" \
+  >"$WORK/log/dashboard-bff-migrate.log" 2>&1)
+"$PG_BIN/psql" -q -h 127.0.0.1 -p $PG_PORT -U facepal -d postgres -c "CREATE ROLE dashboard_bff_e2e LOGIN IN ROLE dashboard_bff_sbkb_app"
+# The gateway's edge certificate comes from the e2e CA: the BFF trusts that CA only.
+TRUST_PASS=$(secret)
+keytool -importcert -noprompt -alias e2e-ca -file "$PKI/ca.crt" -keystore "$DASH/truststore.p12" -storetype PKCS12 \
+  -storepass "$TRUST_PASS" >/dev/null 2>&1
+start dashboard-bff $BFF_PORT 9104 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/dashboard_bff DB_USERNAME=dashboard_bff_e2e \
+  DB_APP_ROLE=dashboard_bff_sbkb_app SPRING_FLYWAY_ENABLED=false DASHBOARD_TENANT=sbkb \
+  DASHBOARD_PUBLIC_URL=http://127.0.0.1:$BFF_PORT DASHBOARD_SECURE_COOKIES=false "DASHBOARD_STATIC_DIR='$E2E_DASHBOARD_PAGES'" \
+  OIDC_ISSUER=http://127.0.0.1:$SIGNIN_PORT/realms/bank-sbkb OIDC_CLIENT_SECRET_FILE="$DASH/oidc-client-secret" \
+  KEYCLOAK_URL=http://127.0.0.1:$SIGNIN_PORT KEYCLOAK_REALM=bank-sbkb KEYCLOAK_ADMIN_SECRET_FILE="$DASH/keycloak-admin-secret" \
+  OPA_URL=http://127.0.0.1:$OPA_PORT TRANSIT_KEY=dashboard-bff-sbkb \
+  GATEWAY_URL=https://127.0.0.1:$GATEWAY_EDGE_PORT/v1 GATEWAY_CLIENT_ID=sbkb-dashboard \
+  GATEWAY_TOKEN_URL=http://127.0.0.1:$SIGNIN_PORT/realms/facepal-clients/protocol/openid-connect/token \
+  GATEWAY_CLIENT_SECRET_FILE="$DASH/gateway-client-secret" \
+  "JAVA_TOOL_OPTIONS='-Djavax.net.ssl.trustStore=$DASH/truststore.p12 -Djavax.net.ssl.trustStoreType=PKCS12 -Djavax.net.ssl.trustStorePassword=$TRUST_PASS'"
+wait_http http://127.0.0.1:9105/readyz signin-sim
+wait_http http://127.0.0.1:9106/readyz gateway-api
+wait_http http://127.0.0.1:$OPA_PORT/health opa
+wait_http http://127.0.0.1:9104/actuator/health/readiness dashboard-bff
+
+echo "== milestone 1, the merchant checkout, notifications, the test terminal, the test website and the dashboard"
 cd "$ROOT"
 PAYMENT_REQUEST_URL=http://127.0.0.1:$PR_PORT FPID_VAULT_URL=http://127.0.0.1:$VAULT_SVC_PORT \
   TRANSACTION_ENGINE_URL=http://127.0.0.1:$ENGINE_PORT BANK_URL=http://127.0.0.1:$BANK_PORT \
@@ -341,6 +412,8 @@ PAYMENT_REQUEST_URL=http://127.0.0.1:$PR_PORT FPID_VAULT_URL=http://127.0.0.1:$V
   E2E_TEST_TERMINAL="$E2E_TEST_TERMINAL" E2E_CHECKOUT_DIR="$E2E_CHECKOUT_DIR" \
   E2E_PAYER_CONNECTOR_LOCAL=http://127.0.0.1:$CONN_B_LOCAL E2E_PAYER_CONNECTOR=https://127.0.0.1:$CONN_B_PORT \
   E2E_PAYER_CONNECTOR_MGMT=http://127.0.0.1:$CONN_B_MGMT E2E_MERCHANT_CONNECTOR_MGMT=http://127.0.0.1:$CONN_A_MGMT \
+  E2E_BFF_URL=http://127.0.0.1:$BFF_PORT E2E_SIGNIN_URL=http://127.0.0.1:$SIGNIN_PORT E2E_DASHBOARD_PAGES="$E2E_DASHBOARD_PAGES" \
+  E2E_GATEWAY_API_LOG="$WORK/log/gateway-api.log" \
   E2E_EDGE_URL=https://127.0.0.1:$EDGE_PORT E2E_PKI="$PKI" E2E_EDGE_LOG="$WORK/log/edge.log" E2E_HSM_LIB="$SOFTHSM_LIB" E2E_HSM_SLOT="$SLOT" E2E_HSM_PIN_FILE="$WORK/softhsm/pin" \
   go test -tags e2e -count=1 -v ./tests/e2e/
 
