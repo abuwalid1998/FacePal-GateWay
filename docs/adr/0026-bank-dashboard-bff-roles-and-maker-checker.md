@@ -1,0 +1,114 @@
+# ADR-0026: Bank dashboard: where the BFF runs, roles in OPA, maker-checker and the acting user
+
+- Status: proposed (security lead; solution architect; product owner)
+- Date: 2026-12-11
+- Deciders: solution architect, security lead, payments lead
+- Stage: U (U.1, U.2)
+
+## Context
+The bank dashboard ([BRD]) is the console a partner bank's staff use to watch, investigate and
+fix FacePal payments. The BRD's integration contract sets the shape:
+- The browser never talks to the gateway. A backend-for-frontend (BFF) holds the gateway
+  credentials, enforces roles and maker-checker, and passes the acting user on every call in
+  `X-FacePal-Actor`. Money-moving calls also carry `X-FacePal-Checker` (contracts/openapi/
+  gateway-v1.yaml).
+- Eleven roles and a permission matrix (V, A, P, M), with forbidden combinations a bank cannot
+  grant even to a cloned role (AD-03).
+- A maker never approves their own action (BR-09). Each money-moving action has its own
+  checker roles and expiry ("Approval (maker-checker) rules").
+- Single sign-on with the bank's identity provider and multi-factor login; no local passwords
+  for bank users (AD-01). Sessions: 15-minute idle timeout, 8-hour maximum, one active session
+  per user (AD-04).
+- An audit log of every login, unmasked view, action, approval, export, setting change and
+  report run. It is write-once and hash-chained (AD-05, NF-15).
+- Masked by default; unmasking is logged (NF-14, access rule 4).
+
+The stage card asks for roles and maker-checker to be enforced in the BFF with OPA, never in
+the browser. `services/cell-router/owners.yaml` routed gateway-v1 to a service called
+`dashboard-bff` inside the cell. In the BRD, though, the BFF is the bank's side of the gateway,
+not the gateway.
+
+## Options considered
+1. Where the BFF runs:
+   - (a) One service in each cell that serves the browser and implements gateway-v1. Staff
+     sessions and the browser would reach into a cell. A cell serves several banks, so one
+     bank's staff sessions would share a process with another bank's API.
+   - (b) Two services. `services/gateway-api` runs in each cell and implements gateway-v1 for
+     the tenant in `X-FacePal-Tenant`. `services/dashboard-bff` runs once per bank (NF-22), in
+     FacePal's region or the bank's data centre. It holds that bank's gateway client
+     credentials and staff sessions, and calls gateway-v1 through the edge like any client.
+2. How roles are checked:
+   - (a) In Kotlin.
+   - (b) Rego in an OPA sidecar next to the BFF, with the permission matrix as data and
+     `opa test` over every matrix cell.
+   - (c) Rego compiled to WebAssembly and run inside the JVM.
+3. How the acting user reaches the gateway:
+   - (a) User ID and role in plain headers, trusted because the BFF's client credentials are.
+   - (b) A short-lived compact JWS per call, signed by the BFF's key in Vault Transit, which
+     the gateway verifies against the key registered for that bank.
+4. Where approvals live:
+   - (a) Only at the gateway.
+   - (b) In the BFF, with the gateway checking again.
+
+## Decision
+- **1(b): two services.** The `gateway-v1` owner in `owners.yaml` becomes `gateway-api`
+  (`streamEvents` and `resendMerchantWebhook` stay with notifications, ADR-0018).
+  `dashboard-bff` is a client of the edge (OAuth 2.0 client credentials, ADR-0012). The browser
+  reaches only the BFF, which serves `web/dashboard`.
+- **2(b): OPA sidecar.** `services/dashboard-bff/policy/` (the sidecar's bundle) holds the Rego:
+  - the eleven roles;
+  - the matrix as data;
+  - the role families and their forbidden permissions;
+  - the maker-checker table;
+  - the masking rules.
+  The tables are `data.json`, loaded at `data.facepal.dashboard_tables`, apart from the rules'
+  package `facepal.dashboard`, so a rule never reads itself. The tests type the BRD matrix again,
+  independently, and compare all 264 cells.
+  The BFF asks `POST /v1/data/facepal/dashboard/decision` before every read and action and
+  refuses when OPA does not answer (fail closed). `opa test` runs in `make test` and checks
+  each role against each permission in the matrix. 2(c) was rejected because it adds a Wasm
+  runtime and makes the policy harder to debug.
+- **3(b): signed actor and checker.**
+  - The BFF signs ES256 with Transit key `dashboard-bff` (ecdsa-p256, not exportable).
+  - `X-FacePal-Actor` claims: `iss` = `dashboard:<tenant>`, `aud` = `facepal-gateway`, `sub`
+    (user), `role`, `tenant`, `op` (operation ID), `iat`, `exp` (60 s) and `jti`.
+  - `X-FacePal-Checker` adds `action` (the BFF's action ID) and `req`, the SHA-256 of the
+    request body, so an approval cannot be reused for another body.
+  - The gateway verifies both headers against the public keys in the bank's tenant file
+    (`dashboard.actor_keys`). It refuses a checker equal to the maker, or a role that may not
+    act or approve that operation. 3(a) was rejected: one stolen client secret would let
+    anyone act as any user.
+- **4(b): approvals in the BFF.**
+  - A money-moving request becomes a `PENDING` action with the maker, reason code, note and an
+    expiry from the maker-checker table (30 minutes or 24 hours).
+  - The checker sees the full request and can approve, reject or send it back. Expired
+    actions return to the maker. Bulk approval covers at most 50 actions of one type, each
+    logged.
+  - Only an approved action is sent to the gateway, with `Idempotency-Key` = the action ID, so
+    sending it twice has one effect (RS-04).
+- **Sign-in.**
+  - One Keycloak realm per bank (`bank-<tenant>`), brokered to the bank's identity provider
+    (OIDC or SAML). Multi-factor login is required (OTP or WebAuthn). The eleven roles are
+    realm roles.
+  - The BFF runs the authorisation code flow with PKCE and keeps the tokens on the server. The
+    browser holds only a `__Host-` session cookie (HttpOnly, Secure, SameSite=Strict).
+  - The BFF refuses an ID token whose `amr` shows no second factor.
+  - A new sign-in ends the user's other session.
+  - The sandbox realm has synthetic users only; a live bank's realm has no local users.
+- **Audit.** `audit_log` is append-only:
+  - each row stores the SHA-256 of the previous row's hash and its own content;
+  - a trigger refuses UPDATE and DELETE, and the BFF's database role has no grant for them;
+  - `GET /api/audit/verify` recomputes the chain.
+  Unmasked views are counted per user per day (BR-10).
+
+## Consequences
+- The gateway trusts no header it cannot verify. A compromised BFF can still act as its own
+  bank's users, but not as another bank's, and money still needs two different signed users.
+- Each bank's tenant file gains a `dashboard` block with the BFF's public keys. Rotating the
+  key is a tenant-file change reviewed like any other.
+- `make test` needs the `opa` binary. CI downloads a pinned, checksum-verified release.
+- The BFF has its own database (sessions, actions, audit, report runs, settings versions).
+  Payments, face checks, fraud and exceptions stay at the gateway, in the bank's cell.
+- Follow-ups in stage U: `gateway-api` (part 2), `web/dashboard` (part 3), and exceptions,
+  reports and integrations (part 4). SIEM forwarding of the audit log (AD-06) is with the
+  deployment in part 4.

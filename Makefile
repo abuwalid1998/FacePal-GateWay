@@ -25,7 +25,7 @@ test-go: ## Go unit tests with the race detector
 test-contracts: ## Contract checks (schemas parse, examples validate)
 	./scripts/contracts.sh test
 
-test-policies: ## Kyverno policy tests (skipped when the kyverno CLI is absent)
+test-policies: ## Rego (opa) and Kyverno policy tests (each skipped when its CLI is absent)
 	./scripts/policies.sh test
 
 .PHONY: lint lint-kotlin lint-go lint-contracts

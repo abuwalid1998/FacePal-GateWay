@@ -32,7 +32,7 @@ jobs:
             kotlin: ['**/*.kt', '**/*.kts', 'gradle/**', 'libs/**', 'templates/**', 'services/**', 'scripts/new-service.sh', 'platform/logging/**', 'tenants/**', 'contracts/**', 'sim/**', 'tests/e2e/**', 'ml/risk/**', 'ml/features/**', 'connector/**', 'pos/core/**', 'pos/test-terminal/**', 'web/checkout/**', 'examples/**']
             go: ['**/*.go', 'go.mod', 'go.sum', 'platform/logging/**', 'tenants/**', 'contracts/**', 'connector/**', 'scripts/test-connector-release.sh']
             contracts: ['contracts/**', 'scripts/contracts.sh']
-            policies: ['platform/security/**', 'scripts/policies.sh']
+            policies: ['platform/security/**', 'scripts/policies.sh', 'services/*/policy/**']
             infra: ['infra/**', 'platform/**']
 
   kotlin:
@@ -169,6 +169,12 @@ jobs:
           curl -fsSLO https://github.com/kyverno/kyverno/releases/download/$V/$F
           curl -fsSL https://github.com/kyverno/kyverno/releases/download/$V/checksums.txt | grep " $F$" | sha256sum -c -
           tar -xzf $F kyverno && sudo mv kyverno /usr/local/bin/
+      - name: Install opa (Rego policy tests)
+        run: |
+          V=v1.4.2; F=opa_linux_amd64_static
+          curl -fsSLo opa https://github.com/open-policy-agent/opa/releases/download/$V/$F
+          echo "2c0ccdbbe0b8e2a5d12d9c42d92f1f34f494ffb32d1f3c4ddc36101be637d66f  opa" | sha256sum -c -
+          chmod +x opa && sudo mv opa /usr/local/bin/
       - name: Install Vault CLI (for the dynamic credentials test)
         run: |
           V=1.18.3; F=vault_${V}_linux_amd64.zip

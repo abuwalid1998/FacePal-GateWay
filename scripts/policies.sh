@@ -2,11 +2,27 @@
 # Policy checks (stage F).
 #   test   Kyverno CLI tests (platform/security/kyverno/tests), and the base Helm chart's output
 #          checked against the same policies, so every service passes admission by construction.
+#          Then the OPA (Rego) policies: every policy/ folder under services/ (ADR-0026), with
+#          `opa check --strict` and `opa test`. OPA_BIN overrides the opa on PATH.
 #   demo   An unsigned image is refused by verify-image-signatures. Needs registry and Sigstore
 #          access, so it runs in CI; it only passes when the refusal is about the signature.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${1:-test}
+OPA_BIN=${OPA_BIN:-opa}
+if [ "$mode" = test ]; then
+  if command -v "$OPA_BIN" >/dev/null 2>&1; then
+    for dir in services/*/policy; do
+      [ -d "$dir" ] || continue
+      fmt=$("$OPA_BIN" fmt -l "$dir")
+      [ -z "$fmt" ] || { echo "Rego not formatted (run opa fmt -w): $fmt"; exit 1; }
+      "$OPA_BIN" check --strict "$dir"
+      "$OPA_BIN" test "$dir"
+    done
+  else
+    echo "opa not installed: skipping Rego policy tests (CI installs it)"
+  fi
+fi
 if ! command -v kyverno >/dev/null 2>&1; then
   echo "kyverno CLI not installed: skipping policy checks (CI installs it)"
   exit 0

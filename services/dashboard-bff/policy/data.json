@@ -1,0 +1,68 @@
+{
+  "facepal": {
+    "dashboard_tables": {
+      "matrix_source": "docs/design/dashboard-brd.md, 'Users, roles and permissions'. V view, M masked view, A act (maker), P approve (checker). A permission a role lacks is simply absent.",
+      "roles": ["ADM", "VWR", "OPS", "SUP", "FRA", "FRM", "CMP", "CSA", "ENG", "AUD", "EXE"],
+      "matrix": {
+        "overview.view":            {"ADM": "V", "VWR": "V", "OPS": "V", "SUP": "V", "FRA": "V", "FRM": "V", "CMP": "V", "CSA": "V", "ENG": "V", "AUD": "V", "EXE": "V"},
+        "transactions.view":        {"VWR": "M", "OPS": "V", "SUP": "V", "FRA": "V", "FRM": "V", "CMP": "V", "CSA": "M", "AUD": "M"},
+        "customer.unmasked":        {"OPS": "V", "SUP": "V", "FRA": "V", "FRM": "V", "CMP": "V", "CSA": "V"},
+        "journey.view":             {"VWR": "V", "OPS": "V", "SUP": "V", "FRA": "V", "FRM": "V", "CMP": "V", "ENG": "V", "AUD": "V"},
+        "face_checks.view":         {"OPS": "V", "SUP": "V", "FRA": "V", "FRM": "V", "CMP": "V", "AUD": "V"},
+        "fraud_scores.view":        {"FRA": "V", "FRM": "V", "CMP": "V", "AUD": "V"},
+        "face_fraud_queue.view":    {"FRA": "V", "FRM": "V", "CMP": "V", "AUD": "V"},
+        "fraud_alerts.work":        {"FRA": "A", "FRM": "A", "CMP": "A"},
+        "fraud.confirm_close":      {"FRA": "A", "FRM": "P", "CMP": "P"},
+        "customer.block":           {"FRA": "A", "FRM": "A", "CMP": "A", "CSA": "A"},
+        "customer.unblock":         {"FRA": "A", "FRM": "P"},
+        "payment.inquiry":          {"OPS": "A", "SUP": "A", "FRA": "A", "FRM": "A"},
+        "payment.repair":           {"OPS": "A", "SUP": "P"},
+        "payment.recall_refund":    {"OPS": "A", "SUP": "P", "FRA": "A", "FRM": "P"},
+        "merchant.suspend":         {"FRA": "A", "FRM": "P", "CMP": "A"},
+        "reports.run":              {"VWR": "V", "OPS": "A", "SUP": "A", "FRA": "A", "FRM": "A", "CMP": "A", "ENG": "A", "AUD": "A", "EXE": "A"},
+        "reports.regulatory":       {"FRM": "V", "CMP": "A", "AUD": "V"},
+        "data.export":              {"OPS": "A", "SUP": "A", "FRA": "A", "FRM": "A", "CMP": "A", "AUD": "A", "EXE": "A"},
+        "integrations.pma":         {"ENG": "A", "AUD": "V"},
+        "integrations.sdk":         {"FRM": "P", "ENG": "A", "AUD": "V"},
+        "integrations.gateway":     {"ENG": "A", "AUD": "V"},
+        "integrations.status":      {"ADM": "V", "VWR": "V", "OPS": "V", "SUP": "V", "FRA": "V", "FRM": "V", "CMP": "V", "CSA": "V", "ENG": "V", "AUD": "V", "EXE": "V"},
+        "admin.users_roles":        {"ADM": "A", "AUD": "V"},
+        "admin.audit_log":          {"ADM": "V", "CMP": "V", "AUD": "V"}
+      },
+      "actions_source": "docs/design/dashboard-brd.md, 'Approval (maker-checker) rules', plus the matrix's A/P pairs. expires_minutes 0 means no checker.",
+      "actions": {
+        "send_inquiry":            {"permission": "payment.inquiry",       "makers": ["OPS", "SUP", "FRA", "FRM"], "checkers": [],             "expires_minutes": 0,    "moves_money": false},
+        "resend_merchant_webhook": {"permission": "payment.inquiry",       "makers": ["OPS", "SUP"],               "checkers": [],             "expires_minutes": 0,    "moves_money": false},
+        "retry_technical_reject":  {"permission": "payment.repair",        "makers": ["OPS"],                      "checkers": ["SUP"],        "expires_minutes": 30,   "moves_money": true},
+        "request_recall":          {"permission": "payment.recall_refund", "makers": ["OPS", "FRA"],               "checkers": ["SUP", "FRM"], "expires_minutes": 1440, "moves_money": true},
+        "request_refund":          {"permission": "payment.recall_refund", "makers": ["OPS", "FRA"],               "checkers": ["SUP", "FRM"], "expires_minutes": 1440, "moves_money": true},
+        "match_reconciliation":    {"permission": "payment.repair",        "makers": ["OPS"],                      "checkers": ["SUP"],        "expires_minutes": 1440, "moves_money": true},
+        "adjust_fee":              {"permission": "payment.repair",        "makers": ["OPS"],                      "checkers": ["SUP"],        "expires_minutes": 1440, "moves_money": true},
+        "write_off_exception":     {"permission": "payment.repair",        "makers": ["SUP"],                      "checkers": ["SUP"],        "expires_minutes": 1440, "moves_money": true, "checker_elevated": true},
+        "decide_hold":             {"permission": "fraud_alerts.work",     "makers": ["FRA", "FRM", "CMP"],        "checkers": [],             "expires_minutes": 0,    "moves_money": false},
+        "block_customer":          {"permission": "customer.block",        "makers": ["FRA", "FRM", "CMP", "CSA"], "checkers": [],             "expires_minutes": 0,    "moves_money": false},
+        "unblock_customer":        {"permission": "customer.unblock",      "makers": ["FRA"],                      "checkers": ["FRM"],        "expires_minutes": 1440, "moves_money": false},
+        "close_case_as_fraud":     {"permission": "fraud.confirm_close",   "makers": ["FRA"],                      "checkers": ["FRM", "CMP"], "expires_minutes": 1440, "moves_money": false},
+        "suspend_merchant":        {"permission": "merchant.suspend",      "makers": ["FRA", "CMP"],               "checkers": ["FRM"],        "expires_minutes": 1440, "moves_money": false},
+        "change_sdk_settings":     {"permission": "integrations.sdk",      "makers": ["ENG"],                      "checkers": ["FRM"],        "expires_minutes": 1440, "moves_money": false},
+        "change_integration":      {"permission": "integrations.pma",      "makers": ["ENG"],                      "checkers": ["ENG"],        "expires_minutes": 1440, "moves_money": false},
+        "change_user_roles":       {"permission": "admin.users_roles",     "makers": ["ADM"],                      "checkers": ["ADM"],        "expires_minutes": 1440, "moves_money": false}
+      },
+      "families_source": "AD-03: a bank may clone a role and adjust it, but never grant a permission forbidden for the role's family.",
+      "forbidden": {
+        "ADM": ["transactions.view", "customer.unmasked", "journey.view", "face_checks.view", "fraud_scores.view", "face_fraud_queue.view", "fraud_alerts.work", "fraud.confirm_close", "customer.block", "customer.unblock", "payment.inquiry", "payment.repair", "payment.recall_refund", "merchant.suspend", "data.export"],
+        "VWR": ["customer.unmasked", "fraud_scores.view", "face_fraud_queue.view", "admin.users_roles", "admin.audit_log"],
+        "OPS": ["fraud_scores.view", "face_fraud_queue.view", "admin.users_roles"],
+        "SUP": ["fraud_scores.view", "face_fraud_queue.view", "admin.users_roles"],
+        "FRA": ["admin.users_roles", "integrations.pma", "integrations.gateway"],
+        "FRM": ["admin.users_roles", "integrations.pma", "integrations.gateway"],
+        "CMP": ["admin.users_roles", "integrations.pma", "integrations.gateway", "integrations.sdk"],
+        "CSA": ["fraud_scores.view", "face_fraud_queue.view", "face_checks.view", "fraud.confirm_close", "payment.recall_refund", "payment.repair", "data.export", "admin.users_roles", "admin.audit_log"],
+        "ENG": ["transactions.view", "customer.unmasked", "face_checks.view", "fraud_scores.view", "face_fraud_queue.view", "admin.users_roles"],
+        "AUD": [],
+        "EXE": ["transactions.view", "customer.unmasked", "journey.view", "face_checks.view", "fraud_scores.view", "face_fraud_queue.view", "admin.users_roles", "admin.audit_log"]
+      },
+      "read_only_families": ["VWR", "AUD", "EXE"]
+    }
+  }
+}
