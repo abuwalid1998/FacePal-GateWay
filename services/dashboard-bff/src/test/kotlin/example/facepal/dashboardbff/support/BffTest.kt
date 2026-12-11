@@ -60,6 +60,14 @@ abstract class BffTest {
         val siem = FakeSiem()
         private val secrets: File = Files.createTempDirectory("bff-secrets").toFile()
 
+        /** A stand-in for web/dashboard/dist. */
+        private val site: File =
+            Files.createTempDirectory("bff-site").toFile().also {
+                File(it, "index.html").writeText("<!doctype html><html><body><div id=\"root\"></div></body></html>")
+                File(it, "assets").mkdirs()
+                File(it, "assets/app-1a2b.js").writeText("console.log(1)")
+            }
+
         @JvmStatic
         @DynamicPropertySource
         fun props(r: DynamicPropertyRegistry) {
@@ -87,6 +95,7 @@ abstract class BffTest {
             r.add("dashboard-bff.keycloak-admin.token-url") { "${keycloak.base}/realms/${keycloak.realm}/protocol/openid-connect/token" }
             r.add("dashboard-bff.keycloak-admin.client-secret-file") { File(secrets, "keycloak").path }
             r.add("dashboard-bff.siem.address") { siem.address }
+            r.add("dashboard-bff.static-dir") { site.path }
             r.add("dashboard-bff.siem.ca-file") { siem.caFile.path }
         }
     }

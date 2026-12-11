@@ -1,0 +1,56 @@
+# The bank dashboards (stage U, ADR-0032): one BFF per bank, in its own namespace dashboard-<id>,
+# outside the cells. Banks are files under tenants/; each is deployed to the cluster of the cell
+# it lives in (platform/cells/<cell>.yaml), from platform/charts/dashboard-bff. Only banks with a
+# dashboard client (dashboard.client_id) get one; the chart also refuses to render without it.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: dashboards
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - git:
+              repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
+              revision: main
+              files:
+                - path: tenants/*.yaml
+            selector:
+              matchExpressions:
+                - { key: dashboard.client_id, operator: Exists }
+          - git:
+              repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
+              revision: main
+              files:
+                - path: "platform/cells/{{ .cell }}.yaml"
+  template:
+    metadata:
+      name: "dashboard-{{ .id }}"
+      labels: { facepal.io/component: dashboard, facepal.io/tenant: "{{ .id }}" }
+    spec:
+      project: dashboards
+      source:
+        repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
+        targetRevision: main
+        path: platform/charts/dashboard-bff
+        helm:
+          # The images, then the bank's own settings (its SIEM, AD-06) when it has a file.
+          valueFiles:
+            - ../../../services/dashboard-bff/deploy-bank/values.yaml
+            - "../../../services/dashboard-bff/deploy-bank/{{ .id }}.yaml"
+          ignoreMissingValueFiles: true
+          parameters:
+            - { name: tenant, value: "{{ .id }}" }
+            - { name: clientId, value: "{{ .dashboard.client_id }}" }
+      destination:
+        name: "{{ .cluster }}"
+        namespace: "dashboard-{{ .id }}"
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true]
+        managedNamespaceMetadata:
+          labels:
+            facepal.io/zone: dashboard
+            facepal.io/tenant: "{{ .id }}"

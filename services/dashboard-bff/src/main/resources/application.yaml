@@ -54,6 +54,7 @@ management:
 dashboard-bff:
   tenant: ${DASHBOARD_TENANT:}
   public-url: ${DASHBOARD_PUBLIC_URL:http://localhost:8080}
+  static-dir: ${DASHBOARD_STATIC_DIR:}
   session:
     secure-cookies: ${DASHBOARD_SECURE_COOKIES:true}
   oidc:

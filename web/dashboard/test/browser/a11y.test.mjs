@@ -23,19 +23,28 @@ after(async () => {
   server?.close();
 });
 
+/** NF-12: what the Content Security Policy refused on [page] so far. */
+const cspViolations = (page) => page.evaluate(() => window.__csp);
+
 async function open(path, { lang = "en", reducedMotion = "no-preference", waitFor } = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion });
   await page.addInitScript((l) => localStorage.setItem("facepal.dashboard.lang", l), lang);
+  await page.addInitScript(() => {
+    window.__csp = [];
+    document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
+  });
   await page.goto(server.url + path);
   await page.waitForSelector("main h1");
   // The live monitor holds its stream open, so the network never goes idle there.
   if (waitFor) await page.waitForSelector(waitFor);
   else await page.waitForLoadState("networkidle");
+  assert.deepEqual(await cspViolations(page), [], `CSP violations on ${path}`);
   return page;
 }
 
 async function axe(page) {
-  await page.addScriptTag({ content: axeSource });
+  // Through the DevTools protocol: the page itself allows no inline script (NF-12).
+  await page.evaluate(axeSource);
   const result = await page.evaluate((tags) => window.axe.run(document, { runOnly: { type: "tag", values: tags } }), TAGS);
   return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
 }
@@ -170,6 +179,7 @@ describe("accessibility", () => {
     await page.getByRole("button", { name: "Play" }).waitFor({ timeout: 10_000 });
     const took = Date.now() - started;
     assert.ok(took >= 4100 && took < 5500, `replay took ${took} ms`);
+    assert.deepEqual(await cspViolations(page), [], "NF-12 the animation keeps to the CSP");
     await page.close();
   });
 

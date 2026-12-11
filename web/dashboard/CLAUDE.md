@@ -39,7 +39,12 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
 - Test names start with the BRD requirement ID they prove.
 - Never store customer data in the browser. `localStorage` holds only the language and the
   user's saved filters (TX-02).
+- No inline scripts, no `<style>` elements or `setAttribute("style", ...)`, and nothing loaded
+  from another origin: the CSP (ADR-0032) blocks them. React's `style` prop sets properties
+  through the CSSOM and is allowed.
 
 Commands: `npm ci && npm run typecheck && npm test && npm run build && npm run test:browser`
 (`make dashboard`). The browser tests run axe-core (WCAG 2.2 A and AA) on the built pages in
-English and Arabic, with keyboard and reduced-motion checks, against a mocked BFF.
+English and Arabic, with keyboard and reduced-motion checks, against a mocked BFF that sends the
+BFF's own security headers (`services/dashboard-bff/src/main/resources/security-headers.json`,
+ADR-0032); any Content-Security-Policy violation fails the test. The BFF serves the built pages.

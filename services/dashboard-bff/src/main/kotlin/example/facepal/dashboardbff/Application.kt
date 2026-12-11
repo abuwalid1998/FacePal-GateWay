@@ -27,8 +27,10 @@ import java.time.Duration
 @ConfigurationProperties("dashboard-bff")
 data class DashboardProperties(
     val tenant: String = "",
-    /** The dashboard's own origin, e.g. https://dashboard.sbka.facepal.example; redirect_uri is built from it. */
+    /** The dashboard's own origin, e.g. https://sbka.dashboard.sandbox.facepal.example; redirect_uri is built from it. */
     val publicUrl: String = "http://localhost:8080",
+    /** The built dashboard (index.html and assets/); empty serves no pages (ADR-0032). */
+    val staticDir: String = "",
     val session: Session = Session(),
     val oidc: Oidc = Oidc(),
     val opa: Opa = Opa(),
@@ -143,5 +145,10 @@ class Application {
 }
 
 fun main(args: Array<String>) {
+    if (System.getenv("FACEPAL_MIGRATE_ONLY") == "true") {
+        val n = Migrate.fromEnvironment(System.getenv())
+        println("{\"message\":\"migrations applied\",\"count\":$n,\"service\":\"dashboard-bff\"}")
+        return
+    }
     runApplication<Application>(*args)
 }

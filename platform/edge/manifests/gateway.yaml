@@ -49,7 +49,7 @@ metadata:
 spec:
   gatewayClassName: facepal
   listeners:
-    # Phones (app attestation), merchants' servers and the dashboard BFF (OAuth 2.0).
+    # Phones (app attestation), merchants' servers and the dashboard BFFs (OAuth 2.0).
     - name: public
       protocol: HTTPS
       port: 443
@@ -65,3 +65,18 @@ spec:
         mode: Terminate
         certificateRefs: [{ name: edge-partners-tls }]
       allowedRoutes: { namespaces: { from: Same } }
+    # The bank dashboards' pages and BFFs (stage U, ADR-0032): <bank>.dashboard.<domain>, one
+    # HTTPRoute per bank from its own dashboard-<id> namespace (platform/charts/dashboard-bff).
+    # Only dashboard-zone namespaces may attach; the BFF does its own sign-in (no edge JWT).
+    - name: dashboards
+      protocol: HTTPS
+      port: 443
+      hostname: "*.dashboard.sandbox.facepal.example"
+      tls:
+        mode: Terminate
+        certificateRefs: [{ name: edge-dashboards-tls }]  # wildcard, cert-manager (ACME DNS-01)
+      allowedRoutes:
+        kinds: [{ kind: HTTPRoute }]
+        namespaces:
+          from: Selector
+          selector: { matchLabels: { facepal.io/zone: dashboard } }

@@ -1,0 +1,10 @@
+# Used by scripts/infra.sh and scripts/policies.sh to render the chart in CI.
+tenant: sbka
+clientId: sbka-dashboard
+image:
+  repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/dashboard-bff
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+policyImage:
+  repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/dashboard-bff-policy
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+siem: { address: "siem.sbka.bank.example:6514", cidr: 10.50.0.0/24, port: 6514 }

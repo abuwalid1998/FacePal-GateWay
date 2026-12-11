@@ -1,8 +1,8 @@
 # services/dashboard-bff (red zone parts: `policy/`, `signing/`)
 
-The bank dashboard's backend-for-frontend (stage U, ADR-0026). One per bank, outside the cells;
-the browser talks only to it, and it talks to the FacePal Gateway (gateway-v1) through the edge
-as an OAuth client. Roles and maker-checker are decided here, never in the browser.
+The bank dashboard's backend-for-frontend (stage U, ADR-0026). One per bank, outside the cells
+(ADR-0032); the browser talks only to it, and it talks to the FacePal Gateway (gateway-v1)
+through the edge as an OAuth client. Roles and maker-checker are decided here, never in the browser.
 
 - `auth/`: OpenID Connect code flow with PKCE against the bank's Keycloak realm
   (`platform/security/keycloak/realm-bank-<tenant>.json`). The ID token must show a second
@@ -32,6 +32,17 @@ as an OAuth client. Roles and maker-checker are decided here, never in the brows
   administrator approves, `UserRoles` adds or removes the user's `dashboard-<role>` groups in
   the bank's Keycloak realm (client `dashboard-bff-admin`, service account only) and ends their
   sessions; nobody changes their own roles. Roles from the bank's directory change at the bank.
+- `web/` and deployment (ADR-0032): the BFF serves web/dashboard's built pages from its own
+  origin (`DASHBOARD_STATIC_DIR`, set in the image): `/assets/**` cached for a year, any other
+  page path answers `index.html`. `SecurityHeaders` sets the headers in
+  `src/main/resources/security-headers.json` (strict CSP, HSTS, no framing, no referrer) on
+  every response; the dashboard's browser tests serve the same file and fail on any CSP
+  violation. `FACEPAL_MIGRATE_ONLY=true` runs the migrations and exits (`Migrate.kt`): the
+  chart's Argo CD PreSync job, as Vault role `dashboard-bff-<id>-migrate`; the pods run with
+  Flyway off as `dashboard-bff-<id>`. One release per bank in namespace `dashboard-<id>`
+  (`platform/charts/dashboard-bff`, ApplicationSet `dashboards`, images and the bank's SIEM in
+  `deploy-bank/`), reached at `<id>.dashboard.<domain>` through the edge's `dashboards`
+  listener. The OPA sidecar is its own signed image (`policy/Dockerfile`).
 
 API (the dashboard's own, not a contract: only `web/dashboard` calls it): `GET /auth/login`,
 `GET /auth/callback`, `POST /auth/logout`, `GET /api/me`, `POST /api/actions`,
@@ -70,4 +81,7 @@ Rules:
 - Never log tokens, the CSRF token, signed headers or customer data.
 - Never give the app role UPDATE, DELETE or TRUNCATE on `audit_log`, and never run the pods
   as the owner.
-- Not deployed into the cells: the per-bank deployment (with the OPA sidecar) comes with stage U part 4.
+- Never add an inline script or style, or a script, style, font or connection from another
+  origin, without changing `security-headers.json` (the CSP) and saying why in an ADR.
+- Never give the pods the migrate Vault role or `FACEPAL_MIGRATE_ONLY`; only the PreSync job
+  migrates (`platform/charts/dashboard-bff/ci/check.sh`).

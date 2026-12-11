@@ -1,0 +1,11 @@
+# Image builds use the repository root as context. Keep out what is built or installed locally:
+# images build their own (the dashboard's node_modules and dist come from npm ci in the image).
+.git
+**/node_modules
+web/dashboard/dist
+**/.gradle
+**/.terraform
+# Gradle output, except the jars the service images copy.
+**/build/*
+!services/*/build/libs/
+!templates/*/build/libs/

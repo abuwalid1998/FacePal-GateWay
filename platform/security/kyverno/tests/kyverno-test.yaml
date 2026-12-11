@@ -31,3 +31,9 @@ results:
     resources: [pci]
     generatedResource: generated-default-deny-pci.yaml
     result: pass
+  - policy: default-deny-network
+    rule: add-default-deny
+    kind: Namespace
+    resources: [dashboard-sbka]
+    generatedResource: generated-default-deny-dashboard.yaml
+    result: pass

@@ -15,7 +15,8 @@ Bank users do not live in the staff realm. Each bank has its own realm, `bank-<t
   put in the ID token as `realm_access.roles`. The bank's sign-on sends group `facepal-<code>`
   (for example `facepal-ops`) and `identityProviderMappers` turns each into the role, again at
   every sign-in, so a role removed at the bank is gone at the next sign-in.
-- Client `dashboard-bff`: confidential, code flow only, PKCE S256, one redirect URI.
+- Client `dashboard-bff`: confidential, code flow only, PKCE S256, one redirect URI, on the
+  bank's dashboard host `<id>.dashboard.<domain>` (the edge's `dashboards` listener, ADR-0032).
 - Sessions: 15 minutes idle, 8 hours at most, one per user (`user-session-limits`), as AD-04
   asks; the BFF enforces the same limits on its own session.
 - Groups `dashboard-adm` to `dashboard-exe` each hold one realm role. They carry the roles a

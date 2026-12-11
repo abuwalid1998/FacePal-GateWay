@@ -41,6 +41,14 @@ case "$mode" in
       grep -q "fail: 0, warn: 0, error: 0" "$out/report.txt" || {
         cat "$out/report.txt"; echo "The base chart's output violates a policy"; exit 1; }
       echo "Base chart output passes every admission policy."
+      helm template ci platform/charts/dashboard-bff -f platform/charts/dashboard-bff/ci/test-values.yaml \
+        --namespace dashboard-sbka > "$out/dashboard.yaml"
+      kyverno apply "$P/policies/disallow-privileged.yaml" "$P/policies/require-limits.yaml" \
+        "$P/policies/require-image-digest.yaml" --resource "$out/dashboard.yaml" \
+        --values-file "$P/tests/values.yaml" > "$out/dashboard-report.txt" 2>&1 || true
+      grep -q "fail: 0, warn: 0, error: 0" "$out/dashboard-report.txt" || {
+        cat "$out/dashboard-report.txt"; echo "The dashboard chart's output violates a policy"; exit 1; }
+      echo "Dashboard chart output passes every admission policy."
     fi
     platform/security/vault/test-dynamic-creds.sh
     ;;

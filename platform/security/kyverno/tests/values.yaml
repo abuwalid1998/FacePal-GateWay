@@ -3,3 +3,5 @@ kind: Values
 namespaceSelector:
   - name: cell-01
     labels: { facepal.io/zone: cell }
+  - name: dashboard-sbka
+    labels: { facepal.io/zone: dashboard }

@@ -85,3 +85,9 @@ kind: Namespace
 metadata:
   name: pci
   labels: { facepal.io/zone: pci }
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dashboard-sbka
+  labels: { facepal.io/zone: dashboard, facepal.io/tenant: sbka }

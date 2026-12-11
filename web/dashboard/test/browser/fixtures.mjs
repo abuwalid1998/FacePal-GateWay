@@ -150,14 +150,22 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
   };
 }
 
-/** Serves dist/ with the SPA fallback and answers /api from [answers]. */
+/**
+ * Serves dist/ with the SPA fallback and answers /api from [answers], with the BFF's own
+ * security headers (services/dashboard-bff/src/main/resources/security-headers.json, NF-12), so
+ * a page that breaks the Content Security Policy fails here.
+ */
 export async function serve(answers) {
   const { createServer } = await import("node:http");
   const { readFile } = await import("node:fs/promises");
+  const security = JSON.parse(
+    await readFile(new URL("../../../../services/dashboard-bff/src/main/resources/security-headers.json", import.meta.url), "utf8"),
+  );
   const { extname, join, normalize } = await import("node:path");
   const root = new URL("../../dist/", import.meta.url).pathname;
   const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".woff": "font/woff" };
   const server = createServer(async (req, res) => {
+    for (const [k, v] of Object.entries(security)) res.setHeader(k, v);
     const url = new URL(req.url, "http://x");
     if (url.pathname === "/api/events" && Array.isArray(answers["/api/events"])) {
       // Held open like the real stream; the events arrive at once, then only keep-alives.

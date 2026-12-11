@@ -1,0 +1,91 @@
+{{- $t := include "bff.tenant" . -}}
+{{- $kv := printf "kv/data/facepal/dashboard-bff-%s" $t -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dashboard-bff
+  labels: {{- include "bff.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels: {{- include "bff.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "bff.labels" . | nindent 8 }}
+      annotations:
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/role: dashboard-bff-{{ $t }}
+        vault.hashicorp.com/agent-inject-containers: app   # the policy sidecar gets no secrets
+        # The agent's renewed token, for Transit signing with dashboard-bff-{{ $t }}.
+        vault.hashicorp.com/agent-inject-token: "true"
+        {{- include "bff.vaultDb" (dict "path" (printf "database/creds/dashboard-bff-%s" $t)) | nindent 8 }}
+        {{- range $name, $key := dict "oidc-client-secret" "oidc" "gateway-client-secret" "gateway" "keycloak-admin-secret" "keycloak-admin" }}
+        vault.hashicorp.com/agent-inject-secret-{{ $name }}: "{{ $kv }}/{{ $key }}"
+        vault.hashicorp.com/agent-inject-template-{{ $name }}: '{{`{{ with secret "`}}{{ $kv }}/{{ $key }}{{`" }}{{ .Data.data.client_secret }}{{ end }}`}}'
+        {{- end }}
+        {{- if .Values.siem.address }}
+        vault.hashicorp.com/agent-inject-secret-siem-ca.pem: "{{ $kv }}/siem"
+        vault.hashicorp.com/agent-inject-template-siem-ca.pem: '{{`{{ with secret "`}}{{ $kv }}/siem{{`" }}{{ .Data.data.ca }}{{ end }}`}}'
+        {{- end }}
+    spec:
+      serviceAccountName: dashboard-bff
+      securityContext: {{- include "bff.podSecurity" . | nindent 8 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "bff.selector" . | nindent 14 }}
+      containers:
+        - name: app
+          image: {{ include "bff.image" .Values.image | quote }}
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: management, containerPort: 8081 }
+          env:
+            - { name: DASHBOARD_TENANT, value: {{ $t | quote }} }
+            - { name: DASHBOARD_PUBLIC_URL, value: "https://{{ $t }}.{{ .Values.dashboardDomain }}" }
+            - { name: DB_URL, value: {{ include "bff.dbUrl" . | quote }} }
+            - { name: DB_APP_ROLE, value: "dashboard_bff_{{ $t }}_app" }
+            # The migration job owns the schema; the pods never migrate (ADR-0031).
+            - { name: SPRING_FLYWAY_ENABLED, value: "false" }
+            - { name: OIDC_ISSUER, value: "{{ .Values.keycloakUrl }}/realms/bank-{{ $t }}" }
+            - { name: KEYCLOAK_URL, value: {{ .Values.keycloakUrl | quote }} }
+            - { name: KEYCLOAK_REALM, value: "bank-{{ $t }}" }
+            - { name: TRANSIT_KEY, value: "dashboard-bff-{{ $t }}" }
+            - { name: VAULT_ADDR, value: https://vault.vault:8200 }
+            - { name: GATEWAY_URL, value: {{ .Values.gatewayUrl | quote }} }
+            - { name: GATEWAY_TOKEN_URL, value: {{ .Values.gatewayTokenUrl | quote }} }
+            - { name: GATEWAY_CLIENT_ID, value: {{ required "clientId is required" .Values.clientId | quote }} }
+            - { name: OPA_URL, value: http://127.0.0.1:8181 }
+            - { name: SIEM_ADDRESS, value: {{ .Values.siem.address | quote }} }
+            - { name: SIEM_CA_FILE, value: {{ if .Values.siem.address }}/vault/secrets/siem-ca.pem{{ end }} }
+            - { name: FACEPAL_SERVICE, value: dashboard-bff }
+            - { name: FACEPAL_CELL, value: "dashboard-{{ $t }}" }
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: {{ .Values.otel.endpoint | quote }} }
+            - { name: OTEL_RESOURCE_ATTRIBUTES, value: "facepal.tenant={{ $t }}" }
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: management }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: management }
+            periodSeconds: 10
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext: {{- include "bff.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+        # The policy (ADR-0026): every read and action asks it first and fails closed.
+        - name: opa
+          image: {{ include "bff.image" .Values.policyImage | quote }}
+          ports:
+            - { name: opa-health, containerPort: 8282 }
+          readinessProbe:
+            httpGet: { path: /health, port: opa-health }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: opa-health }
+            periodSeconds: 10
+          resources: {{- toYaml .Values.policyResources | nindent 12 }}
+          securityContext: {{- include "bff.containerSecurity" . | nindent 12 }}
+      volumes:
+        - { name: tmp, emptyDir: {} }

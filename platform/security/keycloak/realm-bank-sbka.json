@@ -464,14 +464,14 @@
       "serviceAccountsEnabled": false,
       "frontchannelLogout": false,
       "redirectUris": [
-        "https://dashboard.sbka.sandbox.facepal.example/auth/callback"
+        "https://sbka.dashboard.sandbox.facepal.example/auth/callback"
       ],
       "webOrigins": [
-        "https://dashboard.sbka.sandbox.facepal.example"
+        "https://sbka.dashboard.sandbox.facepal.example"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "https://dashboard.sbka.sandbox.facepal.example/",
+        "post.logout.redirect.uris": "https://sbka.dashboard.sandbox.facepal.example/",
         "client_session_idle_timeout": "900",
         "client_session_max_lifespan": "28800",
         "id.token.signed.response.alg": "RS256"

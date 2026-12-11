@@ -1,0 +1,5 @@
+apiVersion: v2
+name: dashboard-bff
+description: One bank's dashboard BFF, its OPA policy sidecar and its migration job (ADR-0026, ADR-0031, ADR-0032)
+type: application
+version: 0.1.0

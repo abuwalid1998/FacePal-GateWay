@@ -1,0 +1,46 @@
+{{- $t := include "bff.tenant" . -}}
+# Runs before every sync (Argo CD PreSync hook): applies db/migration as the schema owner, then
+# exits. The pods start only after it succeeds and never hold the owner's login (ADR-0031).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: dashboard-bff-migrate
+  labels: {{- include "bff.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        {{- include "bff.labels" . | nindent 8 }}
+        app.kubernetes.io/component: migrate
+      annotations:
+        vault.hashicorp.com/agent-inject: "true"
+        # The agent renders the login once and exits, so the job can finish.
+        vault.hashicorp.com/agent-pre-populate-only: "true"
+        vault.hashicorp.com/role: dashboard-bff-{{ $t }}-migrate
+        {{- include "bff.vaultDb" (dict "path" (printf "database/creds/dashboard-bff-%s-migrate" $t)) | nindent 8 }}
+    spec:
+      serviceAccountName: dashboard-bff-migrate
+      restartPolicy: Never
+      securityContext: {{- include "bff.podSecurity" . | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "bff.image" .Values.image | quote }}
+          env:
+            - { name: FACEPAL_MIGRATE_ONLY, value: "true" }
+            - { name: DB_URL, value: {{ include "bff.dbUrl" . | quote }} }
+            - { name: DB_APP_ROLE, value: "dashboard_bff_{{ $t }}_app" }
+            - { name: DB_CREDENTIALS_FILE, value: /vault/secrets/db }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: "1", memory: 512Mi }
+          securityContext: {{- include "bff.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }

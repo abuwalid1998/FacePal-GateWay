@@ -1,7 +1,7 @@
-# Projects: the platform (add-ons, policies), the services, the risk models and the PCI
-# segment. Each accepts only this repository (and pinned chart repositories for the platform);
-# services deploy only into cell namespaces, the risk models only into ml, the token service only
-# into pci.
+# Projects: the platform (add-ons, policies), the services, the risk models, the PCI segment
+# and the bank dashboards. Each accepts only this repository (and pinned chart repositories for
+# the platform); services deploy only into cell namespaces, the risk models only into ml, the
+# token service only into pci, the dashboards only into dashboard-<id>.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -68,6 +68,23 @@ spec:
     - https://github.com/abuwalid1998/FacePal-GateWay.git
   destinations:
     - { server: "*", namespace: pci }
+  clusterResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - { group: "", kind: ResourceQuota }
+    - { group: "", kind: LimitRange }
+---
+# The bank dashboards (stage U, ADR-0032): one BFF per bank, in dashboard-<id> namespaces only,
+# from this repository only; no cluster-wide objects.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: dashboards
+spec:
+  description: The bank dashboards' BFFs, one namespace per bank
+  sourceRepos:
+    - https://github.com/abuwalid1998/FacePal-GateWay.git
+  destinations:
+    - { server: "*", namespace: "dashboard-*" }
   clusterResourceWhitelist: []
   namespaceResourceBlacklist:
     - { group: "", kind: ResourceQuota }

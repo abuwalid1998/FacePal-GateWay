@@ -1,0 +1,6 @@
+# Sandbox Bank A's own settings (AD-06): its SIEM, over the bank's private link. The CA that
+# signs the SIEM's certificate is in Vault (kv/facepal/dashboard-bff-sbka/siem, field ca).
+siem:
+  address: siem.sbka.sandbox.facepal.test:6514
+  cidr: 10.50.0.0/24
+  port: 6514

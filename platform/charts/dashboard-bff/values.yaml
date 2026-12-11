@@ -1,0 +1,38 @@
+# One release per bank, in namespace dashboard-<tenant> (platform/bootstrap/applicationsets/
+# dashboards.yaml). services/dashboard-bff/deploy-bank/values.yaml sets the images; the
+# ApplicationSet sets tenant and clientId from tenants/<id>.yaml.
+tenant: ""                # required, e.g. sbka
+clientId: ""              # required: the bank's gateway-v1 OAuth client (tenants/<id>.yaml dashboard.client_id)
+
+image:                    # the BFF and the dashboard pages (services/dashboard-bff/Dockerfile)
+  repository: ""
+  digest: ""
+policyImage:              # OPA with the policy built in (services/dashboard-bff/policy/Dockerfile)
+  repository: ""
+  digest: ""
+
+replicas: 2
+resources:
+  requests: { cpu: 200m, memory: 512Mi }
+  limits: { cpu: "1", memory: 1Gi }
+policyResources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { cpu: 500m, memory: 128Mi }
+
+# Hostnames: <tenant>.<dashboardDomain> for the pages, the realm and gateway as below.
+dashboardDomain: dashboard.sandbox.facepal.example
+keycloakUrl: https://auth.sandbox.facepal.example
+gatewayUrl: https://sandbox.gateway.facepal.example/v1
+gatewayTokenUrl: https://auth.sandbox.facepal.example/realms/facepal-clients/protocol/openid-connect/token
+database:
+  url: jdbc:postgresql://yugabytedb-tserver.data:5433   # /dashboard_bff_<tenant> is added
+  sslmode: require
+
+# AD-06: the bank's SIEM, host:port, and the network it lives in (egress opens only there).
+siem:
+  address: ""
+  cidr: ""                # e.g. 10.50.0.0/24 over the bank's private link
+  port: 6514
+
+otel:
+  endpoint: http://otel-collector.observability:4317
