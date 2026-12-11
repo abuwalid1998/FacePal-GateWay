@@ -39,6 +39,8 @@ tags:
     description: A bank's final answer for a transfer FacePal instructed, sent by its connector.
   - name: Enrolment
     description: Customer setup and devices, forwarded by the customer's bank.
+  - name: Cards
+    description: Visa and Mastercard linked as network tokens, forwarded by the customer's bank (ADR-0025).
   - name: Keys
     description: FacePal's public signing keys.
   - name: SDK
@@ -332,6 +334,68 @@ paths:
         '204': { description: Switched off }
         '404': { $ref: '#/components/responses/Problem' }
 
+  /v1/fpids/{fpid}/cards:
+    post:
+      tags: [Cards]
+      operationId: linkCard
+      summary: Link a Visa or Mastercard to an FPID as a network token
+      description: |
+        Forwarded by the customer's bank, as card issuer, after the customer adds a card in the
+        bank's app (setup step 8; ADR-0025). The bank first prepares a push-provisioning payload
+        with the card scheme: an MDES push account receipt or a VTS encrypted payment instrument.
+        FacePal cannot read the payload. The token service passes it to the scheme and keeps
+        only the token reference, so no card number ever reaches FacePal. The answer names the
+        card by `card_ref`, which the phone signs as `source_account_ref` to pay with it.
+      parameters:
+        - $ref: '#/components/parameters/Fpid'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LinkCard' }
+      responses:
+        '201':
+          description: Tokenised and linked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkedCard' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422':
+          description: The scheme declined to issue a token (`CARD_NOT_ELIGIBLE`, `CARD_DECLINED_BY_ISSUER`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503':
+          description: The scheme did not answer (`SCHEME_UNAVAILABLE`); nothing was linked. Retry with the same key.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /v1/fpids/{fpid}/cards/{cardRef}:
+    delete:
+      tags: [Cards]
+      operationId: unlinkCard
+      summary: Unlink a card and delete its network token at the scheme
+      description: |
+        The card can no longer fund a payment from the moment this returns; the token is
+        deleted at the scheme. A repeat with the same key, or for a card already unlinked,
+        answers 204.
+      parameters:
+        - $ref: '#/components/parameters/Fpid'
+        - name: cardRef
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/CardRef' }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '204': { description: Unlinked and deleted }
+        '404': { $ref: '#/components/responses/Problem' }
+
   /v1/sdk-settings/{tenantId}:
     get:
       tags: [SDK]
@@ -419,6 +483,11 @@ components:
       in: path
       required: true
       schema: { type: string, pattern: '^rq_[0-9A-HJKMNP-TV-Z]{26}$' }
+    Fpid:
+      name: fpid
+      in: path
+      required: true
+      schema: { type: string, pattern: '^fp_[0-9A-HJKMNP-TV-Z]{26}$' }
     PaymentId:
       name: paymentId
       in: path
@@ -750,6 +819,42 @@ components:
         status: { type: string, enum: [ACTIVE, REVOKED, SUSPENDED] }
         platform: { type: string, enum: [android, ios] }
         revoked_at: { $ref: '#/components/schemas/Timestamp' }
+    CardRef:
+      type: string
+      pattern: '^ctr_[0-9A-HJKMNP-TV-Z]{26}$'
+      description: FacePal's reference for a linked card (ADR-0025). Never a card or token number.
+    CardScheme:
+      type: string
+      enum: [visa, mastercard]
+    LinkCard:
+      type: object
+      additionalProperties: false
+      required: [scheme, provisioning_payload]
+      properties:
+        scheme: { $ref: '#/components/schemas/CardScheme' }
+        provisioning_payload:
+          type: string
+          minLength: 1
+          maxLength: 8192
+          description: |
+            Opaque push-provisioning data the issuer obtained from the scheme for this card and
+            this token requestor: for `mastercard` an MDES push account receipt, for `visa` the
+            VTS encrypted payment instrument (compact JWE). Encrypted for the scheme; FacePal
+            holds no key to it and never logs it.
+        label: { type: string, maxLength: 40, example: Visa ••4242 }
+        default:
+          type: boolean
+          description: Make the card the FPID's default source. The account stays linked.
+    LinkedCard:
+      type: object
+      required: [card_ref, scheme, last4, status]
+      properties:
+        card_ref: { $ref: '#/components/schemas/CardRef' }
+        scheme: { $ref: '#/components/schemas/CardScheme' }
+        last4: { type: string, pattern: '^[0-9]{4}$', description: The card's last four digits, as the scheme reports them. }
+        label: { type: string, maxLength: 40 }
+        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+        token_expires: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$', description: Year and month the network token expires. }
     Enrolment:
       type: object
       required: [fpid, device, status]

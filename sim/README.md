@@ -8,6 +8,7 @@ Synthetic partners for tests, `make dev` and the sandbox. No real bank, account 
 | Bank | `sim/bank` | 8091 | every sandbox bank: accounts, holds, limits, sends pacs.008, reports results to FacePal |
 | iDplus | `sim/idplus` | 8093 | digital identity checks at enrolment |
 | Push | `sim/push` | 8089 (FCM, admin), 8443 (APNs, TLS) | Firebase Cloud Messaging and Apple Push, for the notification service (stage N) |
+| Cards | `sim/cards` | 8095 | the card world for stage T (ADR-0025): issuer push provisioning, Visa Token Service and Mastercard MDES (token requestor APIs), the card network and its issuers, and an acquirer running `contracts/pci/card-acquiring-v1.yaml` |
 
 ## Choosing a failure
 
@@ -38,6 +39,38 @@ curl -X POST localhost:8091/admin/scenarios -d '{"key":"<debtor IBAN or payment 
 Failures detected on the phone or by the trust and risk engines (face mismatch, liveness,
 replay, fake link, rooted phone, risk bands) are not simulator scenarios: they are tested in
 the trust engine (stage J), the SDK (stage P) and the risk engine (stage S).
+
+## Card simulator (stage T)
+
+Sandbox cards (scheme test numbers; they exist only here):
+
+| Card | Scheme | Behaviour |
+|------|--------|-----------|
+| ending 1111 | visa | approves up to its 5000.00 ILS balance |
+| ending 0002 | visa | issuer declines, `05` |
+| ending 0069 | visa | not eligible for a token |
+| ending 4444 | mastercard | approves up to its 5000.00 ILS balance |
+| ending 5100 | mastercard | 10.00 ILS balance, then `51` |
+
+- `POST /issuer/v1/push-provisioning` `{scheme, card_number, expiry_month, expiry_year}` (expiry
+  12/2030): the issuer's side. It answers `{provisioning_payload}`, an opaque MDES push account
+  receipt or VTS encrypted payment instrument, which the bank forwards to FacePal's `linkCard`.
+- VTS (`apiKey` query and `x-pay-token`): `POST /vts/provisionedTokens`, `.../{id}/payment`
+  (token digits and a cryptogram), `.../{id}/suspend|resume|delete`.
+- MDES (OAuth 1.0a RSA-SHA256, nonces checked once): `POST
+  /mdes/digitization/static/1/0/tokenize|suspend|unsuspend|delete`,
+  `/mdes/remotetransaction/static/1/0/transact`.
+- Acquirer: `/acquirer/v1/authorisations` (card-acquiring-v1). The network checks the token,
+  its expiry and a one-time cryptogram (10 minutes); the issuer checks the status and the
+  funds. ISO 8583 codes: `14` unknown or deleted token, `54` wrong expiry, `63` bad or reused
+  cryptogram, `62` suspended, `05`, `51`.
+- Admin: `POST /admin/tokens/{ref}/status {status}` changes a token as the issuer would and
+  notifies the token requestor (VTS signed with `x-pay-token`); `GET
+  /admin/cards/{last4}/tokens` lists a card's tokens and statuses, never digits.
+- Scenarios: `scheme-unavailable`, `not-eligible` (by card last four or token reference),
+  `acquirer-unavailable`, `acquirer-slow:<dur>`, `issuer-decline` (by payment ID).
+- Where VTS and MDES encrypt an answer for the token requestor (`encTokenInfo`,
+  `encryptedPayload`), the simulator answers in clear inside the sandbox.
 
 ## Reconciliation file
 

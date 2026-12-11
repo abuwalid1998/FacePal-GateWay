@@ -17,7 +17,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var specs = []string{"openapi/payment-v1.yaml", "openapi/merchant-v1.yaml", "openapi/gateway-v1.yaml", "openapi/risk-v1.yaml", "connector/connector-v1.yaml"}
+var specs = []string{"openapi/payment-v1.yaml", "openapi/merchant-v1.yaml", "openapi/gateway-v1.yaml", "openapi/risk-v1.yaml",
+	"openapi/token-v1.yaml", "connector/connector-v1.yaml", pciAcquiring}
+
+// pciAcquiring is the only contract allowed to carry a network token's digits (ADR-0025).
+const pciAcquiring = "pci/card-acquiring-v1.yaml"
 
 func load(t *testing.T, path string) map[string]any {
 	t.Helper()
@@ -85,6 +89,11 @@ func TestEveryWriteTakesAnIdempotencyKey(t *testing.T) {
 		for p, item := range paths {
 			for method, op := range item.(map[string]any) {
 				if method != "post" && method != "put" && method != "patch" {
+					continue
+				}
+				// A card scheme's callback is defined by the scheme (ADR-0025): it cannot carry our
+				// header, so it must say what makes a repeat harmless.
+				if by, ok := op.(map[string]any)["x-idempotent-by"].(string); ok && by != "" && strings.HasPrefix(p, "/v1/schemes/") {
 					continue
 				}
 				found := false
@@ -174,6 +183,40 @@ func TestNoFaceOrCardFieldsAnywhere(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// A pattern made for digits only, long enough for a card (13 to 19), may appear only in the PCI
+// contract (ADR-0025). General identifiers that also allow letters are not flagged here: the
+// edge's runtime check rejects card-like numbers in any field.
+var cardLike = []string{"4111111111111111", "5555555555554444", "4000000000000000002"}
+
+func TestCardDigitsOnlyInThePciContract(t *testing.T) {
+	found := false
+	for _, s := range specs {
+		walk(load(t, s), "", func(p string, m map[string]any) {
+			pat, ok := m["pattern"].(string)
+			if !ok {
+				return
+			}
+			re, err := regexp.Compile(pat)
+			if err != nil {
+				t.Errorf("%s%s: pattern %q: %v", s, p, pat, err)
+				return
+			}
+			for _, n := range cardLike {
+				withLetter := n[:len(n)-1] + "A"
+				if re.MatchString(n) && !re.MatchString(withLetter) {
+					if s != pciAcquiring {
+						t.Errorf("%s%s: pattern %q admits a card-like number", s, p, pat)
+					}
+					found = true
+				}
+			}
+		})
+	}
+	if !found {
+		t.Error("the PCI contract should be the one place a token's digits appear; the check found none")
 	}
 }
 

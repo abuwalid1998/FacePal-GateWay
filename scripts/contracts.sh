@@ -11,7 +11,7 @@ cmd="${1:-test}"
 case "$cmd" in
   lint)
     npx --yes @stoplight/spectral-cli@6.14.2 lint --fail-severity=warn \
-      --ruleset contracts/.spectral.yaml contracts/openapi/*.yaml contracts/connector/*.yaml
+      --ruleset contracts/.spectral.yaml contracts/openapi/*.yaml contracts/connector/*.yaml contracts/pci/*.yaml
     ;;
   test)
     go test ./contracts/...
@@ -19,7 +19,7 @@ case "$cmd" in
   breaking)
     base="${2:-origin/main}"
     work="$(mktemp -d)"
-    for f in contracts/openapi/*.yaml contracts/connector/*.yaml; do
+    for f in contracts/openapi/*.yaml contracts/connector/*.yaml contracts/pci/*.yaml; do
       if git cat-file -e "$base:$f" 2>/dev/null; then
         git show "$base:$f" > "$work/$(basename "$f")"
         oasdiff breaking --fail-on ERR "$work/$(basename "$f")" "$f"

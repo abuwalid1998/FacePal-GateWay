@@ -1,0 +1,193 @@
+openapi: 3.1.0
+info:
+  title: FacePal Card Acquiring API (PCI segment)
+  version: 1.0.0
+  contact:
+    name: FacePal security lead
+    url: https://facepal.example/developers
+  summary: Card authorisations with network tokens, run by the merchant's acquirer for FacePal.
+  description: |
+    The API an acquirer runs for FacePal, as connector-v1 is the one a bank runs (ADR-0025).
+    Only FacePal's token service calls it, from the `pci` namespace, over mutual TLS with the
+    token service's certificate. The acquirer sends each authorisation through the card network
+    to the issuer as a tokenised in-app purchase.
+
+    This is the only FacePal contract that carries a network token's digits and a one-time
+    cryptogram. Neither is a card number, and no card security code exists anywhere. They must
+    not be logged by either side. An acquirer that speaks only ISO 8583 gets an adapter behind
+    this API; `response_code` keeps the ISO 8583 field 39 value.
+
+    Conventions: every POST carries an `Idempotency-Key`; a repeat returns the first answer
+    (one authorisation per key); money is a decimal string plus an ISO 4217 code; errors are
+    RFC 9457 problem details with a `code`.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-FacePal-Proprietary
+servers:
+  - url: https://acquiring.bank.example/facepal
+    description: Each acquirer's own host (tenants/<bank>.yaml, `cards.acquirer_url`)
+security:
+  - mtls: []
+tags:
+  - name: Authorisations
+    description: Purchase authorisations and their reversals.
+paths:
+  /v1/authorisations:
+    post:
+      tags: [Authorisations]
+      operationId: authorise
+      summary: Authorise a purchase paid with a network token
+      description: |
+        Runs a purchase authorisation through the network. Approved and declined are both 200;
+        `response_code` says why. A repeat with the same key, or the same authorisation ID,
+        returns the first answer and is never sent to the network twice.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuthorisationRequest' }
+      responses:
+        '200':
+          description: The network's answer, approved or declined.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Authorisation' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409':
+          description: The same authorisation ID with a different body (`IDEMPOTENCY_MISMATCH`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /v1/authorisations/{authorisationId}:
+    get:
+      tags: [Authorisations]
+      operationId: getAuthorisation
+      summary: An authorisation's current outcome
+      description: For FacePal's status requests when an answer was lost.
+      parameters:
+        - $ref: '#/components/parameters/AuthorisationId'
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Authorisation' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/authorisations/{authorisationId}/reversals:
+    post:
+      tags: [Authorisations]
+      operationId: reverseAuthorisation
+      summary: Reverse an authorisation, or make sure an unseen one is never run
+      description: |
+        A reversal for an authorisation the acquirer never received is recorded, and the
+        authorisation is refused if it arrives later (`status: REVERSED`).
+      parameters:
+        - $ref: '#/components/parameters/AuthorisationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: The authorisation after the reversal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Authorisation' }
+components:
+  securitySchemes:
+    mtls:
+      type: mutualTLS
+      description: The token service's client certificate, issued by FacePal's PKI for this acquirer.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Unique per logical operation; repeats within 24 hours return the first result.
+      schema: { type: string, minLength: 1, maxLength: 255 }
+    Traceparent:
+      name: traceparent
+      in: header
+      required: false
+      description: W3C trace context.
+      schema: { type: string, pattern: '^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$' }
+    AuthorisationId:
+      name: authorisationId
+      in: path
+      required: true
+      description: FacePal's payment ID.
+      schema: { type: string, pattern: '^pay_[0-9A-HJKMNP-TV-Z]{26}$' }
+  responses:
+    Problem:
+      description: RFC 9457 problem details
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    Amount:
+      type: string
+      description: Decimal string with exactly two fraction digits. Never a number.
+      pattern: '^(0|[1-9][0-9]{0,11})\.[0-9]{2}$'
+      example: '87.50'
+    Currency:
+      type: string
+      description: ISO 4217 code.
+      pattern: '^[A-Z]{3}$'
+      example: ILS
+    Problem:
+      type: object
+      description: RFC 9457 problem details with a FacePal error code.
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code:
+          type: string
+          description: Stable FacePal error code, e.g. SIGNATURE_INVALID, REPLAY, EXPIRED.
+          example: FIELD_MISMATCH:amount
+    PaymentToken:
+      type: object
+      additionalProperties: false
+      required: [scheme, value, expiry_month, expiry_year, cryptogram, eci]
+      description: |
+        A network token with a cryptogram the scheme issued for this one purchase. The acquirer
+        sends it to the network as a tokenised e-commerce/in-app transaction; the network checks
+        the cryptogram and maps the token to the card for the issuer.
+      properties:
+        scheme: { type: string, enum: [visa, mastercard] }
+        value: { type: string, pattern: '^[0-9]{13,19}$', description: The network token's digits. Never logged. }
+        expiry_month: { type: string, pattern: '^(0[1-9]|1[0-2])$' }
+        expiry_year: { type: string, pattern: '^[0-9]{4}$' }
+        cryptogram: { type: string, maxLength: 64, description: 'Base64 one-time cryptogram (Visa TAVV, Mastercard DSRP). Never logged.' }
+        eci: { type: string, pattern: '^[0-9]{2}$', description: Electronic commerce indicator the scheme returned with the cryptogram. }
+    AuthorisationRequest:
+      type: object
+      additionalProperties: false
+      required: [authorisation_id, merchant, amount, currency, payment_token]
+      properties:
+        authorisation_id: { type: string, pattern: '^pay_[0-9A-HJKMNP-TV-Z]{26}$' }
+        merchant:
+          type: object
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id: { type: string, maxLength: 40, description: The merchant's FacePal ID, mapped to its acquirer merchant ID by the acquirer. }
+            name: { type: string, maxLength: 70 }
+            terminal_id: { type: string, maxLength: 40 }
+        amount: { $ref: '#/components/schemas/Amount' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        payment_token: { $ref: '#/components/schemas/PaymentToken' }
+    Authorisation:
+      type: object
+      required: [authorisation_id, status]
+      properties:
+        authorisation_id: { type: string }
+        status: { type: string, enum: [APPROVED, DECLINED, REVERSED] }
+        response_code: { type: string, pattern: '^[0-9A-Z]{2}$', description: 'ISO 8583 field 39, e.g. 00 approved, 05 do not honour, 51 insufficient funds, 54 expired.' }
+        authorisation_code: { type: string, pattern: '^[0-9A-Z]{6}$' }
+        network_reference: { type: string, maxLength: 40 }

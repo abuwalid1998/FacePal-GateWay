@@ -3,7 +3,13 @@
 Every interface is written here before anyone builds it. Services may not invent an API.
 
 - `openapi/`: payment-v1 (phones, POS, bank connectors), merchant-v1, gateway-v1 (dashboard),
-  risk-v1 (internal: the payment request service calls the risk engine; ADR-0023).
+  risk-v1 (internal: the payment request service calls the risk engine; ADR-0023), token-v1
+  (internal, PCI segment: the FPID vault and the transaction engine call the token service;
+  card schemes send token notifications under `/v1/schemes/`; ADR-0025).
+- `pci/card-acquiring-v1.yaml`: what an acquirer runs for FacePal's token service. The only
+  contract allowed to carry a network token's digits and a cryptogram (security lead, PCI
+  assessor); `TestCardDigitsOnlyInThePciContract` keeps digit-only card-length patterns out of
+  every other contract.
 - `challenge.schema.json`: the signed approval payload (ADR-0007). Changing it changes what
   the phone signs: security review required.
 - `liveness-evidence.schema.json`: scores only, never images.

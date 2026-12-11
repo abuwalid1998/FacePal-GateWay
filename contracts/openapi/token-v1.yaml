@@ -1,0 +1,389 @@
+openapi: 3.1.0
+info:
+  title: FacePal Token API (internal, PCI segment)
+  version: 1.0.0
+  contact:
+    name: FacePal security lead
+    url: https://facepal.example/developers
+  summary: Network tokens for linked cards, and card payments through the merchant's acquirer.
+  description: |
+    The token service (component 13, stage T, ADR-0025) runs alone in the `pci` namespace.
+    Callers:
+    - the FPID vault: `tokeniseCard`, `getCard`, `deleteCard`;
+    - the transaction engine: the card instruction operations, which answer like a bank does
+      (`SENT`, `DECLINED`), and report the outcome on the engine's
+      `POST /internal/v1/card-results`;
+    - Visa and Mastercard: token lifecycle notifications.
+
+    A card is named by FacePal's `card_ref` (`ctr_` plus a ULID). No request or answer here
+    carries a card number, a network token's digits, a cryptogram or a card security code:
+    those exist only between the token service, the schemes and the acquirer
+    (`contracts/pci/card-acquiring-v1.yaml`).
+
+    Conventions: every POST and DELETE carries an `Idempotency-Key`, and a repeat within 24
+    hours returns the first answer; W3C `traceparent`; money is a decimal string plus an
+    ISO 4217 code; errors are RFC 9457 problem details with a FacePal `code`.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-FacePal-Proprietary
+servers:
+  - url: http://token-service.pci:8080
+    description: The PCI segment of a cell
+security:
+  - spiffe: []
+tags:
+  - name: Cards
+    description: Tokenise a card from the issuer's push-provisioning payload, read it, delete it.
+  - name: Card instructions
+    description: Pay from a card through the merchant's acquirer, as the transaction engine's card rail.
+  - name: Scheme notifications
+    description: Token status changes sent by Visa (VTS) and Mastercard (MDES).
+paths:
+  /internal/v1/cards:
+    post:
+      tags: [Cards]
+      operationId: tokeniseCard
+      summary: Ask the scheme for a network token for a card
+      description: |
+        Sends the issuer's push-provisioning payload to the scheme (MDES `tokenize` with the push
+        account receipt, or VTS provisioned token enrolment with the encrypted payment
+        instrument). Stores the scheme's token reference encrypted, with the last four digits,
+        the status and the token expiry. The payload is not stored or logged.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokeniseCard' }
+      responses:
+        '201':
+          description: Tokenised.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Card' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '422':
+          description: The scheme declined (`CARD_NOT_ELIGIBLE`, `CARD_DECLINED_BY_ISSUER`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503':
+          description: The scheme did not answer (`SCHEME_UNAVAILABLE`). Retry with the same key.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /internal/v1/cards/{cardRef}:
+    get:
+      tags: [Cards]
+      operationId: getCard
+      summary: A card's scheme, last four digits and status
+      description: Only the card's own bank may read it; any other tenant gets 404.
+      parameters:
+        - $ref: '#/components/parameters/CardRef'
+        - $ref: '#/components/parameters/Tenant'
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Card' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Cards]
+      operationId: deleteCard
+      summary: Delete the network token at the scheme
+      description: |
+        The card can no longer pay from the moment the token service has marked it, before
+        the scheme answers. The scheme deletion is retried until it succeeds. A card already
+        deleted answers 204.
+      parameters:
+        - $ref: '#/components/parameters/CardRef'
+        - $ref: '#/components/parameters/Tenant'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/Problem' }
+  /internal/v1/card-instructions:
+    post:
+      tags: [Card instructions]
+      operationId: instructCardPayment
+      summary: Authorise a payment from a card through the merchant's acquirer
+      description: |
+        Gets a one-time cryptogram for the card's network token from the scheme and asks the
+        merchant's acquirer for an authorisation. Approved: `202 SENT` with the authorisation
+        code, then `CREDITED` on the engine's card results. Declined by the issuer, the network
+        or the acquirer: `200 DECLINED` with `reason_code` (`CARD_DECLINED:<ISO 8583 response
+        code>`, `CARD_SUSPENDED`, `CARD_DELETED`, `CARD_EXPIRED`). A refund is declined with
+        `CARD_REFUND_NOT_SUPPORTED` (ADR-0025).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CardInstruction' }
+      responses:
+        '200':
+          description: Declined.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CardAnswer' }
+        '202':
+          description: Approved by the acquirer; the outcome follows on the engine's card results.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CardAnswer' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '503':
+          description: The scheme or the acquirer did not answer; nothing is known. Ask with a status request.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /internal/v1/card-instructions/{paymentId}/status-requests:
+    post:
+      tags: [Card instructions]
+      operationId: requestCardStatus
+      summary: The authorisation's current outcome
+      description: Asks the acquirer when the token service does not know the outcome yet.
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: The current outcome.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CardAnswer' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /internal/v1/card-instructions/{paymentId}/cancellations:
+    post:
+      tags: [Card instructions]
+      operationId: cancelCardPayment
+      summary: Reverse the authorisation
+      description: |
+        `CANCELLED` when the acquirer reversed the authorisation or never had it; otherwise
+        the authorisation's current outcome.
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: The outcome.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CardAnswer' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/schemes/mastercard/notifications:
+    post:
+      tags: [Scheme notifications]
+      operationId: receiveMdesNotification
+      summary: MDES token status change (notifyTokenUpdated)
+      x-idempotent-by: Each token's new status is set, not added, so a repeat changes nothing; `requestId` is logged.
+      description: |
+        Mutual TLS with Mastercard's certificate. The token service applies each token's new
+        status (`ACTIVE`, `SUSPENDED`, `DEACTIVATED`) to the card it names; unknown tokens are
+        ignored. Only the fields used are listed.
+      parameters:
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MdesNotification' }
+      responses:
+        '200':
+          description: Received.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  responseId: { type: string }
+        '400': { $ref: '#/components/responses/Problem' }
+  /v1/schemes/visa/notifications:
+    post:
+      tags: [Scheme notifications]
+      operationId: receiveVtsNotification
+      summary: VTS token lifecycle event
+      x-idempotent-by: The token's new status is set, not added, so a repeat changes nothing.
+      description: |
+        Signed by Visa with `x-pay-token` over the body (shared secret). Event types used:
+        `TOKEN_STATUS_UPDATED` with `ACTIVE`, `SUSPENDED` or `DEACTIVATED`. Only the fields used
+        are listed.
+      parameters:
+        - name: x-pay-token
+          in: header
+          required: true
+          schema: { type: string, pattern: '^xv2:[0-9]+:[0-9a-f]{64}$' }
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VtsNotification' }
+      responses:
+        '200': { description: Received. }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    spiffe:
+      type: mutualTLS
+      description: SPIFFE workload identity of the FPID vault or the transaction engine of the same cell.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Unique per logical operation; repeats within 24 hours return the first result.
+      schema: { type: string, minLength: 1, maxLength: 255 }
+    Traceparent:
+      name: traceparent
+      in: header
+      required: false
+      description: W3C trace context.
+      schema: { type: string, pattern: '^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$' }
+    PaymentId:
+      name: paymentId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^pay_[0-9A-HJKMNP-TV-Z]{26}$' }
+    CardRef:
+      name: cardRef
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/CardRef' }
+    Tenant:
+      name: X-FacePal-Tenant
+      in: header
+      required: true
+      description: The card's bank; another bank's card answers 404.
+      schema: { type: string, maxLength: 40 }
+  responses:
+    Problem:
+      description: RFC 9457 problem details
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    Amount:
+      type: string
+      description: Decimal string with exactly two fraction digits. Never a number.
+      pattern: '^(0|[1-9][0-9]{0,11})\.[0-9]{2}$'
+      example: '87.50'
+    Currency:
+      type: string
+      description: ISO 4217 code.
+      pattern: '^[A-Z]{3}$'
+      example: ILS
+    Problem:
+      type: object
+      description: RFC 9457 problem details with a FacePal error code.
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code:
+          type: string
+          description: Stable FacePal error code, e.g. SIGNATURE_INVALID, REPLAY, EXPIRED.
+          example: FIELD_MISMATCH:amount
+    CardRef:
+      type: string
+      pattern: '^ctr_[0-9A-HJKMNP-TV-Z]{26}$'
+      description: FacePal's reference for a linked card (ADR-0025). Never a card or token number.
+    CardScheme:
+      type: string
+      enum: [visa, mastercard]
+    TokeniseCard:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, fpid, scheme, provisioning_payload]
+      properties:
+        tenant_id: { type: string, maxLength: 40, description: The card's issuing bank, which forwarded the link. }
+        fpid: { type: string, pattern: '^fp_[0-9A-HJKMNP-TV-Z]{26}$' }
+        scheme: { $ref: '#/components/schemas/CardScheme' }
+        provisioning_payload:
+          type: string
+          minLength: 1
+          maxLength: 8192
+          description: The issuer's opaque push-provisioning payload (payment-v1 `linkCard`). Never stored or logged.
+    Card:
+      type: object
+      required: [card_ref, tenant_id, scheme, last4, status]
+      properties:
+        card_ref: { $ref: '#/components/schemas/CardRef' }
+        tenant_id: { type: string }
+        scheme: { $ref: '#/components/schemas/CardScheme' }
+        last4: { type: string, pattern: '^[0-9]{4}$' }
+        status: { type: string, enum: [ACTIVE, SUSPENDED, DELETED] }
+        token_expires: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' }
+    CardInstruction:
+      type: object
+      additionalProperties: false
+      required: [payment_id, end_to_end_id, card_ref, payer_tenant_id, merchant, amount, currency]
+      properties:
+        payment_id: { type: string, pattern: '^pay_[0-9A-HJKMNP-TV-Z]{26}$' }
+        end_to_end_id: { type: string, maxLength: 35 }
+        card_ref: { $ref: '#/components/schemas/CardRef' }
+        payer_tenant_id: { type: string, maxLength: 40, description: The card's issuing bank; another bank's card is declined. }
+        merchant:
+          type: object
+          additionalProperties: false
+          required: [id, name, acquirer_tenant_id]
+          properties:
+            id: { type: string, maxLength: 40 }
+            name: { type: string, maxLength: 70 }
+            acquirer_tenant_id: { type: string, maxLength: 40, description: The merchant's bank, acting as acquirer. }
+            terminal_id: { type: string, maxLength: 40 }
+        amount: { $ref: '#/components/schemas/Amount' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        original_end_to_end_id:
+          type: string
+          maxLength: 35
+          description: Set for a refund; declined with CARD_REFUND_NOT_SUPPORTED for now.
+    CardAnswer:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [SENT, DECLINED, CREDITED, REJECTED, CANCELLED]
+          description: |
+            `SENT`: approved, outcome not yet reported. `CREDITED`: approved; the merchant is
+            paid on the scheme's settlement. `REJECTED`: reversed or refused after approval.
+        reason_code: { type: string }
+        authorisation_code: { type: string, pattern: '^[0-9A-Z]{6}$' }
+    MdesNotification:
+      type: object
+      required: [requestId, tokens]
+      properties:
+        requestId: { type: string, maxLength: 64 }
+        responseHost: { type: string }
+        tokens:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [tokenUniqueReference, status]
+            properties:
+              tokenUniqueReference: { type: string, maxLength: 64 }
+              status: { type: string, enum: [ACTIVE, SUSPENDED, DEACTIVATED] }
+              eventReasonCode: { type: string }
+    VtsNotification:
+      type: object
+      required: [vProvisionedTokenID, eventType]
+      properties:
+        vProvisionedTokenID: { type: string, maxLength: 64 }
+        eventType: { type: string, enum: [TOKEN_STATUS_UPDATED] }
+        tokenStatus: { type: string, enum: [ACTIVE, SUSPENDED, DEACTIVATED] }
+        reasonCode: { type: string }

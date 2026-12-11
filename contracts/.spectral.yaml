@@ -15,9 +15,9 @@ rules:
             - properties: { type: { const: string } }
               required: [type]
   facepal-write-needs-idempotency-key:
-    description: Every POST, PUT and PATCH carries an Idempotency-Key header.
+    description: Every POST, PUT and PATCH carries an Idempotency-Key header (card scheme callbacks under /v1/schemes/ say what makes them idempotent instead, ADR-0025).
     severity: error
-    given: "$.paths[*][post,put,patch].parameters"
+    given: "$.paths[?(!@property.startsWith('/v1/schemes/'))][post,put,patch].parameters"
     then:
       function: schema
       functionOptions:
