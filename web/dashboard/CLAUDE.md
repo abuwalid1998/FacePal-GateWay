@@ -15,6 +15,12 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
 - The journey (`src/journey.ts`, `components/JourneyReplay.tsx`) replays recorded timestamps
   (AN-02 to AN-04); every state has an icon and words as well as a colour (AN-07); with reduced
   motion it is a step list and nothing moves (AN-08); IDs on it are masked (AN-09).
+- The live monitor (`src/live.ts`, `pages/Live.tsx`) listens to `GET /api/events` with one
+  `EventSource`. Events queue in a `Player` whose clock stops while paused and runs at 0.5x or
+  0.25x (LM-03); fades and "slow" use that clock. Completed dots fade after 3 seconds; failed,
+  blocked and unknown stay until a person acknowledges them (LM-04). Above 200 payments the
+  stations show counts by state (AN-06); with reduced motion it is a table (AN-08). Filters
+  never ask the server again (LM-02).
 - Test names start with the BRD requirement ID they prove.
 - Never store customer data in the browser. `localStorage` holds only the language and the
   user's saved filters (TX-02).

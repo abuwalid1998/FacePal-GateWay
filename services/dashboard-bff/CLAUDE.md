@@ -31,6 +31,9 @@ Reads (`reads/`, ADR-0027): `GET /api/stats`, `GET /api/payments`, `GET /api/pay
 `GET /api/payments/{id}/journey`. Each asks the policy first, passes an allow-listed query to
 gateway-v1 and rebuilds the answer from an allow-list of fields: customer identifiers masked for
 a masked view, `risk_band` only with `fraud_scores`. Unmasked views are audited (BR-10).
+`GET /api/events` (LM-01) relays gateway-v1 `streamEvents` as unnamed SSE frames rebuilt from
+an allow-list (`reads/Events.kt`); it needs `journey.view`, and the browser reconnects with
+`Last-Event-ID` when the gateway ends a stream.
 
 Commands: `./gradlew :services:dashboard-bff:test` (needs PostgreSQL binaries, `vault` and
 `opa` on PATH or VAULT_BIN / OPA_BIN; CI sets FACEPAL_REQUIRE_OPA=1),

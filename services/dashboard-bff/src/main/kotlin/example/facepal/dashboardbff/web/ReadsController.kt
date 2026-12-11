@@ -1,14 +1,19 @@
 package example.facepal.dashboardbff.web
 
+import example.facepal.dashboardbff.reads.Events
 import example.facepal.dashboardbff.reads.Reads
 import jakarta.servlet.http.HttpServletRequest
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody
 
 /** What `web/dashboard` reads (ADR-0027); each call is decided by the policy in [Reads]. */
 @RestController
-class ReadsController(private val reads: Reads) {
+class ReadsController(private val reads: Reads, private val events: Events) {
     @GetMapping("/api/stats")
     fun stats(request: HttpServletRequest): Map<String, Any?> = reads.stats(SessionInterceptor.session(request), query(request))
 
@@ -22,6 +27,21 @@ class ReadsController(private val reads: Reads) {
     @GetMapping("/api/payments/{id}/journey")
     fun journey(request: HttpServletRequest, @PathVariable id: String): Map<String, Any?> =
         reads.journey(SessionInterceptor.session(request), id, query(request))
+
+    /** LM-01: the live stream (Server-Sent Events); the browser reconnects with Last-Event-ID. */
+    @GetMapping("/api/events")
+    fun events(
+        request: HttpServletRequest,
+        @RequestHeader(name = "Last-Event-ID", required = false) lastEventId: String?,
+    ): ResponseEntity<StreamingResponseBody> {
+        val upstream = events.open(SessionInterceptor.session(request), lastEventId)
+        return ResponseEntity
+            .ok()
+            .contentType(MediaType.TEXT_EVENT_STREAM)
+            .header("Cache-Control", "no-store")
+            .header("X-Accel-Buffering", "no")
+            .body(StreamingResponseBody { out -> events.relay(upstream, out) })
+    }
 
     /** The first value of each parameter; [Reads] keeps only the ones it knows. */
     private fun query(request: HttpServletRequest): Map<String, String?> = request.parameterMap.mapValues { it.value.firstOrNull() }

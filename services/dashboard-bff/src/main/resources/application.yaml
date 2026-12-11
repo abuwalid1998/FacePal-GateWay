@@ -4,6 +4,9 @@ spring:
   threads:
     virtual:
       enabled: true
+  mvc:
+    async:
+      request-timeout: 60s   # the live stream; the gateway ends each one after 25 s (notifications)
   jackson:
     property-naming-strategy: SNAKE_CASE
     default-property-inclusion: non_null

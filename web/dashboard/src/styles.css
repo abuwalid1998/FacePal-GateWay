@@ -715,6 +715,222 @@ button.sort {
   color: var(--ink-soft);
 }
 
+/* --- live monitor: the six stations as columns on one ink line; dots are buttons ------------- */
+
+.connection {
+  margin: 0;
+  font-size: var(--step--1);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  align-self: center;
+}
+
+.connection::before {
+  content: "";
+  inline-size: 0.6rem;
+  block-size: 0.6rem;
+  border-radius: 50%;
+  background: var(--ink-soft);
+}
+
+.connection-live::before {
+  background: var(--teal);
+}
+
+.connection-reconnecting,
+.connection-stopped {
+  color: var(--red);
+  max-inline-size: 28rem;
+}
+
+.connection-reconnecting::before,
+.connection-stopped::before {
+  background: var(--red);
+}
+
+.ledger dd.alert {
+  color: var(--red);
+}
+
+.live-filters {
+  grid-template-columns: repeat(4, minmax(8rem, 12rem)) 1fr;
+}
+
+.live-filters .filter-actions {
+  grid-column: auto;
+}
+
+.live-track {
+  position: relative;
+  list-style: none;
+  margin: var(--space) 0 0;
+  padding: 1.75rem 0 var(--space);
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  background: var(--surface);
+  border: 1px solid var(--rule);
+}
+
+.live-track::before {
+  content: "";
+  position: absolute;
+  inset-inline: calc(100% / 12);
+  inset-block-start: 1.75rem;
+  block-size: 4px;
+  background: var(--ink);
+  border-radius: 2px;
+  transform: translateY(-50%);
+}
+
+.live-station {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-inline: 0.5rem;
+  min-inline-size: 0;
+}
+
+.live-station + .live-station {
+  border-inline-start: 1px dashed var(--rule);
+}
+
+.live-station .station-name {
+  inline-size: auto;
+  margin-block-start: 0.5rem;
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+.live-station .counter {
+  font-size: var(--step-3);
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-dots {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: flex-start;
+  gap: 0.35rem;
+  min-block-size: 8rem;
+}
+
+button.live-dot {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--state);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  animation: arrive 0.35s ease-out;
+}
+
+button.live-dot.state-slow {
+  background: var(--blue);
+  box-shadow: 0 0 0 3px var(--amber);
+}
+
+button.live-dot .state-icon {
+  inline-size: 0.85rem;
+  block-size: 0.85rem;
+}
+
+@keyframes arrive {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+
+.bands {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  inline-size: 100%;
+  font-size: var(--step--1);
+}
+
+.band {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--state);
+  padding-block: 0.2rem;
+}
+
+.band .band-name {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.band .num {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.band-bar {
+  grid-column: 1 / -1;
+  block-size: 4px;
+  background: var(--state);
+  border-radius: 2px;
+}
+
+.live-table {
+  margin-block-start: var(--space);
+}
+
+.live-table caption {
+  text-align: start;
+  font-weight: 600;
+  padding-block-end: 0.5rem;
+}
+
+.attention {
+  margin-block-start: calc(var(--space) * 2);
+}
+
+.attention ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border-block-start: 2px solid var(--ink);
+}
+
+.attention li {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) 9rem minmax(8rem, 1fr) 8rem minmax(6rem, 10rem) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-block-end: 1px solid var(--rule);
+  border-inline-start: 4px solid var(--state);
+}
+
+.attention h2 {
+  margin-block-end: 0.75rem;
+}
+
+.attention li .journey-state {
+  margin: 0;
+}
+
+.attention li button {
+  justify-self: end;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;
@@ -738,6 +954,20 @@ button.sort {
 
   .with-detail .split {
     grid-template-columns: 1fr;
+  }
+
+  .live-track {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: var(--space);
+  }
+
+  .live-track::before {
+    display: none;
+  }
+
+  .live-filters,
+  .attention li {
+    grid-template-columns: 1fr 1fr;
   }
 
   main {

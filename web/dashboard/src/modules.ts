@@ -11,7 +11,7 @@ export interface Module {
 
 export const MODULES: Module[] = [
   { id: "overview", path: "/overview", group: "watch", built: true },
-  { id: "live_monitor", path: "/live", group: "watch", built: false },
+  { id: "live_monitor", path: "/live", group: "watch", built: true },
   { id: "transactions", path: "/transactions", group: "investigate", built: true },
   { id: "face_recognition", path: "/face-checks", group: "investigate", built: false },
   { id: "fraud_centre", path: "/fraud", group: "investigate", built: false },

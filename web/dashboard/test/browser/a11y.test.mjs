@@ -23,12 +23,14 @@ after(async () => {
   server?.close();
 });
 
-async function open(path, { lang = "en", reducedMotion = "no-preference" } = {}) {
+async function open(path, { lang = "en", reducedMotion = "no-preference", waitFor } = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion });
   await page.addInitScript((l) => localStorage.setItem("facepal.dashboard.lang", l), lang);
   await page.goto(server.url + path);
   await page.waitForSelector("main h1");
-  await page.waitForLoadState("networkidle");
+  // The live monitor holds its stream open, so the network never goes idle there.
+  if (waitFor) await page.waitForSelector(waitFor);
+  else await page.waitForLoadState("networkidle");
   return page;
 }
 
@@ -49,6 +51,35 @@ describe("accessibility", () => {
       });
     }
   }
+
+  for (const lang of ["en", "ar"]) {
+    it(`CM-04 /live in ${lang}, with payments at every kind of station, has no WCAG 2.2 AA violations`, async () => {
+      const page = await open("/live", { lang, waitFor: ".attention li" });
+      assert.equal(await page.locator(".live-dot").count(), 9);
+      assert.deepEqual(await axe(page), []);
+      await page.close();
+    });
+  }
+
+  it("AN-05 a live dot is reached with Tab and opens its payment with Enter", async () => {
+    const page = await open("/live", { waitFor: ".live-dot" });
+    const first = page.locator(".live-dot").first();
+    await first.focus();
+    const name = await first.getAttribute("aria-label");
+    assert.match(name, /^pay_…D006, .*, Blocked$/);
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/transactions\/pay_01JHX4D006$/);
+    await page.close();
+  });
+
+  it("AN-08 with reduced motion the live monitor is a table and nothing moves", async () => {
+    const page = await open("/live", { reducedMotion: "reduce", waitFor: ".live-table tbody tr" });
+    assert.equal(await page.locator(".live-dot").count(), 0);
+    assert.equal(await page.locator(".live-table tbody tr").count(), 9);
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+    assert.deepEqual(await axe(page), []);
+    await page.close();
+  });
 
   it("CM-04 the trend's table view passes too", async () => {
     const page = await open("/overview");

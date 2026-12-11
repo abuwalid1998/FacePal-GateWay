@@ -23,11 +23,17 @@ data class GatewayResult(val status: Int?, val code: String?) {
 /** A read's answer: the status (null: no answer), the problem code, and the JSON object. */
 data class GatewayRead(val status: Int?, val code: String?, val body: Map<String, Any?>?)
 
+/** An open event stream (gateway-v1 streamEvents), or why there is none. */
+data class GatewayStream(val status: Int?, val code: String?, val body: java.io.InputStream?)
+
 interface GatewayClient {
     fun send(call: GatewayCall, idempotencyKey: String, actor: String, checker: String?): GatewayResult
 
     /** A gateway-v1 read: [path] under /v1 and an already allow-listed query. No acting user. */
     fun read(path: String, query: List<Pair<String, String>>): GatewayRead
+
+    /** Opens gateway-v1 `streamEvents`, resuming after [lastEventId] when given. */
+    fun stream(lastEventId: String?): GatewayStream
 }
 
 /**
@@ -92,6 +98,28 @@ class HttpGatewayClient(private val p: DashboardProperties.Gateway, private val 
         if (response.statusCode() in 200..299) return GatewayRead(response.statusCode(), null, json ?: emptyMap())
         val code = (json?.get("code") as? String)?.takeIf { CODE.matches(it) } ?: "HTTP_${response.statusCode()}"
         return GatewayRead(response.statusCode(), code, null)
+    }
+
+    override fun stream(lastEventId: String?): GatewayStream {
+        val bearer = runCatching { bearer() }.getOrElse { return GatewayStream(null, "GATEWAY_TOKEN_UNAVAILABLE", null) }
+        val builder =
+            HttpRequest
+                .newBuilder(URI.create(p.url.trimEnd('/') + "/events/stream"))
+                .timeout(p.timeout) // until the response starts; the stream itself runs as long as the gateway keeps it
+                .header("Authorization", "Bearer $bearer")
+                .header("Accept", "text/event-stream")
+                .GET()
+        lastEventId?.let { builder.header("Last-Event-ID", it) }
+        val response =
+            try {
+                http.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
+            } catch (e: java.io.IOException) {
+                return GatewayStream(null, "GATEWAY_UNAVAILABLE", null)
+            }
+        if (response.statusCode() == 200) return GatewayStream(200, null, response.body())
+        response.body().close()
+        if (response.statusCode() == 401) token = null
+        return GatewayStream(response.statusCode(), "HTTP_${response.statusCode()}", null)
     }
 
     private fun bearer(): String {

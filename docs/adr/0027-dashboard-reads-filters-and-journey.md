@@ -55,6 +55,33 @@ timestamps per payment, and the contract names six stations, but no service prod
   yet. Search by FPID, phone or account (the rest of TX-01) needs the FPID vault and comes with
   the Customers module.
 
+## The live monitor (stage U part 3)
+Two more choices, made when the live monitor was built:
+
+3. How the BFF relays `streamEvents`:
+   - (a) Pass each frame's `event:` name through. A browser `EventSource` then needs one
+     listener per event type, and a type it does not know is silently dropped.
+   - (b) Send unnamed frames with the type inside the data, and keep a named `reset` frame.
+   **Chosen: (b).** One `message` listener hears every type, including ones added later. The
+   BFF rebuilds each frame from an allow-list (`id`, `type`, `payment_id`, `station`, `status`,
+   `amount`, `currency`, `merchant_id`, `reason_code`, `occurred_at` as ISO 8601): no trace
+   context, terminal, request or end-to-end IDs reach the browser. `journey.view` decides
+   who may open the stream, the same as the replay.
+4. Pause and slow motion (LM-03):
+   - (a) Pause the stream itself (close it and resume with `Last-Event-ID`).
+   - (b) Keep the stream open, queue events in the page, and play the queue on a clock that
+     stops while paused and runs at 0.5x or 0.25x.
+   **Chosen: (b).** The counters and the gauges stay right while paused, the payments that
+   came in meanwhile play in order with their real spacing, and nothing depends on how long
+   the gateway keeps events for `Last-Event-ID`. At 1x the clock catches up with real time
+   once the queue is empty, so the monitor is live again; fades (LM-04) and "slow" (AN-10) are
+   judged on the same clock.
+
+The engine's `station` is mapped to the six BRD stations in the browser (`src/live.ts`):
+`risk` events sit at the gateway, `iburaq.accepted` at the merchant's bank, `merchant.*` and
+`payment.final` at settled. The live view keeps no history: it shows what happened since the
+page opened, and a `reset` frame clears it.
+
 ## Consequences
 - The engine's read endpoints never return the account reference (it is encrypted and cleared
   on SENT) or anything else the dashboard may not show; masking stays in the BFF (ADR-0026).

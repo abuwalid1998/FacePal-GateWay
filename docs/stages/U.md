@@ -1,6 +1,6 @@
 # Stage U: Bank dashboard
 
-Status: In progress (parts 1 to 3 of 4: ADR-0026, policy, Keycloak realm, BFF core; gateway-api; dashboard reads (ADR-0027) and web/dashboard with Overview, Transactions and the journey replay)
+Status: In progress (parts 1 to 3 of 4: ADR-0026, policy, Keycloak realm, BFF core; gateway-api; dashboard reads (ADR-0027) and web/dashboard with Overview, the live monitor over SSE, Transactions and the journey replay)
 
 Goal: The console from the Bank Dashboard BRD, ready for bank staff
 

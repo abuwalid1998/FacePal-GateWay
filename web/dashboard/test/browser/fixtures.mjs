@@ -19,6 +19,30 @@ const payments = [
   ["pay_01JHX4BK6E", "FINAL", "4800.00", "mer_004", -400_000],
 ].map(([id, status, amount, merchant_id, ms]) => ({ id, end_to_end_id: `E2E${id.slice(-6)}`, status, amount, currency: "ILS", merchant_id, created_at: at(ms) }));
 
+/** The live stream the BFF relays (unnamed SSE frames, LM-01). */
+export const liveEvents = [
+  ["pay_01JHX4D001", "payment.submitted.to.bank", "bank", "SUBMITTED", "87.50", "mer_001"],
+  ["pay_01JHX4D002", "payment.submitted.to.bank", "bank", "SUBMITTED", "19.99", "mer_017"],
+  ["pay_01JHX4D003", "iburaq.sent", "iburaq", "SENT", "342.10", "mer_001"],
+  ["pay_01JHX4D004", "iburaq.sent", "iburaq", "SENT", "4800.00", "mer_004"],
+  ["pay_01JHX4D005", "iburaq.status.unknown", "iburaq", "UNKNOWN", "120.00", "mer_002"],
+  ["pay_01JHX4D006", "payment.declined", "risk", "DECLINED", "1250.00", "mer_002", "RISK_CRITICAL"],
+  ["pay_01JHX4D007", "payment.declined", "bank", "DECLINED", "64.00", "mer_001", "AM04"],
+  ["pay_01JHX4D008", "approval.signed", "gateway", "CREATED", "12.00", "mer_017"],
+  ["pay_01JHX4D009", "payment.held", "risk", "HELD", "990.00", "mer_004"],
+].map(([payment_id, type, station, status, amount, merchant_id, reason_code], i) => ({
+  id: `evt_${i}`,
+  type,
+  payment_id,
+  station,
+  status,
+  amount,
+  currency: "ILS",
+  merchant_id,
+  ...(reason_code ? { reason_code } : {}),
+  occurred_at: at(i * 100),
+}));
+
 const series = Array.from({ length: 12 }, (_, h) => {
   const count = [3, 1, 0, 2, 8, 21, 34, 41, 38, 29, 17, 9][h];
   return { bucket: new Date(Date.parse("2027-01-13T00:00:00Z") + h * 3_600_000).toISOString(), count, value: `${count * 63}.50` };
@@ -31,6 +55,7 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     "/api/payments": { items: payments, next_cursor: null, masked: false },
     "/api/payments/pay_01JHX4C2Q8": { ...payments[0], terminal_id: "term_001_01", funding_source_type: "account", station: "settled", masked: false },
     "/api/payments/pay_01JHX4C2Q8/journey": { items: journey, next_cursor: null },
+    "/api/events": liveEvents,
   };
 }
 
@@ -43,6 +68,13 @@ export async function serve(answers) {
   const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".woff": "font/woff" };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://x");
+    if (url.pathname === "/api/events" && Array.isArray(answers["/api/events"])) {
+      // Held open like the real stream; the events arrive at once, then only keep-alives.
+      res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+      res.write("retry: 1000\n\n");
+      for (const e of answers["/api/events"]) res.write(`id: ${e.id}\ndata: ${JSON.stringify(e)}\n\n`);
+      return;
+    }
     if (url.pathname.startsWith("/api/")) {
       const body = answers[url.pathname];
       res.writeHead(body ? 200 : 404, { "Content-Type": "application/json" });
@@ -62,5 +94,8 @@ export async function serve(answers) {
     res.end(data);
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  return { url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
+  return { url: `http://127.0.0.1:${server.address().port}`, close: () => {
+      server.closeAllConnections();
+      server.close();
+    } };
 }
