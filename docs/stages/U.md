@@ -1,6 +1,6 @@
 # Stage U: Bank dashboard
 
-Status: In progress. Parts 1 to 4 are built and await review; the six modules still to build are listed under part 5 below.
+Status: In progress. Parts 1 to 4 are built and await review. Part 5 (the six remaining modules) is skipped for now; see [skipped.md](skipped.md).
 
 Goal: The console from the Bank Dashboard BRD, ready for bank staff
 
@@ -78,7 +78,7 @@ Changed from the plan:
 - Exceptions: the engine raises EX-01, EX-02, EX-03 and EX-10. EX-04 to EX-09 need stage V
   (reconciliation) and the connector's reports.
 
-Part 5, still to build:
+Part 5, skipped for now and noted in [skipped.md](skipped.md) with where to start:
 
 - Modules: Face recognition checks (scores only), Fraud centre, Customers, Merchants,
   Administration (users and where each role comes from, settings IN-04, maintenance windows

@@ -26,8 +26,8 @@ The full plan is in [docs/design/development-plan.md](../design/development-plan
 | [R](R.md) | FaceReader | B | Built, awaiting review |
 | [S](S.md) | Risk engine and ML | H, L | Built, awaiting review |
 | [T](T.md) | Card tokens | K, L | Built, awaiting review |
-| [U](U.md) | Bank dashboard | L, N, S | Not started |
-| [V](V.md) | Reconciliation | I, L, U | Not started |
+| [U](U.md) | Bank dashboard | L, N, S | Parts 1 to 4 built; part 5 skipped ([skipped.md](skipped.md)) |
+| [V](V.md) | Reconciliation | I, L, U | In progress |
 | [W](W.md) | Hardening | V | Not started |
 | [X](X.md) | Approvals | R, W | Not started |
 | [Y](Y.md) | Production | E, F, W | Not started |
