@@ -1,0 +1,38 @@
+{
+  "name": "@facepal/dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The bank dashboard (stage U, ADR-0026). React and TypeScript; talks only to services/dashboard-bff.",
+  "license": "LicenseRef-FacePal-Proprietary",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "test": "vitest run",
+    "test:browser": "node --test test/browser/*.test.mjs"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans": "5.3.1",
+    "@fontsource/ibm-plex-sans-arabic": "5.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "axe-core": "4.14.1",
+    "jsdom": "31.2.0",
+    "playwright": "1.63.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}

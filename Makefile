@@ -69,6 +69,10 @@ pos: ## POS plug-in: ktlint, core tests, Android lint, app and test terminal (ne
 checkout: ## checkout.js: types, build check (30 KB, SRI), unit tests, Chromium tests
 	cd web/checkout && npm ci --no-audit --no-fund && npm run typecheck && npm run check && npm test && npm run test:browser
 
+.PHONY: dashboard
+dashboard: ## Bank dashboard: types, unit and component tests, build, accessibility checks in Chromium
+	cd web/dashboard && npm ci --no-audit --no-fund && npm run typecheck && npm test && npm run build && npm run test:browser
+
 .PHONY: facereader
 facereader: ## FaceReader: evaluation harness tests, C++ core tests (also under sanitizers)
 	cd ml/eval && python3 -m pytest -q

@@ -45,6 +45,7 @@
 /services/dashboard-bff/src/main/kotlin/example/facepal/dashboardbff/auth/     @facepal/security
 /services/gateway-api/                                                      @facepal/security
 /libs/go/actor/                                                             @facepal/security
+/web/dashboard/                                                             @facepal/engineering
 
 # Infrastructure and policies: platform lead plus a second engineer
 /infra/                                   @facepal/platform

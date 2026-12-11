@@ -1,0 +1,72 @@
+// The browser talks only to the BFF (ADR-0026): same origin, the session cookie, and the CSRF
+// token on writes. A 401 means the session ended; the shell offers sign-in again.
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(code);
+  }
+}
+
+export interface Me {
+  user_id: string;
+  display_name?: string;
+  roles: string[];
+  modules: string[];
+  csrf_token: string;
+  expires_at: string;
+}
+
+export type Query = Record<string, string | undefined>;
+
+export function withQuery(path: string, query: Query = {}): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") qs.set(k, v);
+  const s = qs.toString();
+  return s ? `${path}?${s}` : path;
+}
+
+export async function getJson<T>(path: string, query?: Query, signal?: AbortSignal): Promise<T> {
+  const r = await fetch(withQuery(path, query), { credentials: "same-origin", headers: { Accept: "application/json" }, signal });
+  if (!r.ok) {
+    const body = (await r.json().catch(() => ({}))) as { code?: string };
+    throw new ApiError(r.status, body.code ?? `HTTP_${r.status}`);
+  }
+  return (await r.json()) as T;
+}
+
+export interface PaymentSummary {
+  id: string;
+  end_to_end_id?: string;
+  status: string;
+  amount: string;
+  currency: string;
+  merchant_id?: string;
+  customer_fpid?: string;
+  masked_account?: string;
+  created_at: string;
+}
+
+export interface PaymentDetail extends PaymentSummary {
+  funding_source_type?: string;
+  terminal_id?: string;
+  reason_code?: string;
+  station?: string;
+  risk_band?: string;
+  updated_at?: string;
+  masked: boolean;
+}
+
+export interface Page<T> {
+  items: T[];
+  next_cursor?: string | null;
+  masked?: boolean;
+}
+
+export interface Stats {
+  period: string;
+  totals?: { count?: number; approved?: number; declined?: number; value?: string; currency?: string };
+  series: { bucket: string; count: number; value: string }[];
+}

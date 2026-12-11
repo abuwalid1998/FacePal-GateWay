@@ -1,0 +1,327 @@
+// Transactions (BRD TX-01 to TX-04): search by a single key or filters, a sortable list, saved
+// filters per user, and the payment's detail with its status history and journey replay.
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { ApiError, getJson, withQuery, type Page, type PaymentDetail, type PaymentSummary } from "../api";
+import { JourneyReplay } from "../components/JourneyReplay";
+import { compareAmounts, dateTime, shortTime } from "../format";
+import { useI18n, type Key } from "../i18n";
+import type { JourneyEvent } from "../journey";
+import { formatAmount } from "../money";
+import { navigate, useLocation } from "../router";
+
+export const STATUSES = ["CREATED", "HELD", "AUTHORISED", "SUBMITTED", "SENT", "UNKNOWN", "CREDITED", "FINAL", "DECLINED", "REJECTED", "EXPIRED", "CANCELLED", "REFUNDED"];
+export const FILTERS = ["q", "status", "merchant_id", "amount_min", "amount_max", "from", "to"] as const;
+type Filters = Partial<Record<(typeof FILTERS)[number], string>>;
+
+export const savedKey = (userId: string) => `facepal.dashboard.filters.${userId}`;
+
+function filtersFrom(search: URLSearchParams): Filters {
+  const f: Filters = {};
+  for (const k of FILTERS) {
+    const v = search.get(k);
+    if (v) f[k] = v;
+  }
+  return f;
+}
+
+/** datetime-local in the browser's zone to ISO 8601 UTC, and back. */
+const toIso = (local: string) => (local ? new Date(local).toISOString() : "");
+const toLocal = (iso?: string) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+};
+
+export function Transactions({ userId, paymentId }: { userId: string; paymentId?: string }) {
+  const { t, locale } = useI18n();
+  const { search } = useLocation();
+  const applied = useMemo(() => filtersFrom(search), [search]);
+  const [draft, setDraft] = useState<Filters>(applied);
+  const [rows, setRows] = useState<PaymentSummary[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [masked, setMasked] = useState(false);
+  const [state, setState] = useState<"idle" | "loading" | "failed" | "denied">("idle");
+  const [sort, setSort] = useState<{ by: "created_at" | "amount"; desc: boolean }>({ by: "created_at", desc: true });
+  const [restored, setRestored] = useState(false);
+
+  // TX-02: saved filters persist per user; they come back when the page opens with none.
+  useEffect(() => {
+    if (Object.keys(applied).length > 0) return;
+    const saved = window.localStorage.getItem(savedKey(userId));
+    if (!saved) return;
+    try {
+      const f = JSON.parse(saved) as Filters;
+      setRestored(true);
+      navigate(withQuery(window.location.pathname, f));
+    } catch {
+      window.localStorage.removeItem(savedKey(userId));
+    }
+  }, [applied, userId]);
+
+  useEffect(() => setDraft(applied), [applied]);
+
+  useEffect(() => {
+    const ctl = new AbortController();
+    setState("loading");
+    getJson<Page<PaymentSummary>>("/api/payments", { ...applied, limit: "50" }, ctl.signal)
+      .then((p) => {
+        setRows(p.items);
+        setCursor(p.next_cursor ?? null);
+        setMasked(p.masked ?? false);
+        setState("idle");
+      })
+      .catch((e: Error) => {
+        if (e.name === "AbortError") return;
+        setState(e instanceof ApiError && e.status === 403 ? "denied" : "failed");
+      });
+    return () => ctl.abort();
+  }, [applied]);
+
+  const more = async () => {
+    if (!cursor) return;
+    const p = await getJson<Page<PaymentSummary>>("/api/payments", { ...applied, limit: "50", cursor });
+    setRows((r) => [...r, ...p.items]);
+    setCursor(p.next_cursor ?? null);
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    navigate(withQuery("/transactions", draft));
+  };
+
+  const sorted = useMemo(() => {
+    const out = [...rows].sort((a, b) => (sort.by === "amount" ? compareAmounts(a.amount, b.amount) : a.created_at.localeCompare(b.created_at)));
+    return sort.desc ? out.reverse() : out;
+  }, [rows, sort]);
+
+  const set = (k: keyof Filters, v: string) => setDraft((d) => ({ ...d, [k]: v || undefined }));
+  const sortButton = (by: "created_at" | "amount", label: Key) => (
+    <button type="button" className="sort" onClick={() => setSort((s) => ({ by, desc: s.by === by ? !s.desc : true }))}>
+      {t(label)}
+      <span aria-hidden="true">{sort.by === by ? (sort.desc ? " ↓" : " ↑") : ""}</span>
+    </button>
+  );
+  const ariaSort = (by: string) => (sort.by === by ? (sort.desc ? "descending" : "ascending") : "none");
+
+  return (
+    <div className={`page transactions${paymentId ? " with-detail" : ""}`}>
+      <header className="page-head">
+        <h1>{t("module.transactions")}</h1>
+      </header>
+      <form className="filters" onSubmit={submit} role="search">
+        <label className="wide">
+          {t("searchKey")}
+          <input value={draft.q ?? ""} onChange={(e) => set("q", e.target.value.trim())} maxLength={64} autoComplete="off" />
+        </label>
+        <label>
+          {t("status")}
+          <select value={draft.status ?? ""} onChange={(e) => set("status", e.target.value)}>
+            <option value="">{t("anyStatus")}</option>
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("merchant")}
+          <input value={draft.merchant_id ?? ""} onChange={(e) => set("merchant_id", e.target.value.trim())} autoComplete="off" />
+        </label>
+        <label>
+          {t("amountFrom")}
+          <input value={draft.amount_min ?? ""} onChange={(e) => set("amount_min", e.target.value)} inputMode="decimal" pattern="^(0|[1-9][0-9]{0,11})\.[0-9]{2}$" placeholder="0.00" />
+        </label>
+        <label>
+          {t("amountTo")}
+          <input value={draft.amount_max ?? ""} onChange={(e) => set("amount_max", e.target.value)} inputMode="decimal" pattern="^(0|[1-9][0-9]{0,11})\.[0-9]{2}$" placeholder="0.00" />
+        </label>
+        <label>
+          {t("from")}
+          <input type="datetime-local" value={toLocal(draft.from)} onChange={(e) => set("from", toIso(e.target.value))} />
+        </label>
+        <label>
+          {t("to")}
+          <input type="datetime-local" value={toLocal(draft.to)} onChange={(e) => set("to", toIso(e.target.value))} />
+        </label>
+        <div className="filter-actions">
+          <button type="submit">{t("search")}</button>
+          <button type="button" className="quiet" onClick={() => navigate("/transactions?")}>
+            {t("clear")}
+          </button>
+          <button type="button" className="quiet" onClick={() => window.localStorage.setItem(savedKey(userId), JSON.stringify(applied))}>
+            {t("saveFilter")}
+          </button>
+        </div>
+      </form>
+
+      {restored && <p className="note">{t("savedFilter")}</p>}
+      {masked && <p className="note">{t("masked")}</p>}
+      {state === "denied" && <NotPermittedNote />}
+      {state === "failed" && (
+        <p className="notice" role="status">
+          {t("failed")}
+        </p>
+      )}
+
+      <div className="split">
+        <div className="results" aria-busy={state === "loading"}>
+          {state === "idle" && rows.length === 0 ? (
+            <p className="empty">{t("noResults")}</p>
+          ) : (
+            <table className="data">
+              <thead>
+                <tr>
+                  <th scope="col">{t("paymentId")}</th>
+                  <th scope="col">{t("status")}</th>
+                  <th scope="col" className="num" aria-sort={ariaSort("amount")}>
+                    {sortButton("amount", "amount")}
+                  </th>
+                  <th scope="col">{t("merchant")}</th>
+                  <th scope="col" aria-sort={ariaSort("created_at")}>
+                    {sortButton("created_at", "created")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {sorted.map((p) => (
+                  <tr key={p.id} className={p.id === paymentId ? "selected" : undefined}>
+                    <td>
+                      <a
+                        href={withQuery(`/transactions/${p.id}`, applied)}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          navigate(withQuery(`/transactions/${p.id}`, applied));
+                        }}
+                        aria-current={p.id === paymentId ? "page" : undefined}
+                      >
+                        {p.id}
+                      </a>
+                    </td>
+                    <td>
+                      <span className={`status status-${p.status.toLowerCase()}`}>{p.status}</span>
+                    </td>
+                    <td className="num">
+                      <bdi>{formatAmount(p.amount, p.currency, locale)}</bdi>
+                    </td>
+                    <td>{p.merchant_id}</td>
+                    <td>{shortTime(p.created_at, locale)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {cursor && (
+            <button type="button" className="quiet more" onClick={() => void more()}>
+              {t("more")}
+            </button>
+          )}
+        </div>
+        {paymentId && <Detail id={paymentId} back={withQuery("/transactions", applied)} />}
+      </div>
+    </div>
+  );
+}
+
+function NotPermittedNote() {
+  const { t } = useI18n();
+  return (
+    <div className="denied" role="alert">
+      <h2>{t("notPermitted")}</h2>
+      <p>{t("notPermittedHelp")}</p>
+    </div>
+  );
+}
+
+function Detail({ id, back }: { id: string; back: string }) {
+  const { t, locale } = useI18n();
+  const [p, setP] = useState<PaymentDetail | null>(null);
+  const [events, setEvents] = useState<JourneyEvent[]>([]);
+  const [error, setError] = useState<"denied" | "missing" | "failed" | null>(null);
+
+  useEffect(() => {
+    const ctl = new AbortController();
+    setP(null);
+    setError(null);
+    Promise.all([
+      getJson<PaymentDetail>(`/api/payments/${encodeURIComponent(id)}`, undefined, ctl.signal),
+      getJson<Page<JourneyEvent>>(`/api/payments/${encodeURIComponent(id)}/journey`, undefined, ctl.signal).catch(() => ({ items: [] })),
+    ])
+      .then(([detail, journey]) => {
+        setP(detail);
+        setEvents(journey.items);
+      })
+      .catch((e: Error) => {
+        if (e.name === "AbortError") return;
+        setError(e instanceof ApiError ? (e.status === 403 ? "denied" : e.status === 404 ? "missing" : "failed") : "failed");
+      });
+    return () => ctl.abort();
+  }, [id]);
+
+  const close = (
+    <a
+      className="close"
+      href={back}
+      onClick={(e) => {
+        e.preventDefault();
+        navigate(back);
+      }}
+    >
+      {t("close")}
+    </a>
+  );
+
+  if (error === "denied") return <aside className="detail">{close}<NotPermittedNote /></aside>;
+  if (error) return <aside className="detail">{close}<p className="notice">{error === "missing" ? t("noResults") : t("failed")}</p></aside>;
+  if (!p) return <aside className="detail" aria-busy="true">{t("loading")}</aside>;
+
+  const amount = formatAmount(p.amount, p.currency, locale);
+  const fields: [Key, string | undefined][] = [
+    ["endToEnd", p.end_to_end_id],
+    ["status", p.status],
+    ["amount", amount],
+    ["merchant", p.merchant_id],
+    ["terminal", p.terminal_id],
+    ["funding", p.funding_source_type],
+    ["reason", p.reason_code],
+    ["station", p.station ? t(`station.${p.station}` as Key) : undefined],
+    ["riskBand", p.risk_band],
+    ["created", dateTime(p.created_at, locale, true)],
+  ];
+  return (
+    <aside className="detail" aria-labelledby="detail-title">
+      <div className="section-head">
+        <h2 id="detail-title">
+          {t("detail")} <span className="id">{p.id}</span>
+        </h2>
+        {close}
+      </div>
+      {p.masked && <p className="note">{t("masked")}</p>}
+      <dl className="fields">
+        {fields
+          .filter(([, v]) => v !== undefined && v !== "")
+          .map(([k, v]) => (
+            <div key={k}>
+              <dt>{t(k)}</dt>
+              <dd>
+                <bdi>{v}</bdi>
+              </dd>
+            </div>
+          ))}
+      </dl>
+      <JourneyReplay paymentId={p.id} amountLabel={amount} events={events} reasonCode={p.reason_code} />
+      <h3>{t("history")}</h3>
+      <ol className="history">
+        {events.map((e) => (
+          <li key={e.id}>
+            <time dateTime={e.occurred_at}>{dateTime(e.occurred_at, locale, true)}</time>
+            <span>{e.status}</span>
+            <span className="muted">
+              {e.type}, {t(`station.${e.station}` as Key)}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </aside>
+  );
+}

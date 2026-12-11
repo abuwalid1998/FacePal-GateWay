@@ -1,0 +1,24 @@
+# web/dashboard
+
+The bank dashboard (stage U, ADR-0026, ADR-0027): React and TypeScript, served to bank staff by
+`services/dashboard-bff`. The browser talks only to the BFF (`/api/*`, `/auth/*`), same origin,
+with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
+
+- Roles are decided by the BFF's policy, never here. The menu shows the modules `GET /api/me`
+  returns, in the BRD's order and groups (`src/modules.ts`); a deep link to any other module
+  says "Not permitted" (CM-03). Masking and fraud scores come already applied from the BFF.
+- Words live in `src/i18n.ts`, English and Arabic both (CM-01, tested). Arabic sets
+  `dir="rtl"`; CSS uses logical properties only, so nothing needs a mirrored copy. Wrap
+  amounts and IDs shown in running text in `<bdi>`.
+- Money is a decimal string: format with `src/money.ts` (BigInt grouping), compare with
+  `compareAmounts`. Never `parseFloat` an amount.
+- The journey (`src/journey.ts`, `components/JourneyReplay.tsx`) replays recorded timestamps
+  (AN-02 to AN-04); every state has an icon and words as well as a colour (AN-07); with reduced
+  motion it is a step list and nothing moves (AN-08); IDs on it are masked (AN-09).
+- Test names start with the BRD requirement ID they prove.
+- Never store customer data in the browser. `localStorage` holds only the language and the
+  user's saved filters (TX-02).
+
+Commands: `npm ci && npm run typecheck && npm test && npm run build && npm run test:browser`
+(`make dashboard`). The browser tests run axe-core (WCAG 2.2 A and AA) on the built pages in
+English and Arabic, with keyboard and reduced-motion checks, against a mocked BFF.

@@ -1,0 +1,97 @@
+// Accessibility in a real browser (BRD CM-04, AN-07, AN-08; stage U "accessibility checks
+// pass"): axe-core with the WCAG 2.2 A and AA rules on each built page, in English and Arabic,
+// keyboard reachability, and no moving elements with reduced motion on.
+import { after, before, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { chromium } from "playwright";
+import { routes, serve } from "./fixtures.mjs";
+
+const require = createRequire(import.meta.url);
+const axeSource = await readFile(require.resolve("axe-core/axe.min.js"), "utf8");
+const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+let server;
+let browser;
+before(async () => {
+  server = await serve(routes());
+  browser = await chromium.launch();
+});
+after(async () => {
+  await browser?.close();
+  server?.close();
+});
+
+async function open(path, { lang = "en", reducedMotion = "no-preference" } = {}) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion });
+  await page.addInitScript((l) => localStorage.setItem("facepal.dashboard.lang", l), lang);
+  await page.goto(server.url + path);
+  await page.waitForSelector("main h1");
+  await page.waitForLoadState("networkidle");
+  return page;
+}
+
+async function axe(page) {
+  await page.addScriptTag({ content: axeSource });
+  const result = await page.evaluate((tags) => window.axe.run(document, { runOnly: { type: "tag", values: tags } }), TAGS);
+  return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+}
+
+describe("accessibility", () => {
+  for (const lang of ["en", "ar"]) {
+    for (const path of ["/overview", "/transactions", "/transactions/pay_01JHX4C2Q8", "/fraud"]) {
+      it(`CM-04 ${path} in ${lang} has no WCAG 2.2 AA violations`, async () => {
+        const page = await open(path, { lang });
+        assert.deepEqual(await axe(page), []);
+        assert.equal(await page.evaluate(() => document.documentElement.dir), lang === "ar" ? "rtl" : "ltr");
+        await page.close();
+      });
+    }
+  }
+
+  it("CM-04 the trend's table view passes too", async () => {
+    const page = await open("/overview");
+    await page.getByRole("button", { name: "Show as table" }).click();
+    assert.deepEqual(await axe(page), []);
+    await page.close();
+  });
+
+  it("CM-04 the first Tab reaches 'Skip to content', which moves focus to the page", async () => {
+    const page = await open("/overview");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Skip to content");
+    await page.keyboard.press("Enter");
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "main");
+    await page.close();
+  });
+
+  it("AN-05 the replay works from the keyboard alone", async () => {
+    const page = await open("/transactions/pay_01JHX4C2Q8");
+    await page.getByRole("button", { name: "Previous event" }).focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await page.locator("output.clock").textContent(), "800 ms");
+    await page.keyboard.press("Enter");
+    assert.equal(await page.locator("output.clock").textContent(), "0 ms");
+    await page.close();
+  });
+
+  it("AN-02 a replay at 1x of a 4.2-second payment takes 4.2 seconds", async () => {
+    const page = await open("/transactions/pay_01JHX4C2Q8");
+    const started = Date.now();
+    await page.getByRole("button", { name: "Play" }).click();
+    await page.getByRole("button", { name: "Play" }).waitFor({ timeout: 10_000 });
+    const took = Date.now() - started;
+    assert.ok(took >= 4100 && took < 5500, `replay took ${took} ms`);
+    await page.close();
+  });
+
+  it("AN-08 with reduced motion there are no moving elements, only the step list", async () => {
+    const page = await open("/transactions/pay_01JHX4C2Q8", { reducedMotion: "reduce" });
+    assert.equal(await page.locator(".dot").count(), 0);
+    assert.equal(await page.getByRole("list", { name: "Journey steps" }).getByRole("listitem").count(), 6);
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+    assert.deepEqual(await axe(page), []);
+    await page.close();
+  });
+});
