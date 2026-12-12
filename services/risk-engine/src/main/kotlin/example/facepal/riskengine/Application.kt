@@ -3,6 +3,7 @@ package example.facepal.riskengine
 import com.fasterxml.jackson.databind.ObjectMapper
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
+import example.facepal.riskengine.api.Alerts
 import example.facepal.riskengine.api.Assessments
 import example.facepal.riskengine.api.FaceChecks
 import example.facepal.riskengine.features.BatchFeatures
@@ -27,6 +28,7 @@ import org.springframework.boot.runApplication
 import org.springframework.context.annotation.Bean
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.transaction.support.TransactionTemplate
 import java.io.File
 import java.time.Clock
@@ -51,6 +53,7 @@ data class RiskProperties(
 )
 
 @SpringBootApplication
+@EnableScheduling
 @EnableConfigurationProperties(RiskProperties::class)
 class Application {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -103,14 +106,26 @@ class Application {
         clock: Clock,
         meters: MeterRegistry,
         faceChecks: FaceChecks,
+        alerts: Alerts,
     ): Assessments {
         val shadow = p.shadowModelUrl.takeIf {
             it.isNotBlank()
         }?.let { V2RiskModel(it, spec.featureSet, spec.names.size, mapper, p.shadowTimeout) }
         return Assessments(
-            jdbc, outbox, idempotency, tx, spec, policies, state, batch, live, shadow, runner, mapper, clock, meters, faceChecks,
+            jdbc, outbox, idempotency, tx, spec, policies, state, batch, live, shadow, runner, mapper, clock, meters, faceChecks, alerts,
         )
     }
+
+    /** ADR-0041: the Fraud centre's alert queue, raised by the assessments. */
+    @Bean
+    fun alerts(
+        jdbc: JdbcClient,
+        outbox: Outbox,
+        idempotency: IdempotentResponses,
+        mapper: ObjectMapper,
+        clock: Clock,
+        tx: TransactionTemplate,
+    ): Alerts = Alerts(jdbc, outbox, idempotency, mapper, clock, tx)
 
     /** ADR-0040: the same store, read by the dashboard through gateway-api. */
     @Bean

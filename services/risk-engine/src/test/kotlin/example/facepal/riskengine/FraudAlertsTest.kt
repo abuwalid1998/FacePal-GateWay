@@ -1,0 +1,228 @@
+package example.facepal.riskengine
+
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
+import example.facepal.common.Ids
+import example.facepal.data.LocalPostgres
+import example.facepal.riskengine.api.Alerts
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.http.MediaType
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.patch
+import org.springframework.test.web.servlet.post
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
+
+/** The Fraud centre's alert queue, risk panel and statistics (ADR-0041), named by BRD FD IDs. */
+@SpringBootTest(properties = ["management.server.port=", "management.tracing.enabled=false", "risk.escalation-interval=1h"])
+@AutoConfigureMockMvc
+class FraudAlertsTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClient, @Autowired val alerts: Alerts) {
+    companion object {
+        val live = FakeModelServer()
+
+        @JvmStatic
+        @DynamicPropertySource
+        fun props(r: DynamicPropertyRegistry) {
+            LocalPostgres.register(r, "risk_engine_fraud_alerts_test")
+            r.add("spring.data.redis.port") { LocalRedis.port }
+            r.add("risk.tenants-dir") { Fixtures.tenantsDir.path }
+            r.add("risk.features-file") { Fixtures.featuresFile.path }
+            r.add("risk.model-url") { live.url }
+        }
+
+        @JvmStatic
+        @AfterAll
+        fun stop() = live.close()
+
+        const val GW = "/internal/gateway/v1"
+    }
+
+    private val mapper = ObjectMapper()
+
+    @BeforeEach
+    fun reset() {
+        live.probability = 0.05
+        jdbc.sql("DELETE FROM fraud_alerts").update()
+    }
+
+    private fun assess(probability: Double, amount: String = "40.00", tenant: String = "sbka"): String {
+        live.probability = probability
+        val pay = "pay_" + Ids.ulid()
+        mvc.post("/internal/v1/risk/assessments") {
+            header("Idempotency-Key", UUID.randomUUID().toString())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"payment_id":"$pay","tenant_id":"$tenant","merchant_id":"M-12345","amount":"$amount","currency":"ILS",
+                "channel":"pos_nfc_qr","fpid":"fp_a${UUID.randomUUID().toString().take(8)}",
+                "device_id":"dev_a${UUID.randomUUID().toString().replace("-", "").take(20)}","step_up":false,
+                "face_check":{"match_score":0.96,"deepfake_score":0.01}}"""
+        }.andExpect { status { isCreated() } }
+        Thread.sleep(3)
+        return pay
+    }
+
+    private fun read(path: String, tenant: String = "sbka", status: Int = 200): JsonNode = mapper.readTree(
+        mvc.get(java.net.URI.create(path)) { header("X-FacePal-Tenant", tenant) }
+            .andExpect { status { isEqualTo(status) } }.andReturn().response.contentAsString,
+    )
+
+    private fun queue(query: String = ""): List<JsonNode> = read("$GW/fraud/alerts$query")["items"].toList()
+
+    private fun update(
+        id: String,
+        body: String,
+        status: Int = 200,
+        actor: String? = "u_fra_1",
+        key: String = UUID.randomUUID().toString(),
+    ) = mapper.readTree(
+        mvc.patch("$GW/fraud/alerts/$id") {
+            header("X-FacePal-Tenant", "sbka")
+            header("Idempotency-Key", key)
+            actor?.let { header("X-FacePal-Actor-Sub", it) }
+            contentType = MediaType.APPLICATION_JSON
+            content = body
+        }.andExpect { status { isEqualTo(status) } }.andReturn().response.contentAsString,
+    )
+
+    @Test
+    fun `FD-01 High and Critical payments raise alerts, P1 first then oldest, with service level times`() {
+        val high = assess(0.8, amount = "250.00")
+        val critical = assess(0.95)
+        assess(0.05) // Low: no alert
+        val q = queue()
+        assertEquals(listOf(critical, high), q.map { it["payment_id"].asText() })
+        val p1 = q[0]
+        assertEquals(listOf("RISK_CRITICAL", "P1", "NEW", "CRITICAL"), listOf("type", "priority", "status", "band").map { p1[it].asText() })
+        val raised = Instant.parse(p1["created_at"].asText())
+        assertEquals(raised.plus(Duration.ofMinutes(5)), Instant.parse(p1["ack_due_at"].asText()))
+        assertEquals(raised.plus(Duration.ofHours(1)), Instant.parse(p1["resolve_due_at"].asText()))
+        val p2 = q[1]
+        assertEquals("250.00", p2["amount"].asText())
+        assertEquals("ILS", p2["currency"].asText())
+        assertTrue(Instant.parse(p2["created_at"].asText()).isBefore(raised), "the P1 comes first although it is newer")
+        assertEquals(
+            Instant.parse(p2["created_at"].asText()).plus(Duration.ofMinutes(15)),
+            Instant.parse(p2["ack_due_at"].asText()),
+        )
+        assertTrue(p1["fpid"] == null, "the FPID stays in the risk engine")
+        // The event names the same alert the queue shows.
+        val event = mapper.readTree(
+            jdbc.sql("SELECT payload FROM outbox WHERE aggregate_id = :p AND event_type = 'FRAUD_ALERT_RAISED'").param("p", critical)
+                .query(String::class.java).single(),
+        )
+        assertEquals(p1["id"].asText(), event["alert_id"].asText())
+        assertEquals("RISK_CRITICAL", event["alert_type"].asText())
+        // Filters, and another bank sees nothing.
+        assertEquals(listOf(high), queue("?priority=P2").map { it["payment_id"].asText() })
+        assertEquals(listOf(critical), queue("?type=RISK_CRITICAL").map { it["payment_id"].asText() })
+        assertEquals(2, queue("?assignee=none").size)
+        assertEquals(0, read("$GW/fraud/alerts", tenant = "sbkb")["items"].size())
+        read("$GW/fraud/alerts?status=WHATEVER", status = 400)
+    }
+
+    @Test
+    fun `FD-01 taking an alert acknowledges it, closing needs an outcome, a closed alert takes no change`() {
+        assess(0.95)
+        val id = queue().single()["id"].asText()
+        val taken = update(id, """{"status":"IN_REVIEW"}""")
+        assertEquals("IN_REVIEW", taken["status"].asText())
+        assertEquals("u_fra_1", taken["assignee"].asText())
+        assertTrue(taken.has("acknowledged_at"))
+        assertEquals(1, queue("?assignee=u_fra_1").size)
+
+        update(id, """{"status":"CLOSED"}""", status = 400).also { assertEquals("ALERT_OUTCOME_REQUIRED", it["code"].asText()) }
+        update(id, """{"status":"IN_REVIEW","tenant_id":"sbkb"}""", status = 400)
+        update(id, """{"status":"IN_REVIEW"}""", status = 403, actor = null)
+        update("fa_${Ids.ulid()}", """{"status":"IN_REVIEW"}""", status = 404)
+
+        val key = UUID.randomUUID().toString()
+        val closed = update(id, """{"status":"CLOSED_FRAUD","note":"customer confirmed the phone was stolen"}""", key = key)
+        assertEquals("CLOSED_FRAUD", closed["status"].asText())
+        assertTrue(closed.has("closed_at"))
+        // The same key answers the same; another change is refused.
+        assertEquals(closed, update(id, """{"status":"CLOSED_FRAUD","note":"customer confirmed the phone was stolen"}""", key = key))
+        update(id, """{"status":"IN_REVIEW"}""", status = 409).also { assertEquals("ALERT_CLOSED", it["code"].asText()) }
+        assertEquals(0, queue().size)
+        assertEquals(1, queue("?status=CLOSED_FRAUD").size)
+        // The note stays here: never in the event.
+        val payloads = jdbc.sql("SELECT payload FROM outbox WHERE event_type = 'FRAUD_ALERT_UPDATED'").query(String::class.java).list()
+        assertTrue(payloads.isNotEmpty())
+        assertFalse(payloads.any { "stolen" in it })
+    }
+
+    @Test
+    fun `FD-01 an untaken P1 escalates to the fraud manager after 5 minutes, then the head of risk after an hour`() {
+        assess(0.95)
+        assess(0.8)
+        val (p1, p2) = queue().map { it["id"].asText() }
+        val raised = Instant.parse(queue()[0]["created_at"].asText())
+        assertEquals(0, alerts.escalate(raised.plus(Duration.ofMinutes(4))))
+        assertEquals(1, alerts.escalate(raised.plus(Duration.ofMinutes(6))))
+        val esc = queue().first { it["id"].asText() == p1 }
+        assertEquals("ESCALATED", esc["status"].asText())
+        assertEquals("FRM", esc["escalated_to"].asText())
+        assertEquals("NEW", queue().first { it["id"].asText() == p2 }["status"].asText(), "a P2 waits for its own times")
+        // Past the hour: the P1 goes up again.
+        alerts.escalate(raised.plus(Duration.ofMinutes(61)))
+        assertEquals("HEAD_OF_RISK", queue().first { it["id"].asText() == p1 }["escalated_to"].asText())
+        // Past four hours the P2 is late too; running again changes nothing more.
+        assertEquals(1, alerts.escalate(raised.plus(Duration.ofHours(5))))
+        assertEquals(0, alerts.escalate(raised.plus(Duration.ofHours(6))))
+        val escalations = jdbc.sql("SELECT payload FROM outbox WHERE event_type = 'FRAUD_ALERT_ESCALATED'").query(String::class.java)
+            .list().map { mapper.readTree(it) }.filter { it["alert_id"].asText() in setOf(p1, p2) }
+        assertEquals(listOf("FRM", "HEAD_OF_RISK", "FRM"), escalations.map { it["escalated_to"].asText() })
+    }
+
+    @Test
+    fun `FD-02 the risk panel shows score, band, model version and the top reasons, for the payer's bank only`() {
+        val pay = assess(0.95)
+        val r = read("$GW/payments/$pay/risk")
+        assertEquals("CRITICAL", r["band"].asText())
+        assertTrue(r["score"].asInt() >= 90)
+        assertTrue(r["model_version"].asText().isNotBlank())
+        assertTrue(r["reasons"].size() <= 5)
+        assertEquals(r["reasons"].size(), r["reason_details"].size())
+        r["reason_details"].forEachIndexed { i, d ->
+            assertEquals("${d["text"].asText()}: +${d["points"].asInt()}", r["reasons"][i].asText())
+        }
+        assertEquals("DECLINE", r["action"].asText())
+        read("$GW/payments/$pay/risk", tenant = "sbkb", status = 404)
+        read("$GW/payments/not-a-payment/risk", status = 404)
+    }
+
+    @Test
+    fun `FD-09 statistics count alerts by type, true and false positives, value saved and the time to close`() {
+        assess(0.95, amount = "120.00")
+        assess(0.95, amount = "30.50")
+        assess(0.8, amount = "999.00")
+        val ids = queue().map { it["id"].asText() }
+        update(ids[0], """{"status":"CLOSED_FRAUD"}""")
+        update(ids[1], """{"status":"CLOSED_FRAUD"}""")
+        update(ids[2], """{"status":"CLOSED_GENUINE"}""")
+        val s = read("$GW/fraud/stats")
+        assertEquals(3, s["total"].asInt())
+        assertEquals(2, s["by_type"]["RISK_CRITICAL"].asInt())
+        assertEquals(1, s["by_priority"]["P2"].asInt())
+        assertEquals(2, s["closed_fraud"].asInt())
+        assertEquals(1, s["closed_genuine"].asInt())
+        assertEquals(0, s["open"].asInt())
+        assertEquals("ILS", s["value_saved"][0]["currency"].asText())
+        assertEquals("150.50", s["value_saved"][0]["amount"].asText())
+        assertEquals(0, s["median_minutes_to_close"].asInt())
+        assertNull(read("$GW/fraud/stats", tenant = "sbkb")["median_minutes_to_close"]?.takeUnless { it.isNull }, "nothing closed")
+        read("$GW/fraud/stats?from=2026-01-02T00:00:00Z&to=2026-01-01T00:00:00Z", status = 400)
+    }
+}

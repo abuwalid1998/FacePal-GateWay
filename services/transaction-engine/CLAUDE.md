@@ -29,7 +29,10 @@ gateway-api, for the payer's bank only. Read-only: the journey is derived from
 - Risk (stage S, ADR-0024): a hand-over carries the risk verdict. HOLD waits in HELD until the
   payer's bank decides (`POST /internal/v1/payments/{id}/hold-decisions`, release or decline)
   or the hold runs out (HOLD_EXPIRED, at most 15 minutes); DECLINE is recorded as
-  CREATED -> DECLINED and the bank is never asked.
+  CREATED -> DECLINED and the bank is never asked. The Fraud centre (ADR-0041) reads the same
+  queue through gateway-v1 `listHeldPayments` (ending soonest first) and decides through
+  `decideHold` (`POST /internal/gateway/v1/fraud/holds/{id}/decision`, signed acting user and
+  Idempotency-Key), which calls the same `Payments.decideHold`; the note is never stored here.
 - Cards (stage T, ADR-0025): a payment whose source is a `ctr_` card reference is fixed to the
   card rail at hand-over (`payments.rail`). Its instruction goes to the token service
   (`TokenServiceRail`), which answers like a bank; CREDITED arrives on

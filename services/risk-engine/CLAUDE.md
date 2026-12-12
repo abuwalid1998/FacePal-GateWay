@@ -3,7 +3,9 @@
 The fraud and risk engine (design 4.7, stage S, ADR-0023): `scoreRisk`, `getRiskAssessment`,
 `recordFaceCheckFailure` from `contracts/openapi/risk-v1.yaml`, called by the payment request
 service; and, through gateway-api only, the dashboard's face checks (ADR-0040): gateway-v1
-`listFaceChecks`, `getFaceCheck`, `labelFaceCheck`, `getFaceCheckStats` under `/internal/gateway`.
+`listFaceChecks`, `getFaceCheck`, `labelFaceCheck`, `getFaceCheckStats` under `/internal/gateway`,
+and the Fraud centre (ADR-0041): `getPaymentRisk`, `listFraudAlerts`, `updateFraudAlert`,
+`getFraudStats` (`api/Alerts.kt`, `api/FraudController.kt`).
 
 - Score 0 to 100, band, action, model version, rules version and at most five reasons, within
   100 ms (p95). Rules run first (limits, velocity, failed checks FF-08, takeover pattern FF-09,
@@ -24,6 +26,13 @@ service; and, through gateway-api only, the dashboard's face checks (ADR-0040): 
   Result: passed / step_up / failed / blocked; a refusal names its failing step (FC-02). Scores
   and context only: never add a column for an image, template or embedding (FC-05). A label
   (FC-06) is kept with its note; `face_check.labelled` carries the label, never the note.
+- Fraud alerts (`fraud_alerts`, FD-01): High raises RISK_HIGH P2, Critical RISK_CRITICAL P1,
+  repeated failed checks FACE_CHECKS_REPEATED P2. Service levels P1 5 min / 1 h, P2 15 min / 4 h.
+  `AlertEscalation` runs every `risk.escalation-interval` (30 s): an untaken P1 or an alert past
+  its resolution time goes to FRM, a P1 already with FRM to HEAD_OF_RISK, each once. Closing
+  takes an outcome (CLOSED_FRAUD or CLOSED_GENUINE); `fraud.alert.updated` never carries the note.
+- Statistics (FD-09): true positives are CLOSED_FRAUD; value saved sums their amounts where the
+  action was DECLINE or HOLD, per currency, as decimal strings.
 - Never log the FPID, the device, the amount or the features.
 
 Commands: `./gradlew :services:risk-engine:test` (PostgreSQL and redis-server; set

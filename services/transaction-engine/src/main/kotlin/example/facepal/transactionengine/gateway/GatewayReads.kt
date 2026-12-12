@@ -282,6 +282,39 @@ class GatewayReads(private val jdbc: JdbcClient, private val clock: Clock) {
         .optional()
         .orElseThrow { ApiProblem(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "no such payment") }
 
+    /** FD-03: payments held for the bank's decision, the hold ending soonest first (BR-06 declines at the end). */
+    fun held(tenant: String, limit: Int, cursor: String?): Map<String, Any?> {
+        if (limit !in 1..200) bad("limit is 1 to 200")
+        val after = cursor?.let { cursor(it) }
+        val rows = jdbc
+            .sql(
+                """
+                SELECT id, amount, currency, merchant_id, risk_band, updated_at, next_action_at FROM payments
+                WHERE tenant_id = :tenant AND status = 'HELD' AND next_action_at IS NOT NULL
+                  AND (CAST(:at AS TIMESTAMPTZ) IS NULL OR (next_action_at, id) > (:at, :after))
+                ORDER BY next_action_at, id LIMIT :n
+                """.trimIndent(),
+            ).param("tenant", tenant)
+            .param("at", after?.first?.let(Timestamp::from), java.sql.Types.TIMESTAMP)
+            .param("after", after?.second ?: "", java.sql.Types.VARCHAR)
+            .param("n", limit + 1)
+            .query { rs, _ ->
+                val until = rs.getTimestamp("next_action_at").toInstant()
+                until to linkedMapOf(
+                    "payment_id" to rs.getString("id"),
+                    "amount" to rs.getString("amount"),
+                    "currency" to rs.getString("currency"),
+                    "merchant_id" to rs.getString("merchant_id"),
+                    "risk_band" to rs.getString("risk_band"),
+                    "held_at" to rs.getTimestamp("updated_at").toInstant().toString(),
+                    "hold_until" to until.toString(),
+                ).filterValues { it != null }
+            }.list()
+        val page = rows.take(limit)
+        val next = if (rows.size > limit) page.last().let { (at, v) -> cursorOf(at, v["payment_id"] as String) } else null
+        return mapOf("items" to page.map { it.second }, "next_cursor" to next)
+    }
+
     private fun summary(p: Row): Map<String, Any?> = linkedMapOf(
         "id" to p.id,
         "end_to_end_id" to p.endToEndId,

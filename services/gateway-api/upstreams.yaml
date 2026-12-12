@@ -34,3 +34,11 @@ listFaceChecks: { service: risk-engine, prefix: /internal/gateway }
 getFaceCheck: { service: risk-engine, prefix: /internal/gateway }
 labelFaceCheck: { service: risk-engine, prefix: /internal/gateway }
 getFaceCheckStats: { service: risk-engine, prefix: /internal/gateway }
+# Stage U part 5b (ADR-0041): alerts, the risk panel and statistics from the risk engine; held
+# payments and their decisions from the transaction engine, which owns the payment's state.
+getPaymentRisk: { service: risk-engine, prefix: /internal/gateway }
+listFraudAlerts: { service: risk-engine, prefix: /internal/gateway }
+updateFraudAlert: { service: risk-engine, prefix: /internal/gateway }
+getFraudStats: { service: risk-engine, prefix: /internal/gateway }
+listHeldPayments: { service: transaction-engine, prefix: /internal/gateway }
+decideHold: { service: transaction-engine, prefix: /internal/gateway }

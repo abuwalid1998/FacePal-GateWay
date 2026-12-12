@@ -59,7 +59,7 @@ class GatewayReadsTest(
 
     private val ref = "acct_tok_secret_" + UUID.randomUUID().toString().take(6)
 
-    private fun pay(amount: String, at: Instant, risk: String? = null): String {
+    private fun pay(amount: String, at: Instant, risk: String? = null, holdFor: Duration? = null): String {
         clock.now = at
         val pay = example.facepal.common.Ids.new("pay", at)
         val body =
@@ -79,12 +79,14 @@ class GatewayReadsTest(
                     mapOf(
                         "risk" to
                             mapOf(
-                                "score" to 95,
-                                "band" to "CRITICAL",
+                                "score" to if (holdFor != null) 72 else 95,
+                                "band" to if (holdFor != null) "HIGH" else "CRITICAL",
                                 "action" to it,
                                 "model_version" to "m1",
-                                "decline_code" to "RISK_CRITICAL",
-                            ),
+                            ) + (
+                                holdFor?.let { d -> mapOf("hold_until" to at.plus(d).toString()) }
+                                    ?: mapOf("decline_code" to "RISK_CRITICAL")
+                                ),
                     )
                 } ?: emptyMap()
                 )
@@ -246,5 +248,58 @@ class GatewayReadsTest(
         mvc.get("/internal/gateway/v1/stats?time_zone=Mars/Base") {
             header("X-FacePal-Tenant", "sbkb")
         }.andExpect { status { isBadRequest() } }
+    }
+
+    private fun decide(id: String, decision: String, actor: Boolean = true, key: String? = "hd-$id-$decision") =
+        mvc.post("/internal/gateway/v1/fraud/holds/$id/decision") {
+            header("X-FacePal-Tenant", "sbkb")
+            if (actor) {
+                header("X-FacePal-Actor-Sub", "fra_1")
+                header("X-FacePal-Actor-Role", "FRA")
+                header("X-FacePal-Actor-Base", "FRA")
+            }
+            key?.let { header("Idempotency-Key", it) }
+            contentType = MediaType.APPLICATION_JSON
+            content = mapper.writeValueAsString(mapOf("decision" to decision, "note" to "called the customer"))
+        }
+
+    @Test
+    fun `FD-03 held payments are listed ending soonest first, and a decision releases or declines once`() {
+        val day = Instant.parse("2027-01-12T08:00:00Z")
+        val late = pay("2500.00", day, risk = "HOLD", holdFor = Duration.ofMinutes(14))
+        val soon = pay("1800.00", day.plusSeconds(60), risk = "HOLD", holdFor = Duration.ofMinutes(5))
+        pay("10.00", day.plusSeconds(90))
+        clock.now = day.plusSeconds(120)
+
+        val first = read("/internal/gateway/v1/fraud/holds?limit=1")
+        assertEquals(listOf(soon), items(first).map { it["payment_id"] })
+        val row = items(first).single()
+        assertEquals("1800.00", row["amount"])
+        assertEquals("ILS", row["currency"])
+        assertEquals("HIGH", row["risk_band"])
+        assertEquals(day.plusSeconds(60).plus(Duration.ofMinutes(5)).toString(), row["hold_until"])
+        assertFalse(row.containsKey("source_account_ref"), "never the account reference")
+        val next = read("/internal/gateway/v1/fraud/holds?limit=1&cursor=${first["next_cursor"]}")
+        assertEquals(listOf(late), items(next).map { it["payment_id"] })
+        assertEquals(emptyList<Any>(), items(read("/internal/gateway/v1/fraud/holds", tenant = "sbkc")), "only the payer's bank")
+
+        decide(soon, "release", actor = false).andExpect { status { isForbidden() } }
+        decide(soon, "release", key = null).andExpect { status { isBadRequest() } }
+        mvc.post("/internal/gateway/v1/fraud/holds/$soon/decision") {
+            header("X-FacePal-Tenant", "sbkb")
+            header("X-FacePal-Actor-Sub", "fra_1")
+            header("X-FacePal-Actor-Base", "FRA")
+            header("Idempotency-Key", "hd-extra")
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"decision":"release","image":"x"}"""
+        }.andExpect { status { isBadRequest() } }
+
+        val released = decide(soon, "release").andExpect { status { isOk() } }.andReturn().response.contentAsString
+        assertEquals(released, decide(soon, "release").andExpect { status { isOk() } }.andReturn().response.contentAsString)
+        assertTrue(mapper.readTree(released)["status"].asText() != "HELD")
+        assertFalse(released.contains(ref), "never the account reference")
+        decide(soon, "decline").andExpect { status { isConflict() } }
+        decide(late, "decline").andExpect { status { isOk() } }
+        assertEquals(emptyList<Any>(), items(read("/internal/gateway/v1/fraud/holds")))
     }
 }

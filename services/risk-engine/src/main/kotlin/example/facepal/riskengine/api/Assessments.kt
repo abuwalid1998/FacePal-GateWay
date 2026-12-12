@@ -109,6 +109,7 @@ class Assessments(
     private val clock: Clock,
     meters: MeterRegistry,
     private val faceChecks: FaceChecks,
+    private val alerts: Alerts,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val calculator = Calculator(spec)
@@ -154,6 +155,7 @@ class Assessments(
             val view = store(body, d, now)
             faceChecks.recordAssessed(body, d, now)
             events(body, d, features, now, modelAnswer?.latencyMs ?: (outcome as ModelOutcome.Unavailable).latencyMs)
+            raiseAlert(body, d, now)
             if (shadow != null) job = Runnable { shadowScore(policy, body, features, inputs, d) }
             meters.counter(
                 "facepal.risk.decisions",
@@ -192,6 +194,28 @@ class Assessments(
             )
         }.optional().orElseThrow { ApiProblem(HttpStatus.NOT_FOUND, "ASSESSMENT_NOT_FOUND", "no assessment for this payment") }
 
+    /**
+     * gateway-v1 getPaymentRisk (FD-02): the payment's latest assessment, for the payer's bank
+     * only. Reasons as the BRD shows them ("New device: +22") and with their codes and points.
+     */
+    fun riskFor(tenant: String, paymentId: String): Map<String, Any?> = jdbc
+        .sql("SELECT * FROM risk_assessments WHERE payment_id = :p AND tenant_id = :t ORDER BY assessed_at DESC, id DESC LIMIT 1")
+        .param("p", paymentId)
+        .param("t", tenant)
+        .query { rs, _ ->
+            val reasons = mapper.readValue(rs.getString("reasons"), List::class.java).filterIsInstance<Map<*, *>>().take(5)
+            mapOf(
+                "score" to rs.getInt("score"),
+                "band" to rs.getString("band"),
+                "model_version" to rs.getString("model_version"),
+                "reasons" to reasons.map { "${it["text"]}: +${it["points"]}" },
+                "reason_details" to reasons.map { mapOf("code" to it["code"], "text" to it["text"], "points" to it["points"]) },
+                "action" to rs.getString("action"),
+                "rules_version" to rs.getString("rules_version"),
+                "assessed_at" to rs.getTimestamp("assessed_at").toInstant().toString(),
+            )
+        }.optional().orElseThrow { ApiProblem(HttpStatus.NOT_FOUND, "ASSESSMENT_NOT_FOUND", "no assessment for this payment") }
+
     fun recordFailure(key: String, body: FaceCheckFailure, fingerprint: String): StoredResponse =
         idempotency.execute("face-check-failure", key, body.tenantId, fingerprint) {
             val policy = policies[body.tenantId] ?: throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "TENANT_UNKNOWN", "no such bank")
@@ -226,7 +250,19 @@ class Assessments(
                     TraceHolder.get(),
                 ),
             )
-            if (n == policy.failedChecksFrom) alert(body.tenantId, body.paymentId ?: body.deviceId, body.paymentId, "P2", now)
+            if (n == policy.failedChecksFrom) {
+                alerts.raise(
+                    AlertFacts(
+                        body.tenantId,
+                        "FACE_CHECKS_REPEATED",
+                        "P2",
+                        paymentId = body.paymentId,
+                        deviceId = body.deviceId,
+                        fraudType = "FF-08",
+                    ),
+                    now,
+                )
+            }
             meters.counter("facepal.risk.face_check_failures", "fraud_type", type).increment()
             StoredResponse(202, mapper.writeValueAsString(mapOf("counted" to true, "fraud_type" to reported, "failed_checks_1h" to n)))
         }
@@ -239,13 +275,15 @@ class Assessments(
         jdbc.sql(
             """
             INSERT INTO risk_assessments (id, payment_id, tenant_id, score, band, action, decline_code, hold_until,
-              device_blocked_until, fraud_type, model_version, rules_version, reasons, assessed_at)
-            VALUES (:id, :p, :t, :score, :band, :action, :decline, :hold, :blocked, :ff, :model, :rules, :reasons, :at)
+              device_blocked_until, fraud_type, model_version, rules_version, reasons, assessed_at, amount, currency, merchant_id)
+            VALUES (:id, :p, :t, :score, :band, :action, :decline, :hold, :blocked, :ff, :model, :rules, :reasons, :at, :amount,
+              :currency, :merchant)
             """.trimIndent(),
         ).param("id", Ids.new("ra")).param("p", b.paymentId).param("t", b.tenantId).param("score", d.score).param("band", d.band)
             .param("action", d.action).param("decline", d.declineCode).param("hold", d.holdUntil?.let(Timestamp::from))
             .param("blocked", d.deviceBlockedUntil?.let(Timestamp::from)).param("ff", d.fraudType).param("model", d.modelVersion)
             .param("rules", d.rulesVersion).param("reasons", mapper.writeValueAsString(reasons)).param("at", Timestamp.from(now))
+            .param("amount", BigDecimal(b.amount)).param("currency", b.currency).param("merchant", b.merchantId)
             .update()
         return view(
             b.paymentId, b.tenantId, d.score, d.band, d.action, d.declineCode, d.holdUntil, d.deviceBlockedUntil,
@@ -297,25 +335,21 @@ class Assessments(
                 trace,
             ),
         )
-        when (d.band) {
-            "CRITICAL" -> alert(b.tenantId, b.paymentId, b.paymentId, "P1", now)
-            "HIGH" -> alert(b.tenantId, b.paymentId, b.paymentId, "P2", now)
-        }
     }
 
-    private fun alert(tenant: String, aggregate: String, paymentId: String?, priority: String, now: Instant) {
-        outbox.write(
-            OutboxEvent(
-                "facepal.fraud.v1",
-                tenant,
-                aggregate,
-                "FRAUD_ALERT_RAISED",
-                json(
-                    base(tenant, "FRAUD_ALERT_RAISED", now) +
-                        mapOf("payment_id" to paymentId, "alert_id" to Ids.new("fa"), "priority" to priority, "fraud_status" to "NEW"),
-                ),
-                TraceHolder.get(),
+    /** ADR-0041: Critical is P1, High is P2, kept in the queue with the payment's facts. */
+    private fun raiseAlert(b: AssessmentRequest, d: Decision, now: Instant) {
+        val (type, priority) = when (d.band) {
+            "CRITICAL" -> "RISK_CRITICAL" to "P1"
+            "HIGH" -> "RISK_HIGH" to "P2"
+            else -> return
+        }
+        alerts.raise(
+            AlertFacts(
+                b.tenantId, type, priority, b.paymentId, b.deviceId, b.fpid, b.merchantId, d.score, d.band, d.action, d.fraudType,
+                amount = b.amount, currency = b.currency,
             ),
+            now,
         )
     }
 

@@ -400,6 +400,37 @@ func TestFaceChecksReachTheRiskEngine(t *testing.T) {
 	}
 }
 
+// ADR-0041: alerts, the risk panel and statistics come from the risk engine; held payments and
+// their decisions from the transaction engine, which owns the payment's state.
+func TestFraudCentreReachesItsOwners(t *testing.T) {
+	ups, err := loadUpstreams()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ op, owner, path string }{
+		{"listFraudAlerts", "risk-engine", "/v1/fraud/alerts?status=NEW,ESCALATED&priority=P1&assignee=none"},
+		{"getPaymentRisk", "risk-engine", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0D/risk"},
+		{"getFraudStats", "risk-engine", "/v1/fraud/stats?from=2026-12-01T00:00:00Z"},
+		{"listHeldPayments", "transaction-engine", "/v1/fraud/holds?limit=20"},
+	} {
+		if ups[c.op].Service != c.owner || ups[c.op].Prefix != "/internal/gateway" {
+			t.Fatalf("%s is owned by %+v", c.op, ups[c.op])
+		}
+		r := newRig(t)
+		r.gw.Upstreams[c.op] = ups[c.op]
+		if w := r.do(call{method: "GET", path: c.path, op: c.op}); w.Code != 201 {
+			t.Fatalf("%s: got %d %s", c.op, w.Code, w.Body)
+		}
+		u := r.got[0].URL
+		if got := "/v1" + strings.TrimPrefix(u.Path, "/internal/gateway/v1") + "?" + u.RawQuery; strings.TrimSuffix(got, "?") != c.path {
+			t.Fatalf("%s: forwarded %s", c.op, u)
+		}
+	}
+	if ups["updateFraudAlert"].Service != "risk-engine" || ups["decideHold"].Service != "transaction-engine" {
+		t.Fatal("the actions go where their reads do")
+	}
+}
+
 // ADR-0039: RP-21 to RP-24 go to the reconciliation service, every other report to the engine.
 // Only exact paths move: a look-alike stays with the engine, which knows no such report.
 func TestLakehouseReportsReachTheReconciliationService(t *testing.T) {

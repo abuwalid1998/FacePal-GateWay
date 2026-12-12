@@ -1,5 +1,9 @@
 package example.facepal.transactionengine.api
 
+import com.fasterxml.jackson.databind.DeserializationFeature
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.module.kotlin.readValue
+import example.facepal.data.IdempotentResponses
 import example.facepal.kit.ApiProblem
 import example.facepal.transactionengine.api.PaymentController.Companion.TENANT
 import example.facepal.transactionengine.exceptions.ExceptionFixRequest
@@ -8,9 +12,12 @@ import example.facepal.transactionengine.exceptions.Exceptions
 import example.facepal.transactionengine.exceptions.Signer
 import example.facepal.transactionengine.gateway.GatewayReads
 import example.facepal.transactionengine.integrations.IntegrationMonitor
+import example.facepal.transactionengine.payments.HoldDecision
 import example.facepal.transactionengine.payments.Payments
 import example.facepal.transactionengine.reports.Reports
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -34,7 +41,44 @@ class GatewayController(
     private val integrations: IntegrationMonitor,
     private val reports: Reports,
     private val payments: Payments,
+    mapper: ObjectMapper,
 ) {
+    private val strict = mapper.copy().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+
+    /** gateway-v1 `listHeldPayments` (FD-03, ADR-0041): the bank's held payments, ending soonest first. */
+    @GetMapping("/fraud/holds")
+    fun listHeldPayments(
+        @RequestHeader(TENANT) tenant: String,
+        @RequestParam(required = false, defaultValue = "50") limit: Int,
+        @RequestParam(required = false) cursor: String?,
+    ): Map<String, Any?> = reads.held(tenant, limit, cursor)
+
+    /**
+     * gateway-v1 `decideHold` (FD-03): release or decline, by the signed acting user. The note
+     * stays with the bank's case tool. Answers the payment as the dashboard reads it.
+     */
+    @PostMapping("/fraud/holds/{id}/decision")
+    fun decideHold(
+        @RequestHeader(TENANT) tenant: String,
+        @PathVariable id: String,
+        @RequestHeader(name = "Idempotency-Key", required = false) key: String?,
+        @RequestHeader(name = ACTOR_SUB, required = false) actorSub: String?,
+        @RequestHeader(name = ACTOR_BASE, required = false) actorBase: String?,
+        @RequestBody raw: String,
+    ): ResponseEntity<String> {
+        actor(actorSub, actorBase)
+        val decision = try {
+            strict.readValue<HoldDecision>(raw)
+        } catch (e: Exception) {
+            throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "request body does not follow the contract")
+        }
+        val answer = payments.decideHold(id, tenant, decision, key(key), IdempotentResponses.fingerprint("hold", raw))
+        if (answer.status >= 400) {
+            return ResponseEntity.status(answer.status).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(answer.body)
+        }
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(strict.writeValueAsString(reads.detail(tenant, id)))
+    }
+
     /** gateway-v1 `getReportData` (RP-F1, ADR-0030): aggregates for the payer's bank, never a customer field. */
     @GetMapping("/reports/{reportId}")
     fun reportData(
