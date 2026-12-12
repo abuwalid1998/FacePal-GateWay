@@ -432,4 +432,30 @@ class ReconciliationTest(
         assertNotNull(list["next_cursor"])
         mvc.get("/internal/v1/reconciliation/runs/${run.id}") { header("X-FacePal-Tenant", "sbka") }.andExpect { status { isNotFound() } }
     }
+
+    @Test
+    @Order(6)
+    fun `ADR-0037 the dashboard reads the bank's runs and one run's breaks through gateway-api's path`() {
+        fun page(path: String, tenant: String, vararg q: Pair<String, String>): Map<String, Any?> = mapper.readValue(
+            mvc
+                .get("/internal/gateway/v1/reconciliation/$path") {
+                    header("X-FacePal-Tenant", tenant)
+                    q.forEach { (k, v) -> param(k, v) }
+                }.andExpect { status { isOk() } }
+                .andReturn()
+                .response.contentAsString,
+        )
+
+        @Suppress("UNCHECKED_CAST")
+        fun items(p: Map<String, Any?>) = p["items"] as List<Map<String, Any?>>
+        val runs = items(page("runs", "sbkb"))
+        assertEquals(listOf(NEXT, DAY), runs.map { it["business_date"] }, "newest first")
+        val first = runs.last()
+        assertEquals("BREAKS", first["status"])
+        val seeded = items(page("breaks", "sbkb", "run_id" to first["id"] as String, "limit" to "200"))
+        assertEquals(first["breaks"], seeded.size)
+        assertTrue(seeded.all { it["run_id"] == first["id"] && it["kind"] in expected.values })
+        assertEquals(emptyList<Any>(), items(page("runs", "sbka")), "another bank sees none of them")
+        assertEquals(emptyList<Any>(), items(page("breaks", "sbka", "run_id" to first["id"] as String)))
+    }
 }

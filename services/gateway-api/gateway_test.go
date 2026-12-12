@@ -339,3 +339,27 @@ func TestReadsNeedOnlyTheDashboardClient(t *testing.T) {
 		t.Fatalf("got %d, auth %q", w.Code, r.got[0].Header.Get("Authorization"))
 	}
 }
+
+// ADR-0037: the reconciliation reads go to the reconciliation service of the cell, query kept.
+func TestReconciliationReadsReachTheReconciliationService(t *testing.T) {
+	ups, err := loadUpstreams()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ op, path, want string }{
+		{"listReconciliationRuns", "/v1/reconciliation/runs?limit=20", "/internal/gateway/v1/reconciliation/runs"},
+		{"listReconciliationBreaks", "/v1/reconciliation/breaks?run_id=rcr_1", "/internal/gateway/v1/reconciliation/breaks"},
+	} {
+		if ups[c.op].Service != "reconciliation" {
+			t.Fatalf("%s is owned by %q", c.op, ups[c.op].Service)
+		}
+		r := newRig(t)
+		r.gw.Upstreams[c.op] = ups[c.op]
+		if w := r.do(call{method: "GET", path: c.path, op: c.op}); w.Code != 201 {
+			t.Fatalf("%s: got %d %s", c.op, w.Code, w.Body)
+		}
+		if u := r.got[0].URL; u.Path != c.want || "/v1"+strings.TrimPrefix(u.Path, "/internal/gateway/v1")+"?"+u.RawQuery != c.path {
+			t.Fatalf("%s: forwarded %s", c.op, u)
+		}
+	}
+}

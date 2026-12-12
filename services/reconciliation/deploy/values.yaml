@@ -23,7 +23,9 @@ outbox:
   database: reconciliation
 networkPolicy:
   # Files arrive from the connector through the edge's cell router (stage V part 2); FacePal's
-  # records and the outcomes go to the engine in this cell.
+  # records and the outcomes go to the engine in this cell. The dashboard's reads come through
+  # gateway-api (ADR-0037).
   allowFromNamespaces: [edge]
+  allowFromServices: [gateway-api]
   allowEgressTo: [{ namespace: data, port: 5433 }]
   allowEgressToServices: [transaction-engine]

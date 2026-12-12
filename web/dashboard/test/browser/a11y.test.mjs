@@ -66,6 +66,7 @@ describe("accessibility", () => {
       ["/exceptions", "table.data tbody tr"],
       ["/exceptions/ex_03", ".detail .fix-buttons"],
       ["/exceptions/approvals", ".inbox li"],
+      ["/exceptions/reconciliation", ".detail table.data tbody tr"],
       ["/integrations", ".services li"],
       ["/reports?report=RP-01", ".run-form"],
       ["/reports/runs/rpr_0123456789abcdef01234567", "table.report-table tbody tr"],

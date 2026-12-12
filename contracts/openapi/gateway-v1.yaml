@@ -1457,6 +1457,13 @@ paths:
       description: Reconciliation breaks. Used by the dashboard's Reconciliation module (BRD).
       parameters:
       - $ref: '#/components/parameters/Traceparent'
+      - name: run_id
+        in: query
+        required: false
+        description: Only this run's breaks (ADR-0037).
+        schema:
+          type: string
+          pattern: ^rcr_[A-Za-z0-9]{1,40}$
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/Cursor'
       responses:
@@ -2735,10 +2742,12 @@ components:
           format: date
         status:
           type: string
+          description: FAILED means the run stopped on an error and is retried (ADR-0034, ADR-0037).
           enum:
           - RUNNING
           - MATCHED
           - BREAKS
+          - FAILED
         matched:
           type: integer
         breaks:

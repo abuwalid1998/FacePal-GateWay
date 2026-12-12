@@ -25,6 +25,11 @@ records, the bank's records and iBURAQ's file by end-to-end ID, amount and curre
   `recon_upload_parts`; completion streams them into `FileStore.load`, which checks size and
   SHA-256 before anything is kept, then deletes them. Uploads expire after 24 hours.
 - Reads: `GET /internal/v1/reconciliation/runs[/{id}]`, `GET /internal/v1/reconciliation/breaks`.
+  `DashboardController.kt` (ADR-0037) serves the same reads as gateway-v1 `listReconciliationRuns`
+  and `listReconciliationBreaks` (`run_id` filter) under `/internal/gateway/v1/reconciliation/`,
+  for the bank in X-FacePal-Tenant only. gateway-api is the only caller there besides the edge
+  (network policy `allowFromServices`). IDs, dates, counts and break kinds; never an amount
+  row or account.
 
 Rules:
 - Never parse an amount as a float; compare with `Money`.

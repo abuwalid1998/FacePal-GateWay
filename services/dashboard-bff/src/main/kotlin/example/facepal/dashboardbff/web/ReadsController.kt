@@ -31,6 +31,15 @@ class ReadsController(private val reads: Reads, private val events: Events) {
     @GetMapping("/api/exceptions")
     fun exceptions(request: HttpServletRequest): Map<String, Any?> = reads.exceptions(SessionInterceptor.session(request), query(request))
 
+    /** ADR-0037: reconciliation runs and one run's breaks. */
+    @GetMapping("/api/reconciliation/runs")
+    fun reconciliationRuns(request: HttpServletRequest): Map<String, Any?> =
+        reads.reconciliationRuns(SessionInterceptor.session(request), query(request))
+
+    @GetMapping("/api/reconciliation/breaks")
+    fun reconciliationBreaks(request: HttpServletRequest): Map<String, Any?> =
+        reads.reconciliationBreaks(SessionInterceptor.session(request), query(request))
+
     /** IN-01: the status page and every user's health strip (ADR-0029). */
     @GetMapping("/api/integrations/status")
     fun integrations(request: HttpServletRequest): Map<String, Any?> = reads.integrations(SessionInterceptor.session(request))

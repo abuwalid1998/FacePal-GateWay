@@ -25,6 +25,7 @@ import {
 import { useI18n, type Key } from "../i18n";
 import { formatAmount } from "../money";
 import { navigate, useLocation } from "../router";
+import { Reconciliation } from "./Reconciliation";
 
 const TICK_MS = 30_000;
 
@@ -47,20 +48,24 @@ export function Exceptions({ me, path }: { me: Me; path: string }) {
   const { t } = useI18n();
   const sub = path.split("/")[2];
   const inbox = sub === "approvals";
+  const recon = sub === "reconciliation";
   return (
-    <div className={`page exceptions${sub && !inbox ? " with-detail" : ""}`}>
+    <div className={`page exceptions${sub && !inbox && !recon ? " with-detail" : ""}`}>
       <header className="page-head">
         <h1>{t("module.exceptions")}</h1>
         <nav className="views" aria-label={t("ex.views")}>
-          <a href="/exceptions" aria-current={inbox ? undefined : "page"} onClick={go("/exceptions")}>
+          <a href="/exceptions" aria-current={inbox || recon ? undefined : "page"} onClick={go("/exceptions")}>
             {t("ex.queue")}
           </a>
           <a href="/exceptions/approvals" aria-current={inbox ? "page" : undefined} onClick={go("/exceptions/approvals")}>
             {t("ex.approvals")}
           </a>
+          <a href="/exceptions/reconciliation" aria-current={recon ? "page" : undefined} onClick={go("/exceptions/reconciliation")}>
+            {t("ex.reconciliation")}
+          </a>
         </nav>
       </header>
-      {inbox ? <Approvals me={me} /> : <Queue me={me} selected={sub ? decodeURIComponent(sub) : undefined} />}
+      {inbox ? <Approvals me={me} /> : recon ? <Reconciliation /> : <Queue me={me} selected={sub ? decodeURIComponent(sub) : undefined} />}
     </div>
   );
 }

@@ -96,6 +96,23 @@ class Reads(
         return mapOf("items" to listOf(health.status()) + cell, "reported" to reported)
     }
 
+    /**
+     * ADR-0037: the bank's reconciliation runs, newest first, and one run's breaks, for the people
+     * who work the exceptions queue (EX-07 comes from a break). IDs, dates, kinds and counts.
+     */
+    fun reconciliationRuns(s: Session, query: Map<String, String?>): Map<String, Any?> {
+        allowed(s, "payment.inquiry")
+        val body = ask("/reconciliation/runs", pick(query, PAGE_QUERY))
+        return mapOf("items" to items(body).map { keep(it, RUN) }, "next_cursor" to body["next_cursor"])
+    }
+
+    fun reconciliationBreaks(s: Session, query: Map<String, String?>): Map<String, Any?> {
+        allowed(s, "payment.inquiry")
+        query["run_id"]?.let { checkId(it) }
+        val body = ask("/reconciliation/breaks", pick(query, BREAK_QUERY))
+        return mapOf("items" to items(body).map { keep(it, BREAK) }, "next_cursor" to body["next_cursor"])
+    }
+
     // ---- helpers -------------------------------------------------------------------------------
 
     private fun allowed(s: Session, permission: String): Decision {
@@ -159,6 +176,9 @@ class Reads(
                 "currency", "payment_status", "payment_reason_code",
             )
         private val CHANGE = setOf("at", "before_status", "after_status", "owner", "fix", "reason", "actor", "checker")
+        private val RUN = setOf("id", "business_date", "status", "matched", "breaks")
+        private val BREAK_QUERY = listOf("run_id") + PAGE_QUERY
+        private val BREAK = setOf("id", "run_id", "payment_id", "end_to_end_id", "kind", "exception_id")
 
         /** BRD "Exception types and allowed fixes" as dashboard actions (ADR-0028). */
         val FIXES: Map<String, List<String>> =

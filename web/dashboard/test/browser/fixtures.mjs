@@ -143,6 +143,17 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     "/api/events": liveEvents,
     "/api/exceptions": { items: exceptions, next_cursor: null },
     "/api/integrations/status": { reported: true, items: integrations },
+    "/api/reconciliation/runs": {
+      items: [
+        { id: "rcr_2", business_date: "2027-01-12", status: "BREAKS", matched: 196, breaks: 1 },
+        { id: "rcr_1", business_date: "2027-01-11", status: "MATCHED", matched: 188, breaks: 0 },
+      ],
+      next_cursor: null,
+    },
+    "/api/reconciliation/breaks": {
+      items: [{ id: "rcb_1", run_id: "rcr_2", payment_id: "pay_01JHX4BQ0K", end_to_end_id: "FPL20270112A", kind: "missing_in_iburaq", exception_id: "ex_04" }],
+      next_cursor: null,
+    },
     "/api/actions": pendingActions,
     "/api/reports": { items: reportCatalogue },
     "/api/reports/runs": { items: [reportRun] },

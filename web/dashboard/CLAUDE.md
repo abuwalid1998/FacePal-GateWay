@@ -27,6 +27,10 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   reason. The approvals inbox (`/exceptions/approvals`) lists `may_decide` items; bulk approval
   takes one kind of action, at most 50 (RS-05). Overview shows the five nearest their service
   level only when the roles open Exceptions.
+  Reconciliation (`src/reconciliation.ts`, `pages/Reconciliation.tsx`, ADR-0037) is the third
+  tab, `/exceptions/reconciliation`: the bank's runs, newest first, and one run's breaks
+  (`?run=`, else the newest run with breaks), each linked to its payment and EX-07 exception.
+  `GET /api/reconciliation/runs` and `/breaks`, permission `payment.inquiry`.
 - Integrations (`src/integrations.ts`, `pages/Integrations.tsx`, IN-01): the status page and the
   health strip on every page (`components/HealthStrip.tsx`) ask `GET /api/integrations/status`
   every 30 seconds. Every state has an icon and words; rates are decimal strings turned into

@@ -102,6 +102,22 @@ func TestTheEndOfTheDayIsReconciled(t *testing.T) {
 		if d := ops.json("GET", "/api/payments/"+paymentID, nil, 200); d["fee"] != "0.31" {
 			t.Errorf("fee: %v", d["fee"])
 		}
+		// ADR-0037: the morning's run on the dashboard, through gateway-api to reconciliation.
+		found := false
+		for _, r := range items(t, ops.json("GET", "/api/reconciliation/runs", nil, 200)) {
+			if r["business_date"] == day {
+				found = true
+				if r["status"] != "MATCHED" || r["breaks"].(float64) != 0 {
+					t.Errorf("dashboard run: %v", r)
+				}
+				if b := items(t, ops.json("GET", "/api/reconciliation/breaks?run_id="+r["id"].(string), nil, 200)); len(b) != 0 {
+					t.Errorf("dashboard breaks: %v", b)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("the dashboard does not list today's run")
+		}
 	}
 
 	// The same file again is a repeat; FacePal keeps what it has.
