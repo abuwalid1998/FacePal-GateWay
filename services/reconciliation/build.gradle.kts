@@ -12,6 +12,9 @@ dependencies {
     implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml")
     // COPY for loading files and FacePal's records (ADR-0034).
     implementation("org.postgresql:postgresql")
+    // RP-21 to RP-24 from the lakehouse (ADR-0039): Trino in production, DuckDB in the tests.
+    runtimeOnly("io.trino:trino-jdbc:484")
+    testRuntimeOnly("org.duckdb:duckdb_jdbc:2.0.1.0")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation(testFixtures(project(":libs:service-kit-data")))

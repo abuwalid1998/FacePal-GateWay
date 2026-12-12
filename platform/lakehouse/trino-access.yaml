@@ -1,0 +1,40 @@
+# Who may read what in Trino (ADR-0038, ADR-0039), Trino's file-based access control. The first
+# rule that matches a user decides; anything not granted is refused. Each user signs in with a
+# password whose hash Trino's password file gets from Vault; nothing secret is in this file.
+# - dbt: the 06:00 build; reads raw, owns staging and reports.
+# - reconciliation: each cell's reconciliation service; reads only the tables the dashboard
+#   serves (RP-21 to RP-24 and the build time), never raw events or another model. It cuts every
+#   answer to the bank in X-FacePal-Tenant; Trino does not narrow it to the cell's banks yet.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-access-control
+  labels: { app.kubernetes.io/part-of: lakehouse }
+data:
+  access-control.properties: |
+    access-control.name=file
+    security.config-file=/etc/trino/access/rules.json
+  rules.json: |
+    {
+      "catalogs": [
+        { "user": "dbt", "catalog": "iceberg", "allow": "all" },
+        { "user": "reconciliation", "catalog": "iceberg", "allow": "read-only" },
+        { "catalog": ".*", "allow": "none" }
+      ],
+      "schemas": [
+        { "user": "dbt", "schema": "(staging|reports)", "owner": true },
+        { "user": "dbt", "schema": "raw", "owner": false },
+        { "user": "reconciliation", "schema": "reports", "owner": false }
+      ],
+      "tables": [
+        { "user": "dbt", "schema": "raw", "privileges": ["SELECT"] },
+        { "user": "dbt", "schema": "(staging|reports)", "privileges": ["SELECT", "INSERT", "DELETE", "UPDATE", "OWNERSHIP"] },
+        {
+          "user": "reconciliation",
+          "schema": "reports",
+          "table": "(rpt_settlement_reconciliation|rpt_reconciliation_breaks|rpt_fee_statement_by_merchant|rpt_revenue_share_statement|report_built)",
+          "privileges": ["SELECT"]
+        },
+        { "privileges": [] }
+      ]
+    }

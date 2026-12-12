@@ -5,3 +5,4 @@ resources:
   - mirror-maker.yaml
   - iceberg-sink.yaml
   - trino-catalog.yaml
+  - trino-access.yaml

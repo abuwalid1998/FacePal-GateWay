@@ -38,8 +38,13 @@ data class ReconciliationProperties(
     val partSize: Int = 1 shl 20,
     /** An upload not completed in this time is deleted. */
     val uploadExpiry: Duration = Duration.ofHours(24),
+    /** Where RP-21 to RP-24 are read (ADR-0039); none locally, where they answer 503. */
+    val lakehouse: Lakehouse = Lakehouse(),
 ) {
     val zoneId: ZoneId get() = ZoneId.of(zone)
+
+    /** Trino's JDBC URL (catalog iceberg), this cell's read-only user and its password file from Vault. */
+    data class Lakehouse(val url: String = "", val user: String = "", val passwordFile: String = "")
 }
 
 @SpringBootApplication
@@ -53,6 +58,11 @@ class Application {
 
     @Bean
     fun engine(p: ReconciliationProperties, builder: RestClient.Builder): Engine = HttpEngine(builder.baseUrl(p.engineUrl).build())
+
+    @Bean
+    fun lakehouseReports(p: ReconciliationProperties, tenants: Tenants) = LakehouseReports(LakehouseReports.pool(p.lakehouse)) {
+        tenants.find(it) != null
+    }
 
     /** Runs started by a file's arrival or by hand; one thread each (virtual). */
     @Bean(destroyMethod = "shutdown")

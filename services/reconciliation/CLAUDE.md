@@ -35,6 +35,13 @@ records, the bank's records and iBURAQ's file by end-to-end ID, amount and curre
   for the bank in X-FacePal-Tenant only. gateway-api is the only caller there besides the edge
   (network policy `allowFromServices`). IDs, dates, counts and break kinds; never an amount
   row or account.
+- `LakehouseReports.kt` (ADR-0039): gateway-v1 `getReportData` for RP-21 to RP-24 under
+  `/internal/gateway/v1/reports/`, read from the report tables dbt builds, through Trino
+  (`reconciliation.lakehouse.*`, password file from Vault; none locally, where it answers 503).
+  One SQL file per report in `src/main/resources/lakehouse`, always cut to the bank;
+  `dbt/check_served.py` runs the same files on the built models against the expected results,
+  so change a query, its model and the BFF's column list together. `generated_at` is the build
+  time (`report_built`).
 
 - `dbt/` (ADR-0038): the statements, over events in the lakehouse (platform/lakehouse), not
   this database: RP-21 `rpt_settlement_reconciliation`, RP-22 `rpt_reconciliation_breaks`,
@@ -55,4 +62,4 @@ libs/service-kit-data `LocalPostgres`). `./gradlew :services:reconciliation:scal
 (`-Precon.scale.payments=n`, default 1,000,000) runs a simulated day with 1,000 seeded breaks
 through the real service and database (`MillionPaymentDayTest`; weekly in `scale.yml`).
 `make reports` (or `dbt/test.sh`, after
-`pip install -r dbt/requirements.txt`) builds and checks every dbt model.
+`pip install -r dbt/requirements.txt`) builds and checks every dbt model and the served queries.

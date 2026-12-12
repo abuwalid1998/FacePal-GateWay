@@ -11,6 +11,9 @@ so they read events here, never a cell's database (ADR-0004).
   `days(occurred_at)`. The sink turns `occurred_at` from epoch milliseconds into a UTC timestamp;
   every other field stays as the event has it (amounts as decimal strings).
 - `trino-catalog.yaml`: Trino's `iceberg` catalog over the same REST catalog and object store.
+- `trino-access.yaml`: who may read what. dbt owns `staging` and `reports`; each cell's
+  reconciliation service may only SELECT the tables the dashboard serves (RP-21 to RP-24 and
+  `report_built`, ADR-0039). Everything else is refused.
 - The models are `services/reconciliation/dbt` (dbt-trino in production, DuckDB in tests).
 
 The events carry IDs, codes and amounts only (contracts/events/README.md): no names, accounts or

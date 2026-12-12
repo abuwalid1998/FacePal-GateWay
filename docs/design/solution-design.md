@@ -104,6 +104,9 @@ differently raises EX-09; statements are built from the lakehouse, across cells.
 **Decision (ADR-0038)**: reconciliation publishes its runs and breaks, billing events carry the
 whole bill, and Kafka Connect's Iceberg sink keeps every report topic in the lakehouse; RP-21 to
 RP-24 and the merchant statement are dbt models over those events (Trino; tested on DuckDB).
+**Decision (ADR-0039)**: the dashboard runs RP-21 to RP-24 through gateway-v1 `getReportData`;
+gateway-api sends those four to the reconciliation service of the bank's cell, which reads the
+report tables in Trino, read-only, cut to the bank.
 
 ### 4.5 Transaction engine and the payment state machine
 

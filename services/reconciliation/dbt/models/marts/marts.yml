@@ -99,3 +99,8 @@ models:
             compare_columns: [merchant_id, merchant_tenant_id, statement_month, currency, payments, payment_value, refunds, refund_value, fees, net]
           config:
             enabled: "{{ target.name == 'test' }}"
+  - name: report_built
+    description: "When the reports were built and the date ages count from; served as generated_at (ADR-0039)."
+    columns:
+      - name: built_at
+        data_tests: [not_null]
