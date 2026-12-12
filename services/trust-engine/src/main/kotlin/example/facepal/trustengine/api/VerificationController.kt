@@ -47,6 +47,12 @@ data class FaceCheckSummary(
     val sdkVersion: String,
     val deviceModel: String,
     val osVersion: String,
+    // ADR-0040: the rest of the record, so the risk engine can keep the face check.
+    val rppgPulse: Boolean,
+    val cameraIntegrity: String,
+    val attestation: String,
+    val rooted: Boolean,
+    val durationsMs: Map<String, Long>,
 )
 
 data class VerificationResult(
@@ -94,7 +100,13 @@ class VerificationController(private val verifier: ApprovalVerifier, private val
             )
         val result =
             when (val v = verifier.verify(body.payerTenantId, stored, body.approvalJws, body.livenessEvidence)) {
-                is Verdict.Refused -> VerificationResult("REFUSED", code = v.code, deviceId = v.deviceId)
+                is Verdict.Refused ->
+                    VerificationResult(
+                        "REFUSED",
+                        code = v.code,
+                        deviceId = v.deviceId,
+                        faceCheck = v.evidence?.let { summary(it, v.rppgPulse ?: false) },
+                    )
                 is Verdict.Accepted ->
                     VerificationResult(
                         "ACCEPTED",
@@ -103,19 +115,7 @@ class VerificationController(private val verifier: ApprovalVerifier, private val
                         fpid = v.fpid,
                         sourceAccountRef = v.sourceAccountRef,
                         stepUp = v.stepUp,
-                        faceCheck =
-                        v.evidence.let {
-                            FaceCheckSummary(
-                                it.match,
-                                it.liveness,
-                                it.rppg,
-                                it.deepfake,
-                                it.modelVersion,
-                                it.sdkVersion,
-                                it.deviceModel,
-                                it.osVersion,
-                            )
-                        },
+                        faceCheck = summary(v.evidence, v.rppgPulse),
                     )
             }
         // Never log the JWS, the evidence or the account reference (CLAUDE.md).
@@ -135,13 +135,26 @@ class VerificationController(private val verifier: ApprovalVerifier, private val
         val result =
             when (val r = judge.judge(body.livenessEvidence, body.tenantId)) {
                 is EvidenceJudge.Result.Bad -> VerificationResult("REFUSED", code = r.code)
-                is EvidenceJudge.Result.Ok -> VerificationResult("ACCEPTED", faceCheck = summary(r.evidence))
+                is EvidenceJudge.Result.Ok -> VerificationResult("ACCEPTED", faceCheck = summary(r.evidence, r.rppgPulse))
             }
         log.info("evidence check tenant={} result={} code={}", body.tenantId, result.result, result.code ?: "-")
         meters.counter("facepal.trust.evidence_checks", "result", result.result, "code", result.code ?: "OK").increment()
         return result
     }
 
-    private fun summary(e: LivenessEvidence) =
-        FaceCheckSummary(e.match, e.liveness, e.rppg, e.deepfake, e.modelVersion, e.sdkVersion, e.deviceModel, e.osVersion)
+    private fun summary(e: LivenessEvidence, rppgPulse: Boolean) = FaceCheckSummary(
+        e.match,
+        e.liveness,
+        e.rppg,
+        e.deepfake,
+        e.modelVersion,
+        e.sdkVersion,
+        e.deviceModel,
+        e.osVersion,
+        rppgPulse,
+        e.cameraIntegrity,
+        e.attestation,
+        e.rooted,
+        e.durations,
+    )
 }

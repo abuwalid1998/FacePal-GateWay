@@ -191,13 +191,39 @@ components:
           type: boolean
           description: True when this approval answers a step-up the risk engine asked for.
         face_check:
+          $ref: '#/components/schemas/FaceCheckContext'
+          description: The check that passed the bank's thresholds. Scores only, never images.
+    FaceCheckContext:
+      type: object
+      additionalProperties: false
+      required: [match_score, deepfake_score]
+      description: >-
+        What the trust engine read from the liveness evidence (ADR-0040): scores and context only,
+        never an image, template or embedding. The risk engine keeps it as the face check record
+        the dashboard reads. Members other than the two scores are optional for older callers.
+      properties:
+        match_score: { type: number, minimum: 0, maximum: 1 }
+        deepfake_score: { type: number, minimum: 0, maximum: 1 }
+        liveness_score: { type: number, minimum: 0, maximum: 1 }
+        rppg_score: { type: number, minimum: 0, maximum: 1 }
+        rppg_pulse: { type: boolean, description: The rPPG quality met the bank's threshold. }
+        camera_integrity: { type: string, enum: [real, virtual, unknown] }
+        attestation: { type: string, enum: [passed, failed, not_available] }
+        rooted: { type: boolean }
+        model_version: { type: string, maxLength: 40 }
+        sdk_version: { type: string, maxLength: 20 }
+        device_model: { type: string, maxLength: 64 }
+        os_version: { type: string, maxLength: 20 }
+        durations_ms:
           type: object
           additionalProperties: false
-          required: [match_score, deepfake_score]
-          description: Scores of a check that passed the bank's thresholds. Scores only, never images.
           properties:
-            match_score: { type: number, minimum: 0, maximum: 1 }
-            deepfake_score: { type: number, minimum: 0, maximum: 1 }
+            capture: { type: integer, minimum: 0 }
+            geometry: { type: integer, minimum: 0 }
+            rppg: { type: integer, minimum: 0 }
+            deepfake: { type: integer, minimum: 0 }
+            match: { type: integer, minimum: 0 }
+            signing: { type: integer, minimum: 0 }
     Reason:
       type: object
       required: [code, text, points]
@@ -245,6 +271,9 @@ components:
           type: string
           description: The trust engine's refusal code, e.g. EVIDENCE_MATCH_LOW, EVIDENCE_CAMERA_NOT_REAL.
           example: EVIDENCE_MATCH_LOW
+        face_check:
+          $ref: '#/components/schemas/FaceCheckContext'
+          description: Set for an EVIDENCE_* refusal once the evidence was read (ADR-0040).
     FaceCheckFailureResult:
       type: object
       required: [counted, failed_checks_1h]

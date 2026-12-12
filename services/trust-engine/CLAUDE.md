@@ -18,6 +18,10 @@ Rules here:
   so the risk engine can count failed face checks per device (FF-08, ADR-0024).
 - The nonce is claimed last, so a bad look does not burn the request; the same approval sent
   twice is not a replay (digest match).
+- The answer carries `face_check`, the evidence record without its check ID (scores, camera,
+  attestation, rooted, versions, device model and OS, step durations, `rppg_pulse`): for an
+  acceptance, and for an `EVIDENCE_*` refusal once the record was read (never a malformed one).
+  The risk engine keeps it as the dashboard's face check (ADR-0040). Never an image or template.
 
 Commands: `./gradlew :services:trust-engine:test` (needs `redis-server`; set
 `FACEPAL_REQUIRE_REDIS=1` to fail instead of skip). Fuzz: `JAZZER_FUZZ=1 ./gradlew

@@ -79,6 +79,12 @@
     "actor": false,
     "checker": false
   },
+  "getFaceCheckStats": {
+    "method": "GET",
+    "path": "/face-check-stats",
+    "actor": false,
+    "checker": false
+  },
   "getFraudCase": {
     "method": "GET",
     "path": "/fraud/cases/{id}",

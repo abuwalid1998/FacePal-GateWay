@@ -145,7 +145,16 @@ class ChecksTest {
             val w = World()
             val bad = w.encode(record(w, change))
             // The signature has proved the device by now: the refusal names it, so failed checks count (FF-08).
-            assertEquals(Verdict.Refused(code, w.device.deviceId), w.approve(evidence = bad).first, name)
+            val refused = w.approve(evidence = bad).first as Verdict.Refused
+            assertEquals(code, refused.code, name)
+            assertEquals(w.device.deviceId, refused.deviceId, name)
+            // ADR-0040: a record that was read travels with its refusal (scores only); a malformed one never.
+            if (code == "EVIDENCE_MALFORMED") {
+                assertEquals(null, refused.evidence, name)
+            } else {
+                assertEquals(code != "EVIDENCE_RPPG_LOW", refused.rppgPulse, name)
+                assertEquals(400L, refused.evidence!!.durations["capture"], name)
+            }
             assertInstanceOf(Verdict.Accepted::class.java, w.approve().first, "$name: a new look can still approve")
         }
     }

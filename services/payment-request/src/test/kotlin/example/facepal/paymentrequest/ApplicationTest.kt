@@ -81,6 +81,13 @@ class ScriptedTrustEngine : TrustEngine {
                     BigDecimal("0.02"),
                     "facereader-2026.11",
                     "1.0.0",
+                    "Pixel 9",
+                    "15",
+                    rppgPulse = true,
+                    cameraIntegrity = "real",
+                    attestation = "passed",
+                    rooted = false,
+                    durationsMs = mapOf("capture" to 400L, "match" to 120L),
                 ),
             )
         }
@@ -504,6 +511,10 @@ class ApplicationTest(
         assertFalse(asked.stepUp)
         assertEquals(BigDecimal("0.97"), asked.faceCheck.matchScore)
         assertEquals(BigDecimal("0.02"), asked.faceCheck.deepfakeScore)
+        // ADR-0040: the whole record the trust engine read, for the risk engine to keep (FC-01).
+        assertEquals(BigDecimal("0.99"), asked.faceCheck.livenessScore)
+        assertEquals("Pixel 9", asked.faceCheck.deviceModel)
+        assertEquals(400L, asked.faceCheck.durationsMs!!["capture"])
         val verdict = engine.handoffs.single().risk!!
         assertEquals("APPROVE", verdict.action)
         assertEquals(12, verdict.score)
@@ -581,7 +592,11 @@ class ApplicationTest(
     fun `failed face checks are reported with the device the signature proved`() {
         val req = newRequest()
         val id = req["id"].asText()
-        trust.answer = { VerificationResult("REFUSED", code = "EVIDENCE_MATCH_LOW", deviceId = "dev_01JF8Q2K9D4X7M5N3P2R6S8T0B") }
+        val weak =
+            FaceCheckSummary(BigDecimal("0.41"), BigDecimal("0.99"), BigDecimal("0.81"), BigDecimal("0.02"), "facereader-2026.11", "1.0.0")
+        trust.answer = {
+            VerificationResult("REFUSED", code = "EVIDENCE_MATCH_LOW", deviceId = "dev_01JF8Q2K9D4X7M5N3P2R6S8T0B", faceCheck = weak)
+        }
         approve(id, key = "weak-1").andExpect { jsonPath("$.code") { value("EVIDENCE_MATCH_LOW") } }
         approve(id, key = "weak-1").andExpect { status { isForbidden() } } // a repeat is not counted twice
         val f = risk.failures.single()
@@ -589,6 +604,8 @@ class ApplicationTest(
         assertEquals("dev_01JF8Q2K9D4X7M5N3P2R6S8T0B", f.deviceId)
         assertEquals(req["payment_id"].asText(), f.paymentId)
         assertEquals("EVIDENCE_MATCH_LOW", f.code)
+        // FC-02: the failed check's scores go with it (ADR-0040).
+        assertEquals(BigDecimal("0.41"), f.faceCheck!!.matchScore)
 
         trust.answer = { VerificationResult("REFUSED", code = "SIGNATURE_INVALID") }
         approve(id).andExpect { status { isForbidden() } }

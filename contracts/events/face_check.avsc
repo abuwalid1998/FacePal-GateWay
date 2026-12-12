@@ -38,10 +38,12 @@
         "name": "FaceCheckEventType",
         "symbols": [
           "FACE_CHECK_STARTED",
-          "FACE_CHECK_COMPLETED"
-        ]
+          "FACE_CHECK_COMPLETED",
+          "FACE_CHECK_LABELLED"
+        ],
+        "default": "FACE_CHECK_COMPLETED"
       },
-      "doc": "Event type; wire names: face_check.started, face_check.completed."
+      "doc": "Event type; wire names: face_check.started, face_check.completed, face_check.labelled (ADR-0040)."
     },
     {
       "name": "payment_id",
@@ -215,6 +217,15 @@
       ],
       "default": null,
       "doc": "FaceReader model version."
+    },
+    {
+      "name": "label",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "face_check.labelled only: genuine or confirmed_fraud, set by a fraud analyst (FC-06, ADR-0040)."
     }
   ]
 }

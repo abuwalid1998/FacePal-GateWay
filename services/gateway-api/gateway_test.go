@@ -58,8 +58,9 @@ func TestTheTableMatchesTheBRD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ops) != 48 {
-		t.Fatalf("gateway-v1 has 48 operations, table has %d", len(ops))
+	// 48 from the BRD's API table, plus getFaceCheckStats for FC-04 (ADR-0040).
+	if len(ops) != 49 {
+		t.Fatalf("gateway-v1 has 49 operations, table has %d", len(ops))
 	}
 	// ADR-0030: report data is a read, run by the dashboard for its user.
 	if ops["getReportData"].Actor {

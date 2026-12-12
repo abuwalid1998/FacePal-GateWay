@@ -33,7 +33,39 @@ import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.ExecutorService
 
-data class FaceCheckScores(val matchScore: Double, val deepfakeScore: Double)
+/**
+ * risk-v1 `FaceCheckContext` (ADR-0040): what the trust engine read from the liveness evidence.
+ * Scores and context only. Members past the two scores are optional for older callers.
+ */
+data class FaceCheckScores(
+    val matchScore: Double,
+    val deepfakeScore: Double,
+    val livenessScore: Double? = null,
+    val rppgScore: Double? = null,
+    val rppgPulse: Boolean? = null,
+    val cameraIntegrity: String? = null,
+    val attestation: String? = null,
+    val rooted: Boolean? = null,
+    val modelVersion: String? = null,
+    val sdkVersion: String? = null,
+    val deviceModel: String? = null,
+    val osVersion: String? = null,
+    val durationsMs: Map<String, Long>? = null,
+) {
+    /** The contract's limits on each member; a record outside them is refused. */
+    fun valid(): Boolean = listOfNotNull(matchScore, deepfakeScore, livenessScore, rppgScore).all { it in 0.0..1.0 } &&
+        (cameraIntegrity == null || cameraIntegrity in setOf("real", "virtual", "unknown")) &&
+        (attestation == null || attestation in setOf("passed", "failed", "not_available")) &&
+        (modelVersion?.length ?: 0) <= 40 &&
+        (sdkVersion?.length ?: 0) <= 20 &&
+        (deviceModel?.length ?: 0) <= 64 &&
+        (osVersion?.length ?: 0) <= 20 &&
+        (durationsMs ?: emptyMap()).all { (k, v) -> k in STEPS && v >= 0 }
+
+    companion object {
+        val STEPS = setOf("capture", "geometry", "rppg", "deepfake", "match", "signing")
+    }
+}
 
 data class AssessmentRequest(
     val paymentId: String,
@@ -48,7 +80,13 @@ data class AssessmentRequest(
     val faceCheck: FaceCheckScores,
 )
 
-data class FaceCheckFailure(val tenantId: String, val deviceId: String, val code: String, val paymentId: String? = null)
+data class FaceCheckFailure(
+    val tenantId: String,
+    val deviceId: String,
+    val code: String,
+    val paymentId: String? = null,
+    val faceCheck: FaceCheckScores? = null,
+)
 
 /**
  * scoreRisk, getRiskAssessment and recordFaceCheckFailure (contracts/openapi/risk-v1.yaml).

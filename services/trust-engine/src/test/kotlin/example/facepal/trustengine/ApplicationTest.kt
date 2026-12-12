@@ -88,6 +88,13 @@ class ApplicationTest(@Autowired val mvc: MockMvc) {
             jsonPath("$.result") { value("ACCEPTED") }
             jsonPath("$.device_id") { value(world.device.deviceId) }
             jsonPath("$.face_check.match") { value(0.97) }
+            // ADR-0040: the whole record but its check ID, for the risk engine to keep.
+            jsonPath("$.face_check.rppg_pulse") { value(true) }
+            jsonPath("$.face_check.camera_integrity") { value("real") }
+            jsonPath("$.face_check.attestation") { value("passed") }
+            jsonPath("$.face_check.rooted") { value(false) }
+            jsonPath("$.face_check.durations_ms.capture") { value(400) }
+            jsonPath("$.face_check.durations_ms.geometry") { doesNotExist() }
         }
         verify(body(jws, evidence), key = "retry").andExpect { jsonPath("$.result") { value("ACCEPTED") } }
         world.clock.advance(java.time.Duration.ofSeconds(2))
@@ -151,6 +158,9 @@ class ApplicationTest(@Autowired val mvc: MockMvc) {
             jsonPath("$.result") { value("REFUSED") }
             jsonPath("$.code") { value("EVIDENCE_MATCH_LOW") }
             jsonPath("$.device_id") { value(world.device.deviceId) }
+            // FC-02: the failed check's scores travel with it, so the dashboard shows why (ADR-0040).
+            jsonPath("$.face_check.match") { value(0.5) }
+            jsonPath("$.face_check.device_model") { value("Pixel 9") }
         }
     }
 

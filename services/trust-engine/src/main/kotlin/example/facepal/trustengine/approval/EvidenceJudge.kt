@@ -10,9 +10,14 @@ import java.util.Base64
  */
 class EvidenceJudge(private val thresholds: ThresholdSource) {
     sealed interface Result {
-        data class Ok(val evidence: LivenessEvidence) : Result
+        /** [rppgPulse]: the rPPG quality met the bank's threshold (ADR-0040). */
+        data class Ok(val evidence: LivenessEvidence, val rppgPulse: Boolean = true) : Result
 
-        data class Bad(val code: String) : Result
+        /**
+         * [evidence] is set once the record was read and matched what the phone signed, so the
+         * risk engine can keep the scores of a failed check (ADR-0040). Never for a malformed one.
+         */
+        data class Bad(val code: String, val evidence: LivenessEvidence? = null, val rppgPulse: Boolean? = null) : Result
     }
 
     /** [expectedSha256]: the hash the phone signed; null at enrolment, where nothing is signed yet. */
@@ -36,16 +41,19 @@ class EvidenceJudge(private val thresholds: ThresholdSource) {
             } catch (ex: FormatException) {
                 return bad("EVIDENCE_MALFORMED")
             }
-        if (e.attestation != "passed") return bad("EVIDENCE_ATTESTATION_FAILED")
-        if (e.cameraIntegrity != "real") return bad("EVIDENCE_CAMERA_NOT_REAL")
-        if (e.rooted) return bad("EVIDENCE_DEVICE_ROOTED")
         val t = thresholds.forTenant(tenantId)
+        val pulse = e.rppg >= t.minRppg
+
+        fun refused(code: String) = Result.Bad(code, e, pulse)
+        if (e.attestation != "passed") return refused("EVIDENCE_ATTESTATION_FAILED")
+        if (e.cameraIntegrity != "real") return refused("EVIDENCE_CAMERA_NOT_REAL")
+        if (e.rooted) return refused("EVIDENCE_DEVICE_ROOTED")
         return when {
-            e.match < t.minMatch -> bad("EVIDENCE_MATCH_LOW")
-            e.liveness < t.minLiveness -> bad("EVIDENCE_LIVENESS_LOW")
-            e.rppg < t.minRppg -> bad("EVIDENCE_RPPG_LOW")
-            e.deepfake > t.maxDeepfake -> bad("EVIDENCE_DEEPFAKE_HIGH")
-            else -> Result.Ok(e)
+            e.match < t.minMatch -> refused("EVIDENCE_MATCH_LOW")
+            e.liveness < t.minLiveness -> refused("EVIDENCE_LIVENESS_LOW")
+            !pulse -> refused("EVIDENCE_RPPG_LOW")
+            e.deepfake > t.maxDeepfake -> refused("EVIDENCE_DEEPFAKE_HIGH")
+            else -> Result.Ok(e, pulse)
         }
     }
 

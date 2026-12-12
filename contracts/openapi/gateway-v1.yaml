@@ -652,11 +652,98 @@ paths:
       - Face recognition
       operationId: listFaceChecks
       summary: Face check list (scores only)
-      description: Face check list (scores only). Used by the dashboard's Face recognition module (BRD).
+      description: Face check list (scores only), newest first. Used by the dashboard's Face recognition module
+        (BRD FC-01, FC-03). Filters combine (ADR-0040).
       parameters:
       - $ref: '#/components/parameters/Traceparent'
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/Cursor'
+      - name: result
+        in: query
+        required: false
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/FaceCheckResult'
+      - name: fraud_type
+        in: query
+        required: false
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/FaceFraudType'
+      - name: fraud_only
+        in: query
+        required: false
+        description: FC-03 face fraud queue, only checks classified FF-01 to FF-09.
+        schema:
+          type: boolean
+      - name: device_model
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+      - name: sdk_version
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 20
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      - name: match_min
+        in: query
+        required: false
+        description: Inclusive.
+        schema:
+          type: number
+          minimum: 0
+          maximum: 1
+      - name: match_max
+        in: query
+        required: false
+        description: Inclusive.
+        schema:
+          type: number
+          minimum: 0
+          maximum: 1
+      - name: liveness_min
+        in: query
+        required: false
+        description: Inclusive.
+        schema:
+          type: number
+          minimum: 0
+          maximum: 1
+      - name: liveness_max
+        in: query
+        required: false
+        description: Inclusive.
+        schema:
+          type: number
+          minimum: 0
+          maximum: 1
+      - name: deepfake_min
+        in: query
+        required: false
+        description: Inclusive.
+        schema:
+          type: number
+          minimum: 0
+          maximum: 1
+      - name: deepfake_max
+        in: query
+        required: false
+        description: Inclusive.
+        schema:
+          type: number
+          minimum: 0
+          maximum: 1
       responses:
         '200':
           description: A page
@@ -676,6 +763,29 @@ paths:
                     - string
                     - 'null'
         '404':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /face-check-stats:
+    get:
+      tags:
+      - Face recognition
+      operationId: getFaceCheckStats
+      summary: Face check counts for a period (FC-04)
+      description: Counts by result, failing step, face fraud type, device model and SDK version for a period;
+        the dashboard computes the rates. Used by the dashboard's Face recognition module (BRD FC-04, ADR-0040).
+      parameters:
+      - $ref: '#/components/parameters/Traceparent'
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaceCheckStats'
+        '400':
           $ref: '#/components/responses/Problem'
         '429':
           $ref: '#/components/responses/TooManyRequests'
@@ -2342,6 +2452,37 @@ components:
         reason:
           type: string
           maxLength: 500
+    FaceCheckResult:
+      type: string
+      description: Final decision of the check (ADR-0040). blocked means the device or camera was refused, or the
+        payment was declined as Critical or for a blocked device.
+      enum:
+      - passed
+      - step_up
+      - failed
+      - blocked
+    FaceFraudType:
+      type: string
+      description: The BRD's face fraud attempt types.
+      enum:
+      - FF-01
+      - FF-02
+      - FF-03
+      - FF-04
+      - FF-05
+      - FF-06
+      - FF-07
+      - FF-08
+      - FF-09
+    FaceCheckStep:
+      type: string
+      enum:
+      - capture
+      - geometry
+      - rppg
+      - deepfake
+      - match
+      - signing
     FaceCheck:
       type: object
       required:
@@ -2351,30 +2492,24 @@ components:
       properties:
         id:
           type: string
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
         payment_id:
           type: string
         device_id:
           type: string
         result:
+          $ref: '#/components/schemas/FaceCheckResult'
+        reason_code:
           type: string
-          enum:
-          - passed
-          - failed
-          - step_up
+          description: Why the check did not pass, e.g. EVIDENCE_MATCH_LOW or RISK_CRITICAL. Absent when it passed.
+        failed_step:
+          $ref: '#/components/schemas/FaceCheckStep'
         fraud_type:
-          type: string
-          enum:
-          - FF-01
-          - FF-02
-          - FF-03
-          - FF-04
-          - FF-05
-          - FF-06
-          - FF-07
-          - FF-08
-          - FF-09
+          $ref: '#/components/schemas/FaceFraudType'
         scores:
           type: object
+          description: 0 to 1. Absent when the evidence could not be read.
           properties:
             match:
               type: number
@@ -2382,20 +2517,106 @@ components:
               type: number
             rppg:
               type: number
+              description: Pulse signal quality.
             deepfake:
               type: number
+              description: Higher means more likely fake.
+        rppg_pulse:
+          type: boolean
+          description: The pulse signal met the bank's threshold.
         camera_integrity:
           type: string
+          enum:
+          - real
+          - virtual
+          - unknown
         attestation:
+          type: string
+          enum:
+          - passed
+          - failed
+          - not_available
+        device:
+          type: object
+          properties:
+            model:
+              type: string
+            os_version:
+              type: string
+            rooted:
+              type: boolean
+        model_version:
           type: string
         sdk_version:
           type: string
         durations_ms:
           type: object
+          description: Milliseconds per step (capture, geometry, rppg, deepfake, match, signing).
           additionalProperties:
             type: integer
         label:
           type: string
+          enum:
+          - genuine
+          - confirmed_fraud
+        labelled_at:
+          $ref: '#/components/schemas/Timestamp'
+    FaceCheckStats:
+      type: object
+      required:
+      - total
+      - by_result
+      - by_failed_step
+      - by_fraud_type
+      - by_device_model
+      - by_sdk_version
+      properties:
+        from:
+          $ref: '#/components/schemas/Timestamp'
+        to:
+          $ref: '#/components/schemas/Timestamp'
+        total:
+          type: integer
+        by_result:
+          type: object
+          additionalProperties:
+            type: integer
+        by_failed_step:
+          type: object
+          additionalProperties:
+            type: integer
+        by_fraud_type:
+          type: object
+          additionalProperties:
+            type: integer
+        by_device_model:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/FaceCheckCount'
+        by_sdk_version:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/FaceCheckCount'
+    FaceCheckCount:
+      type: object
+      required:
+      - key
+      - total
+      - failed
+      - fraud
+      properties:
+        key:
+          type: string
+        total:
+          type: integer
+        failed:
+          type: integer
+          description: Checks that failed or were blocked.
+        fraud:
+          type: integer
+          description: Checks classified FF-01 to FF-09.
     FaceCheckLabel:
       type: object
       additionalProperties: false

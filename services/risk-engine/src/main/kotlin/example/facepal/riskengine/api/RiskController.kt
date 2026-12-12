@@ -37,7 +37,7 @@ class RiskController(private val assessments: Assessments, mapper: ObjectMapper)
         check(b.channel in CHANNELS, "channel")
         check(FPID.matches(b.fpid), "fpid")
         check(DEVICE.matches(b.deviceId), "device_id")
-        check(b.faceCheck.matchScore in 0.0..1.0 && b.faceCheck.deepfakeScore in 0.0..1.0, "face_check")
+        check(b.faceCheck.valid(), "face_check")
         return render(assessments.assess(key, b, IdempotentResponses.fingerprint("assessment", raw)))
     }
 
@@ -53,6 +53,7 @@ class RiskController(private val assessments: Assessments, mapper: ObjectMapper)
         check(DEVICE.matches(b.deviceId), "device_id")
         check(b.paymentId == null || PAYMENT.matches(b.paymentId), "payment_id")
         check(b.code.length in 1..80, "code")
+        check(b.faceCheck?.valid() ?: true, "face_check")
         return render(assessments.recordFailure(key, b, IdempotentResponses.fingerprint("face-check-failure", raw)))
     }
 

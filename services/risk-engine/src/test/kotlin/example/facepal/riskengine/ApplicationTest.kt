@@ -70,7 +70,12 @@ class ApplicationTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClie
         tenant: String = "sbka",
     ) = """{"payment_id":"$paymentId","tenant_id":"$tenant","merchant_id":"M-12345","amount":"$amount","currency":"ILS",
         "channel":"pos_nfc_qr","fpid":"$fpid","device_id":"$device","step_up":$stepUp,
-        "face_check":{"match_score":0.96,"deepfake_score":0.01}}"""
+        "face_check":$faceCheck}"""
+
+    // risk-v1 FaceCheckContext as the payment request service sends it (ADR-0040).
+    private val faceCheck = """{"match_score":0.96,"deepfake_score":0.01,"liveness_score":0.98,"rppg_score":0.8,
+        "rppg_pulse":true,"camera_integrity":"real","attestation":"passed","rooted":false,"model_version":"facereader-2026.11",
+        "sdk_version":"1.0.0","device_model":"Pixel 9","os_version":"15","durations_ms":{"capture":400,"match":120}}"""
 
     private fun assess(body: String, key: String = UUID.randomUUID().toString(), status: Int = 201): JsonNode {
         val res = mvc.post("/internal/v1/risk/assessments") {
@@ -220,6 +225,11 @@ class ApplicationTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClie
         assess(request().replace("\"pos_nfc_qr\"", "\"fax\""), status = 400)
         assess(request().replace("\"step_up\":false,", ""), status = 400)
         assess(request().replace("ILS", "GBP"), status = 422)
+        assess(request().replace("\"camera_integrity\":\"real\"", "\"camera_integrity\":\"webcam\""), status = 400)
+        assess(request().replace("\"capture\":400", "\"selfie\":400"), status = 400)
+        assess(request().replace("\"liveness_score\":0.98", "\"liveness_score\":1.5"), status = 400)
+        // An older payment request service sends the two scores only.
+        assess(request().replace(Regex(",\"liveness_score\".*}}\\s*}", RegexOption.DOT_MATCHES_ALL), "}}"))
         mvc.post("/internal/v1/risk/assessments") {
             contentType = MediaType.APPLICATION_JSON
             content = request()

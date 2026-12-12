@@ -1,6 +1,7 @@
 package example.facepal.paymentrequest.risk
 
 import example.facepal.kit.ApiProblem
+import example.facepal.paymentrequest.trust.FaceCheckSummary
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.web.client.RestClient
@@ -19,10 +20,46 @@ data class RiskRequest(
     val fpid: String,
     val deviceId: String,
     val stepUp: Boolean,
-    val faceCheck: FaceCheckScores,
+    val faceCheck: FaceCheckContext,
 )
 
-data class FaceCheckScores(val matchScore: BigDecimal, val deepfakeScore: BigDecimal)
+/**
+ * risk-v1 `FaceCheckContext` (ADR-0040): what the trust engine read from the evidence. The risk
+ * engine keeps it as the face check record the bank's dashboard reads. Never a face.
+ */
+data class FaceCheckContext(
+    val matchScore: BigDecimal,
+    val deepfakeScore: BigDecimal,
+    val livenessScore: BigDecimal? = null,
+    val rppgScore: BigDecimal? = null,
+    val rppgPulse: Boolean? = null,
+    val cameraIntegrity: String? = null,
+    val attestation: String? = null,
+    val rooted: Boolean? = null,
+    val modelVersion: String? = null,
+    val sdkVersion: String? = null,
+    val deviceModel: String? = null,
+    val osVersion: String? = null,
+    val durationsMs: Map<String, Long>? = null,
+) {
+    companion object {
+        fun of(fc: FaceCheckSummary) = FaceCheckContext(
+            matchScore = fc.match,
+            deepfakeScore = fc.deepfake,
+            livenessScore = fc.liveness,
+            rppgScore = fc.rppg,
+            rppgPulse = fc.rppgPulse,
+            cameraIntegrity = fc.cameraIntegrity,
+            attestation = fc.attestation,
+            rooted = fc.rooted,
+            modelVersion = fc.modelVersion,
+            sdkVersion = fc.sdkVersion,
+            deviceModel = fc.deviceModel,
+            osVersion = fc.osVersion,
+            durationsMs = fc.durationsMs,
+        )
+    }
+}
 
 /** risk-v1 `Assessment`, the fields the payment path acts on. */
 data class RiskAssessment(
@@ -40,7 +77,14 @@ data class RiskAssessment(
 )
 
 /** risk-v1 `FaceCheckFailure`: a refused face or device check on a proven device (FF-08). */
-data class FaceCheckFailure(val tenantId: String, val deviceId: String, val paymentId: String?, val code: String)
+data class FaceCheckFailure(
+    val tenantId: String,
+    val deviceId: String,
+    val paymentId: String?,
+    val code: String,
+    /** Set when the trust engine read the evidence before refusing it (ADR-0040). */
+    val faceCheck: FaceCheckContext? = null,
+)
 
 /** The risk engine in the payer's cell (services/risk-engine, ADR-0023, ADR-0024). */
 interface RiskEngine {

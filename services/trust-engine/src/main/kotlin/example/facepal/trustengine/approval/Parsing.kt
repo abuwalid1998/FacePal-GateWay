@@ -186,6 +186,8 @@ data class LivenessEvidence(
     val sdkVersion: String,
     val deviceModel: String,
     val osVersion: String,
+    /** Milliseconds per SDK step (capture, geometry, rppg, deepfake, match, signing), as sent. */
+    val durations: Map<String, Long> = emptyMap(),
 ) {
     companion object {
         const val MAX_BYTES = 12288
@@ -212,10 +214,13 @@ data class LivenessEvidence(
             scores.noOthers()
             device.noOthers()
             val durations = f.obj("durations_ms")!!
-            for (step in listOf("capture", "geometry", "rppg", "deepfake", "match", "signing")) durations.integer(step, required = false)
+            val steps = mutableMapOf<String, Long>()
+            for (step in STEPS) durations.integer(step, required = false)?.let { steps[step] = it }
             durations.noOthers()
             f.noOthers()
-            return e
+            return e.copy(durations = steps)
         }
+
+        val STEPS = listOf("capture", "geometry", "rppg", "deepfake", "match", "signing")
     }
 }

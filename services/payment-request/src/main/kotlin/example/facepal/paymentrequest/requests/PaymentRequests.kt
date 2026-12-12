@@ -16,8 +16,8 @@ import example.facepal.paymentrequest.engine.TransactionEngine
 import example.facepal.paymentrequest.links.LinkSigner
 import example.facepal.paymentrequest.links.QrPayloadFormat
 import example.facepal.paymentrequest.merchants.MerchantDirectory
+import example.facepal.paymentrequest.risk.FaceCheckContext
 import example.facepal.paymentrequest.risk.FaceCheckFailure
-import example.facepal.paymentrequest.risk.FaceCheckScores
 import example.facepal.paymentrequest.risk.RiskAssessment
 import example.facepal.paymentrequest.risk.RiskEngine
 import example.facepal.paymentrequest.risk.RiskRequest
@@ -199,7 +199,7 @@ class PaymentRequests(
             )
             if (!verdict.accepted) {
                 val code = verdict.code ?: "APPROVAL_REFUSED"
-                reportFailedCheck(row, payerTenantId, verdict.deviceId, code, key)
+                reportFailedCheck(row, payerTenantId, verdict, code, key)
                 return@execute refused(row, payerTenantId, code)
             }
             val assessment = risk.score("risk-$id-$key", riskRequest(row, payerTenantId, verdict))
@@ -224,7 +224,7 @@ class PaymentRequests(
             deviceId = v.deviceId ?: error("an accepted approval names the device"),
             // What the phone signed and the trust engine checked, not what this row asked for.
             stepUp = v.stepUp ?: false,
-            faceCheck = FaceCheckScores(fc.match, fc.deepfake),
+            faceCheck = FaceCheckContext.of(fc),
         )
     }
 
@@ -233,10 +233,13 @@ class PaymentRequests(
      * engine names it: that is, once the signature has proved which device it was. Best effort:
      * the phone gets its answer even if the risk engine does not.
      */
-    private fun reportFailedCheck(row: Row, payerTenantId: String, deviceId: String?, code: String, key: String) {
-        if (deviceId == null) return
+    private fun reportFailedCheck(row: Row, payerTenantId: String, v: VerificationResult, code: String, key: String) {
+        val deviceId = v.deviceId ?: return
         try {
-            risk.recordFaceCheckFailure("fc-${row.id}-$key", FaceCheckFailure(payerTenantId, deviceId, row.paymentId, code))
+            risk.recordFaceCheckFailure(
+                "fc-${row.id}-$key",
+                FaceCheckFailure(payerTenantId, deviceId, row.paymentId, code, v.faceCheck?.let { FaceCheckContext.of(it) }),
+            )
         } catch (e: Exception) {
             log.warn("failed face check not reported payment_id={} error={}", row.paymentId, e.javaClass.simpleName)
         }

@@ -68,13 +68,20 @@ sealed interface Verdict {
         val sourceAccountRef: String,
         val stepUp: Boolean,
         val evidence: LivenessEvidence,
+        val rppgPulse: Boolean = true,
     ) : Verdict
 
     /**
      * [deviceId] is set only once the signature has proved the device (evidence checks), so the
      * risk engine can count failed face checks per device (FF-08). Never for earlier refusals.
+     * [evidence]: an evidence refusal's record, once read (ADR-0040).
      */
-    data class Refused(val code: String, val deviceId: String? = null) : Verdict
+    data class Refused(
+        val code: String,
+        val deviceId: String? = null,
+        val evidence: LivenessEvidence? = null,
+        val rppgPulse: Boolean? = null,
+    ) : Verdict
 }
 
 /**
@@ -133,16 +140,24 @@ class ApprovalVerifier(
         replay.holder(challenge.nonce)?.let { if (it != digest) return refused("REPLAY") }
 
         // 8. Evidence: the bytes the phone hashed, attestation, real camera, tenant thresholds.
-        val evidence =
+        val judged =
             when (val e = judge.judge(livenessEvidence, payerTenantId, expectedSha256 = challenge.livenessEvidenceSha256)) {
-                is EvidenceJudge.Result.Bad -> return Verdict.Refused(e.code, device.deviceId)
-                is EvidenceJudge.Result.Ok -> e.evidence
+                is EvidenceJudge.Result.Bad -> return Verdict.Refused(e.code, device.deviceId, e.evidence, e.rppgPulse)
+                is EvidenceJudge.Result.Ok -> e
             }
 
         // Claimed last and atomically: two different approvals racing for one nonce, one wins.
         val earlier = replay.claim(challenge.nonce, digest, replayTtl)
         if (earlier != null && earlier != digest) return refused("REPLAY")
-        return Verdict.Accepted(device.deviceId, device.keyId, device.fpid, challenge.sourceAccountRef, challenge.stepUp, evidence)
+        return Verdict.Accepted(
+            device.deviceId,
+            device.keyId,
+            device.fpid,
+            challenge.sourceAccountRef,
+            challenge.stepUp,
+            judged.evidence,
+            judged.rppgPulse,
+        )
     }
 
     private fun mismatch(c: Challenge, r: StoredRequest, d: Device, headerKid: String): String? = when {

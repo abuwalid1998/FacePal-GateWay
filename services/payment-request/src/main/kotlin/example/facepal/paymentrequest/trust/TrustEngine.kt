@@ -35,6 +35,12 @@ data class FaceCheckSummary(
     val sdkVersion: String,
     val deviceModel: String? = null,
     val osVersion: String? = null,
+    // ADR-0040: the rest of the record (scores and context only), passed on to the risk engine.
+    val rppgPulse: Boolean? = null,
+    val cameraIntegrity: String? = null,
+    val attestation: String? = null,
+    val rooted: Boolean? = null,
+    val durationsMs: Map<String, Long>? = null,
 )
 
 data class VerificationResult(
