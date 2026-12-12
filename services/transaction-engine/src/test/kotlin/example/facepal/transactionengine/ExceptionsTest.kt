@@ -10,6 +10,7 @@ import example.facepal.transactionengine.bank.BankUnavailable
 import example.facepal.transactionengine.payments.Payments
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -17,6 +18,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
+import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
@@ -46,6 +48,7 @@ class ExceptionsTest(
     @Autowired val payments: Payments,
     @Autowired val bank: ScriptedBank,
     @Autowired val clock: TestClock,
+    @Autowired val jdbc: JdbcClient,
 ) {
     companion object {
         @JvmStatic
@@ -282,6 +285,28 @@ class ExceptionsTest(
         assertNull(history[0]["actor"], "raised by the engine")
         assertEquals("u_ops_1", history.last()["actor"])
         assertEquals("customer notified, merchant notified", history.last()["reason"])
+        // ADR-0038: every change is published as exception.updated, the owner and status only, never the reason.
+        val updated =
+            jdbc
+                .sql(
+                    "SELECT payload FROM outbox WHERE topic = 'facepal.exception.v1' AND event_type = 'EXCEPTION_UPDATED' " +
+                        "AND aggregate_id = :p ORDER BY created_at, id",
+                ).param("p", id)
+                .query(String::class.java)
+                .list()
+                .map { mapper.readTree(it) }
+        assertEquals(
+            listOf("OPEN" to "u_ops_1", "OPEN" to "u_ops_1", "RESOLVED" to "u_ops_1"),
+            updated.map { it["exception_status"].asText() to it["owner"].asText() },
+        )
+        assertTrue(
+            updated.all {
+                it["exception_id"].asText() == ex &&
+                    it["exception_type"].asText() == "EX-03" &&
+                    it["tenant_id"].asText() == "sbkb"
+            },
+        )
+        assertTrue(updated.none { it.has("reason") }, "free text stays in the cell")
         mvc.patch("/internal/gateway/v1/exceptions/$ex") {
             header("X-FacePal-Tenant", "sbka")
             header("Idempotency-Key", "k")

@@ -1,0 +1,24 @@
+# test: DuckDB with the fixture seeds (CI and laptops). dev: DuckDB without them, to check that
+# nothing test-only leaks into a real build. prod: Trino over the Iceberg catalog; credentials
+# come from the environment, which Vault fills (never from this file).
+facepal_reports:
+  target: test
+  outputs:
+    test:
+      type: duckdb
+      path: "{{ env_var('DBT_DUCKDB_PATH', 'target/reports-test.duckdb') }}"
+      threads: 4
+    dev:
+      type: duckdb
+      path: "{{ env_var('DBT_DUCKDB_PATH', 'target/reports-dev.duckdb') }}"
+      threads: 4
+    prod:
+      type: trino
+      method: jwt
+      jwt_token: "{{ env_var('TRINO_JWT') }}"
+      host: "{{ env_var('TRINO_HOST') }}"
+      port: 443
+      http_scheme: https
+      database: iceberg
+      schema: reports
+      threads: 8

@@ -13,7 +13,8 @@ gateway-api, for the payer's bank only. Read-only: the journey is derived from
   inside the payment's transaction, once per payment and type (EX-01, EX-02, EX-03, EX-07, EX-10 so
   far). gateway-v1 `listExceptions`, `updateException` (maker) and `applyExceptionFix` (maker
   and checker, from `X-FacePal-Actor-*` and `X-FacePal-Checker-*`, which gateway-api sets after
-  verifying the signed headers). Every change is a row in `exception_changes` (RS-08).
+  verifying the signed headers). Every change is a row in `exception_changes` (RS-08) and an
+  `exception.updated` event (status and owner, never the reason; ADR-0038).
 
 - Integration status (ADR-0029, `integrations/`): every 30 seconds (where the worker runs) the
   `IntegrationMonitor` pings each bank connector's `connector.health_url` (tenant file, or

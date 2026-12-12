@@ -35,6 +35,13 @@ records, the bank's records and iBURAQ's file by end-to-end ID, amount and curre
   (network policy `allowFromServices`). IDs, dates, counts and break kinds; never an amount
   row or account.
 
+- `dbt/` (ADR-0038): the statements, over events in the lakehouse (platform/lakehouse), not
+  this database: RP-21 `rpt_settlement_reconciliation`, RP-22 `rpt_reconciliation_breaks`,
+  RP-23 `rpt_fee_statement[_by_merchant]`, RP-24 `rpt_revenue_share_statement` and the merchant
+  statement `rpt_merchant_statement`, from `fct_payment_bills`. dbt-trino in production; tests
+  on DuckDB with fixture events (`seeds/raw`) and hand-worked results (`seeds/expected`), test
+  target only. Change a fixture and its expected rows together; never loosen a comparison.
+
 Rules:
 - Never parse an amount as a float; compare with `Money`.
 - Never load or log an account, IBAN or name: the files are cut to IDs, amounts and codes.
@@ -43,4 +50,5 @@ Rules:
   break that is not found is a failing test, never a tolerance.
 
 Commands: `./gradlew :services:reconciliation:test` (PostgreSQL binaries; see
-libs/service-kit-data `LocalPostgres`).
+libs/service-kit-data `LocalPostgres`). `make reports` (or `dbt/test.sh`, after
+`pip install -r dbt/requirements.txt`) builds and checks every dbt model.

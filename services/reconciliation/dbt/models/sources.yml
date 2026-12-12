@@ -1,0 +1,17 @@
+version: 2
+
+sources:
+  # One table per event topic, appended by Kafka Connect's Iceberg sink from every cell
+  # (ADR-0038). In the test target the same tables are the fixture seeds in schema raw.
+  - name: raw
+    database: "{{ 'iceberg' if target.type == 'trino' else target.database }}"
+    schema: raw
+    tables:
+      - name: payment_events
+        description: facepal.payment.v1 (contracts/events/payment.avsc)
+      - name: recall_refund_events
+        description: facepal.recall_refund.v1 (contracts/events/recall_refund.avsc)
+      - name: exception_events
+        description: facepal.exception.v1 (contracts/events/exception.avsc)
+      - name: reconciliation_events
+        description: facepal.reconciliation.v1 (contracts/events/reconciliation.avsc)

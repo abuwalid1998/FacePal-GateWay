@@ -1,0 +1,4 @@
+tenant_id,business_date,run_id,break_id,end_to_end_id,payment_id,kind,amount,currency,exception_id,exception_status,owner,age_days,is_open
+sbkb,2026-12-09,rcr_b9,rcb_3,BANK00000000002,,missing_in_facepal,5.00,ILS,,,,3,true
+sbkb,2026-12-11,rcr_b11,rcb_4,FPL000000000000000000000000X2,pay_x2,amount_differs,15.00,ILS,ex_2,IN_PROGRESS,u_ops_1,1,true
+sbkb,2026-12-11,rcr_b11,rcb_5,FPL000000000000000000000000X3,pay_x3,missing_in_bank,7.25,ILS,ex_3,RESOLVED,u_sup_1,1,false

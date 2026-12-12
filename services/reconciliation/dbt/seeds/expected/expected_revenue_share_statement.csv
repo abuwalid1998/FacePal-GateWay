@@ -1,0 +1,4 @@
+payer_tenant_id,billing_month,currency,payments,payment_value,fees,revenue_share,facepal_net
+sbka,2026-11-01,ILS,1,120.00,1.08,0.22,0.86
+sbkb,2026-12-01,ILS,2,287.50,2.68,0.67,2.01
+sbkc,2026-12-01,ILS,1,50.00,0.50,0.10,0.40

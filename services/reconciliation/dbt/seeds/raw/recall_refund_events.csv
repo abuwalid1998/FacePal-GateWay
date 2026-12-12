@@ -1,0 +1,4 @@
+id,occurred_at,tenant_id,type,payment_id,amount,currency,recall_id,refund_id,reason_code
+evt_r1,2026-12-11 12:00:00,sbkb,REFUND_CREATED,pay_p1,10.00,ILS,,ref_1,
+evt_r2,2026-12-12 08:00:00,sbkb,REFUND_CREATED,pay_p5,40.00,ILS,,ref_2,
+evt_rc,2026-12-12 09:00:00,sbkc,RECALL_REQUESTED,pay_p3,50.00,ILS,rcl_1,,

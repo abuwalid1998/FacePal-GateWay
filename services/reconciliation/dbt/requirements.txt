@@ -1,0 +1,5 @@
+# The models' test bench (ADR-0038): dbt on DuckDB with fixture events. Production runs the
+# same models with dbt-trino against the Iceberg lakehouse.
+dbt-core==1.12.8
+dbt-duckdb==1.11.1
+duckdb==2.0.1

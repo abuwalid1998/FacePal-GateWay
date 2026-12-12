@@ -1,0 +1,37 @@
+# Settlement, fee and merchant statements over events in the lakehouse (ADR-0038).
+# Fixture events and expected results are seeds for the `test` target only.
+name: facepal_reports
+version: "1.0.0"
+config-version: 2
+profile: facepal_reports
+
+model-paths: [models]
+macro-paths: [macros]
+seed-paths: [seeds]
+test-paths: [tests]
+target-path: target
+clean-targets: [target, dbt_packages, logs]
+
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  # The day reports are aged against (RP-22); the current date when not given.
+  as_of_date: null
+
+models:
+  facepal_reports:
+    staging:
+      +materialized: view
+      +schema: staging
+    marts:
+      +materialized: table
+      +schema: reports
+
+seeds:
+  facepal_reports:
+    +enabled: "{{ target.name == 'test' }}"
+    raw:
+      +schema: raw
+    expected:
+      +schema: expected

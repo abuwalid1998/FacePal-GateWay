@@ -1,7 +1,11 @@
 package example.facepal.transactionengine.exceptions
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import example.facepal.common.Ids
+import example.facepal.data.Outbox
+import example.facepal.data.OutboxEvent
 import example.facepal.kit.ApiProblem
+import example.facepal.kit.TraceHolder
 import example.facepal.transactionengine.payments.Payment
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -24,10 +28,17 @@ data class ExceptionFixRequest(val fix: String? = null, val reason: String? = nu
 /**
  * The exceptions queue (BRD "Problem resolution", ADR-0028). [raise] runs inside the payment's
  * transaction; the rest serves gateway-v1 `listExceptions`, `updateException` and
- * `applyExceptionFix` for the payer's bank.
+ * `applyExceptionFix` for the payer's bank. Every change by a person is published as
+ * `exception.updated` (status and owner; never the reason) in the same transaction (ADR-0038).
  */
 @Component
-class Exceptions(private val jdbc: JdbcClient, private val tx: TransactionTemplate, private val clock: Clock) {
+class Exceptions(
+    private val jdbc: JdbcClient,
+    private val tx: TransactionTemplate,
+    private val clock: Clock,
+    private val outbox: Outbox,
+    private val mapper: ObjectMapper,
+) {
     companion object {
         val TYPES = (1..10).map { "EX-%02d".format(it) }.toSet()
         val STATUSES = setOf("OPEN", "IN_PROGRESS", "AWAITING_APPROVAL", "RESOLVED", "WRITTEN_OFF")
@@ -147,7 +158,13 @@ class Exceptions(private val jdbc: JdbcClient, private val tx: TransactionTempla
         if (e.status == "RESOLVED" || e.status == "WRITTEN_OFF") conflict("EXCEPTION_CLOSED", "the exception is closed")
         val status = u.status ?: e.status
         if (status != e.status && u.reason.isNullOrBlank()) bad("REASON_REQUIRED", "a status change needs a reason (RS-08)")
-        save(e, status, u.owner ?: e.owner, u.reason?.takeIf { it.isNotBlank() } ?: e.reason, fix = null, actor, checker = null, key)
+        save(
+            tenant, e, status, u.owner ?: e.owner,
+            u.reason?.takeIf {
+                it.isNotBlank()
+            } ?: e.reason,
+            fix = null, actor, checker = null, key,
+        )
         load(tenant, id)
     }!!
 
@@ -179,7 +196,7 @@ class Exceptions(private val jdbc: JdbcClient, private val tx: TransactionTempla
         if (e.status == "RESOLVED" || e.status == "WRITTEN_OFF") conflict("EXCEPTION_CLOSED", "the exception is closed")
         apply(f.fix!!, e.paymentId)
         val status = if (f.fix == "write_off") "WRITTEN_OFF" else "RESOLVED"
-        save(e, status, e.owner, f.reason, f.fix, actor, checker, key)
+        save(tenant, e, status, e.owner, f.reason, f.fix, actor, checker, key)
         load(tenant, id)
     }!!
 
@@ -267,7 +284,17 @@ class Exceptions(private val jdbc: JdbcClient, private val tx: TransactionTempla
         .query(Int::class.java)
         .single() > 0
 
-    private fun save(e: Row, status: String, owner: String?, reason: String?, fix: String?, actor: Signer, checker: Signer?, key: String) {
+    private fun save(
+        tenant: String,
+        e: Row,
+        status: String,
+        owner: String?,
+        reason: String?,
+        fix: String?,
+        actor: Signer,
+        checker: Signer?,
+        key: String,
+    ) {
         val now = clock.instant()
         val fixes = if (fix == null) e.fixes else e.fixes + fix
         jdbc
@@ -282,6 +309,20 @@ class Exceptions(private val jdbc: JdbcClient, private val tx: TransactionTempla
             .param("id", e.id)
             .update()
         change(e.id, now, e.status, status, owner, fix, reason, actor.sub, checker?.sub, key)
+        val payload =
+            linkedMapOf(
+                "id" to Ids.new("evt", now),
+                "occurred_at" to now.toEpochMilli(),
+                "tenant_id" to tenant,
+                "traceparent" to TraceHolder.get(),
+                "type" to "EXCEPTION_UPDATED",
+                "payment_id" to e.paymentId,
+                "exception_id" to e.id,
+                "exception_type" to e.type,
+                "exception_status" to status,
+                "owner" to owner,
+            )
+        outbox.write(OutboxEvent("facepal.exception.v1", tenant, e.paymentId, "EXCEPTION_UPDATED", mapper.writeValueAsString(payload)))
     }
 
     private fun change(

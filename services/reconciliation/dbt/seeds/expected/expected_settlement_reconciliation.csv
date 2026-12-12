@@ -1,0 +1,5 @@
+tenant_id,business_date,run_id,attempt,status,facepal_records,matched,breaks,carried,error,missing_in_iburaq,missing_in_facepal,missing_in_bank,amount_differs
+sbka,2026-12-09,rcr_a9,1,FAILED,0,0,0,0,ENGINE_UNAVAILABLE,0,0,0,0
+sbkb,2026-12-09,rcr_b9,2,BREAKS,10,9,1,0,,0,1,0,0
+sbkb,2026-12-10,rcr_b10,1,MATCHED,12,12,0,0,,0,0,0,0
+sbkb,2026-12-11,rcr_b11,1,BREAKS,9,7,2,0,,0,0,1,1

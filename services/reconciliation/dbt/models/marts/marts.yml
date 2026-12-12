@@ -1,0 +1,101 @@
+version: 2
+
+models:
+  - name: fct_payment_bills
+    description: "One row per billed payment: its latest bill (ADR-0036, ADR-0038)."
+    columns:
+      - name: payment_id
+        data_tests:
+          - unique
+          - not_null
+      - name: fee
+        data_tests:
+          - not_null
+      - name: billing_month
+        data_tests:
+          - not_null
+      - name: fee_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [BILLED, MISMATCH, ADJUSTED]
+  - name: rpt_settlement_reconciliation
+    description: "RP-21 Settlement and reconciliation, per bank and business date."
+    data_tests:
+      - equals_expected:
+          arguments:
+            expected: expected_settlement_reconciliation
+            compare_columns: [tenant_id, business_date, run_id, attempt, status, facepal_records, matched, breaks, carried, error, missing_in_iburaq, missing_in_facepal, missing_in_bank, amount_differs]
+          config:
+            enabled: "{{ target.name == 'test' }}"
+    columns:
+      - name: run_id
+        data_tests:
+          - unique
+          - not_null
+      - name: status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [MATCHED, BREAKS, FAILED]
+  - name: rpt_reconciliation_breaks
+    description: "RP-22 Reconciliation breaks with age and owner."
+    data_tests:
+      - equals_expected:
+          arguments:
+            expected: expected_reconciliation_breaks
+            compare_columns: [tenant_id, business_date, run_id, break_id, end_to_end_id, payment_id, kind, amount, currency, exception_id, exception_status, owner, age_days, is_open]
+          config:
+            enabled: "{{ target.name == 'test' }}"
+    columns:
+      - name: break_id
+        data_tests:
+          - unique
+          - not_null
+      - name: kind
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [missing_in_iburaq, missing_in_facepal, missing_in_bank, amount_differs]
+  - name: rpt_fee_statement
+    description: "RP-23 FacePal fee statement, per payment, for the merchant's bank."
+    data_tests:
+      - equals_expected:
+          arguments:
+            expected: expected_fee_statement
+            compare_columns: [merchant_tenant_id, billing_month, merchant_id, payment_id, payer_tenant_id, amount, currency, fee_plan, fee_rate_percent, fee, fee_status, bank_fee_plan]
+          config:
+            enabled: "{{ target.name == 'test' }}"
+    columns:
+      - name: payment_id
+        data_tests:
+          - unique
+          - not_null
+  - name: rpt_fee_statement_by_merchant
+    description: "RP-23 FacePal fee statement, per merchant and billing month."
+    data_tests:
+      - equals_expected:
+          arguments:
+            expected: expected_fee_statement_by_merchant
+            compare_columns: [merchant_tenant_id, billing_month, merchant_id, currency, payments, payment_value, fees, fee_differences]
+          config:
+            enabled: "{{ target.name == 'test' }}"
+  - name: rpt_revenue_share_statement
+    description: "RP-24 Bank revenue share statement, per payer bank and month."
+    data_tests:
+      - equals_expected:
+          arguments:
+            expected: expected_revenue_share_statement
+            compare_columns: [payer_tenant_id, billing_month, currency, payments, payment_value, fees, revenue_share, facepal_net]
+          config:
+            enabled: "{{ target.name == 'test' }}"
+  - name: rpt_merchant_statement
+    description: "Merchant statement (V.4), per merchant and month, across every payer bank."
+    data_tests:
+      - equals_expected:
+          arguments:
+            expected: expected_merchant_statement
+            compare_columns: [merchant_id, merchant_tenant_id, statement_month, currency, payments, payment_value, refunds, refund_value, fees, net]
+          config:
+            enabled: "{{ target.name == 'test' }}"

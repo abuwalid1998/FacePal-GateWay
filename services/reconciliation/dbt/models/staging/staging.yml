@@ -1,0 +1,23 @@
+version: 2
+
+models:
+  - name: stg_payment_events
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+  - name: stg_refund_events
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+  - name: stg_exception_events
+    columns:
+      - name: exception_id
+        data_tests: [unique, not_null]
+  - name: stg_reconciliation_runs
+    columns:
+      - name: run_id
+        data_tests: [unique, not_null]
+  - name: stg_reconciliation_breaks
+    columns:
+      - name: break_id
+        data_tests: [unique, not_null]

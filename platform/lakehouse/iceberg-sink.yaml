@@ -1,0 +1,42 @@
+# The report topics into Iceberg (ADR-0038): one raw table per topic, a row per event, committed
+# exactly once with the consumer offsets. Values are the events' JSON as is, except occurred_at,
+# which becomes a UTC timestamp so the tables can be partitioned by day.
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaConnector
+metadata:
+  name: lakehouse-iceberg-sink
+  labels:
+    strimzi.io/cluster: facepal-data-connect
+spec:
+  class: org.apache.iceberg.connect.IcebergSinkConnector
+  tasksMax: 6
+  config:
+    topics: facepal.payment.v1,facepal.recall_refund.v1,facepal.exception.v1,facepal.reconciliation.v1
+    key.converter: org.apache.kafka.connect.storage.StringConverter
+    value.converter: org.apache.kafka.connect.json.JsonConverter
+    value.converter.schemas.enable: "false"
+    transforms: topic,time
+    transforms.topic.type: org.apache.kafka.connect.transforms.InsertField$Value
+    transforms.topic.topic.field: _topic
+    transforms.time.type: org.apache.kafka.connect.transforms.TimestampConverter$Value
+    transforms.time.field: occurred_at
+    transforms.time.target.type: Timestamp
+    transforms.time.unix.precision: milliseconds
+    iceberg.tables: raw.payment_events,raw.recall_refund_events,raw.exception_events,raw.reconciliation_events
+    iceberg.tables.route-field: _topic
+    iceberg.table.raw.payment_events.route-regex: 'facepal\.payment\.v1'
+    iceberg.table.raw.recall_refund_events.route-regex: 'facepal\.recall_refund\.v1'
+    iceberg.table.raw.exception_events.route-regex: 'facepal\.exception\.v1'
+    iceberg.table.raw.reconciliation_events.route-regex: 'facepal\.reconciliation\.v1'
+    iceberg.tables.auto-create-enabled: "true"
+    iceberg.tables.evolve-schema-enabled: "true"
+    iceberg.tables.default-partition-by: days(occurred_at)
+    iceberg.control.commit.interval-ms: "300000"
+    iceberg.catalog.type: rest
+    iceberg.catalog.uri: http://iceberg-rest.data:8181
+    iceberg.catalog.warehouse: s3://facepal-lakehouse/
+    iceberg.catalog.io-impl: org.apache.iceberg.aws.s3.S3FileIO
+    iceberg.catalog.s3.endpoint: ${vault:secret/data/lakehouse/object-store:endpoint}
+    iceberg.catalog.s3.path-style-access: "true"
+    iceberg.catalog.s3.access-key-id: ${vault:secret/data/lakehouse/object-store:access_key_id}
+    iceberg.catalog.s3.secret-access-key: ${vault:secret/data/lakehouse/object-store:secret_access_key}

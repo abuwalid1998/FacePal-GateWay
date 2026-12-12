@@ -1,0 +1,12 @@
+id,occurred_at,tenant_id,type,run_id,attempt,business_date,status,facepal_records,matched,breaks,carried,error,break_id,end_to_end_id,payment_id,record_kind,kind,amount,currency,exception_id
+evt_c1,2026-12-10 06:05:00,sbkb,RECONCILIATION_BREAK_FOUND,rcr_b9,1,2026-12-09,,,,,,,rcb_1,FPL000000000000000000000000X1,pay_x1,payment,missing_in_iburaq,23.40,ILS,ex_1
+evt_c2,2026-12-10 06:05:00,sbkb,RECONCILIATION_BREAK_FOUND,rcr_b9,1,2026-12-09,,,,,,,rcb_2,BANK00000000002,,,missing_in_facepal,5.00,ILS,
+evt_c3,2026-12-10 06:06:00,sbkb,RECONCILIATION_RUN_FINISHED,rcr_b9,1,2026-12-09,BREAKS,10,8,2,0,,,,,,,,,
+evt_c4,2026-12-10 09:00:00,sbkb,RECONCILIATION_BREAK_FOUND,rcr_b9,2,2026-12-09,,,,,,,rcb_3,BANK00000000002,,,missing_in_facepal,5.00,ILS,
+evt_c5,2026-12-10 09:01:00,sbkb,RECONCILIATION_RUN_FINISHED,rcr_b9,2,2026-12-09,BREAKS,10,9,1,0,,,,,,,,,
+evt_c6,2026-12-11 06:02:00,sbkb,RECONCILIATION_RUN_FINISHED,rcr_b10,1,2026-12-10,MATCHED,12,12,0,0,,,,,,,,,
+evt_c7,2026-12-12 06:00:00,sbkb,RECONCILIATION_BREAK_FOUND,rcr_b11,1,2026-12-11,,,,,,,rcb_4,FPL000000000000000000000000X2,pay_x2,payment,amount_differs,15.00,ILS,ex_2
+evt_c8,2026-12-12 06:00:00,sbkb,RECONCILIATION_BREAK_FOUND,rcr_b11,1,2026-12-11,,,,,,,rcb_5,FPL000000000000000000000000X3,pay_x3,payment,missing_in_bank,7.25,ILS,ex_3
+evt_c9,2026-12-12 06:01:00,sbkb,RECONCILIATION_RUN_FINISHED,rcr_b11,1,2026-12-11,BREAKS,9,7,2,0,,,,,,,,,
+evt_c10,2026-12-12 08:00:00,sbkb,RECONCILIATION_BREAK_FOUND,rcr_b11,2,2026-12-11,,,,,,,rcb_6,FPL000000000000000000000000X2,pay_x2,payment,amount_differs,15.00,ILS,ex_2
+evt_c11,2026-12-10 06:00:00,sbka,RECONCILIATION_RUN_FINISHED,rcr_a9,1,2026-12-09,FAILED,0,0,0,0,ENGINE_UNAVAILABLE,,,,,,,,

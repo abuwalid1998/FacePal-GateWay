@@ -1,0 +1,44 @@
+# Every cell's report topics into the data zone's Kafka (ADR-0038). Identity replication keeps
+# the topic names, so facepal.payment.v1 here holds the payments of every cell. mTLS both ways,
+# with certificates cert-manager issues into the named secrets.
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaMirrorMaker2
+metadata:
+  name: lakehouse-mirror
+spec:
+  version: 3.9.0
+  replicas: 2
+  connectCluster: data
+  clusters:
+    - alias: data
+      bootstrapServers: facepal-data-kafka-bootstrap.data:9093
+      tls: { trustedCertificates: [{ secretName: facepal-data-cluster-ca-cert, pattern: "*.crt" }] }
+      authentication: { type: tls, certificateAndKey: { secretName: lakehouse-mirror-data, certificate: tls.crt, key: tls.key } }
+      config:
+        config.storage.replication.factor: 3
+        offset.storage.replication.factor: 3
+        status.storage.replication.factor: 3
+    - alias: cell-01
+      bootstrapServers: kafka.cell-01.facepal.internal:9093
+      tls: { trustedCertificates: [{ secretName: cell-01-cluster-ca-cert, pattern: "*.crt" }] }
+      authentication: { type: tls, certificateAndKey: { secretName: lakehouse-mirror-cell-01, certificate: tls.crt, key: tls.key } }
+    - alias: cell-02
+      bootstrapServers: kafka.cell-02.facepal.internal:9093
+      tls: { trustedCertificates: [{ secretName: cell-02-cluster-ca-cert, pattern: "*.crt" }] }
+      authentication: { type: tls, certificateAndKey: { secretName: lakehouse-mirror-cell-02, certificate: tls.crt, key: tls.key } }
+  mirrors:
+    - sourceCluster: cell-01
+      targetCluster: data
+      topicsPattern: 'facepal\.(payment|recall_refund|exception|reconciliation)\.v1'
+      sourceConnector: &source
+        tasksMax: 6
+        config:
+          replication.policy.class: org.apache.kafka.connect.mirror.IdentityReplicationPolicy
+          replication.factor: 3
+          offset-syncs.topic.replication.factor: 3
+          sync.topic.acls.enabled: "false"
+          refresh.topics.interval.seconds: 60
+    - sourceCluster: cell-02
+      targetCluster: data
+      topicsPattern: 'facepal\.(payment|recall_refund|exception|reconciliation)\.v1'
+      sourceConnector: *source

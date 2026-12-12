@@ -1,0 +1,9 @@
+id,occurred_at,tenant_id,type,payment_id,end_to_end_id,amount,currency,status,merchant_id,fee,fee_plan,fee_rate_percent,fee_status,bank_fee_plan,revenue_share,revenue_share_percent,merchant_tenant_id
+evt_p1_sent,2026-12-09 10:00:00,sbkb,PAYMENT_SUBMITTED_TO_BANK,pay_p1,FPL0000000000000000000000000P1,87.50,ILS,SUBMITTED,mer_001,,,,,,,,
+evt_p1_final,2026-12-09 10:05:00,sbkb,PAYMENT_FINAL,pay_p1,FPL0000000000000000000000000P1,87.50,ILS,FINAL,mer_001,0.88,standard,1.00,BILLED,standard,0.22,25.00,sbka
+evt_p2_final,2026-12-09 11:00:00,sbkb,PAYMENT_FINAL,pay_p2,FPL0000000000000000000000000P2,200.00,ILS,FINAL,mer_004,1.50,volume,0.75,MISMATCH,growth,0.38,25.00,sbka
+evt_p2_adj,2026-12-10 09:00:00,sbkb,PAYMENT_FEE_ADJUSTED,pay_p2,FPL0000000000000000000000000P2,200.00,ILS,FINAL,mer_004,1.80,growth,0.90,ADJUSTED,growth,0.45,25.00,sbka
+evt_p3_final,2026-12-10 08:00:00,sbkc,PAYMENT_FINAL,pay_p3,FPL0000000000000000000000000P3,50.00,ILS,FINAL,mer_001,0.50,standard,1.00,BILLED,standard,0.10,20.00,sbka
+evt_p3_final,2026-12-10 08:00:00,sbkc,PAYMENT_FINAL,pay_p3,FPL0000000000000000000000000P3,50.00,ILS,FINAL,mer_001,0.50,standard,1.00,BILLED,standard,0.10,20.00,sbka
+evt_p4_final,2026-11-30 23:59:00,sbka,PAYMENT_FINAL,pay_p4,FPL0000000000000000000000000P4,120.00,ILS,FINAL,mer_002,1.08,growth,0.90,BILLED,growth,0.22,20.00,sbkb
+evt_p5_sent,2026-12-11 09:00:00,sbkb,PAYMENT_SUBMITTED_TO_BANK,pay_p5,FPL0000000000000000000000000P5,40.00,ILS,SUBMITTED,mer_001,,,,,,,,

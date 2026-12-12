@@ -1,0 +1,18 @@
+# platform/lakehouse
+
+The shared data zone's event history (ADR-0038, tech stack rows 16 and 17). Reports cross cells,
+so they read events here, never a cell's database (ADR-0004).
+
+- `mirror-maker.yaml`: MirrorMaker 2 copies the report topics of every cell to the data zone's
+  Kafka under the same names (identity replication), so one topic holds every cell's events.
+- `iceberg-sink.yaml`: Apache Iceberg's Kafka Connect sink appends each topic to its raw table
+  (`raw.payment_events`, `raw.recall_refund_events`, `raw.exception_events`,
+  `raw.reconciliation_events`), one row per event, exactly once, partitioned by
+  `days(occurred_at)`. The sink turns `occurred_at` from epoch milliseconds into a UTC timestamp;
+  every other field stays as the event has it (amounts as decimal strings).
+- `trino-catalog.yaml`: Trino's `iceberg` catalog over the same REST catalog and object store.
+- The models are `services/reconciliation/dbt` (dbt-trino in production, DuckDB in tests).
+
+The events carry IDs, codes and amounts only (contracts/events/README.md): no names, accounts or
+face data reach the lakehouse. Credentials come from Vault; nothing secret is in these files.
+A new report topic is added in all three files and in the dbt sources together.

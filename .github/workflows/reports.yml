@@ -1,0 +1,33 @@
+# Settlement, fee and merchant statements (stage V, ADR-0038): the dbt models, built on DuckDB
+# from fixture events and checked against hand-worked expected results.
+name: reports
+
+on:
+  pull_request:
+    paths: ['services/reconciliation/dbt/**', 'contracts/events/**', 'platform/lakehouse/**', '.github/workflows/reports.yml']
+  push:
+    branches: [main]
+    paths: ['services/reconciliation/dbt/**', 'contracts/events/**', 'platform/lakehouse/**', '.github/workflows/reports.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reports-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dbt:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: services/reconciliation/dbt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt
+      - name: Build every model from the fixture events and compare with the expected results
+        run: ./test.sh

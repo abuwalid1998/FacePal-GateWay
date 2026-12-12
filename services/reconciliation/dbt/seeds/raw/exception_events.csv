@@ -1,0 +1,7 @@
+id,occurred_at,tenant_id,type,payment_id,exception_id,exception_type,exception_status,owner
+evt_e1,2026-12-10 06:10:00,sbkb,EXCEPTION_RAISED,pay_x1,ex_1,EX-07,OPEN,
+evt_e2,2026-12-12 06:00:00,sbkb,EXCEPTION_RAISED,pay_x2,ex_2,EX-07,OPEN,
+evt_e3,2026-12-12 06:30:00,sbkb,EXCEPTION_UPDATED,pay_x2,ex_2,EX-07,IN_PROGRESS,u_ops_1
+evt_e4,2026-12-12 06:00:00,sbkb,EXCEPTION_RAISED,pay_x3,ex_3,EX-07,OPEN,
+evt_e5,2026-12-12 06:20:00,sbkb,EXCEPTION_UPDATED,pay_x3,ex_3,EX-07,OPEN,u_sup_1
+evt_e6,2026-12-12 07:00:00,sbkb,EXCEPTION_UPDATED,pay_x3,ex_3,EX-07,RESOLVED,u_sup_1

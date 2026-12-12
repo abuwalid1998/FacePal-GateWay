@@ -1,0 +1,4 @@
+merchant_id,merchant_tenant_id,statement_month,currency,payments,payment_value,refunds,refund_value,fees,net
+mer_001,sbka,2026-12-01,ILS,2,137.50,2,50.00,1.38,86.12
+mer_004,sbka,2026-12-01,ILS,1,200.00,0,0.00,1.80,198.20
+mer_002,sbkb,2026-11-01,ILS,1,120.00,0,0.00,1.08,118.92

@@ -1,0 +1,5 @@
+merchant_tenant_id,billing_month,merchant_id,payment_id,payer_tenant_id,amount,currency,fee_plan,fee_rate_percent,fee,fee_status,bank_fee_plan
+sbka,2026-12-01,mer_001,pay_p1,sbkb,87.50,ILS,standard,1.00,0.88,BILLED,standard
+sbka,2026-12-01,mer_004,pay_p2,sbkb,200.00,ILS,growth,0.90,1.80,ADJUSTED,growth
+sbka,2026-12-01,mer_001,pay_p3,sbkc,50.00,ILS,standard,1.00,0.50,BILLED,standard
+sbkb,2026-11-01,mer_002,pay_p4,sbka,120.00,ILS,growth,0.90,1.08,BILLED,growth

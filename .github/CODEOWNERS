@@ -31,6 +31,10 @@
 # Fee plans: what merchants pay and banks earn (stage V, ADR-0036)
 /platform/billing/                        @facepal/finance @facepal/solution-architect
 
+# Statements and reports from the lakehouse (stage V, ADR-0038): the data engineer and finance
+/services/reconciliation/dbt/             @facepal/data @facepal/finance
+/platform/lakehouse/                      @facepal/data @facepal/platform
+
 # Risk models in live traffic: the fraud lead is the model risk owner (stage S, ADR-0023)
 /platform/risk-models/                    @facepal/fraud @facepal/ml
 /services/risk-engine/                    @facepal/fraud @facepal/ml

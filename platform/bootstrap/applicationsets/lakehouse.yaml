@@ -1,0 +1,29 @@
+# The lakehouse (ADR-0038): on clusters of the shared data zone only (label facepal.io/zone=data),
+# never in a cell.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: lakehouse
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: { facepal.io/zone: data }
+  template:
+    metadata:
+      name: "{{ .name }}-lakehouse"
+      labels: { facepal.io/component: lakehouse }
+    spec:
+      project: platform
+      source:
+        repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
+        targetRevision: main
+        path: platform/lakehouse
+      destination:
+        name: "{{ .name }}"
+        namespace: data
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true, ServerSideApply=true]

@@ -86,6 +86,10 @@ facereader: ## FaceReader: evaluation harness tests, C++ core tests (also under 
 risk-ml: ## Risk model: features, synthetic data, LightGBM training, model server, rollout, Feast and pipeline
 	cd ml/risk && python3 -m pytest -q
 
+.PHONY: reports
+reports: ## Statements and reports (dbt on DuckDB, fixture events, expected results; pip install -r services/reconciliation/dbt/requirements.txt)
+	cd services/reconciliation/dbt && ./test.sh
+
 .PHONY: load-risk
 load-risk: ## Risk engine k6 latency test against local processes (RATE, DURATION; gate: p95 < 100 ms)
 	./tests/load/run-risk.sh

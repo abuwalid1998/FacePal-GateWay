@@ -101,6 +101,9 @@ calculated [SO, Business model]. Every amount must reconcile or appear as a brea
 quality rules]. **Decision (ADR-0036)**: the transaction engine bills the fee and the payer's
 bank's share in the transaction that makes the payment `FINAL`; a plan the merchant's bank lists
 differently raises EX-09; statements are built from the lakehouse, across cells.
+**Decision (ADR-0038)**: reconciliation publishes its runs and breaks, billing events carry the
+whole bill, and Kafka Connect's Iceberg sink keeps every report topic in the lakehouse; RP-21 to
+RP-24 and the merchant statement are dbt models over those events (Trino; tested on DuckDB).
 
 ### 4.5 Transaction engine and the payment state machine
 

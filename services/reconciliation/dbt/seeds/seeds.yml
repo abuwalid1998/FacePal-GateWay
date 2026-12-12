@@ -1,0 +1,160 @@
+version: 2
+
+# Fixtures and expected results (test target only). Every column is text, as in the events:
+# amounts stay decimal strings, never a guessed float. Event time is a UTC timestamp, as the
+# sink writes it.
+seeds:
+  - name: exception_events
+    config:
+      column_types:
+        id: varchar
+        occurred_at: timestamp
+        tenant_id: varchar
+        type: varchar
+        payment_id: varchar
+        exception_id: varchar
+        exception_type: varchar
+        exception_status: varchar
+        owner: varchar
+  - name: payment_events
+    config:
+      column_types:
+        id: varchar
+        occurred_at: timestamp
+        tenant_id: varchar
+        type: varchar
+        payment_id: varchar
+        end_to_end_id: varchar
+        amount: varchar
+        currency: varchar
+        status: varchar
+        merchant_id: varchar
+        fee: varchar
+        fee_plan: varchar
+        fee_rate_percent: varchar
+        fee_status: varchar
+        bank_fee_plan: varchar
+        revenue_share: varchar
+        revenue_share_percent: varchar
+        merchant_tenant_id: varchar
+  - name: recall_refund_events
+    config:
+      column_types:
+        id: varchar
+        occurred_at: timestamp
+        tenant_id: varchar
+        type: varchar
+        payment_id: varchar
+        amount: varchar
+        currency: varchar
+        recall_id: varchar
+        refund_id: varchar
+        reason_code: varchar
+  - name: reconciliation_events
+    config:
+      column_types:
+        id: varchar
+        occurred_at: timestamp
+        tenant_id: varchar
+        type: varchar
+        run_id: varchar
+        attempt: varchar
+        business_date: varchar
+        status: varchar
+        facepal_records: varchar
+        matched: varchar
+        breaks: varchar
+        carried: varchar
+        error: varchar
+        break_id: varchar
+        end_to_end_id: varchar
+        payment_id: varchar
+        record_kind: varchar
+        kind: varchar
+        amount: varchar
+        currency: varchar
+        exception_id: varchar
+  - name: expected_fee_statement
+    config:
+      column_types:
+        merchant_tenant_id: varchar
+        billing_month: varchar
+        merchant_id: varchar
+        payment_id: varchar
+        payer_tenant_id: varchar
+        amount: varchar
+        currency: varchar
+        fee_plan: varchar
+        fee_rate_percent: varchar
+        fee: varchar
+        fee_status: varchar
+        bank_fee_plan: varchar
+  - name: expected_fee_statement_by_merchant
+    config:
+      column_types:
+        merchant_tenant_id: varchar
+        billing_month: varchar
+        merchant_id: varchar
+        currency: varchar
+        payments: varchar
+        payment_value: varchar
+        fees: varchar
+        fee_differences: varchar
+  - name: expected_merchant_statement
+    config:
+      column_types:
+        merchant_id: varchar
+        merchant_tenant_id: varchar
+        statement_month: varchar
+        currency: varchar
+        payments: varchar
+        payment_value: varchar
+        refunds: varchar
+        refund_value: varchar
+        fees: varchar
+        net: varchar
+  - name: expected_reconciliation_breaks
+    config:
+      column_types:
+        tenant_id: varchar
+        business_date: varchar
+        run_id: varchar
+        break_id: varchar
+        end_to_end_id: varchar
+        payment_id: varchar
+        kind: varchar
+        amount: varchar
+        currency: varchar
+        exception_id: varchar
+        exception_status: varchar
+        owner: varchar
+        age_days: varchar
+        is_open: varchar
+  - name: expected_revenue_share_statement
+    config:
+      column_types:
+        payer_tenant_id: varchar
+        billing_month: varchar
+        currency: varchar
+        payments: varchar
+        payment_value: varchar
+        fees: varchar
+        revenue_share: varchar
+        facepal_net: varchar
+  - name: expected_settlement_reconciliation
+    config:
+      column_types:
+        tenant_id: varchar
+        business_date: varchar
+        run_id: varchar
+        attempt: varchar
+        status: varchar
+        facepal_records: varchar
+        matched: varchar
+        breaks: varchar
+        carried: varchar
+        error: varchar
+        missing_in_iburaq: varchar
+        missing_in_facepal: varchar
+        missing_in_bank: varchar
+        amount_differs: varchar

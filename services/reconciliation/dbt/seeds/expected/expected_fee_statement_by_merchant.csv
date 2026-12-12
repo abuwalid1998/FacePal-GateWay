@@ -1,0 +1,4 @@
+merchant_tenant_id,billing_month,merchant_id,currency,payments,payment_value,fees,fee_differences
+sbka,2026-12-01,mer_001,ILS,2,137.50,1.38,0
+sbka,2026-12-01,mer_004,ILS,1,200.00,1.80,1
+sbkb,2026-11-01,mer_002,ILS,1,120.00,1.08,0

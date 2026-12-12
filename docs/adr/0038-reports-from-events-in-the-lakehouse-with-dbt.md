@@ -50,11 +50,17 @@ payment events leave them null. Amounts and percents are decimal strings.
 `payment.fee_adjusted` repeats the whole bill, so the latest billing event of a payment is its
 bill: no report has to replay the arithmetic.
 
+The engine also publishes `exception.updated` (already in exception.avsc and the BRD's events,
+not yet sent) on every change a person makes to an exception: its status and owner, never the
+reason text. RP-22's owner comes from it.
+
 ### 3. The lakehouse: Kafka Connect's Iceberg sink, one raw table per topic
 In the shared data zone, MirrorMaker 2 brings each cell's `facepal.*` topics to the shared
 Kafka cluster and Apache Iceberg's Kafka Connect sink appends them to `raw.<family>_events`
 (payment, recall_refund, exception, reconciliation), one row per event, partitioned by
-`days(occurred_at)`, exactly once (the sink commits its offsets with the Iceberg snapshot).
+`days(occurred_at)`, exactly once (the sink commits its offsets with the Iceberg snapshot). The
+sink turns `occurred_at` from epoch milliseconds into a UTC timestamp, which day partitions need;
+every other field is kept as the event has it, amounts as decimal strings.
 The events are pseudonymous already: IDs, codes and amounts, never a name, account or face
 (contracts/events/README.md). Trino reads the tables through the Iceberg REST catalog.
 
@@ -67,7 +73,9 @@ CI runs the same models with dbt-duckdb on fixture seeds (the `test` target only
 model is built and its tests pass on every change without a Trino cluster. The SQL keeps to
 what both engines share (standard joins, window functions, `CAST(... AS DECIMAL(18, 2))`).
 Money is cast from its decimal string to `DECIMAL(18, 2)` and summed as a decimal; never a
-float.
+float, and a test fails if any model column is floating point. Each report is compared, row by
+row and both ways, with results worked out by hand from the fixtures (`seeds/expected`). The
+fixtures and those comparisons exist in the `test` target only, which `test.sh` checks.
 
 Rejected: models in Spark SQL (heavier to test, and Trino already serves the dashboard's
 analysts); tests against a Trino container in CI (minutes per run for no difference in the
@@ -77,7 +85,8 @@ SQL we use).
 - `stg_*`: one view per raw table, typed, the latest event per ID.
 - `fct_payment_bills`: one row per billed payment, from its latest billing event.
 - RP-21 `rpt_settlement_reconciliation`: per payer bank and business date, the latest finished
-  run's counts with the matched and unmatched values.
+  attempt's counts (FacePal records, matched, breaks, carried) and its breaks by kind; a failed
+  run shows with its error code. Each break's amount is in RP-22.
 - RP-22 `rpt_reconciliation_breaks`: open breaks of each bank's latest attempts, with age in
   days and the owner of their EX-07 from the exception events.
 - RP-23 `rpt_fee_statement`: fees per payment and per merchant for each billing month, for the

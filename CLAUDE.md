@@ -30,6 +30,7 @@ make checkout      checkout.js: types, 30 KB and SRI check, unit and Chromium te
 make facereader    FaceReader: evaluation harness, C++ core tests (also ASan/UBSan)
 make risk-ml       risk model: features, training, model server, rollout (Python)
 make load-risk     risk engine latency test with k6 (RATE=1000 is the stage gate)
+make reports       statements and reports: dbt models on DuckDB against expected results
 
 ## Always
 - Start from the stage card in docs/stages/ and the contracts in contracts/.
