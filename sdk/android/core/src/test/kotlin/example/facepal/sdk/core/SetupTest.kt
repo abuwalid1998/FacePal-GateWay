@@ -134,6 +134,9 @@ class SetupTest {
             assertTrue(!entry.str("en").isNullOrBlank() && !entry.str("ar").isNullOrBlank(), k)
         }
         assertEquals("facepal_error_declined_by_bank", Messages.forCode("RISK_VELOCITY"))
+        // ADR-0043: a bank's block and a re-enrolment request have their own words.
+        assertEquals("facepal_error_blocked", Messages.forCode("FACEPAL_BLOCKED"))
+        assertEquals("facepal_error_reenrol", Messages.forCode("REENROLMENT_REQUIRED"))
         assertEquals("facepal_error_generic", Messages.forCode("SOMETHING_NEW"))
     }
 }

@@ -7,7 +7,8 @@ bank), `POST /internal/v1/payments` (hand-off from payment requests), `POST /v1/
 and `POST /internal/v1/bank-results` (the simulator's callback, `bank-mode: sim`).
 The dashboard's reads (ADR-0027) are `gateway/GatewayReads.kt` under `/internal/gateway/v1/`
 (`searchPayments`, `getPaymentDetail`, `getPaymentJourney`, `getStats`), reached only through
-gateway-api, for the payer's bank only. Read-only: the journey is derived from
+gateway-api, for the payer's bank only. `searchPayments` takes `device_id` (up to 20): a
+customer's payments are their devices' (CU-05, ADR-0043). Read-only: the journey is derived from
 `payment_transitions`; never return the account reference.
 - Exceptions (ADR-0028, `exceptions/Exceptions.kt`): raised only through `Payments.raiseException`,
   inside the payment's transaction, once per payment and type (EX-01, EX-02, EX-03, EX-07, EX-10 so

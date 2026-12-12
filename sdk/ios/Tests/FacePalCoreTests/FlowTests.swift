@@ -129,6 +129,8 @@ final class SetupTests: XCTestCase {
             XCTAssertFalse((entry?["ar"] ?? "").isEmpty, k)
         }
         XCTAssertEqual(Messages.forCode("RISK_VELOCITY"), "facepal_error_declined_by_bank")
+        XCTAssertEqual(Messages.forCode("FACEPAL_BLOCKED"), "facepal_error_blocked")
+        XCTAssertEqual(Messages.forCode("REENROLMENT_REQUIRED"), "facepal_error_reenrol")
         XCTAssertEqual(Messages.forFallback("OFFLINE"), "facepal_fallback_offline")
     }
 }

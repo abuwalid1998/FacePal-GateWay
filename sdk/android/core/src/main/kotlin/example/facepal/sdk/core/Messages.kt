@@ -20,6 +20,9 @@ object Messages {
         // The device.
         "DEVICE_REVOKED" to "facepal_error_device_revoked",
         "DEVICE_UNKNOWN" to "facepal_error_device_revoked",
+        // The bank blocked FacePal, or asked the customer to enrol again (ADR-0043): enrol a new key.
+        "FACEPAL_BLOCKED" to "facepal_error_blocked",
+        "REENROLMENT_REQUIRED" to "facepal_error_reenrol",
         "SIGNATURE_INVALID" to "facepal_error_try_again",
         "CLOCK_SKEW" to "facepal_error_clock",
         "ACCOUNT_UNKNOWN" to "facepal_error_try_again",

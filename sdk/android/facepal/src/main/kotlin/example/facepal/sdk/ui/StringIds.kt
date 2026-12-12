@@ -24,6 +24,8 @@ internal val STRING_IDS: Map<String, Int> = mapOf(
     "facepal_error_expired" to R.string.facepal_error_expired,
     "facepal_error_already_done" to R.string.facepal_error_already_done,
     "facepal_error_device_revoked" to R.string.facepal_error_device_revoked,
+    "facepal_error_blocked" to R.string.facepal_error_blocked,
+    "facepal_error_reenrol" to R.string.facepal_error_reenrol,
     "facepal_error_try_again" to R.string.facepal_error_try_again,
     "facepal_error_clock" to R.string.facepal_error_clock,
     "facepal_error_unavailable" to R.string.facepal_error_unavailable,

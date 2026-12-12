@@ -18,6 +18,8 @@
 "facepal_error_expired" = "انتهت صلاحية طلب الدفع. اطلب من أمين الصندوق البدء من جديد.";
 "facepal_error_already_done" = "تم الرد على عملية الدفع هذه مسبقًا.";
 "facepal_error_device_revoked" = "تم إيقاف FacePal على هذا الهاتف. أعد إعداده من تطبيق بنكك.";
+"facepal_error_blocked" = "أوقف بنكك خدمة FacePal لك مؤقتًا. يرجى التواصل مع بنكك.";
+"facepal_error_reenrol" = "يطلب منك بنكك إعداد FacePal من جديد. افتح تطبيق بنكك للقيام بذلك.";
 "facepal_error_try_again" = "حدث خطأ ما. يرجى المحاولة مرة أخرى.";
 "facepal_error_clock" = "ساعة هاتفك غير صحيحة. اضبط الوقت تلقائيًا وحاول مرة أخرى.";
 "facepal_error_unavailable" = "خدمة FacePal غير متاحة الآن. استخدم طريقة دفع أخرى.";

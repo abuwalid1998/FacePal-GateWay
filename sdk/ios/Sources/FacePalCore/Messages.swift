@@ -15,6 +15,8 @@ public enum Messages {
         "REPLAY": "facepal_error_already_done",
         "DEVICE_REVOKED": "facepal_error_device_revoked",
         "DEVICE_UNKNOWN": "facepal_error_device_revoked",
+        "FACEPAL_BLOCKED": "facepal_error_blocked",
+        "REENROLMENT_REQUIRED": "facepal_error_reenrol",
         "SIGNATURE_INVALID": "facepal_error_try_again",
         "CLOCK_SKEW": "facepal_error_clock",
         "ACCOUNT_UNKNOWN": "facepal_error_try_again",

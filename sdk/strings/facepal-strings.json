@@ -19,6 +19,8 @@
   "facepal_error_expired": { "en": "This payment request has expired. Ask the cashier to start again.", "ar": "انتهت صلاحية طلب الدفع. اطلب من أمين الصندوق البدء من جديد." },
   "facepal_error_already_done": { "en": "This payment was already answered.", "ar": "تم الرد على عملية الدفع هذه مسبقًا." },
   "facepal_error_device_revoked": { "en": "FacePal is switched off on this phone. Set it up again in your bank's app.", "ar": "تم إيقاف FacePal على هذا الهاتف. أعد إعداده من تطبيق بنكك." },
+  "facepal_error_blocked": { "en": "Your bank has paused FacePal for you. Please contact your bank.", "ar": "أوقف بنكك خدمة FacePal لك مؤقتًا. يرجى التواصل مع بنكك." },
+  "facepal_error_reenrol": { "en": "Your bank asks you to set up FacePal again. Open your bank's app to do it.", "ar": "يطلب منك بنكك إعداد FacePal من جديد. افتح تطبيق بنكك للقيام بذلك." },
   "facepal_error_try_again": { "en": "Something went wrong. Please try again.", "ar": "حدث خطأ ما. يرجى المحاولة مرة أخرى." },
   "facepal_error_clock": { "en": "Your phone's clock is wrong. Set the time automatically and try again.", "ar": "ساعة هاتفك غير صحيحة. اضبط الوقت تلقائيًا وحاول مرة أخرى." },
   "facepal_error_unavailable": { "en": "FacePal is not available right now. Use another way to pay.", "ar": "خدمة FacePal غير متاحة الآن. استخدم طريقة دفع أخرى." },

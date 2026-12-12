@@ -59,7 +59,7 @@ class GatewayReadsTest(
 
     private val ref = "acct_tok_secret_" + UUID.randomUUID().toString().take(6)
 
-    private fun pay(amount: String, at: Instant, risk: String? = null, holdFor: Duration? = null): String {
+    private fun pay(amount: String, at: Instant, risk: String? = null, holdFor: Duration? = null, device: String? = null): String {
         clock.now = at
         val pay = example.facepal.common.Ids.new("pay", at)
         val body =
@@ -74,7 +74,7 @@ class GatewayReadsTest(
                 "currency" to "ILS",
                 "source_account_ref" to ref,
                 "step_up_confirmed" to false,
-            ) + (
+            ) + (device?.let { mapOf("device_id" to it) } ?: emptyMap()) + (
                 risk?.let {
                     mapOf(
                         "risk" to
@@ -120,6 +120,26 @@ class GatewayReadsTest(
 
     @Suppress("UNCHECKED_CAST")
     private fun items(page: Map<String, Any?>) = page["items"] as List<Map<String, Any?>>
+
+    @Test
+    fun `CU-05 a customer's payments are their devices' payments`() {
+        val day = Instant.parse("2027-01-12T08:00:00Z")
+        val phone = "dev_01JF8Q2K9D4X7M5N3P2R6S8C01"
+        val tablet = "dev_01JF8Q2K9D4X7M5N3P2R6S8C02"
+        val a = pay("10.00", day, device = phone)
+        val b = pay("20.00", day.plusSeconds(60), device = tablet)
+        pay("30.00", day.plusSeconds(120), device = "dev_01JF8Q2K9D4X7M5N3P2R6S8C03")
+        assertEquals(listOf(a), items(read("/internal/gateway/v1/payments?device_id=$phone")).map { it["id"] })
+        assertEquals(listOf(b, a), items(read("/internal/gateway/v1/payments?device_id=$phone&device_id=$tablet")).map { it["id"] })
+        assertEquals(listOf(b, a), items(read("/internal/gateway/v1/payments?device_id=$phone,$tablet")).map { it["id"] })
+        assertEquals(
+            emptyList<Any>(),
+            items(read("/internal/gateway/v1/payments?device_id=$phone", tenant = "sbka")),
+            "the payer's bank only",
+        )
+        val many = (1..21).joinToString("&") { "device_id=dev_$it" }
+        mvc.get("/internal/gateway/v1/payments?$many") { header("X-FacePal-Tenant", "sbkb") }.andExpect { status { isBadRequest() } }
+    }
 
     @Test
     fun `TX-01 search by a single key, by filters, and in pages, only for the payer's bank`() {

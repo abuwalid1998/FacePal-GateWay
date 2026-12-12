@@ -30,6 +30,8 @@ class GatewayReads(private val jdbc: JdbcClient, private val clock: Clock) {
         val q: String? = null,
         val statuses: List<String> = emptyList(),
         val merchantId: String? = null,
+        /** CU-05 (ADR-0043): the customer's devices, as the FPID vault lists them; at most 20. */
+        val deviceIds: List<String> = emptyList(),
         val amountMin: String? = null,
         val amountMax: String? = null,
         val from: String? = null,
@@ -56,6 +58,11 @@ class GatewayReads(private val jdbc: JdbcClient, private val clock: Clock) {
         s.merchantId?.let {
             where += "merchant_id = :merchant"
             params["merchant"] = it
+        }
+        if (s.deviceIds.isNotEmpty()) {
+            if (s.deviceIds.size > 20 || s.deviceIds.any { it.length > 80 }) bad("device_id is at most 20 device IDs")
+            where += "device_id IN (:devices)"
+            params["devices"] = s.deviceIds
         }
         s.amountMin?.let {
             where += "CAST(amount AS NUMERIC) >= :amin"

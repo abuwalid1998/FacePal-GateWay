@@ -18,6 +18,8 @@
 "facepal_error_expired" = "This payment request has expired. Ask the cashier to start again.";
 "facepal_error_already_done" = "This payment was already answered.";
 "facepal_error_device_revoked" = "FacePal is switched off on this phone. Set it up again in your bank's app.";
+"facepal_error_blocked" = "Your bank has paused FacePal for you. Please contact your bank.";
+"facepal_error_reenrol" = "Your bank asks you to set up FacePal again. Open your bank's app to do it.";
 "facepal_error_try_again" = "Something went wrong. Please try again.";
 "facepal_error_clock" = "Your phone's clock is wrong. Set the time automatically and try again.";
 "facepal_error_unavailable" = "FacePal is not available right now. Use another way to pay.";
