@@ -363,3 +363,35 @@ func TestReconciliationReadsReachTheReconciliationService(t *testing.T) {
 		}
 	}
 }
+
+// ADR-0039: RP-21 to RP-24 go to the reconciliation service, every other report to the engine.
+// Only exact paths move: a look-alike stays with the engine, which knows no such report.
+func TestLakehouseReportsReachTheReconciliationService(t *testing.T) {
+	ups, err := loadUpstreams()
+	if err != nil {
+		t.Fatal(err)
+	}
+	up := ups["getReportData"]
+	for path, want := range map[string]string{
+		"/v1/reports/RP-21": "reconciliation", "/v1/reports/RP-22": "reconciliation",
+		"/v1/reports/RP-23": "reconciliation", "/v1/reports/RP-24": "reconciliation",
+		"/v1/reports/RP-01": "transaction-engine", "/v1/reports/RP-30": "transaction-engine",
+		"/v1/reports/RP-21/": "transaction-engine", "/v1/reports/rp-21": "transaction-engine",
+	} {
+		if got := up.For(path); got.Service != want || got.Prefix != "/internal/gateway" {
+			t.Errorf("%s goes to %+v, want %s", path, got, want)
+		}
+	}
+	r := newRig(t)
+	var seen []string
+	r.gw.Resolve = func(s string) string { seen = append(seen, s); return r.upstream.URL }
+	r.gw.Upstreams["getReportData"] = up
+	path := "/v1/reports/RP-23?from=2026-11-01&to=2026-11-30&merchant_id=mer_001"
+	if w := r.do(call{method: "GET", path: path, op: "getReportData"}); w.Code != 201 {
+		t.Fatalf("got %d %s", w.Code, w.Body)
+	}
+	if u := r.got[0].URL; seen[0] != "reconciliation" || u.Path != "/internal/gateway/v1/reports/RP-23" ||
+		u.RawQuery != "from=2026-11-01&to=2026-11-30&merchant_id=mer_001" {
+		t.Fatalf("forwarded to %s: %s", seen[0], u)
+	}
+}

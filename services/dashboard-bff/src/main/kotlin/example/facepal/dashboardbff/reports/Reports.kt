@@ -149,6 +149,10 @@ class Reports(
     private fun fromGateway(def: ReportDef, params: Map<String, String>): Pair<List<String>, List<List<String?>>> {
         val r = gateway.read("/reports/${def.id}", params.entries.map { it.key to it.value })
         if (r.status == 400) throw ApiProblem(HttpStatus.BAD_REQUEST, r.code ?: "INVALID_REQUEST", "the gateway refused the parameters")
+        // The lakehouse reports before their first build, or where none is served (ADR-0039).
+        if (r.status == 503 && r.code in setOf("REPORTS_NOT_BUILT", "LAKEHOUSE_NOT_CONFIGURED")) {
+            throw ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "REPORT_NOT_READY", "this report has not been built yet")
+        }
         if (r.status == null || r.status !in 200..299) {
             throw ApiProblem(HttpStatus.BAD_GATEWAY, "GATEWAY_UNAVAILABLE", "the gateway did not answer; try again")
         }
@@ -352,7 +356,40 @@ class Reports(
                 listOf("RP-06", "RP-07", "RP-08").map { ReportDef(it, "payments", "reports.run", null) } +
                 listOf("RP-09", "RP-10", "RP-11", "RP-12").map { ReportDef(it, "face", "reports.run", null) } +
                 (13..20).map { ReportDef("RP-%02d".format(it), "fraud", "reports.run", null) } +
-                (21..25).map { ReportDef("RP-$it", "money", "reports.run", null) } +
+                // RP-21 to RP-24 from the lakehouse, served by the reconciliation service (ADR-0039).
+                listOf(
+                    ReportDef(
+                        "RP-21",
+                        "money",
+                        "reports.run",
+                        "gateway",
+                        gw("business_date", "run_id", "attempt", "status", "facepal_records", "matched", "breaks", "carried", "error") +
+                            gw("missing_in_iburaq", "missing_in_facepal", "missing_in_bank", "amount_differs"),
+                    ),
+                    ReportDef(
+                        "RP-22",
+                        "money",
+                        "reports.run",
+                        "gateway",
+                        gw("business_date", "run_id", "break_id", "end_to_end_id", "payment_id", "kind", "amount", "currency") +
+                            gw("exception_id", "exception_status", "owner", "age_days"),
+                    ),
+                    ReportDef(
+                        "RP-23",
+                        "money",
+                        "reports.run",
+                        "gateway",
+                        gw("billing_month", "merchant_id", "currency", "payments", "payment_value", "fees", "fee_differences"),
+                    ),
+                    ReportDef(
+                        "RP-24",
+                        "money",
+                        "reports.run",
+                        "gateway",
+                        gw("billing_month", "currency", "payments", "payment_value", "fees", "revenue_share", "facepal_net"),
+                    ),
+                    ReportDef("RP-25", "money", "reports.run", null),
+                ) +
                 listOf("RP-26", "RP-27", "RP-28").map { ReportDef(it, "regulatory", "reports.regulatory", null) } +
                 listOf(
                     ReportDef("RP-29", "regulatory", "reports.run", null),

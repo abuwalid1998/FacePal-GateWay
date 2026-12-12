@@ -114,6 +114,36 @@ class ReportsTest : BffTest() {
     }
 
     @Test
+    fun `RP-22 from the lakehouse runs through the gateway like any report (ADR-0039)`() {
+        val user = signIn("u_ops_rp22", "OPS")
+        gateway.answer(
+            "/reports/RP-22",
+            200,
+            """{"report_id":"RP-22","from":"2026-12-01","to":"2026-12-11","time_zone":"UTC","generated_at":"2026-12-12T03:00:07Z",
+                "columns":["business_date","run_id","break_id","end_to_end_id","payment_id","kind","amount","currency",
+                           "exception_id","exception_status","owner","age_days"],
+                "rows":[["2026-12-10","rcr_2","rcb_1","FPL1","pay_1","missing_in_bank","12.50","ILS","ex_1","OPEN",null,"2"]]}""",
+        )
+        user.post("/api/reports/runs", body("RP-22", from = "2026-12-01", to = "2026-12-11"), key = "rp22-key").andExpect {
+            status { isCreated() }
+            jsonPath("$.row_count") { value(1) }
+            jsonPath("$.columns[6]") { value("amount") }
+            jsonPath("$.rows[0][6]") { value("12.50") }
+            jsonPath("$.rows[0][10]") { value(null) }
+        }
+        assertEquals("/reports/RP-22", gateway.calls.single().path)
+        gateway.answer("/reports/RP-21", 503, """{"code":"REPORTS_NOT_BUILT","title":"x","status":503}""")
+        user.post("/api/reports/runs", body("RP-21"), key = "rp21-key").andExpect {
+            status { isServiceUnavailable() }
+            jsonPath("$.code") { value("REPORT_NOT_READY") }
+        }
+        assertTrue(
+            signIn("u_ops_rp22b", "OPS").get("/api/reports").andReturn().response.contentAsString
+                .contains(""""id":"RP-24","group":"money","available":true"""),
+        )
+    }
+
+    @Test
     fun `RP-F1 refusals - a planned report, a regulatory one without the role, a bad period`() {
         val ops = signIn("u_ops_rpno", "OPS")
         ops.post("/api/reports/runs", body("RP-09")).andExpect {

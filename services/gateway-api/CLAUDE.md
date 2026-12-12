@@ -24,6 +24,9 @@ proxy), `upstreams.yaml`, `main.go` (environment, replay store, health).
 - Add an owner to `upstreams.yaml` only once its service serves the operation (under
   `/internal/gateway` + the gateway-v1 path), and add that service to `allowEgressToServices`
   in `deploy/values.yaml` in the same change.
+- An owner may name `paths`: exact gateway-v1 paths of the operation another service answers
+  (`getReportData`: RP-21 to RP-24 from the reconciliation service, ADR-0039). Exact only; any
+  other path stays with the operation's owner. The checks before forwarding never change.
 - Every refusal is a problem code from the gateway; the replay store failing is 503, never a pass.
 - Log codes and trace IDs only: never the signed headers, user IDs, bodies or tokens.
 

@@ -17,9 +17,21 @@ import (
 
 // Upstream is the cell service that serves an operation after the gateway has checked it, and
 // the prefix put before the gateway-v1 path there ("" keeps the path, e.g. /v1/payments/...).
+// Paths gives another service for some exact gateway-v1 paths of the operation (getReportData:
+// the lakehouse reports come from the reconciliation service, ADR-0039); any other path, the
+// same path with a trailing slash included, goes to Service.
 type Upstream struct {
-	Service string `yaml:"service"`
-	Prefix  string `yaml:"prefix"`
+	Service string            `yaml:"service"`
+	Prefix  string            `yaml:"prefix"`
+	Paths   map[string]string `yaml:"paths"`
+}
+
+// For is the upstream that serves this gateway-v1 path.
+func (u Upstream) For(path string) Upstream {
+	if s, ok := u.Paths[path]; ok {
+		return Upstream{Service: s, Prefix: u.Prefix}
+	}
+	return Upstream{Service: u.Service, Prefix: u.Prefix}
 }
 
 // Gateway is gateway-v1's front door in a cell (ADR-0026). The cell router has already
@@ -91,7 +103,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		httpkit.Problem(w, http.StatusNotImplemented, "OPERATION_NOT_AVAILABLE", "this operation is not served yet")
 		return
 	}
-	g.forward(w, r, up)
+	g.forward(w, r, up.For(r.URL.Path))
 }
 
 func (g *Gateway) checkActors(w http.ResponseWriter, r *http.Request, tenant, opID string, op Operation, body []byte) bool {

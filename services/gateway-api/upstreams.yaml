@@ -16,7 +16,16 @@ updateException: { service: transaction-engine, prefix: /internal/gateway }
 applyExceptionFix: { service: transaction-engine, prefix: /internal/gateway }
 # Stage U part 4 (ADR-0029): iBURAQ and the bank connector, measured by the transaction engine.
 getIntegrationStatus: { service: transaction-engine, prefix: /internal/gateway }
-getReportData: { service: transaction-engine, prefix: /internal/gateway }
+# Stage V part 5 (ADR-0039): RP-21 to RP-24 are built in the lakehouse and served by the
+# reconciliation service; every other report by the transaction engine.
+getReportData:
+  service: transaction-engine
+  prefix: /internal/gateway
+  paths:
+    /v1/reports/RP-21: reconciliation
+    /v1/reports/RP-22: reconciliation
+    /v1/reports/RP-23: reconciliation
+    /v1/reports/RP-24: reconciliation
 # Stage V part 4a (ADR-0037): runs and breaks, from the reconciliation service in the cell.
 listReconciliationRuns: { service: reconciliation, prefix: /internal/gateway }
 listReconciliationBreaks: { service: reconciliation, prefix: /internal/gateway }

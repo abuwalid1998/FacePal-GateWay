@@ -1719,6 +1719,10 @@ paths:
         required: true
         description: RP-01 daily payments summary, RP-03 success and failure, RP-04 time-to-credit, RP-05 exceptions
           ageing (a snapshot at `generated_at`; the period is ignored), RP-30 integration health (ADR-0029 incidents).
+          From the lakehouse, as of the last build, which `generated_at` gives (ADR-0039) - RP-21 settlement and
+          reconciliation and RP-22 open reconciliation breaks, by business date; RP-23 FacePal fee statement per
+          merchant, for the merchant's bank, and RP-24 bank revenue share statement, by billing month (the months
+          from the month of `from` to that of `to`; `time_zone` is not used).
         schema:
           type: string
           enum:
@@ -1726,6 +1730,10 @@ paths:
           - RP-03
           - RP-04
           - RP-05
+          - RP-21
+          - RP-22
+          - RP-23
+          - RP-24
           - RP-30
       - name: from
         in: query
@@ -1751,7 +1759,7 @@ paths:
       - name: merchant_id
         in: query
         required: false
-        description: Only this merchant's payments (RP-01, RP-03, RP-04).
+        description: Only this merchant's payments (RP-01, RP-03, RP-04) or fees (RP-23).
         schema:
           type: string
           pattern: ^mer_[0-9A-Za-z]{1,40}$
@@ -1768,6 +1776,8 @@ paths:
           $ref: '#/components/responses/Problem'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
     oauth2:
