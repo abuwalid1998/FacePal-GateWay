@@ -1,4 +1,10 @@
 {
+  "addFraudCaseEntry": {
+    "method": "POST",
+    "path": "/fraud/cases/{id}/entries",
+    "actor": true,
+    "checker": false
+  },
   "applyExceptionFix": {
     "method": "POST",
     "path": "/exceptions/{id}/fixes",
@@ -88,6 +94,12 @@
   "getFraudCase": {
     "method": "GET",
     "path": "/fraud/cases/{id}",
+    "actor": false,
+    "checker": false
+  },
+  "getFraudStats": {
+    "method": "GET",
+    "path": "/fraud/stats",
     "actor": false,
     "checker": false
   },
@@ -198,9 +210,21 @@
     "actor": false,
     "checker": false
   },
+  "listFraudCases": {
+    "method": "GET",
+    "path": "/fraud/cases",
+    "actor": false,
+    "checker": false
+  },
   "listFraudRules": {
     "method": "GET",
     "path": "/fraud/rules",
+    "actor": false,
+    "checker": false
+  },
+  "listHeldPayments": {
+    "method": "GET",
+    "path": "/fraud/holds",
     "actor": false,
     "checker": false
   },
@@ -261,6 +285,12 @@
   "putWatchlists": {
     "method": "PUT",
     "path": "/fraud/watchlists",
+    "actor": true,
+    "checker": false
+  },
+  "referFraudCase": {
+    "method": "POST",
+    "path": "/fraud/cases/{id}/referrals",
     "actor": true,
     "checker": false
   },

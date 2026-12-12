@@ -886,11 +886,44 @@ paths:
       - Fraud centre
       operationId: listFraudAlerts
       summary: Alert queue
-      description: Alert queue. Used by the dashboard's Fraud centre module (BRD).
+      description: Alert queue, priority 1 first, then oldest first within a priority (FD-01). Used by the
+        dashboard's Fraud centre module (BRD, ADR-0041).
       parameters:
       - $ref: '#/components/parameters/Traceparent'
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/Cursor'
+      - name: status
+        in: query
+        required: false
+        description: Open alerts (NEW, IN_REVIEW, ESCALATED) when absent.
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/FraudAlertStatus'
+      - name: priority
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - P1
+          - P2
+      - name: type
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/FraudAlertType'
+      - name: assignee
+        in: query
+        required: false
+        description: The assignee's user subject; `none` for unassigned alerts.
+        schema:
+          type: string
+          maxLength: 64
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
       responses:
         '200':
           description: A page
@@ -952,6 +985,38 @@ paths:
           $ref: '#/components/responses/Problem'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /fraud/holds:
+    get:
+      tags:
+      - Fraud centre
+      operationId: listHeldPayments
+      summary: Payments held in the High band, waiting for the bank's decision (FD-03)
+      description: Payments the transaction engine holds, the one ending soonest first. A hold nobody decides
+        declines at `hold_until` (BR-06). Used by the dashboard's Fraud centre module (BRD FD-03, ADR-0041).
+      parameters:
+      - $ref: '#/components/parameters/Traceparent'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HeldPayment'
+                  next_cursor:
+                    type:
+                    - string
+                    - 'null'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /fraud/holds/{id}/decision:
     post:
       tags:
@@ -992,6 +1057,48 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
   /fraud/cases:
+    get:
+      tags:
+      - Fraud centre
+      operationId: listFraudCases
+      summary: The bank's fraud cases, most recently changed first
+      description: The bank's fraud cases, most recently changed first, without their entries. Used by the
+        dashboard's Fraud centre module (BRD FD-04, ADR-0041).
+      parameters:
+      - $ref: '#/components/parameters/Traceparent'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: status
+        in: query
+        required: false
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/FraudCaseStatus'
+      responses:
+        '200':
+          description: A page
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FraudCase'
+                  next_cursor:
+                    type:
+                    - string
+                    - 'null'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
     post:
       tags:
       - Fraud centre
@@ -1088,6 +1195,111 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /fraud/cases/{id}/entries:
+    post:
+      tags:
+      - Fraud centre
+      operationId: addFraudCaseEntry
+      summary: Add a note, task, evidence reference or linked payments and parties to a case
+      description: Add a note, a task (or mark one done), an evidence reference (the file stays in the bank's own
+        store) or linked payments and parties to an open case (FD-04). Used by the dashboard's Fraud centre module
+        (BRD, ADR-0041).
+      parameters:
+      - $ref: '#/components/parameters/Traceparent'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/Actor'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FraudCaseEntryCreate'
+      responses:
+        '201':
+          description: The case with the new entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FraudCase'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /fraud/cases/{id}/referrals:
+    post:
+      tags:
+      - Fraud centre
+      operationId: referFraudCase
+      summary: Refer a case to compliance with a suspicious transaction report draft (FD-10)
+      description: Marks the case referred to compliance and answers a draft holding every payment and party of
+        the case and its timeline. Used by the dashboard's Fraud centre module (BRD FD-10, ADR-0041).
+      parameters:
+      - $ref: '#/components/parameters/Traceparent'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/Actor'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FraudCaseReferral'
+      responses:
+        '201':
+          description: The draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuspiciousReportDraft'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /fraud/stats:
+    get:
+      tags:
+      - Fraud centre
+      operationId: getFraudStats
+      summary: Fraud statistics for a period (FD-09)
+      description: Alerts by type and priority, true and false positives, value saved per currency and the
+        median time to close, for a period (default the last 30 days). The fraud reports use the same definitions
+        (ADR-0041). Used by the dashboard's Fraud centre module (BRD FD-09).
+      parameters:
+      - $ref: '#/components/parameters/Traceparent'
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FraudStats'
+        '400':
           $ref: '#/components/responses/Problem'
         '429':
           $ref: '#/components/responses/TooManyRequests'
@@ -1194,7 +1406,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RuleProposal'
+              $ref: '#/components/schemas/RuleProposalCreate'
       responses:
         '201':
           description: OK
@@ -2651,6 +2863,53 @@ components:
           maxItems: 5
           items:
             type: string
+        reason_details:
+          type: array
+          maxItems: 5
+          description: The same reasons with their codes and contributions, e.g. "New device" +22 (FD-02).
+          items:
+            $ref: '#/components/schemas/RiskReason'
+        action:
+          type: string
+          enum:
+          - APPROVE
+          - STEP_UP
+          - HOLD
+          - DECLINE
+        rules_version:
+          type: string
+        assessed_at:
+          $ref: '#/components/schemas/Timestamp'
+    RiskReason:
+      type: object
+      required:
+      - code
+      - points
+      properties:
+        code:
+          type: string
+        text:
+          type: string
+        points:
+          type: integer
+    FraudAlertStatus:
+      type: string
+      description: The BRD's alert statuses (ADR-0041). ASSIGNED and CLOSED are deprecated and never sent.
+      enum:
+      - NEW
+      - IN_REVIEW
+      - ESCALATED
+      - CLOSED_FRAUD
+      - CLOSED_GENUINE
+      - ASSIGNED
+      - CLOSED
+    FraudAlertType:
+      type: string
+      enum:
+      - RISK_HIGH
+      - RISK_CRITICAL
+      - FACE_CHECKS_REPEATED
+      - WATCHLIST_HIT
     FraudAlert:
       type: object
       required:
@@ -2663,6 +2922,7 @@ components:
           type: string
         type:
           type: string
+          description: One of FraudAlertType; a string so that new types can be added.
         priority:
           type: string
           enum:
@@ -2673,6 +2933,10 @@ components:
           type: string
           enum:
           - NEW
+          - IN_REVIEW
+          - ESCALATED
+          - CLOSED_FRAUD
+          - CLOSED_GENUINE
           - ASSIGNED
           - CLOSED
         assignee:
@@ -2681,19 +2945,88 @@ components:
           type: string
         created_at:
           $ref: '#/components/schemas/Timestamp'
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        band:
+          $ref: '#/components/schemas/RiskBand'
+        fraud_type:
+          $ref: '#/components/schemas/FaceFraudType'
+        amount:
+          $ref: '#/components/schemas/Amount'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        merchant_id:
+          type: string
+        device_id:
+          type: string
+        watchlist_kind:
+          type: string
+          description: For WATCHLIST_HIT, which list matched (device, fpid or merchant).
+        ack_due_at:
+          $ref: '#/components/schemas/Timestamp'
+        resolve_due_at:
+          $ref: '#/components/schemas/Timestamp'
+        acknowledged_at:
+          $ref: '#/components/schemas/Timestamp'
+        escalated_at:
+          $ref: '#/components/schemas/Timestamp'
+        escalated_to:
+          type: string
+          enum:
+          - FRM
+          - HEAD_OF_RISK
+        closed_at:
+          $ref: '#/components/schemas/Timestamp'
+        case_id:
+          type: string
+        note:
+          type: string
+          maxLength: 500
     FraudAlertUpdate:
       type: object
       additionalProperties: false
       properties:
         status:
           type: string
+          description: Taking an alert (IN_REVIEW) acknowledges it. ASSIGNED is read as IN_REVIEW; CLOSED is refused
+            because it names no outcome (ADR-0041).
           enum:
+          - IN_REVIEW
+          - ESCALATED
+          - CLOSED_FRAUD
+          - CLOSED_GENUINE
           - ASSIGNED
           - CLOSED
         assignee:
           type: string
         note:
           type: string
+        case_id:
+          type: string
+    HeldPayment:
+      type: object
+      required:
+      - payment_id
+      - amount
+      - currency
+      - hold_until
+      properties:
+        payment_id:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Amount'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        merchant_id:
+          type: string
+        risk_band:
+          $ref: '#/components/schemas/RiskBand'
+        held_at:
+          $ref: '#/components/schemas/Timestamp'
+        hold_until:
+          $ref: '#/components/schemas/Timestamp'
     HoldDecision:
       type: object
       additionalProperties: false
@@ -2718,8 +3051,24 @@ components:
           items:
             type: string
           minItems: 1
+          maxItems: 500
         note:
           type: string
+        title:
+          type: string
+          maxLength: 120
+        alert_ids:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+    FraudCaseStatus:
+      type: string
+      enum:
+      - OPEN
+      - INVESTIGATING
+      - CONFIRMED_FRAUD
+      - CLOSED
     FraudCase:
       type: object
       required:
@@ -2737,28 +3086,228 @@ components:
           - CLOSED
         payment_ids:
           type: array
+          maxItems: 500
           items:
             type: string
         closure_reason:
           type: string
         approver:
           type: string
+        title:
+          type: string
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+        created_by:
+          type: string
+        closed_at:
+          $ref: '#/components/schemas/Timestamp'
+        referred_at:
+          $ref: '#/components/schemas/Timestamp'
+        alert_ids:
+          type: array
+          items:
+            type: string
+        parties:
+          $ref: '#/components/schemas/FraudCaseParties'
+        open_tasks:
+          type: integer
+        entries:
+          type: array
+          description: The timeline, oldest first. Absent in lists.
+          items:
+            $ref: '#/components/schemas/FraudCaseEntry'
+    FraudCaseParties:
+      type: object
+      description: Customers (FPID), devices and merchants linked to the case; never a name or an account.
+      properties:
+        fpids:
+          type: array
+          maxItems: 500
+          items:
+            type: string
+        device_ids:
+          type: array
+          maxItems: 500
+          items:
+            type: string
+        merchant_ids:
+          type: array
+          maxItems: 500
+          items:
+            type: string
+    FraudCaseEntry:
+      type: object
+      required:
+      - id
+      - kind
+      - at
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+          - created
+          - note
+          - task
+          - task_done
+          - evidence
+          - link
+          - status
+          - referral
+        at:
+          $ref: '#/components/schemas/Timestamp'
+        actor:
+          type: string
+        text:
+          type: string
+          maxLength: 1000
+        task_id:
+          type: string
+        done:
+          type: boolean
+        status:
+          type: string
+        evidence:
+          $ref: '#/components/schemas/EvidenceReference'
+        payment_ids:
+          type: array
+          items:
+            type: string
+        parties:
+          $ref: '#/components/schemas/FraudCaseParties'
+    EvidenceReference:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - reference
+      - sha256
+      description: A file kept in the bank's own document store; FacePal keeps only this reference (ADR-0041).
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        reference:
+          type: string
+          maxLength: 200
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+    FraudCaseEntryCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - kind
+      properties:
+        kind:
+          type: string
+          enum:
+          - note
+          - task
+          - task_done
+          - evidence
+          - link
+        text:
+          type: string
+          maxLength: 1000
+        task_id:
+          type: string
+        evidence:
+          $ref: '#/components/schemas/EvidenceReference'
+        payment_ids:
+          type: array
+          maxItems: 500
+          items:
+            type: string
+        parties:
+          $ref: '#/components/schemas/FraudCaseParties'
     FraudCaseUpdate:
       type: object
       additionalProperties: false
       properties:
         status:
           type: string
+          description: CONFIRMED_FRAUD needs a checker (FRM or CMP). INVESTIGATING on a closed case reopens it, and
+            only a fraud manager may (FD-06).
           enum:
           - INVESTIGATING
           - CONFIRMED_FRAUD
           - CLOSED
         closure_reason:
           type: string
+          description: For CLOSED, GENUINE, INSUFFICIENT_EVIDENCE, DUPLICATE or OTHER; for CONFIRMED_FRAUD, the FF
+            code or ACCOUNT_TAKEOVER, SOCIAL_ENGINEERING or OTHER.
         note:
           type: string
+    FraudCaseReferral:
+      type: object
+      additionalProperties: false
+      properties:
+        note:
+          type: string
+          maxLength: 1000
+    SuspiciousReportDraft:
+      type: object
+      required:
+      - case_id
+      - created_at
+      - payments
+      - parties
+      properties:
+        case_id:
+          type: string
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        case_status:
+          type: string
+        payments:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required:
+            - payment_id
+            properties:
+              payment_id:
+                type: string
+              at:
+                $ref: '#/components/schemas/Timestamp'
+              amount:
+                $ref: '#/components/schemas/Amount'
+              currency:
+                $ref: '#/components/schemas/Currency'
+              merchant_id:
+                type: string
+              score:
+                type: integer
+              band:
+                $ref: '#/components/schemas/RiskBand'
+        totals:
+          type: array
+          description: The total per currency.
+          items:
+            type: object
+            required:
+            - currency
+            - amount
+            properties:
+              currency:
+                $ref: '#/components/schemas/Currency'
+              amount:
+                $ref: '#/components/schemas/Amount'
+        parties:
+          $ref: '#/components/schemas/FraudCaseParties'
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/FraudCaseEntry'
     Watchlists:
       type: object
+      description: The bank's watchlists (FD-07). `entries` is authoritative and may carry expiries; the three
+        string lists are deprecated and, when sent alone, are read as entries without an expiry (ADR-0041).
       properties:
         devices:
           type: array
@@ -2772,6 +3321,36 @@ components:
           type: array
           items:
             type: string
+        entries:
+          type: array
+          maxItems: 5000
+          items:
+            $ref: '#/components/schemas/WatchlistEntry'
+    WatchlistEntry:
+      type: object
+      additionalProperties: false
+      required:
+      - kind
+      - value
+      properties:
+        kind:
+          type: string
+          enum:
+          - device
+          - fpid
+          - merchant
+        value:
+          type: string
+          maxLength: 80
+        expires_at:
+          $ref: '#/components/schemas/Timestamp'
+        reason:
+          type: string
+          maxLength: 200
+        added_at:
+          $ref: '#/components/schemas/Timestamp'
+        added_by:
+          type: string
     FraudRule:
       type: object
       required:
@@ -2784,8 +3363,61 @@ components:
           type: string
         threshold:
           type: number
+          deprecated: true
         enabled:
           type: boolean
+        value:
+          type: string
+          description: The bank's current value as a decimal string (amounts are never numbers).
+          pattern: ^(0|[1-9][0-9]{0,14})(\.[0-9]{1,2})?$
+        unit:
+          type: string
+          enum:
+          - points
+          - count
+          - score
+          - minutes
+          - hours
+          - amount
+        currency:
+          $ref: '#/components/schemas/Currency'
+        level:
+          type: string
+          description: bank settings take effect once a fraud manager approves; model settings also wait for FacePal.
+          enum:
+          - bank
+          - model
+        stricter:
+          type: string
+          description: Which way the bank may move it within FacePal's limits.
+          enum:
+          - lower
+          - higher
+        facepal_limit:
+          type: string
+          description: FacePal's bound, a decimal string; the bank may not go past it.
+    RuleProposalCreate:
+      type: object
+      required:
+      - rule_id
+      description: A proposed change, sent only once a fraud manager approved it in the dashboard (FD-08,
+        ADR-0041). Give proposed_value; proposed_threshold is deprecated.
+      properties:
+        rule_id:
+          type: string
+        proposed_threshold:
+          type: number
+          deprecated: true
+        proposed_value:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})(\.[0-9]{1,2})?$
+        currency:
+          $ref: '#/components/schemas/Currency'
+        justification:
+          type: string
+          maxLength: 1000
+        evidence:
+          type: string
     RuleProposal:
       type: object
       required:
@@ -2798,14 +3430,83 @@ components:
           type: string
         proposed_threshold:
           type: number
+          deprecated: true
+          description: proposed_value as a number; for an amount, in minor units (an integer), never a fraction.
         status:
           type: string
           enum:
           - PROPOSED
           - APPROVED
           - REJECTED
+          - AWAITING_FACEPAL
         evidence:
           type: string
+        proposed_value:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,14})(\.[0-9]{1,2})?$
+        currency:
+          $ref: '#/components/schemas/Currency'
+        justification:
+          type: string
+          maxLength: 1000
+        proposed_by:
+          type: string
+        approved_by:
+          type: string
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+    FraudStats:
+      type: object
+      required:
+      - total
+      - by_type
+      - by_priority
+      - closed_fraud
+      - closed_genuine
+      - value_saved
+      properties:
+        from:
+          $ref: '#/components/schemas/Timestamp'
+        to:
+          $ref: '#/components/schemas/Timestamp'
+        total:
+          type: integer
+        by_type:
+          type: object
+          additionalProperties:
+            type: integer
+        by_priority:
+          type: object
+          additionalProperties:
+            type: integer
+        open:
+          type: integer
+        closed_fraud:
+          type: integer
+          description: True positives.
+        closed_genuine:
+          type: integer
+          description: False positives.
+        value_saved:
+          type: array
+          description: Per currency, the payments on alerts closed as fraud that FacePal stopped.
+          items:
+            type: object
+            required:
+            - currency
+            - amount
+            properties:
+              currency:
+                $ref: '#/components/schemas/Currency'
+              amount:
+                $ref: '#/components/schemas/Amount'
+        median_minutes_to_close:
+          type:
+          - integer
+          - 'null'
+        breached:
+          type: integer
+          description: Alerts that passed their acknowledgement or resolution time.
     Limits:
       type: object
       additionalProperties: false

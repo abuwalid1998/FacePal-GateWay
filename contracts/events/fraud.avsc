@@ -38,10 +38,14 @@
         "name": "FraudEventType",
         "symbols": [
           "FRAUD_ALERT_RAISED",
-          "FRAUD_CASE_UPDATED"
-        ]
+          "FRAUD_CASE_UPDATED",
+          "FRAUD_ALERT_UPDATED",
+          "FRAUD_ALERT_ESCALATED",
+          "FRAUD_RULE_CHANGED"
+        ],
+        "default": "FRAUD_ALERT_RAISED"
       },
-      "doc": "Event type; wire names: fraud.alert_raised, fraud.case_updated."
+      "doc": "Event type; wire names: fraud.alert_raised, fraud.case_updated, fraud.alert_updated, fraud.alert_escalated, fraud.rule_changed (ADR-0041)."
     },
     {
       "name": "payment_id",
@@ -87,6 +91,33 @@
       ],
       "default": null,
       "doc": "Alert or case status."
+    },
+    {
+      "name": "alert_type",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "RISK_HIGH, RISK_CRITICAL, FACE_CHECKS_REPEATED or WATCHLIST_HIT (ADR-0041)."
+    },
+    {
+      "name": "escalated_to",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "For FRAUD_ALERT_ESCALATED: FRM or HEAD_OF_RISK."
+    },
+    {
+      "name": "rule_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "For FRAUD_RULE_CHANGED: the rule; the value and the justification stay in the risk engine."
     }
   ]
 }
