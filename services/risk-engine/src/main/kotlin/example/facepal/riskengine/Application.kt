@@ -7,6 +7,8 @@ import example.facepal.riskengine.api.Alerts
 import example.facepal.riskengine.api.Assessments
 import example.facepal.riskengine.api.Cases
 import example.facepal.riskengine.api.FaceChecks
+import example.facepal.riskengine.api.Rules
+import example.facepal.riskengine.api.Watchlists
 import example.facepal.riskengine.features.BatchFeatures
 import example.facepal.riskengine.features.BatchValues
 import example.facepal.riskengine.features.FeastBatchFeatures
@@ -17,6 +19,7 @@ import example.facepal.riskengine.model.ModelOutcome
 import example.facepal.riskengine.model.RiskModel
 import example.facepal.riskengine.model.V2RiskModel
 import example.facepal.riskengine.policy.RiskPolicy
+import example.facepal.riskengine.policy.RulePolicies
 import example.facepal.riskengine.policy.TenantPolicies
 import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
@@ -97,7 +100,7 @@ class Application {
         idempotency: IdempotentResponses,
         tx: TransactionTemplate,
         spec: FeatureSpec,
-        policies: Map<String, RiskPolicy>,
+        rulePolicies: RulePolicies,
         state: FeatureState,
         batch: BatchFeatures,
         @Qualifier("liveModel") live: RiskModel,
@@ -108,12 +111,14 @@ class Application {
         meters: MeterRegistry,
         faceChecks: FaceChecks,
         alerts: Alerts,
+        watchlists: Watchlists,
     ): Assessments {
         val shadow = p.shadowModelUrl.takeIf {
             it.isNotBlank()
         }?.let { V2RiskModel(it, spec.featureSet, spec.names.size, mapper, p.shadowTimeout) }
         return Assessments(
-            jdbc, outbox, idempotency, tx, spec, policies, state, batch, live, shadow, runner, mapper, clock, meters, faceChecks, alerts,
+            jdbc, outbox, idempotency, tx, spec, rulePolicies, state, batch, live, shadow, runner, mapper, clock, meters, faceChecks,
+            alerts, watchlists,
         )
     }
 
@@ -127,6 +132,25 @@ class Application {
         clock: Clock,
         tx: TransactionTemplate,
     ): Alerts = Alerts(jdbc, outbox, idempotency, mapper, clock, tx)
+
+    /** The tenant files' `risk` blocks with the approved rule changes (FD-08); [policies] checked them at start. */
+    @Bean
+    fun rulePolicies(p: RiskProperties, policies: Map<String, RiskPolicy>, jdbc: JdbcClient, clock: Clock): RulePolicies =
+        RulePolicies(RulePolicies.load(File(p.tenantsDir)).filterKeys { it in policies }, jdbc, clock)
+
+    @Bean
+    fun watchlists(jdbc: JdbcClient, idempotency: IdempotentResponses, mapper: ObjectMapper, clock: Clock): Watchlists =
+        Watchlists(jdbc, idempotency, mapper, clock)
+
+    @Bean
+    fun rules(
+        jdbc: JdbcClient,
+        outbox: Outbox,
+        idempotency: IdempotentResponses,
+        mapper: ObjectMapper,
+        clock: Clock,
+        rulePolicies: RulePolicies,
+    ): Rules = Rules(jdbc, outbox, idempotency, mapper, clock, rulePolicies)
 
     @Bean
     fun cases(

@@ -16,6 +16,7 @@ import example.facepal.riskengine.features.PaymentFacts
 import example.facepal.riskengine.model.ModelOutcome
 import example.facepal.riskengine.model.RiskModel
 import example.facepal.riskengine.policy.RiskPolicy
+import example.facepal.riskengine.policy.RulePolicies
 import example.facepal.riskengine.scoring.Decision
 import example.facepal.riskengine.scoring.FaceFraud
 import example.facepal.riskengine.scoring.RuleInputs
@@ -99,7 +100,7 @@ class Assessments(
     private val idempotency: IdempotentResponses,
     private val tx: TransactionTemplate,
     private val spec: FeatureSpec,
-    private val policies: Map<String, RiskPolicy>,
+    private val policies: RulePolicies,
     private val state: FeatureState,
     private val batch: BatchFeatures,
     private val live: RiskModel,
@@ -110,6 +111,7 @@ class Assessments(
     meters: MeterRegistry,
     private val faceChecks: FaceChecks,
     private val alerts: Alerts,
+    private val watchlists: Watchlists,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val calculator = Calculator(spec)
@@ -121,7 +123,7 @@ class Assessments(
         var job: Runnable? = null
         val started = System.nanoTime()
         val answer = idempotency.execute("assessment", key, body.tenantId, fingerprint) {
-            val policy = policies[body.tenantId] ?: throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "TENANT_UNKNOWN", "no such bank")
+            val policy = policies.of(body.tenantId) ?: throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "TENANT_UNKNOWN", "no such bank")
             if (body.currency !in policy.limits) {
                 throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "CURRENCY_UNSUPPORTED", "no risk limits for ${body.currency}")
             }
@@ -156,6 +158,7 @@ class Assessments(
             faceChecks.recordAssessed(body, d, now)
             events(body, d, features, now, modelAnswer?.latencyMs ?: (outcome as ModelOutcome.Unavailable).latencyMs)
             raiseAlert(body, d, now)
+            watchlistHit(body, d, now)
             if (shadow != null) job = Runnable { shadowScore(policy, body, features, inputs, d) }
             meters.counter(
                 "facepal.risk.decisions",
@@ -218,7 +221,7 @@ class Assessments(
 
     fun recordFailure(key: String, body: FaceCheckFailure, fingerprint: String): StoredResponse =
         idempotency.execute("face-check-failure", key, body.tenantId, fingerprint) {
-            val policy = policies[body.tenantId] ?: throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "TENANT_UNKNOWN", "no such bank")
+            val policy = policies.of(body.tenantId) ?: throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "TENANT_UNKNOWN", "no such bank")
             val now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MILLIS)
             val type = FaceFraud.classify(body.code)
             if (type == null) {
@@ -348,6 +351,19 @@ class Assessments(
             AlertFacts(
                 b.tenantId, type, priority, b.paymentId, b.deviceId, b.fpid, b.merchantId, d.score, d.band, d.action, d.fraudType,
                 amount = b.amount, currency = b.currency,
+            ),
+            now,
+        )
+    }
+
+    /** FD-07: a watched FPID, device or merchant raises a P2 alert; a step-up waits for its answer. */
+    private fun watchlistHit(b: AssessmentRequest, d: Decision, now: Instant) {
+        if (d.action == "STEP_UP") return
+        val kind = watchlists.match(b.tenantId, b.fpid, b.deviceId, b.merchantId, now) ?: return
+        alerts.raise(
+            AlertFacts(
+                b.tenantId, "WATCHLIST_HIT", "P2", b.paymentId, b.deviceId, b.fpid, b.merchantId, d.score, d.band, d.action,
+                d.fraudType, watchlistKind = kind, amount = b.amount, currency = b.currency,
             ),
             now,
         )

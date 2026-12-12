@@ -49,3 +49,8 @@ getFraudCase: { service: risk-engine, prefix: /internal/gateway }
 updateFraudCase: { service: risk-engine, prefix: /internal/gateway }
 addFraudCaseEntry: { service: risk-engine, prefix: /internal/gateway }
 referFraudCase: { service: risk-engine, prefix: /internal/gateway }
+# Watchlists (FD-07) and rules with their approved changes (FD-08), from the risk engine.
+getWatchlists: { service: risk-engine, prefix: /internal/gateway }
+putWatchlists: { service: risk-engine, prefix: /internal/gateway }
+listFraudRules: { service: risk-engine, prefix: /internal/gateway }
+proposeRuleChange: { service: risk-engine, prefix: /internal/gateway }

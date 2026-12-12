@@ -414,6 +414,8 @@ func TestFraudCentreReachesItsOwners(t *testing.T) {
 		{"listHeldPayments", "transaction-engine", "/v1/fraud/holds?limit=20"},
 		{"listFraudCases", "risk-engine", "/v1/fraud/cases?status=OPEN,INVESTIGATING"},
 		{"getFraudCase", "risk-engine", "/v1/fraud/cases/fcs_01JF8Q2K9D4X7M5N3P2R6S8T0D"},
+		{"getWatchlists", "risk-engine", "/v1/fraud/watchlists"},
+		{"listFraudRules", "risk-engine", "/v1/fraud/rules?limit=50"},
 	} {
 		if ups[c.op].Service != c.owner || ups[c.op].Prefix != "/internal/gateway" {
 			t.Fatalf("%s is owned by %+v", c.op, ups[c.op])
@@ -428,7 +430,7 @@ func TestFraudCentreReachesItsOwners(t *testing.T) {
 			t.Fatalf("%s: forwarded %s", c.op, u)
 		}
 	}
-	for _, op := range []string{"updateFraudAlert", "createFraudCase", "updateFraudCase", "addFraudCaseEntry", "referFraudCase"} {
+	for _, op := range []string{"updateFraudAlert", "createFraudCase", "updateFraudCase", "addFraudCaseEntry", "referFraudCase", "putWatchlists", "proposeRuleChange"} {
 		if ups[op].Service != "risk-engine" {
 			t.Fatalf("%s goes where its reads do", op)
 		}

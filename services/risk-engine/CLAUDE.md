@@ -7,7 +7,8 @@ service; and, through gateway-api only, the dashboard's face checks (ADR-0040): 
 and the Fraud centre (ADR-0041): `getPaymentRisk`, `listFraudAlerts`, `updateFraudAlert`,
 `getFraudStats` (`api/Alerts.kt`, `api/FraudController.kt`), and the cases: `listFraudCases`,
 `createFraudCase`, `getFraudCase`, `updateFraudCase`, `addFraudCaseEntry`, `referFraudCase`
-(`api/Cases.kt`, `api/CasesController.kt`).
+(`api/Cases.kt`, `api/CasesController.kt`), watchlists and rules: `getWatchlists`, `putWatchlists`,
+`listFraudRules`, `proposeRuleChange` (`api/Watchlists.kt`, `api/Rules.kt`, `api/RulesController.kt`).
 
 - Score 0 to 100, band, action, model version, rules version and at most five reasons, within
   100 ms (p95). Rules run first (limits, velocity, failed checks FF-08, takeover pattern FF-09,
@@ -39,6 +40,15 @@ and the Fraud centre (ADR-0041): `getPaymentRisk`, `listFraudAlerts`, `updateFra
   closes the case's open alerts as CLOSED_FRAUD; CLOSED as GENUINE closes them as genuine. A
   closed case takes nothing but a reopen (INVESTIGATING), by FRM only. Referral (FD-10) answers
   the report draft from the engine's own records. `fraud.case.updated` carries the status only.
+- Watchlists (FD-07, `fraud_watchlist`): device, FPID and merchant entries, optionally expiring,
+  replaced as a whole; matched at every assessment but a step-up, raising a P2 WATCHLIST_HIT.
+  Never an account entry until the connector reports the debited account.
+- Rules (FD-08): `Rules.CATALOG` lists every `risk` setting a bank may tune. A proposal arrives
+  already approved (the checker must be FRM, not the maker). Bank-level settings become
+  `fraud_rule_overrides`, laid over the tenant file by `RulePolicies` and checked by
+  `TenantPolicies.parse`, so nothing looser than FacePal allows ever applies (422
+  RULE_OUTSIDE_FACEPAL_LIMITS); the band edges wait as AWAITING_FACEPAL. `rules_version`
+  changes with every override. Amounts stay decimal strings; `proposed_threshold` is in minor units.
 - Statistics (FD-09): true positives are CLOSED_FRAUD; value saved sums their amounts where the
   action was DECLINE or HOLD, per currency, as decimal strings.
 - Never log the FPID, the device, the amount or the features.
