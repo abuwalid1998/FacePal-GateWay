@@ -13,22 +13,11 @@ gateway-api verification of signed actor headers, and the end-to-end test (ADR-0
 Every gateway-v1 operation without an owner in `services/gateway-api/upstreams.yaml` answers
 501 OPERATION_NOT_AVAILABLE, and the BFF fails such an action at once (ADR-0033).
 
-Face recognition checks (FC-01 to FC-06) were built on 2026-12-12 (ADR-0040). The risk engine
-already keeps the face checks; the Fraud centre's alerts can link to them.
+Face recognition checks (FC-01 to FC-06) were built on 2026-12-12 (ADR-0040), and the Fraud
+centre (FD-01 to FD-10) the same day (ADR-0041, ADR-0042).
 
 Still to build, in BRD order (docs/design/dashboard-brd.md):
 
-2. **Fraud centre** (FD-01 to FD-10).
-   - gateway-v1: `getPaymentRisk`, `listFraudAlerts`, `updateFraudAlert`, `decideHold`,
-     `createFraudCase`, `getFraudCase`, `updateFraudCase`, `getWatchlists`, `putWatchlists`,
-     `listFraudRules`, `proposeRuleChange`.
-   - Owners: `decideHold` maps to the transaction engine's hold decisions
-     (`/internal/v1/payments/{id}/hold-decisions`, stage S); risk, alerts, cases, watchlists
-     and rules to the risk engine.
-   - Bands: Low 0-39, Medium 40-69, High 70-89 (hold up to 15 minutes), Critical 90-100.
-     Scores shown only with `fraud_scores.view`.
-   - Policy: `decide_hold` already exists (makers FRA, FRM, CMP; no checker).
-   - Web: `/fraud`, then `built: true` for `fraud_centre`.
 3. **Customers**, 4. **Merchants**.
 5. **Administration**: users and where each role comes from, settings (IN-04), maintenance
    windows (IN-08).
@@ -43,6 +32,17 @@ Also left:
 - Exceptions EX-04 to EX-09: they come from reconciliation (stage V) and the connector's
   reports; once raised, check their allowed fixes in the dashboard.
 - The BRD acceptance run with a pilot bank's operations and fraud teams.
+- Fraud centre, left out of part 5b (ADR-0041):
+  - **Account watchlists** (FD-07 names accounts). The risk engine never sees the debited
+    account. Start by having the connector report it with the payment's outcome, then accept
+    `account` entries in `Watchlists.kt` and in the BFF's `update_watchlists` check.
+  - **P2 service levels in working hours.** They run on the clock until the bank calendar
+    (BR-13) exists; then count only its working hours in `Alerts.kt`.
+  - **The owners of `block_customer`, `request_recall` and `suspend_merchant`.** The case
+    page offers them, and they answer 501 until the customer, payment and merchant services
+    take them (they come with the Customers and Merchants modules).
+  - **FacePal's confirmation of model-level proposals.** They wait as `AWAITING_FACEPAL`;
+    nothing in FacePal's own console confirms them yet.
 
 How to add a served operation (rules from `services/gateway-api/CLAUDE.md`, red zone):
 serve it under `/internal/gateway` plus the gateway-v1 path in the owning service, then add

@@ -1578,6 +1578,418 @@ select:invalid:focus {
   }
 }
 
+/* Fraud centre (FD-01 to FD-10). Priorities and bands carry a mark and words as well as a colour;
+   an unassigned P1 pulses its row, and with reduced motion it stays marked but still. */
+button.danger:not(.quiet) {
+  background: var(--red);
+  border-color: var(--red);
+}
+
+.fd-lede {
+  max-inline-size: 72ch;
+  margin-block: 0 var(--space);
+}
+
+.fd-filters,
+.fd-period {
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
+.fd-prio {
+  display: inline-block;
+  min-inline-size: 2.4em;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+
+.prio-P1 {
+  color: var(--red);
+}
+
+.prio-P2 {
+  color: var(--amber);
+}
+
+.prio-P3 {
+  color: var(--ink-soft);
+}
+
+.fd-prio-line {
+  margin-block: 0 var(--space);
+  font-weight: 600;
+}
+
+.fd-p1-banner {
+  margin-block: 0 var(--space);
+  padding: 0.6rem 0.9rem;
+  background: var(--red-wash);
+  border-inline-start: 4px solid var(--red);
+  color: var(--red);
+  font-weight: 600;
+}
+
+.fd-p1-banner span {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.4em;
+  block-size: 1.4em;
+  border-radius: 50%;
+  background: var(--red);
+  color: #fff;
+}
+
+.fd-queue tr.fd-flash td {
+  background: var(--red-wash);
+}
+
+.fd-queue tr.fd-flash td:first-child {
+  box-shadow: inset 4px 0 0 var(--red);
+}
+
+[dir="rtl"] .fd-queue tr.fd-flash td:first-child {
+  box-shadow: inset -4px 0 0 var(--red);
+}
+
+/* The pulse moves the row between two grounds the text passes on, never through transparency. */
+.fd-queue tr.fd-flash td {
+  animation: fd-flash 1.6s ease-in-out infinite;
+}
+
+@keyframes fd-flash {
+  50% {
+    background: var(--surface);
+  }
+}
+
+.fd-closed td,
+.fd-expired td {
+  color: var(--ink-soft);
+}
+
+.fd-late {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.fd-queue td:nth-child(5) {
+  min-inline-size: 10rem;
+  white-space: normal;
+}
+
+.fd-parties dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.fd-due-kind {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.fd-band {
+  white-space: nowrap;
+}
+
+.band-LOW .fd-band,
+.fd-band.band-LOW {
+  color: var(--teal);
+}
+
+.band-MEDIUM .fd-band,
+.fd-band.band-MEDIUM {
+  color: var(--amber);
+}
+
+.band-HIGH .fd-band,
+.fd-band.band-HIGH,
+.band-CRITICAL .fd-band,
+.fd-band.band-CRITICAL {
+  color: var(--red);
+}
+
+.fd-band.band-CRITICAL,
+.band-CRITICAL .fd-band {
+  font-weight: 600;
+}
+
+.fd-risk {
+  margin-block: var(--space);
+  padding: var(--space);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.fd-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin-block: 0.5rem;
+}
+
+.fd-score-n {
+  font-size: var(--step-3);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.band-HIGH .fd-score-n,
+.band-CRITICAL .fd-score-n {
+  color: var(--red);
+}
+
+.fd-score-of,
+.fd-decision {
+  color: var(--ink-soft);
+}
+
+.fd-reasons {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fd-reasons li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space);
+  padding-block: 0.3rem;
+  border-block-end: 1px solid var(--rule);
+}
+
+.fd-reasons .num {
+  font-weight: 600;
+}
+
+.fd-hold-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.fd-clock {
+  font-size: var(--step-1);
+  font-weight: 600;
+}
+
+.fd-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space);
+  margin-block-end: var(--space);
+}
+
+.fd-toolbar label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.fd-case-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-block: 0 var(--space);
+}
+
+.fd-case-name {
+  font-weight: 600;
+}
+
+.fdc-CONFIRMED_FRAUD {
+  color: var(--red);
+}
+
+.fdc-CLOSED {
+  color: var(--teal);
+}
+
+.fd-ids {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0 var(--space);
+  padding: 0;
+  list-style: none;
+}
+
+.fd-chip {
+  display: inline-block;
+  margin-inline-end: 0.4rem;
+  padding: 0 0.35rem;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--paper);
+}
+
+.fd-tasks {
+  margin: 0 0 var(--space);
+  padding: 0;
+  list-style: none;
+}
+
+.fd-tasks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block: 0.4rem;
+  border-block-end: 1px solid var(--rule);
+}
+
+.fd-timeline {
+  margin: 0 0 var(--space);
+  padding: 0;
+  list-style: none;
+  border-inline-start: 2px solid var(--rule);
+}
+
+.fd-timeline li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.6rem;
+  margin-inline-start: -0.8rem;
+  padding-block: 0.4rem;
+}
+
+.fd-timeline p {
+  margin: 0;
+}
+
+.fd-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: var(--surface);
+  font-size: var(--step--1);
+}
+
+.fde-status .fd-mark,
+.fde-referral .fd-mark {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.fd-entry-text {
+  white-space: pre-wrap;
+}
+
+.fd-hash {
+  font-size: 0.75rem;
+}
+
+.fd-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fd-kinds legend {
+  margin-block-end: 0.3rem;
+  font-weight: 600;
+}
+
+.fd-form label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.fd-kinds label {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.fd-form input[aria-invalid="true"],
+.fd-form select[aria-invalid="true"],
+.fd-add input[aria-invalid="true"] {
+  border-color: var(--red);
+}
+
+.fd-watch {
+  margin-block-end: calc(var(--space) * 1.5);
+}
+
+.fd-watch h2 {
+  margin-block-end: 0.5rem;
+}
+
+.fd-new {
+  color: var(--blue);
+  font-weight: 600;
+}
+
+.fd-add {
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
+.fd-unsent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block: var(--space);
+  padding: 0.6rem 0.9rem;
+  background: var(--amber-wash);
+  border-inline-start: 4px solid var(--amber);
+}
+
+.fd-unsent span {
+  flex: 1 1 16rem;
+}
+
+.fd-rules td:first-child {
+  max-inline-size: 36ch;
+}
+
+.fd-direction {
+  white-space: nowrap;
+}
+
+.fd-figures {
+  margin-block-end: calc(var(--space) * 1.5);
+}
+
+.fd-figures dd + dd {
+  font-size: var(--step--1);
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+.fd-figures dd.alert {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.fd-saved {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin: 0 0 var(--space);
+  padding: 0;
+  list-style: none;
+  font-size: var(--step-1);
+  font-weight: 600;
+}
+
+.fd-stats h2 {
+  margin-block: var(--space) 0.5rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

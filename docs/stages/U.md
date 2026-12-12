@@ -1,6 +1,6 @@
 # Stage U: Bank dashboard
 
-Status: In progress. Parts 1 to 4 are built and await review. Part 5a (Face recognition) is built. The other five modules of part 5 are still to build; see [skipped.md](skipped.md).
+Status: In progress. Parts 1 to 4 are built and await review. Parts 5a (Face recognition) and 5b (Fraud centre) are built. The other four modules of part 5 are still to build; see [skipped.md](skipped.md).
 
 Goal: The console from the Bank Dashboard BRD, ready for bank staff
 
@@ -100,9 +100,39 @@ Part 5a, Face recognition (FC-01 to FC-06, ADR-0040):
   - a privacy notice on every view (FC-05);
   - the label form for the roles that may label (FC-06).
 
+Part 5b, Fraud centre (FD-01 to FD-10, ADR-0041, ADR-0042):
+
+- The risk engine keeps the alerts, cases (with their timeline), watchlists, rule overrides and
+  proposals in each cell's own database. Alerts carry their acknowledgement and resolution
+  times (P1 5 minutes and 1 hour, P2 15 minutes and 4 hours), and a check every 30 seconds
+  escalates the late ones. Watchlists are matched at assessment and raise a P2
+  `WATCHLIST_HIT`. Statistics use the definitions the fraud reports must share.
+- The transaction engine lists the held payments and takes the hold decision (FD-03).
+- gateway-v1 grew additively. `updateFraudCase` and `proposeRuleChange` carry an optional
+  checker header (ADR-0042); the risk engine refuses a closing without an FRM or CMP checker,
+  a reopening by anyone but FRM, and a rule change looser than FacePal's limits.
+- The BFF reads every Fraud centre answer through an allow-list, behind `fraud_scores.view`.
+  FPIDs and device IDs are masked, and notes withheld, without `customer.unmasked`. Each
+  answer carries its `allowed_actions`.
+- `/fraud` in the dashboard shows:
+  - the alert queue, nearest service level first, with countdowns; an unassigned P1 pulses,
+    and stays marked but still with reduced motion (FD-01);
+  - the fraud score panel on an alert and on every payment in Transactions; it is absent for
+    roles without the permission (FD-02);
+  - held payments with the time left and Approve or Decline (FD-03);
+  - cases with payments, parties, open tasks and a timeline; evidence is the bank's own
+    reference and a SHA-256, never a file (FD-04);
+  - case actions: block, recall and suspend on the case's unmasked parties (FD-05);
+  - closing with a reason code, sent for FRM or CMP approval, and reopening for FRM (FD-06);
+  - watchlists with expiries, changed on the page and sent whole (FD-07);
+  - rules with FacePal's limits, and proposals checked against them before they are sent
+    (FD-08);
+  - statistics with integer-arithmetic rates, time to close and value saved (FD-09);
+  - referral to compliance with the report draft (FD-10).
+
 Part 5, still to build and noted in [skipped.md](skipped.md) with where to start:
 
-- Modules: Fraud centre, Customers, Merchants,
+- Modules: Customers, Merchants,
   Administration (users and where each role comes from, settings IN-04, maintenance windows
   IN-08) and Notifications (including email alerts).
 - The cell services that will take dashboard refunds, recalls, inquiries and repairs.

@@ -50,6 +50,17 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   arithmetic so they agree with the report). Every view carries the privacy notice. Never add
   an image, video or canvas here (FC-05). The label form shows only when `allowed_actions`
   has `label_face_check`; it is an action with a reason and a fresh Idempotency-Key.
+- Fraud centre (`src/fraud.ts`, `pages/Fraud.tsx` and `pages/FraudCases.tsx`, FD-01 to FD-10,
+  ADR-0041): the alert queue (`/fraud`, the nearest service level first; an unassigned P1
+  pulses and stays marked but still with reduced motion), held payments (`/fraud/holds`, the
+  time left to the second), cases (`/fraud/cases/{id}`), watchlists (sent whole, never entry
+  by entry), rules and statistics (rates by integer arithmetic, as in the fraud reports).
+  `components/RiskPanel.tsx` is the fraud score panel (FD-02) on an alert and in Transactions;
+  it renders nothing when the BFF refuses it. Every change goes through
+  `components/ActionForm.tsx` (a reason and a fresh Idempotency-Key per proposal; PENDING
+  names the checkers). Masked values (with "…") are shown but never offered as a target.
+  Evidence is the bank's own reference and a SHA-256: never add a file upload here. Rule
+  proposals are compared with FacePal's limit as decimal strings before they are sent.
 - Test names start with the BRD requirement ID they prove.
 - Never store customer data in the browser. `localStorage` holds only the language and the
   user's saved filters (TX-02).

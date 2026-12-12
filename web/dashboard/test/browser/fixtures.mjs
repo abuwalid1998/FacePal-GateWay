@@ -170,6 +170,29 @@ const faceStats = {
   by_sdk_version: [{ key: "1.4.0", total: 4, failed: 2, fraud: 2 }],
 };
 
+/** Fraud centre (FD-01 to FD-10): service levels relative to now, so the countdowns read the same on any day. */
+const fraudAlerts = [
+  { id: "fa_01", type: "RISK_CRITICAL", priority: "P1", status: "NEW", payment_id: "pay_01JHX4BZ7T", score: 93, band: "CRITICAL", amount: "1250.00", currency: "ILS", created_at: inMinutes(-2), ack_due_at: inMinutes(3), resolve_due_at: inMinutes(58) },
+  { id: "fa_02", type: "RISK_HIGH", priority: "P2", status: "IN_REVIEW", assignee: "u_1042", payment_id: "pay_01JHX4BK6E", score: 74, band: "HIGH", created_at: inMinutes(-20), acknowledged_at: inMinutes(-10), ack_due_at: inMinutes(-5), resolve_due_at: inMinutes(-1) },
+  { id: "fa_03", type: "WATCHLIST_HIT", priority: "P2", status: "CLOSED_GENUINE", watchlist_kind: "device", created_at: inMinutes(-300), closed_at: inMinutes(-200) },
+];
+const fraudCase = {
+  id: "fcs_01",
+  status: "INVESTIGATING",
+  title: "Card testing at mer_017",
+  payment_ids: ["pay_01JHX4BZ7T", "pay_01JHX4BK6E"],
+  parties: { fpids: ["fpid_…X9Q"], device_ids: ["dev_…T0B"], merchant_ids: ["mer_017"] },
+  created_at: inMinutes(-120),
+  created_by: "u_1042",
+  entries: [
+    { id: "fce_1", kind: "created", at: inMinutes(-120), actor: "u_1042" },
+    { id: "fce_2", kind: "task", at: inMinutes(-100), actor: "u_1042", text: "Call the customer", task_id: "fce_2" },
+    { id: "fce_3", kind: "evidence", at: inMinutes(-90), actor: "u_1042", evidence: { name: "statement.pdf", reference: "DMS-4471", sha256: "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b" } },
+    { id: "fce_4", kind: "note", at: inMinutes(-80), actor: "u_1042", text: "Customer says the phone was lost on Monday." },
+  ],
+  allowed_actions: ["update_fraud_case", "add_case_entry", "refer_case_to_compliance", "close_case_as_fraud", "block_customer", "request_recall", "suspend_merchant"],
+};
+
 export function routes(modules = ["overview", "live_monitor", "transactions", "face_recognition", "fraud_centre", "customers", "merchants", "exceptions", "reports", "integrations", "notifications"]) {
   return {
     "/api/me": { user_id: "u_1042", display_name: "Rana Haddad", roles: ["OPS"], modules, csrf_token: "csrf", expires_at: "2027-01-13T16:00:00Z" },
@@ -198,6 +221,61 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     "/api/face-checks": { items: faceChecks, next_cursor: null, fraud_queue: true },
     "/api/face-checks/stats": faceStats,
     "/api/face-checks/fc_01JHX4BZ7T": { ...faceChecks[1], allowed_actions: ["label_face_check"] },
+    "/api/fraud/alerts": { items: fraudAlerts, next_cursor: null, allowed_actions: ["update_fraud_alert", "create_fraud_case"] },
+    "/api/payments/pay_01JHX4BZ7T/risk": {
+      score: 93,
+      band: "CRITICAL",
+      model_version: "risk-1.4.0",
+      reasons: ["New device", "Night-time high value"],
+      reason_details: [
+        { code: "NEW_DEVICE", text: "New device", points: 22 },
+        { code: "NIGHT_HIGH_VALUE", text: "Night-time high value", points: 18 },
+      ],
+      action: "DECLINE",
+      rules_version: "rules-7",
+      assessed_at: at(0),
+    },
+    "/api/payments/pay_01JHX4C2Q8/risk": { score: 12, band: "LOW", model_version: "risk-1.4.0", reasons: [], reason_details: [], action: "APPROVE" },
+    "/api/fraud/holds": {
+      items: [
+        { payment_id: "pay_01JHX4D009", amount: "990.00", currency: "ILS", merchant_id: "mer_004", risk_band: "HIGH", held_at: inMinutes(-3), hold_until: inMinutes(12) },
+        { payment_id: "pay_01JHX4D010", amount: "2400.00", currency: "ILS", merchant_id: "mer_002", risk_band: "HIGH", held_at: inMinutes(-14), hold_until: inMinutes(1) },
+      ],
+      next_cursor: null,
+      allowed_actions: ["decide_hold"],
+    },
+    "/api/fraud/cases": { items: [{ ...fraudCase, entries: undefined, open_tasks: 1, updated_at: inMinutes(-80) }], next_cursor: null, allowed_actions: ["create_fraud_case"] },
+    "/api/fraud/cases/fcs_01": fraudCase,
+    "/api/fraud/watchlists": {
+      entries: [
+        { kind: "device", value: "dev_A1B2C3", reason: "stolen phone", added_at: inMinutes(-600), added_by: "u_1042" },
+        { kind: "merchant", value: "mer_017", expires_at: inMinutes(-1), added_at: inMinutes(-9000) },
+      ],
+      masked: false,
+      allowed_actions: ["update_watchlists"],
+    },
+    "/api/fraud/rules": {
+      items: [
+        { id: "limits.ILS.max_payment", description: "Largest single payment", enabled: true, value: "5000.00", unit: "amount", currency: "ILS", level: "bank", stricter: "lower", facepal_limit: "20000.00" },
+        { id: "rules.velocity_points", description: "Points for five payments in ten minutes", enabled: true, value: "25", unit: "points", level: "bank", stricter: "higher", facepal_limit: "15" },
+        { id: "bands.high_from", description: "High band starts at", enabled: true, value: "70", unit: "score", level: "model", stricter: "lower", facepal_limit: "80" },
+      ],
+      next_cursor: null,
+      allowed_actions: ["propose_rule_change"],
+    },
+    "/api/fraud/stats": {
+      from: at(-86_400_000),
+      to: at(0),
+      total: 12,
+      open: 4,
+      closed_fraud: 3,
+      closed_genuine: 5,
+      median_minutes_to_close: 42,
+      breached: 1,
+      by_type: { RISK_HIGH: 7, WATCHLIST_HIT: 5 },
+      by_priority: { P1: 2, P2: 10 },
+      value_saved: [{ currency: "ILS", amount: "15400.00" }],
+    },
   };
 }
 

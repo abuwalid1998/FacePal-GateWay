@@ -6,6 +6,7 @@ import { JourneyReplay } from "../components/JourneyReplay";
 import { compareAmounts, dateTime, shortTime } from "../format";
 import { useI18n, type Key } from "../i18n";
 import type { JourneyEvent } from "../journey";
+import { RiskPanel } from "../components/RiskPanel";
 import { formatAmount } from "../money";
 import { navigate, useLocation } from "../router";
 
@@ -309,6 +310,7 @@ function Detail({ id, back }: { id: string; back: string }) {
             </div>
           ))}
       </dl>
+      <RiskPanel paymentId={p.id} />
       <JourneyReplay paymentId={p.id} amountLabel={amount} events={events} reasonCode={p.reason_code} />
       <h3>{t("history")}</h3>
       <ol className="history">

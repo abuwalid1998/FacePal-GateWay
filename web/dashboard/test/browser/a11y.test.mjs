@@ -72,6 +72,12 @@ describe("accessibility", () => {
       ["/face-checks/fc_01JHX4BZ7T", ".fc-steps li"],
       ["/face-checks/fraud", ".ff-counts li"],
       ["/face-checks/stats", ".fc-rates"],
+      ["/fraud/alerts/fa_01", ".fd-risk li"],
+      ["/fraud/holds", ".fd-holds tbody tr"],
+      ["/fraud/cases/fcs_01", ".fd-timeline li"],
+      ["/fraud/watchlists", ".fd-watch tbody tr"],
+      ["/fraud/rules", ".fd-rules tbody tr"],
+      ["/fraud/stats", ".fd-figures"],
       ["/reports/runs/rpr_0123456789abcdef01234567", "table.report-table tbody tr"],
     ]) {
       it(`CM-04 ${path} in ${lang} has no WCAG 2.2 AA violations`, async () => {
@@ -192,6 +198,28 @@ describe("accessibility", () => {
     assert.equal(await page.locator(".dot").count(), 0);
     assert.equal(await page.getByRole("list", { name: "Journey steps" }).getByRole("listitem").count(), 6);
     assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+    assert.deepEqual(await axe(page), []);
+    await page.close();
+  });
+
+  it("FD-01 AN-08 the unassigned P1 pulses, and with reduced motion it stays marked but still", async () => {
+    const moving = await open("/fraud", { waitFor: ".fd-queue tr.fd-flash" });
+    assert.equal(await moving.locator(".fd-queue tr.fd-flash").count(), 1);
+    assert.ok((await moving.evaluate(() => document.getAnimations().length)) > 0);
+    await moving.close();
+    const still = await open("/fraud", { reducedMotion: "reduce", waitFor: ".fd-queue tr.fd-flash" });
+    assert.equal(await still.evaluate(() => document.getAnimations().length), 0);
+    assert.match(await still.locator(".fd-p1-banner").innerText(), /1 priority 1 alerts have nobody on them/);
+    assert.deepEqual(await axe(still), []);
+    await still.close();
+  });
+
+  it("CM-04 FD-06 the closing form, with its errors, passes and is reached by keyboard", async () => {
+    const page = await open("/fraud/cases/fcs_01", { waitFor: ".fd-timeline li" });
+    await page.getByRole("button", { name: "Close the case" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Send for approval" }).click();
+    await page.getByText("Choose a closure reason.").waitFor();
     assert.deepEqual(await axe(page), []);
     await page.close();
   });
