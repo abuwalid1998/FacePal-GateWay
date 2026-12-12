@@ -61,6 +61,16 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   names the checkers). Masked values (with "…") are shown but never offered as a target.
   Evidence is the bank's own reference and a SHA-256: never add a file upload here. Rule
   proposals are compared with FacePal's limit as decimal strings before they are sent.
+- Customers (`src/customers.ts`, `pages/Customers.tsx`, CU-01 to CU-06, ADR-0043): opened by
+  FPID, or by one of the customer's payments (`/customers/pay_…`, the link on a payment's
+  detail) so a masked reader never needs the FPID. The profile, limits beside their ceilings,
+  payment methods (ID, type, label, masked reference: never a card number), devices with their
+  attestations and last 10 face checks, and blocks with their reason codes; tabs for the
+  payments and face checks of the customer's devices. Blocking (customer or one device, with a
+  reason code), lifting a block, changing limits and the re-enrolment request go through
+  `ActionForm`, only as `allowed_actions` lists them and never on a masked value. Limits are
+  checked with `limitProblem` (decimal strings) before sending, naming the iBURAQ cap or the
+  bank's limit they pass (CU-04).
 - Test names start with the BRD requirement ID they prove.
 - Never store customer data in the browser. `localStorage` holds only the language and the
   user's saved filters (TX-02).

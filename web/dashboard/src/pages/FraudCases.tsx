@@ -680,7 +680,7 @@ function PartyForm({ me, c, done, cancel }: { me: Me; c: FraudCase; done: (msg: 
   const [target, setTarget] = useState("");
   const from = PARTY_ACTIONS[action];
   const targets = (from === "payment_ids" ? (c.payment_ids ?? []) : (c.parties?.[from] ?? [])).filter((v) => !masked(v));
-  const params = action === "block_customer" ? { scope: "customer" } : action === "request_recall" ? { reason_code: "FRAD" } : {};
+  const params = action === "block_customer" ? { scope: "customer", reason_code: "FRAUD_SUSPECTED" } : action === "request_recall" ? { reason_code: "FRAD" } : {};
   return (
     <ActionForm
       key={action}

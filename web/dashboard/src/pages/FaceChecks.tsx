@@ -284,7 +284,7 @@ function Checks({ me, fraud, selected, onFraud }: { me: Me; fraud: boolean; sele
   );
 }
 
-function ResultMark({ result }: { result: Result }) {
+export function ResultMark({ result }: { result: Result }) {
   const { t } = useI18n();
   return (
     <span className={`fc-result fc-${result}`}>

@@ -1,6 +1,6 @@
 # Stage U: Bank dashboard
 
-Status: In progress. Parts 1 to 4 are built and await review. Parts 5a (Face recognition) and 5b (Fraud centre) are built. The other four modules of part 5 are still to build; see [skipped.md](skipped.md).
+Status: In progress. Parts 1 to 4 are built and await review. Parts 5a (Face recognition), 5b (Fraud centre) and 5c (Customers) are built. The other three modules of part 5 are still to build; see [skipped.md](skipped.md).
 
 Goal: The console from the Bank Dashboard BRD, ready for bank staff
 
@@ -130,9 +130,34 @@ Part 5b, Fraud centre (FD-01 to FD-10, ADR-0041, ADR-0042):
   - statistics with integer-arithmetic rates, time to close and value saved (FD-09);
   - referral to compliance with the report draft (FD-10).
 
+Part 5c, Customers (CU-01 to CU-06, ADR-0043):
+
+- The FPID vault serves the profile, blocks, limits and re-enrolment requests through
+  gateway-v1 (`getCustomer`, `blockCustomer`, `unblockCustomer`, `changeCustomerLimits`,
+  `forceReEnrolment`). Payment methods are ID, type, label and masked reference; nothing is
+  decrypted for the dashboard, and there is no card number or face data anywhere (CU-01).
+- A block or a re-enrolment request makes the trust engine's device lookup answer SUSPENDED
+  with a `refusal` (FACEPAL_BLOCKED or REENROLMENT_REQUIRED). The next approval is refused with
+  that code, so a block holds at the gateway as soon as it is written (CU-03), and the SDKs
+  have words for both (CU-06). Older trust engines read SUSPENDED and refuse all the same.
+- Customer limits travel vault, trust engine, payment requests, risk engine; the lower of the
+  customer's and the bank's limits applies. The vault refuses limits above the iBURAQ caps or
+  the bank's product limits with 422 and a named code, and the page says which before sending
+  (CU-04).
+- A customer's payments and face checks are their devices' (`device_id` on `searchPayments`
+  and `listFaceChecks`), so the history is what a transaction search finds (CU-05).
+- The BFF masks the FPID, device and payment method IDs and withholds block notes without
+  `customer.unmasked`, offers no actions then, and audits each unmasked profile. A masked
+  reader opens a customer by one of their payments. Lifting a block and changing limits wait
+  for an FRM; blocking and re-enrolment run at once.
+- `/customers` in the dashboard shows the profile, limits beside their ceilings, payment
+  methods, devices with attestation history and their last 10 face checks (CU-02), blocks with
+  their reason codes, and the payment and face check history. Transactions links each payment
+  to its customer, and the Fraud centre's block says "fraud suspected".
+
 Part 5, still to build and noted in [skipped.md](skipped.md) with where to start:
 
-- Modules: Customers, Merchants,
+- Modules: Merchants,
   Administration (users and where each role comes from, settings IN-04, maintenance windows
   IN-08) and Notifications (including email alerts).
 - The cell services that will take dashboard refunds, recalls, inquiries and repairs.

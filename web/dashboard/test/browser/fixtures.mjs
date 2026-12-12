@@ -156,6 +156,42 @@ const faceChecks = [
   sdk_version: "1.4.0",
   durations_ms: { capture: 400, geometry: 120, rppg: 900, deepfake: 210, match: 35, signing: 12 },
 }));
+const customer = {
+  fpid: "fp_01JHX4C9ZD",
+  status: "ACTIVE",
+  enrolled_at: at(-90 * 86_400_000),
+  consent_at: at(-90 * 86_400_000),
+  idplus_link: "verified",
+  reenrolment_requested_at: at(-86_400_000),
+  masked_accounts: ["••••4321"],
+  limits: { per_payment: "500.00", per_day: "2000.00", currency: "ILS" },
+  limit_caps: { per_payment: "1000.00", per_day: "4000.00", currency: "ILS", iburaq_per_payment: "1000.00", iburaq_per_day: "4000.00" },
+  payment_methods: [
+    { id: "acc_01", type: "account_token", label: "Current account", masked_reference: "••••4321", is_default: true },
+    { id: "acc_02", type: "iburaq_alias", label: "Alias", masked_reference: "••••0599" },
+  ],
+  blocks: [
+    { id: "blk_2", scope: "device", device_id: "dev_01JHX4C9ZE", reason_code: "DEVICE_LOST", reason: "phone stolen", created_at: at(-3_600_000), created_by: "u_1042", active: true },
+    { id: "blk_1", scope: "customer", reason_code: "CUSTOMER_REQUEST", reason: "travelling", created_at: at(-40 * 86_400_000), created_by: "u_9", lifted_at: at(-38 * 86_400_000), active: false },
+  ],
+  devices: [
+    {
+      id: "dev_01JHX4C9ZF",
+      model: "Pixel 9",
+      os: "15",
+      platform: "android",
+      sdk_version: "1.4.0",
+      status: "ACTIVE",
+      enrolled_at: at(-90 * 86_400_000),
+      last_used_at: at(-60_000),
+      attestations: [{ at: at(-90 * 86_400_000), type: "android_key", sha256: "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b" }],
+      face_checks: faceChecks.slice(0, 3),
+    },
+    { id: "dev_01JHX4C9ZE", model: "iPhone 13", os: "17.1", platform: "ios", sdk_version: "1.3.2", status: "BLOCKED", enrolled_at: at(-200 * 86_400_000), face_checks: [] },
+  ],
+  masked: false,
+  allowed_actions: ["block_customer", "unblock_customer", "change_customer_limits", "force_re_enrolment"],
+};
 const faceStats = {
   from: at(-86_400_000),
   to: at(0),
@@ -263,6 +299,9 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
       next_cursor: null,
       allowed_actions: ["propose_rule_change"],
     },
+    [`/api/customers/${customer.fpid}`]: customer,
+    [`/api/customers/${customer.fpid}/payments`]: { items: payments, next_cursor: null, masked: false },
+    [`/api/customers/${customer.fpid}/face-checks`]: { items: faceChecks, next_cursor: null },
     "/api/fraud/stats": {
       from: at(-86_400_000),
       to: at(0),

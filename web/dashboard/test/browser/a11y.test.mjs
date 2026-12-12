@@ -78,6 +78,9 @@ describe("accessibility", () => {
       ["/fraud/watchlists", ".fd-watch tbody tr"],
       ["/fraud/rules", ".fd-rules tbody tr"],
       ["/fraud/stats", ".fd-figures"],
+      ["/customers/fp_01JHX4C9ZD", ".cu-device"],
+      ["/customers/fp_01JHX4C9ZD/payments", ".cu-payments tbody tr"],
+      ["/customers/fp_01JHX4C9ZD/face-checks", ".cu-checks tbody tr"],
       ["/reports/runs/rpr_0123456789abcdef01234567", "table.report-table tbody tr"],
     ]) {
       it(`CM-04 ${path} in ${lang} has no WCAG 2.2 AA violations`, async () => {

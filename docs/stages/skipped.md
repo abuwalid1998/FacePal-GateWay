@@ -14,11 +14,12 @@ Every gateway-v1 operation without an owner in `services/gateway-api/upstreams.y
 501 OPERATION_NOT_AVAILABLE, and the BFF fails such an action at once (ADR-0033).
 
 Face recognition checks (FC-01 to FC-06) were built on 2026-12-12 (ADR-0040), and the Fraud
-centre (FD-01 to FD-10) the same day (ADR-0041, ADR-0042).
+centre (FD-01 to FD-10) the same day (ADR-0041, ADR-0042). Customers (CU-01 to CU-06) followed
+on 2026-12-12 (ADR-0043).
 
 Still to build, in BRD order (docs/design/dashboard-brd.md):
 
-3. **Customers**, 4. **Merchants**.
+4. **Merchants**.
 5. **Administration**: users and where each role comes from, settings (IN-04), maintenance
    windows (IN-08).
 6. **Notifications**, including email alerts.
@@ -38,11 +39,23 @@ Also left:
     `account` entries in `Watchlists.kt` and in the BFF's `update_watchlists` check.
   - **P2 service levels in working hours.** They run on the clock until the bank calendar
     (BR-13) exists; then count only its working hours in `Alerts.kt`.
-  - **The owners of `block_customer`, `request_recall` and `suspend_merchant`.** The case
-    page offers them, and they answer 501 until the customer, payment and merchant services
-    take them (they come with the Customers and Merchants modules).
+  - **The owners of `request_recall` and `suspend_merchant`.** The case page offers them, and
+    they answer 501 until the payment and merchant services take them (Merchants module).
+    `block_customer` is served by the FPID vault since part 5c.
   - **FacePal's confirmation of model-level proposals.** They wait as `AWAITING_FACEPAL`;
     nothing in FacePal's own console confirms them yet.
+
+- Customers, left out of part 5c (ADR-0043):
+  - **Limits at enrolment.** `createEnrolment` takes limits without checking them against the
+    ceiling; only `changeCustomerLimits` does. Start in `Enrolments.kt` with `Customers.ceiling`.
+  - **Fraud-centre rule overrides in the ceiling.** The vault's ceiling reads the tenant file's
+    `risk.limits` only, not the risk engine's `fraud_rule_overrides` (FD-08). Have the risk
+    engine publish its effective limits, or ask it, before relying on the vault's 422.
+  - **"Last used" without face checks.** A device's last use is its newest face check, so
+    roles without `face_checks.view` see none. Record `last_used_at` in the vault from the
+    trust engine's lookup if that matters.
+  - **iOS strings** for FACEPAL_BLOCKED and REENROLMENT_REQUIRED were not run here (no Swift);
+    `make sdk-ios` on macOS or Linux with Swift checks them.
 
 How to add a served operation (rules from `services/gateway-api/CLAUDE.md`, red zone):
 serve it under `/internal/gateway` plus the gateway-v1 path in the owning service, then add

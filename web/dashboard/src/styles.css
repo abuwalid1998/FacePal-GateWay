@@ -2057,3 +2057,166 @@ button.danger:not(.quiet) {
     padding: var(--space);
   }
 }
+
+/* Customers (CU-01 to CU-06): one customer as a dossier. The head carries the FacePal state as a
+   rule on its leading edge, teal while on, red while blocked, slate once switched off; devices
+   sit side by side as cards, each with its own state and last checks. */
+.cu-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem var(--space);
+}
+
+.cu-find label {
+  flex: 0 1 22rem;
+}
+
+.cu-find .filter-actions {
+  margin: 0;
+}
+
+.cu-head .fd-form input {
+  display: block;
+  max-inline-size: 14rem;
+}
+
+.cu-find .cu-help,
+.cu-find .field-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.cu-profile > section {
+  margin-block-end: calc(var(--space) * 1.5);
+}
+
+.cu-head {
+  padding: var(--space);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-inline-start: 6px solid var(--teal);
+}
+
+.cu-head:has(.cu-BLOCKED) {
+  border-inline-start-color: var(--red);
+}
+
+.cu-head:has(.cu-SWITCHED_OFF) {
+  border-inline-start-color: var(--ink-soft);
+}
+
+.cu-head h2 {
+  margin: 0;
+  font-size: var(--step-1);
+  font-weight: 500;
+}
+
+.cu-head h2 .id {
+  font-size: var(--step-2);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.cu-status {
+  margin: 0.25rem 0 var(--space);
+  font-weight: 600;
+}
+
+.cu-ACTIVE {
+  color: var(--teal);
+}
+
+.cu-BLOCKED,
+.cu-inforce {
+  color: var(--red);
+}
+
+.cu-SWITCHED_OFF {
+  color: var(--ink-soft);
+}
+
+.cu-reenrol {
+  border-inline-start: 4px solid var(--amber);
+  background: var(--amber-wash);
+}
+
+.cu-moves {
+  margin-block-start: var(--space);
+}
+
+.cu-limits {
+  max-inline-size: 40rem;
+}
+
+.cu-limits td.num:nth-child(2) {
+  font-weight: 600;
+}
+
+.cu-device {
+  display: inline-block;
+  vertical-align: top;
+  inline-size: min(100%, 30rem);
+  margin-block-end: var(--space);
+  margin-inline-end: var(--space);
+  padding: var(--space);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-block-start: 4px solid var(--teal);
+}
+
+.cu-device:has(.cu-d-BLOCKED),
+.cu-device:has(.cu-d-REENROLMENT_REQUIRED) {
+  border-block-start-color: var(--red);
+}
+
+.cu-device.cu-revoked {
+  border-block-start-color: var(--rule);
+  color: var(--ink-soft);
+}
+
+.cu-device h4 {
+  margin: 0;
+  font-size: var(--step-0);
+}
+
+.cu-device h5 {
+  margin: var(--space) 0 0.4rem;
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.cu-dstatus {
+  font-size: var(--step--1);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cu-d-ACTIVE {
+  color: var(--teal);
+}
+
+.cu-d-BLOCKED,
+.cu-d-REENROLMENT_REQUIRED {
+  color: var(--red);
+}
+
+.cu-attest {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--step--1);
+}
+
+.cu-attest li {
+  overflow-wrap: anywhere;
+}
+
+.cu-checks {
+  font-size: var(--step--1);
+}
+
+.cu-blocks tr.cu-active td {
+  background: var(--red-wash);
+}

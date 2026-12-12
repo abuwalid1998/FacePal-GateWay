@@ -405,6 +405,17 @@ describe("fraud centre", () => {
     });
   });
 
+  it("FD-05 blocking a case's customer says why: fraud suspected (CU-03)", async () => {
+    window.history.replaceState(null, "", "/fraud/cases/fcs_1");
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Block, recall or suspend" }));
+    await userEvent.selectOptions(screen.getByLabelText("For"), "fpid_ABC123");
+    await userEvent.type(screen.getByLabelText(/Reason/), "confirmed takeover");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByText("Done. The change is in the history.");
+    expect(posted()[0]).toMatchObject({ action: "block_customer", target: "fpid_ABC123", params: { scope: "customer", reason_code: "FRAUD_SUSPECTED" } });
+  });
+
   it("FD-06 closing takes a reason code and waits for a fraud manager or compliance", async () => {
     actionStatus = { status: "PENDING", checkers: ["FRM", "CMP"] };
     window.history.replaceState(null, "", "/fraud/cases/fcs_1");

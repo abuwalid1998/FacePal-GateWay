@@ -33,7 +33,7 @@ const toLocal = (iso?: string) => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
 
-export function Transactions({ userId, paymentId }: { userId: string; paymentId?: string }) {
+export function Transactions({ userId, paymentId, customers = false }: { userId: string; paymentId?: string; customers?: boolean }) {
   const { t, locale } = useI18n();
   const { search } = useLocation();
   const applied = useMemo(() => filtersFrom(search), [search]);
@@ -218,7 +218,7 @@ export function Transactions({ userId, paymentId }: { userId: string; paymentId?
             </button>
           )}
         </div>
-        {paymentId && <Detail id={paymentId} back={withQuery("/transactions", applied)} />}
+        {paymentId && <Detail id={paymentId} back={withQuery("/transactions", applied)} customers={customers} />}
       </div>
     </div>
   );
@@ -234,7 +234,7 @@ function NotPermittedNote() {
   );
 }
 
-function Detail({ id, back }: { id: string; back: string }) {
+function Detail({ id, back, customers }: { id: string; back: string; customers: boolean }) {
   const { t, locale } = useI18n();
   const [p, setP] = useState<PaymentDetail | null>(null);
   const [events, setEvents] = useState<JourneyEvent[]>([]);
@@ -310,6 +310,20 @@ function Detail({ id, back }: { id: string; back: string }) {
             </div>
           ))}
       </dl>
+      {customers && p.customer_fpid && (
+        <p>
+          {/* CU-05: by the payment, so a masked reader reaches the customer without the FPID. */}
+          <a
+            href={`/customers/${encodeURIComponent(p.id)}`}
+            onClick={(e) => {
+              e.preventDefault();
+              navigate(`/customers/${encodeURIComponent(p.id)}`);
+            }}
+          >
+            {t("cu.openCustomer")}
+          </a>
+        </p>
+      )}
       <RiskPanel paymentId={p.id} />
       <JourneyReplay paymentId={p.id} amountLabel={amount} events={events} reasonCode={p.reason_code} />
       <h3>{t("history")}</h3>
