@@ -27,3 +27,43 @@ spec:
       syncPolicy:
         automated: { prune: true, selfHeal: true }
         syncOptions: [CreateNamespace=true, ServerSideApply=true]
+---
+# Argo Workflows for the reports' daily build (platform/lakehouse/reports-build.yaml, ADR-0039),
+# on the same clusters. Only the controller: it watches the data namespace, serves metrics to
+# Prometheus, and has no web server (nothing to sign in to; `argo` works through the API).
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: lakehouse-workflows
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: { facepal.io/zone: data }
+  template:
+    metadata:
+      name: "{{ .name }}-argo-workflows"
+      labels: { facepal.io/component: lakehouse }
+    spec:
+      project: platform
+      source:
+        repoURL: https://argoproj.github.io/argo-helm
+        chart: argo-workflows
+        targetRevision: 0.47.5
+        helm:
+          releaseName: argo-workflows
+          valuesObject:
+            singleNamespace: false
+            controller:
+              workflowNamespaces: [data]
+              metricsConfig: { enabled: true }
+              serviceMonitor: { enabled: true }
+            server: { enabled: false }
+      destination:
+        name: "{{ .name }}"
+        namespace: argo-workflows
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true, ServerSideApply=true]

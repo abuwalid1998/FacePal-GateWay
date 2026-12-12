@@ -19,6 +19,7 @@ spec:
     - https://grafana.github.io/helm-charts
     - https://open-telemetry.github.io/opentelemetry-helm-charts
     - https://codecentric.github.io/helm-charts
+    - https://argoproj.github.io/argo-helm   # Argo Workflows, the reports' daily build (ADR-0039)
     - docker.io/envoyproxy
   destinations:
     - { server: "*", namespace: "*" }

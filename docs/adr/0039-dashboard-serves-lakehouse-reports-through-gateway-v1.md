@@ -1,6 +1,6 @@
 # ADR-0039: The dashboard runs RP-21 to RP-24 through gateway-v1, served from the lakehouse
 
-Status: Accepted (stage V part 5b)
+Status: Accepted (stage V part 5b; the schedule, part 5b-2)
 Deciders: solution architect, security lead (contract and gateway-api), finance lead, data engineer
 Related: ADR-0030 (reports, watermark, kept file), ADR-0037 (reconciliation reads), ADR-0038
 (dbt models in the lakehouse), ADR-0004 (cells and the shared data zone), BRD RP-21 to RP-24
@@ -50,8 +50,21 @@ is answered. `getReportData` is owned by the transaction engine, which has none 
   dashboard's 100,000 rows. `merchant_id` cuts RP-23 to one merchant. Per-payment lines stay in
   `rpt_fee_statement` for finance's analysis in the lakehouse.
 - **Freshness.** A dbt model, `report_built`, records the build time, and `generated_at` is that
-  time, not the time of the request: the bank sees how old the figures are. The 06:00 build is
-  part 5b-2.
+  time, not the time of the request. The BFF keeps it with the run and the dashboard shows
+  "Figures as of" on RP-21 to RP-24, so the bank sees how old the figures are.
+- **The schedule (part 5b-2).** An Argo Workflows CronWorkflow in the data zone
+  (`platform/lakehouse/reports-build.yaml`) runs the dbt image (`services/reconciliation/dbt`,
+  `build.sh`: `dbt run`, then `dbt test`, against Trino as user `dbt`) at 05:30 Asia/Hebron, with
+  two retries and 25 minutes at most, so the RP-21 the BRD asks for at 06:00 is there by 06:00.
+  We chose 05:30, not 06:00, because a build that starts at 06:00 would finish after it.
+  Reconciliation must finish by 06:00 too (BR-12), so a run that ends after 05:30 shows up in
+  the next morning's build, or in a build started by hand
+  (`argo submit -n data --from cronwf/reports-build`).
+  A failed build keeps the last good tables, because dbt replaces a table only when its new
+  version is built. `ReportsNotBuilt` pages the data team when no build has succeeded for
+  26 hours. Argo Workflows is installed only on the data zone's clusters, as its controller alone
+  (no web server). The build's pod reaches only DNS, Vault (role `reports-build`, dbt's
+  password), Trino, and the Kubernetes API, which Argo's wait container needs.
 - **Access.** Trino's file-based access control (`platform/lakehouse/trino-access.yaml`) lets the
   `reconciliation` user only SELECT the five tables served. It cannot read raw events, staging,
   or any other model. Its password comes from Vault (`kv/data/facepal/reconciliation/lakehouse`),
@@ -70,4 +83,7 @@ cell's banks in Trino; see Consequences).
   keyed by cell, or a user per cell, come with the data zone's identity work.
 - Reports are as fresh as the last build. When the build fails, `generated_at` shows the age of
   the figures, and the dashboard's live pages keep reading the cell (ADR-0037).
-- `contracts/` and `services/gateway-api` change: security lead review.
+- `contracts/` and `services/gateway-api` change: security lead review. So do the build's Vault
+  role and policy (`platform/security/vault`).
+- The build's network policy opens port 443 to the private range for the Kubernetes API. The API's
+  addresses differ per cluster, so a narrower rule waits until they are known per environment.

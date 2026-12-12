@@ -40,6 +40,8 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   Idempotency-Key per form); the user's runs; one run on screen with its watermark, also at the
   foot of every printed page (print or save as PDF). The CSV link is the BFF's stored file. Rates
   and amounts are formatted with integer arithmetic; each date sits in its own `<bdi dir="ltr">`.
+  RP-21 to RP-24 (ADR-0039, `LAKEHOUSE`) are built each morning: their form asks no time zone,
+  RP-23 and RP-24 count billing months (`MONTHLY`), and a run shows "Figures as of" the build.
 - Test names start with the BRD requirement ID they prove.
 - Never store customer data in the browser. `localStorage` holds only the language and the
   user's saved filters (TX-02).

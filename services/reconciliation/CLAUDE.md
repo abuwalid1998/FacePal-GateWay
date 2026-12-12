@@ -49,6 +49,8 @@ records, the bank's records and iBURAQ's file by end-to-end ID, amount and curre
   statement `rpt_merchant_statement`, from `fct_payment_bills`. dbt-trino in production; tests
   on DuckDB with fixture events (`seeds/raw`) and hand-worked results (`seeds/expected`), test
   target only. Change a fixture and its expected rows together; never loosen a comparison.
+  Production: the image `dbt/Dockerfile` runs `dbt/build.sh` (run, then test, as Trino user
+  `dbt`) every morning at 05:30 bank time (platform/lakehouse/reports-build.yaml, ADR-0039).
 
 Rules:
 - Never parse an amount as a float; compare with `Money`.

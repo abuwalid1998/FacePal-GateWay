@@ -8,7 +8,9 @@ import { useI18n, type Key } from "../i18n";
 import {
   BY_MERCHANT,
   GROUPS,
+  LAKEHOUSE,
   MERCHANT,
+  MONTHLY,
   SNAPSHOT,
   ZONES,
   cellText,
@@ -197,7 +199,8 @@ function RunForm({ report, me }: { report: CatalogueItem; me: Me }) {
       navigate(`/reports/runs/${run.id}`);
     } catch (err) {
       const code = err instanceof ApiError ? err.code : "NETWORK";
-      setError(code === "TOO_MANY_ROWS" || code === "GATEWAY_UNAVAILABLE" ? t(`rp.refused.${code}` as Key) : t("rp.refused", { code }));
+      const known = code === "TOO_MANY_ROWS" || code === "GATEWAY_UNAVAILABLE" || code === "REPORT_NOT_READY";
+      setError(known ? t(`rp.refused.${code}` as Key) : t("rp.refused", { code }));
       setBusy(false);
     }
   };
@@ -208,6 +211,7 @@ function RunForm({ report, me }: { report: CatalogueItem; me: Me }) {
         <span className="report-id">{report.id}</span> {t(nameKey(report.id))}
       </h2>
       {SNAPSHOT.has(report.id) && <p className="hint">{t("rp.snapshot")}</p>}
+      {LAKEHOUSE.has(report.id) && <p className="hint">{t(MONTHLY.has(report.id) ? "rp.monthly" : "rp.businessDays")}</p>}
       <fieldset aria-describedby={periodBad ? "period-error" : undefined}>
         <legend>{t("rp.col.period")}</legend>
         <label>
@@ -224,16 +228,18 @@ function RunForm({ report, me }: { report: CatalogueItem; me: Me }) {
           {t("rp.badPeriod")}
         </p>
       )}
-      <label>
-        {t("rp.zone")}
-        <select value={form.time_zone} onChange={(e) => setForm((f) => ({ ...f, time_zone: e.target.value }))}>
-          {ZONES.map((z) => (
-            <option key={z} value={z}>
-              {t(`rp.zone.${z}` as Key)}
-            </option>
-          ))}
-        </select>
-      </label>
+      {!LAKEHOUSE.has(report.id) && (
+        <label>
+          {t("rp.zone")}
+          <select value={form.time_zone} onChange={(e) => setForm((f) => ({ ...f, time_zone: e.target.value }))}>
+            {ZONES.map((z) => (
+              <option key={z} value={z}>
+                {t(`rp.zone.${z}` as Key)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {BY_MERCHANT.has(report.id) && (
         <>
           <label>
@@ -341,6 +347,14 @@ function RunView({ id }: { id: string }) {
           <dt>{t("rp.rows")}</dt>
           <dd>{run.row_count}</dd>
         </div>
+        {LAKEHOUSE.has(run.report_id) && run.generated_at && (
+          <div>
+            <dt>{t("rp.builtAt")}</dt>
+            <dd>
+              <time dateTime={run.generated_at}>{dateTime(run.generated_at, locale)}</time>
+            </dd>
+          </div>
+        )}
         <div>
           <dt>{t("rp.keepUntil")}</dt>
           <dd>

@@ -100,8 +100,8 @@ A billing month is the month of the payment's `payment.final`, in UTC.
 
 ### 6. Not in this decision
 Serving these reports in the dashboard is ADR-0039 (through gateway-v1, from the reconciliation
-service, not a separate reporting service). The 06:00 schedule (Argo Workflows) comes with stage
-V part 5.
+service, not a separate reporting service), and so is the daily build before 06:00 (Argo
+Workflows, `platform/lakehouse/reports-build.yaml`).
 
 ## Consequences
 - A new topic, `facepal.reconciliation.v1`, in every cell, carried by the reconciliation

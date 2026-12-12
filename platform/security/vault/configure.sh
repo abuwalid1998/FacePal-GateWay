@@ -97,6 +97,10 @@ if [ "${SKIP_K8S:-0}" != 1 ]; then
   vault policy write cert-manager policies/cert-manager.hcl >/dev/null
   vault write auth/kubernetes/role/cert-manager bound_service_account_names=cert-manager \
     bound_service_account_namespaces=cert-manager policies=cert-manager token_ttl=10m >/dev/null
+  # The reports' daily build reads dbt's Trino password (ADR-0039); one build lasts under 30 minutes.
+  vault policy write reports-build policies/reports-build.hcl >/dev/null
+  vault write auth/kubernetes/role/reports-build bound_service_account_names=reports-build \
+    bound_service_account_namespaces=data policies=reports-build token_ttl=30m token_max_ttl=1h >/dev/null
 fi
 
 # Internal PKI for cert-manager; the root lives offline/in the HSM, this is the intermediate.

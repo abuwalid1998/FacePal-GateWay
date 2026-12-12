@@ -14,10 +14,11 @@ facepal_reports:
       threads: 4
     prod:
       type: trino
-      method: jwt
-      jwt_token: "{{ env_var('TRINO_JWT') }}"
-      host: "{{ env_var('TRINO_HOST') }}"
-      port: 443
+      method: ldap            # user and password over TLS (Trino's password file, ADR-0039)
+      user: dbt
+      password: "{{ env_var('DBT_TRINO_PASSWORD') }}"
+      host: "{{ env_var('TRINO_HOST', 'trino.data') }}"
+      port: 8443
       http_scheme: https
       database: iceberg
       schema: reports

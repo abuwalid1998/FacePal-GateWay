@@ -6,3 +6,4 @@ resources:
   - iceberg-sink.yaml
   - trino-catalog.yaml
   - trino-access.yaml
+  - reports-build.yaml

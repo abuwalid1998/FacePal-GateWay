@@ -130,6 +130,7 @@ class ReportsTest : BffTest() {
             jsonPath("$.columns[6]") { value("amount") }
             jsonPath("$.rows[0][6]") { value("12.50") }
             jsonPath("$.rows[0][10]") { value(null) }
+            jsonPath("$.generated_at") { value("2026-12-12T03:00:07Z") }
         }
         assertEquals("/reports/RP-22", gateway.calls.single().path)
         gateway.answer("/reports/RP-21", 503, """{"code":"REPORTS_NOT_BUILT","title":"x","status":503}""")

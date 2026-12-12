@@ -16,6 +16,16 @@ describe("reports", () => {
     expect(isNumeric("station")).toBe(false);
   });
 
+  it("RP-23 RP-24 statements: fees as amounts, months as months, counts right-aligned (ADR-0039)", () => {
+    const cols = ["billing_month", "merchant_id", "currency", "payments", "payment_value", "fees", "fee_differences"];
+    const r = ["2026-11-01", "mer_001", "ILS", "2", "150.00", "1.35", "0"];
+    expect(cellText("billing_month", "2026-11-01", r, cols, "en-GB")).toBe("2026-11");
+    expect(cellText("fees", "1.35", r, cols, "en-GB")).toBe("1.35 ILS");
+    expect(cellText("payment_value", "1500000.00", r, cols, "en-GB")).toBe("1,500,000.00 ILS");
+    expect(isNumeric("fee_differences") && isNumeric("age_days") && isNumeric("revenue_share")).toBe(true);
+    expect(isNumeric("end_to_end_id")).toBe(false);
+  });
+
   it("RP-F1 a period is two real dates, in order, at most 400 days apart", () => {
     expect(validPeriod("2027-01-01", "2027-01-31")).toBe(true);
     expect(validPeriod("2027-01-31", "2027-01-01")).toBe(false);

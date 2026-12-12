@@ -1,0 +1,126 @@
+# The reports' daily build (BRD RP-21 "Daily 06:00", BR-12, ADR-0039): Argo Workflows runs dbt
+# (services/reconciliation/dbt, image facepal-reconciliation-dbt) against Trino at 05:30 bank
+# time, so the morning's figures are in the dashboard by 06:00. Two retries; 25 minutes at most.
+# A build that fails leaves the last good tables in place, and the alert below says so.
+# By hand: argo submit -n data --from cronwf/reports-build
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: reports-build
+  labels: { app.kubernetes.io/part-of: lakehouse }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: CronWorkflow
+metadata:
+  name: reports-build
+  labels: { app.kubernetes.io/part-of: lakehouse }
+spec:
+  schedules: ["30 5 * * *"]
+  timezone: Asia/Hebron
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 900
+  successfulJobsHistoryLimit: 7
+  failedJobsHistoryLimit: 7
+  workflowSpec:
+    entrypoint: build
+    serviceAccountName: reports-build
+    activeDeadlineSeconds: 1500
+    podMetadata:
+      labels: { app.kubernetes.io/name: reports-build }
+      annotations:
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/agent-pre-populate-only: "true"
+        vault.hashicorp.com/role: reports-build
+        vault.hashicorp.com/agent-inject-secret-trino: kv/data/facepal/lakehouse/dbt
+        vault.hashicorp.com/agent-inject-template-trino: '{{- with secret "kv/data/facepal/lakehouse/dbt" -}}{{ .Data.data.password }}{{- end }}'
+    # When the last build succeeded (epoch seconds); ReportsNotBuilt below watches it.
+    metrics:
+      prometheus:
+        - name: reports_build_last_success_seconds
+          help: "Start of the last successful reports build, in seconds since the epoch"
+          when: "{{status}} == Succeeded"
+          gauge:
+            realtime: false
+            value: "{{workflow.creationTimestamp.s}}"
+    templates:
+      - name: build
+        retryStrategy:
+          limit: "2"
+          retryPolicy: Always
+          backoff: { duration: 2m, factor: "2" }
+        container:
+          image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/reconciliation-dbt@sha256:0000000000000000000000000000000000000000000000000000000000000000  # set by the release pipeline
+          env:
+            - { name: TRINO_HOST, value: trino.data }
+            - { name: DBT_TRINO_PASSWORD_FILE, value: /vault/secrets/trino }
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { cpu: "1", memory: 1Gi }   # dbt only sends SQL; Trino does the work
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: target, mountPath: /dbt/target }
+            - { name: logs, mountPath: /dbt/logs }
+            - { name: tmp, mountPath: /tmp }
+    volumes:
+      - { name: target, emptyDir: {} }
+      - { name: logs, emptyDir: {} }
+      - { name: tmp, emptyDir: {} }
+---
+# The data namespace denies everything by default (platform/security/network). The build may
+# reach DNS, Vault, Trino and the Kubernetes API (Argo's wait container records the result; the
+# API's addresses are in the VPC's private range), and nothing else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: reports-build
+  labels: { app.kubernetes.io/part-of: lakehouse }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: reports-build } }
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: vault } }
+      ports:
+        - { port: 8200 }
+    - to:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: trino } }
+      ports:
+        - { port: 8443 }
+    - to:
+        - ipBlock: { cidr: 10.0.0.0/8 }
+      ports:
+        - { port: 443 }
+---
+# BR-12: the morning's reports must be built by 06:00. Fires when no build has succeeded for
+# 26 hours (a missed morning) or none ever has; the dashboard keeps serving the last build.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: reports-build
+  labels: { app.kubernetes.io/part-of: lakehouse, release: kube-prometheus-stack }
+spec:
+  groups:
+    - name: reports-build
+      rules:
+        - alert: ReportsNotBuilt
+          expr: |
+            (time() - max(last_over_time({__name__=~"(argo_workflows_)?reports_build_last_success_seconds"}[3d])) > 26 * 3600)
+            or absent_over_time({__name__=~"(argo_workflows_)?reports_build_last_success_seconds"}[3d])
+          for: 15m
+          labels: { severity: page, team: data }
+          annotations:
+            summary: The reports (RP-21 to RP-24) were not rebuilt this morning
+            description: >-
+              No successful run of CronWorkflow data/reports-build in 26 hours. The dashboard shows
+              the last build's time as generated_at. See the workflow's logs, then
+              argo submit -n data --from cronwf/reports-build.

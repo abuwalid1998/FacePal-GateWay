@@ -21,6 +21,17 @@ const run = {
   rows: [["2027-01-12", "account", "ILS", "1203", "1180", "20", "3", "0.9809", "74250.00"]],
 };
 
+const rp23 = {
+  ...run,
+  id: "rpr_fedcba9876543210fedcba98",
+  report_id: "RP-23",
+  from: "2026-11-01",
+  to: "2026-11-30",
+  generated_at: "2026-12-12T03:30:07Z",
+  columns: ["billing_month", "merchant_id", "currency", "payments", "payment_value", "fees", "fee_differences"],
+  rows: [["2026-11-01", "mer_001", "ILS", "2", "150.00", "1.35", "0"]],
+};
+
 let posts: { path: string; headers: Record<string, string>; body: unknown }[];
 let postAnswer: { status: number; body: unknown };
 
@@ -42,10 +53,12 @@ beforeEach(() => {
           { id: "RP-02", group: "payments", available: false, regulatory: false },
           { id: "RP-05", group: "payments", available: true, regulatory: false },
           { id: "RP-09", group: "face", available: false, regulatory: false },
+          { id: "RP-23", group: "money", available: true, regulatory: false },
         ],
       },
       "/api/reports/runs": { items: [run] },
       [`/api/reports/runs/${run.id}`]: run,
+      [`/api/reports/runs/${rp23.id}`]: rp23,
     };
     const body = routes[url.pathname];
     return new Response(JSON.stringify(body ?? { code: "NOT_FOUND" }), { status: body ? 200 : 404, headers: { "Content-Type": "application/json" } });
@@ -106,6 +119,32 @@ describe("reports", () => {
     expect(within(form).queryByLabelText("Merchant ID (optional)")).toBeNull();
     await user.click(within(form).getByRole("button", { name: "Run report" }));
     expect(await within(form).findByRole("alert")).toHaveTextContent("over 100,000 rows. Choose a shorter period.");
+  });
+
+  it("RP-23 a statement asks for months and a merchant, not a time zone, and shows when it was built (ADR-0039)", async () => {
+    postAnswer = { status: 503, body: { code: "REPORT_NOT_READY" } };
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/reports?report=RP-23");
+    const { unmount } = render(<App />);
+    const form = (await screen.findByRole("heading", { name: "RP-23 FacePal fee statement", level: 2 })).closest("form")!;
+    expect(form).toHaveTextContent("A statement by billing month");
+    expect(within(form).queryByLabelText("Days counted in")).toBeNull();
+    await user.type(within(form).getByLabelText("Merchant ID (optional)"), "mer_001");
+    await user.click(within(form).getByRole("button", { name: "Run report" }));
+    expect(await within(form).findByRole("alert")).toHaveTextContent("has not been built yet");
+    expect(posts[0]!.body).toMatchObject({ report_id: "RP-23", merchant_id: "mer_001" });
+    unmount();
+
+    window.history.replaceState(null, "", `/reports/runs/${rp23.id}`);
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "RP-23 FacePal fee statement", level: 1 })).toBeInTheDocument();
+    const main = screen.getByRole("main");
+    expect(main).toHaveTextContent("Figures as of");
+    expect(main).toHaveTextContent("12/12/2026");
+    const table = within(main).getByRole("table");
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toContain("FacePal fees");
+    expect(table).toHaveTextContent("2026-11");
+    expect(table).toHaveTextContent("1.35 ILS");
   });
 
   it("RP-F3 RP-F4 a run shows its watermark, its figures as percentages and amounts, and its file's hash", async () => {

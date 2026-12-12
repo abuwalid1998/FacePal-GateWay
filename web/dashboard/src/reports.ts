@@ -31,13 +31,21 @@ export interface RunSummary {
 export interface Run extends RunSummary {
   columns: string[];
   rows: (string | null)[][];
+  /** When the source worked out the figures; for the lakehouse reports, the morning's build. */
+  generated_at?: string | null;
 }
 
 /** The BRD's seven groups, in its order. */
 export const GROUPS = ["payments", "face", "fraud", "money", "regulatory", "platform", "access"] as const;
 
 /** Reports whose figures can be cut to one merchant (gateway-v1 `merchant_id`). */
-export const BY_MERCHANT = new Set(["RP-01", "RP-03", "RP-04"]);
+export const BY_MERCHANT = new Set(["RP-01", "RP-03", "RP-04", "RP-23"]);
+
+/** Built in the lakehouse each morning (ADR-0039): days are the business date, not a time zone. */
+export const LAKEHOUSE = new Set(["RP-21", "RP-22", "RP-23", "RP-24"]);
+
+/** Statements by billing month: the months from the month of `from` to that of `to`. */
+export const MONTHLY = new Set(["RP-23", "RP-24"]);
 
 /** Reports that are a snapshot now; the period does not change them. */
 export const SNAPSHOT = new Set(["RP-05"]);
@@ -45,7 +53,7 @@ export const SNAPSHOT = new Set(["RP-05"]);
 export const ZONES = ["Asia/Hebron", "UTC"] as const;
 
 const RATE = new Set(["success_rate", "share_of_all", "availability"]);
-const MONEY = new Set(["credited_value"]);
+const MONEY = new Set(["credited_value", "amount", "payment_value", "fees", "revenue_share", "facepal_net"]);
 const COUNT = new Set([
   "payments",
   "credited",
@@ -62,6 +70,17 @@ const COUNT = new Set([
   "incidents",
   "open_now",
   "minutes_affected",
+  "attempt",
+  "facepal_records",
+  "matched",
+  "breaks",
+  "carried",
+  "missing_in_iburaq",
+  "missing_in_facepal",
+  "missing_in_bank",
+  "amount_differs",
+  "fee_differences",
+  "age_days",
 ]);
 
 /** Right-aligned on screen: counts, rates and amounts. */
@@ -72,6 +91,7 @@ export function cellText(column: string, value: string | null, row: (string | nu
   if (value === null || value === "") return "–";
   if (RATE.has(column)) return percent(value) || value;
   if (MONEY.has(column)) return formatAmount(value, row[columns.indexOf("currency")] ?? "", locale);
+  if (column === "billing_month" && /^\d{4}-\d{2}-01$/.test(value)) return value.slice(0, 7);
   return value;
 }
 

@@ -81,10 +81,12 @@ class Reports(
             return existing.view(withData = true)
         }
         val now = clock.instant().truncatedTo(ChronoUnit.SECONDS)
-        val (columns, rows) =
+        // generated_at: when the source worked out the figures (for RP-21 to RP-24, the lakehouse
+        // build, ADR-0039), shown with the run so its age is visible.
+        val (columns, rows, generatedAt) =
             when (def.source) {
                 "gateway" -> fromGateway(def, params)
-                else -> fromBff(s, def, params, now)
+                else -> fromBff(s, def, params, now).let { Triple(it.first, it.second, null) }
             }
         if (rows.size > MAX_ROWS) {
             throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "TOO_MANY_ROWS", "over $MAX_ROWS rows; choose a shorter period")
@@ -111,7 +113,7 @@ class Reports(
             .param("roles", s.roles.joinToString(","))
             .param("now", Timestamp.from(now))
             .param("n", rows.size)
-            .param("data", mapper.writeValueAsString(mapOf("columns" to columns, "rows" to rows)))
+            .param("data", mapper.writeValueAsString(mapOf("columns" to columns, "rows" to rows, "generated_at" to generatedAt)))
             .param("csv", csv)
             .param("hash", hash)
             .param("reg", def.regulatory)
@@ -146,7 +148,7 @@ class Reports(
 
     // ---- sources --------------------------------------------------------------------------------
 
-    private fun fromGateway(def: ReportDef, params: Map<String, String>): Pair<List<String>, List<List<String?>>> {
+    private fun fromGateway(def: ReportDef, params: Map<String, String>): Triple<List<String>, List<List<String?>>, String?> {
         val r = gateway.read("/reports/${def.id}", params.entries.map { it.key to it.value })
         if (r.status == 400) throw ApiProblem(HttpStatus.BAD_REQUEST, r.code ?: "INVALID_REQUEST", "the gateway refused the parameters")
         // The lakehouse reports before their first build, or where none is served (ADR-0039).
@@ -167,7 +169,8 @@ class Reports(
                 }
                 cells.map { it as String? }
             }
-        return def.columns to rows
+        val generatedAt = (body["generated_at"] as? String)?.takeIf { runCatching { Instant.parse(it) }.isSuccess }
+        return Triple(def.columns, rows, generatedAt)
     }
 
     private fun fromBff(s: Session, def: ReportDef, params: Map<String, String>, now: Instant): Pair<List<String>, List<List<String?>>> {
