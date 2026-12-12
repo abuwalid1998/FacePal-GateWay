@@ -55,6 +55,20 @@ the owner to `upstreams.yaml`, the service to `allowEgressToServices` in
 `go test ./services/gateway-api -run TestOperationsAreCurrent -update`. Record the owner
 choice in an ADR. Test names start with the BRD requirement ID.
 
+## Stage V: what is not built yet
+
+Stage V is built (docs/stages/V.md); these were left out on purpose and are recorded there.
+
+1. **Card settlement.** Card payments never cross iBURAQ (ADR-0035), so nothing matches them
+   against the acquirer's settlement files. Start from the acquirer simulator in `sim/` (stage
+   T) for a file format, add it as a fourth source in `services/reconciliation` (`Parsers.kt`,
+   `Matcher.kt`, ADR-0034's rules table and a new ADR), and seed card breaks in
+   `MillionPaymentDayTest`.
+2. **Narrower lakehouse access** (ADR-0039): Trino row filters or a user per cell, and the
+   reports build's Kubernetes API egress narrowed to each cluster's API addresses.
+3. **Milestone 2**: a session with real devices, after the face models are chosen and the
+   sample app can select `NativeFaceReader` (docs/evidence/milestone-2.md).
+
 ## Housekeeping
 
 - An empty `/policy` directory was left on the build machine by a failed script during part

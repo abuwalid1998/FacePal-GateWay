@@ -205,7 +205,7 @@ flowchart LR
 | F | Security foundations | 🟢 | S | Risk engine and ML | 🟢 |
 | G | Edge and gateway | 🟢 | T | Card tokens | 🟢 |
 | H | Service template | 🟢 | U | Bank dashboard | 🟡 |
-| I | Simulators | 🟢 | V | Reconciliation | ⚪ |
+| I | Simulators | 🟢 | V | Reconciliation | 🟢 |
 | J | Trust engine | 🟢 | W | Hardening | ⚪ |
 | K | FPID vault | 🟢 | X | Approvals | ⚪ |
 | L | Transaction engine | 🟢 | Y | Production | ⚪ |

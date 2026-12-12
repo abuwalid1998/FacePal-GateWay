@@ -27,7 +27,7 @@ The full plan is in [docs/design/development-plan.md](../design/development-plan
 | [S](S.md) | Risk engine and ML | H, L | Built, awaiting review |
 | [T](T.md) | Card tokens | K, L | Built, awaiting review |
 | [U](U.md) | Bank dashboard | L, N, S | Parts 1 to 4 built; part 5 skipped ([skipped.md](skipped.md)) |
-| [V](V.md) | Reconciliation | I, L, U | In progress |
+| [V](V.md) | Reconciliation | I, L, U | Built, awaiting review; milestone 2 to run ([runbook](../evidence/milestone-2.md)) |
 | [W](W.md) | Hardening | V | Not started |
 | [X](X.md) | Approvals | R, W | Not started |
 | [Y](Y.md) | Production | E, F, W | Not started |
