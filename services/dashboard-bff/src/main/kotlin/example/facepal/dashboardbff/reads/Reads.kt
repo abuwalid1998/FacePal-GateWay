@@ -183,9 +183,9 @@ class Reads(
     // ---- helpers -------------------------------------------------------------------------------
 
     /** For what a page shows beside its main permission; an unanswered policy shows less. */
-    private fun may(s: Session, permission: String): Boolean = policy.view(customRoles.user(s), permission).allow
+    internal fun may(s: Session, permission: String): Boolean = policy.view(customRoles.user(s), permission).allow
 
-    private fun allowed(s: Session, permission: String): Decision {
+    internal fun allowed(s: Session, permission: String): Decision {
         val d = policy.view(customRoles.user(s), permission)
         if (!d.allow) {
             val status = if (d.reason == "POLICY_UNAVAILABLE") HttpStatus.SERVICE_UNAVAILABLE else HttpStatus.FORBIDDEN
@@ -194,7 +194,7 @@ class Reads(
         return d
     }
 
-    private fun ask(path: String, query: List<Pair<String, String>>): Map<String, Any?> {
+    internal fun ask(path: String, query: List<Pair<String, String>>): Map<String, Any?> {
         val r = gateway.read(path, query)
         return when {
             r.status != null && r.status in 200..299 -> r.body.orEmpty()

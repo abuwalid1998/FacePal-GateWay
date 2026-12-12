@@ -78,6 +78,13 @@ and a check says `allowed_actions` (`label_face_check` when the roles may label)
 device and step durations are rebuilt member by member, so nothing about a face can pass
 (FC-05). FC-06 is the action `label_face_check` (FRA, FRM, CMP,
 no checker; the reason is sent as the label's note).
+Fraud centre reads (`reads/FraudReads.kt`, ADR-0041): `GET /api/fraud/alerts` (FD-01, filters
+from an allow-list), `/api/payments/{id}/risk` (FD-02), `/api/fraud/holds` (FD-03),
+`/api/fraud/cases` and `/api/fraud/cases/{id}` (FD-04 to FD-06; an unmasked case is audited),
+`/api/fraud/watchlists` (FD-07), `/api/fraud/rules` (FD-08), `/api/fraud/stats` (FD-09). All need
+`fraud_scores.view`; FPIDs and device IDs are masked, and notes and timeline texts withheld,
+without `customer.unmasked` (masked users may not edit the watchlists either). Each answer
+carries `allowed_actions` from the policy; a case's depend on whether it is open or closed.
 Fraud centre actions (ADR-0041, ADR-0042): `update_fraud_alert`, `create_fraud_case` (the target
 is the first payment), `update_fraud_case` (INVESTIGATING or a note), `add_case_entry` (the
 reason is the note's or task's text; evidence is a reference and a SHA-256, never a file),
