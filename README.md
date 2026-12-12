@@ -7,7 +7,7 @@
 **Face-approved payments for Palestinian banks.**
 The bank keeps the money. FacePal proves who approved. Your face never leaves your phone.
 
-![Stages](https://img.shields.io/badge/stages-18%20of%2026%20built-2ea44f?style=for-the-badge)
+![Stages](https://img.shields.io/badge/stages-21%20of%2026%20built-2ea44f?style=for-the-badge)
 ![Milestone](https://img.shields.io/badge/milestone-M1%20sandbox%20payment-0969da?style=for-the-badge)
 ![Status](https://img.shields.io/badge/status-awaiting%20review-d29922?style=for-the-badge)
 
@@ -214,6 +214,7 @@ flowchart LR
 🟢 built, awaiting human review · 🟡 in progress · ⚪ not started.
 "Built" means the code and tests are in; each stage's sign-off belongs to the named human
 reviewers. The live tracker is [docs/stages/README.md](docs/stages/README.md).
+Development is paused: [STATUS.md](STATUS.md) says where it stopped and where to start again.
 
 ## 🧭 Ground rules
 
