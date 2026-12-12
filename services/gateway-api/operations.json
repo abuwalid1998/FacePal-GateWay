@@ -173,7 +173,12 @@
     "method": "POST",
     "path": "/face-checks/{id}/labels",
     "actor": true,
-    "checker": false
+    "checker": false,
+    "makers": [
+      "CMP",
+      "FRA",
+      "FRM"
+    ]
   },
   "listExceptions": {
     "method": "GET",

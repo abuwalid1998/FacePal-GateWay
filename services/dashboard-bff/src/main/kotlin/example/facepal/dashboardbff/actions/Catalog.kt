@@ -91,6 +91,16 @@ object Catalog {
                     required = setOf("decision"),
                     body = { _, p, _ -> withNote(p, "decision" to p["decision"]) },
                 ),
+            // FC-06 (ADR-0040): the reason is sent as the label's note.
+            "label_face_check" to
+                Spec(
+                    "labelFaceCheck",
+                    "POST",
+                    { t, _ -> "/face-checks/$t/labels" },
+                    params = mapOf("label" to oneOf("genuine", "confirmed_fraud")),
+                    required = setOf("label"),
+                    body = { _, p, reason -> mapOf("label" to p["label"], "note" to reason) },
+                ),
             "block_customer" to
                 Spec(
                     "blockCustomer",

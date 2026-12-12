@@ -40,6 +40,18 @@ class ReadsController(private val reads: Reads, private val events: Events) {
     fun reconciliationBreaks(request: HttpServletRequest): Map<String, Any?> =
         reads.reconciliationBreaks(SessionInterceptor.session(request), query(request))
 
+    /** FC-01 to FC-04 (ADR-0040): the bank's face checks, one check, and the counts. */
+    @GetMapping("/api/face-checks")
+    fun faceChecks(request: HttpServletRequest): Map<String, Any?> = reads.faceChecks(SessionInterceptor.session(request), query(request))
+
+    @GetMapping("/api/face-checks/stats")
+    fun faceCheckStats(request: HttpServletRequest): Map<String, Any?> =
+        reads.faceCheckStats(SessionInterceptor.session(request), query(request))
+
+    @GetMapping("/api/face-checks/{id}")
+    fun faceCheck(request: HttpServletRequest, @PathVariable id: String): Map<String, Any?> =
+        reads.faceCheck(SessionInterceptor.session(request), id)
+
     /** IN-01: the status page and every user's health strip (ADR-0029). */
     @GetMapping("/api/integrations/status")
     fun integrations(request: HttpServletRequest): Map<String, Any?> = reads.integrations(SessionInterceptor.session(request))

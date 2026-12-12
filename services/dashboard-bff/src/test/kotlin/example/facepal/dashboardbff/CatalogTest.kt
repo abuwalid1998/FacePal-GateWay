@@ -57,6 +57,7 @@ class CatalogTest {
                 "currency" to "SAR",
                 "decision" to "release",
                 "scope" to "customer",
+                "label" to "genuine",
                 "settings" to mapOf<String, Any>(),
             )
             val spec = Catalog.build(action, "id_1", Catalog.required(action).associateWith { samples.getValue(it) }, "r")

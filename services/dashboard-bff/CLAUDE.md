@@ -69,6 +69,13 @@ runs), `GET /api/reports/runs/{id}` and `/file` (the stored CSV, `X-Content-SHA2
 report's columns are allow-listed; the CSV carries the watermark first and last, and is kept
 in `report_runs` with its SHA-256 for 13 months (regulatory 10 years). Runs and downloads are
 audited.
+Face checks (ADR-0040): `GET /api/face-checks` (FC-01; filters passed on from an allow-list),
+`GET /api/face-checks/{id}` (FC-02) and `GET /api/face-checks/stats` (FC-04), from the risk
+engine through gateway-v1. They need `face_checks.view`; the FF code, the fraud queue
+(`fraud_only`, `fraud_type`) and the FF counts need `face_fraud_queue.view`; device IDs are masked
+without `customer.unmasked`. Scores, device and step durations are rebuilt member by member, so
+nothing about a face can pass (FC-05). FC-06 is the action `label_face_check` (FRA, FRM, CMP,
+no checker; the reason is sent as the label's note).
 `GET /api/events` (LM-01) relays gateway-v1 `streamEvents` as unnamed SSE frames rebuilt from
 an allow-list (`reads/Events.kt`); it needs `journey.view`, and the browser reconnects with
 `Last-Event-ID` when the gateway ends a stream.

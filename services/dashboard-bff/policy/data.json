@@ -29,7 +29,7 @@
         "admin.users_roles":        {"ADM": "A", "AUD": "V"},
         "admin.audit_log":          {"ADM": "V", "CMP": "V", "AUD": "V"}
       },
-      "actions_source": "docs/design/dashboard-brd.md, 'Approval (maker-checker) rules', plus the matrix's A/P pairs; update_exception and applyExceptionFix per ADR-0028. expires_minutes 0 means no checker. operation: the gateway-v1 operation the action runs (null: run by the dashboard itself); services/gateway-api generates its role table from these.",
+      "actions_source": "docs/design/dashboard-brd.md, 'Approval (maker-checker) rules', plus the matrix's A/P pairs; update_exception and applyExceptionFix per ADR-0028; label_face_check (FC-06) per ADR-0040. expires_minutes 0 means no checker. operation: the gateway-v1 operation the action runs (null: run by the dashboard itself); services/gateway-api generates its role table from these.",
       "actions": {
         "send_inquiry":            {"operation": "sendStatusInquiry", "permission": "payment.inquiry",       "makers": ["OPS", "SUP", "FRA", "FRM"], "checkers": [],             "expires_minutes": 0,    "moves_money": false},
         "resend_merchant_webhook": {"operation": "resendMerchantWebhook", "permission": "payment.inquiry",       "makers": ["OPS", "SUP"],               "checkers": [],             "expires_minutes": 0,    "moves_money": false},
@@ -40,6 +40,7 @@
         "match_reconciliation":    {"operation": "applyExceptionFix", "permission": "payment.repair",        "makers": ["OPS"],                      "checkers": ["SUP"],        "expires_minutes": 1440, "moves_money": true},
         "adjust_fee":              {"operation": "applyExceptionFix", "permission": "payment.repair",        "makers": ["OPS"],                      "checkers": ["SUP"],        "expires_minutes": 1440, "moves_money": true},
         "write_off_exception":     {"operation": "applyExceptionFix", "permission": "payment.repair",        "makers": ["SUP"],                      "checkers": ["SUP"],        "expires_minutes": 1440, "moves_money": true, "checker_elevated": true},
+        "label_face_check":        {"operation": "labelFaceCheck", "permission": "fraud_alerts.work",     "makers": ["FRA", "FRM", "CMP"],        "checkers": [],             "expires_minutes": 0,    "moves_money": false},
         "decide_hold":             {"operation": "decideHold", "permission": "fraud_alerts.work",     "makers": ["FRA", "FRM", "CMP"],        "checkers": [],             "expires_minutes": 0,    "moves_money": false},
         "block_customer":          {"operation": "blockCustomer", "permission": "customer.block",        "makers": ["FRA", "FRM", "CMP", "CSA"], "checkers": [],             "expires_minutes": 0,    "moves_money": false},
         "unblock_customer":        {"operation": "unblockCustomer", "permission": "customer.unblock",      "makers": ["FRA"],                      "checkers": ["FRM"],        "expires_minutes": 1440, "moves_money": false},

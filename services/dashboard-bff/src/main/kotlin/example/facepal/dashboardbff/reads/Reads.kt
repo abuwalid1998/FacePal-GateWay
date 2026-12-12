@@ -113,7 +113,70 @@ class Reads(
         return mapOf("items" to items(body).map { keep(it, BREAK) }, "next_cursor" to body["next_cursor"])
     }
 
+    /**
+     * FC-01 to FC-03 (ADR-0040): the bank's face checks, scores and context only. The FF
+     * classification and the face fraud queue need `face_fraud_queue.view`; device IDs are masked
+     * without `customer.unmasked`. A field the gateway adds (an image, say) never passes (FC-05).
+     */
+    fun faceChecks(s: Session, query: Map<String, String?>): Map<String, Any?> {
+        allowed(s, "face_checks.view")
+        val fraud = may(s, "face_fraud_queue.view")
+        if (!fraud && (query["fraud_only"] == "true" || !query["fraud_type"].isNullOrBlank())) {
+            throw ApiProblem(HttpStatus.FORBIDDEN, "NOT_PERMITTED", "Not permitted")
+        }
+        val unmasked = may(s, "customer.unmasked")
+        val body = ask("/face-checks", pick(query, FACE_CHECK_QUERY))
+        return mapOf("items" to items(body).map { faceCheck(it, fraud, unmasked) }, "next_cursor" to body["next_cursor"])
+    }
+
+    fun faceCheck(s: Session, id: String): Map<String, Any?> {
+        checkId(id)
+        allowed(s, "face_checks.view")
+        return faceCheck(ask("/face-checks/$id", emptyList()), may(s, "face_fraud_queue.view"), may(s, "customer.unmasked"))
+    }
+
+    /** FC-04: counts for a period; the FF counts only with `face_fraud_queue.view`. */
+    fun faceCheckStats(s: Session, query: Map<String, String?>): Map<String, Any?> {
+        allowed(s, "face_checks.view")
+        val fraud = may(s, "face_fraud_queue.view")
+        val body = ask("/face-check-stats", pick(query, listOf("from", "to")))
+
+        fun counts(v: Any?): Map<String, Any?> = (v as? Map<*, *>).orEmpty().entries
+            .filter { (k, n) -> k is String && k.length <= 64 && n is Number }.associate { (k, n) -> k as String to n }
+
+        fun groups(v: Any?): List<Map<String, Any?>> = (v as? List<*>).orEmpty().filterIsInstance<Map<String, Any?>>()
+            .map { keep(it, if (fraud) GROUP else GROUP - "fraud") }
+        return keep(body, setOf("from", "to", "total")) + mapOf(
+            "by_result" to counts(body["by_result"]),
+            "by_failed_step" to counts(body["by_failed_step"]),
+            "by_fraud_type" to if (fraud) counts(body["by_fraud_type"]) else null,
+            "by_device_model" to groups(body["by_device_model"]),
+            "by_sdk_version" to groups(body["by_sdk_version"]),
+        ).filterValues { it != null }
+    }
+
+    private fun faceCheck(row: Map<String, Any?>, fraud: Boolean, unmasked: Boolean): Map<String, Any?> {
+        fun numbers(v: Any?, names: Set<String>): Map<String, Any?>? =
+            (v as? Map<*, *>)?.entries?.filter { (k, n) -> k in names && n is Number }?.associate { (k, n) -> k as String to n }
+        val kept = keep(row, if (fraud) FACE_CHECK else FACE_CHECK - "fraud_type")
+        val device = (row["device"] as? Map<*, *>)?.let { d ->
+            mapOf("model" to d["model"] as? String, "os_version" to d["os_version"] as? String, "rooted" to d["rooted"] as? Boolean)
+                .filterValues { it != null }
+        }
+        return (
+            kept + mapOf(
+                "scores" to numbers(row["scores"], SCORES),
+                "durations_ms" to numbers(row["durations_ms"], STEPS),
+                "device" to device,
+                "device_id" to (row["device_id"] as? String)?.let { if (unmasked) it else mask(it) },
+            )
+            ).filterValues { it != null }
+    }
+
     // ---- helpers -------------------------------------------------------------------------------
+
+    /** For what a page shows beside its main permission; an unanswered policy shows less. */
+    private fun may(s: Session, permission: String): Boolean = policy.view(customRoles.user(s), permission).allow
 
     private fun allowed(s: Session, permission: String): Decision {
         val d = policy.view(customRoles.user(s), permission)
@@ -179,6 +242,21 @@ class Reads(
         private val RUN = setOf("id", "business_date", "status", "matched", "breaks")
         private val BREAK_QUERY = listOf("run_id") + PAGE_QUERY
         private val BREAK = setOf("id", "run_id", "payment_id", "end_to_end_id", "kind", "exception_id")
+        private val FACE_CHECK_QUERY =
+            listOf(
+                "result", "fraud_type", "fraud_only", "device_model", "sdk_version", "from", "to", "match_min", "match_max",
+                "liveness_min", "liveness_max", "deepfake_min", "deepfake_max",
+            ) + PAGE_QUERY
+
+        /** gateway-v1 FaceCheck: scores and context; there is no field for a face (FC-05). */
+        private val FACE_CHECK =
+            setOf(
+                "id", "created_at", "payment_id", "result", "reason_code", "failed_step", "fraud_type", "rppg_pulse", "camera_integrity",
+                "attestation", "model_version", "sdk_version", "label", "labelled_at",
+            )
+        private val SCORES = setOf("match", "liveness", "rppg", "deepfake")
+        private val STEPS = setOf("capture", "geometry", "rppg", "deepfake", "match", "signing")
+        private val GROUP = setOf("key", "total", "failed", "fraud")
 
         /** BRD "Exception types and allowed fixes" as dashboard actions (ADR-0028). */
         val FIXES: Map<String, List<String>> =

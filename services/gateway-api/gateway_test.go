@@ -285,8 +285,8 @@ func TestRefusals(t *testing.T) {
 				actor: r.sign(actor.ActorType, "u_ops", "OPS", "sendStatusInquiry", nil)}
 		}, 403, "ACTOR_WRONG_OPERATION"},
 		"an action no role may do yet": {func(r *rig) call {
-			return call{method: "POST", path: "/v1/face-checks/fc_1/labels", op: "labelFaceCheck", body: `{}`,
-				actor: r.sign(actor.ActorType, "u_fra", "FRA", "labelFaceCheck", nil)}
+			return call{method: "PATCH", path: "/v1/fraud/alerts/fa_1", op: "updateFraudAlert", body: `{}`,
+				actor: r.sign(actor.ActorType, "u_fra", "FRA", "updateFraudAlert", nil)}
 		}, 403, "OPERATION_NOT_PERMITTED"},
 		"a verified action with no owner yet": {func(r *rig) call {
 			return call{method: "POST", path: "/v1/payments/pay_1/inquiries", op: "sendStatusInquiry",

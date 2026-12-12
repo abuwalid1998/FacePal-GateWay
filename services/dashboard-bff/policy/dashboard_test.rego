@@ -153,6 +153,15 @@ test_write_off_needs_an_elevated_checker if {
 	}
 }
 
+# FC-06 (ADR-0040): the fraud roles label a face check themselves; nobody else may.
+test_fc_06_fraud_roles_label_face_checks_without_a_checker if {
+	act("a", ["FRA"], "label_face_check").allow
+	not act("a", ["FRA"], "label_face_check").needs_checker
+	act("b", ["CMP"], "label_face_check").allow
+	not act("c", ["OPS"], "label_face_check").allow
+	not act("d", ["AUD"], "label_face_check").allow
+}
+
 # FD-06: closing a case as fraud needs FRM or CMP approval.
 test_fd_06_closing_as_fraud_needs_frm_or_cmp if {
 	act("a", ["FRA"], "close_case_as_fraud").needs_checker
