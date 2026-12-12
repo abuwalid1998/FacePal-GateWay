@@ -105,6 +105,22 @@ class FaceChecksTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClien
     }
 
     @Test
+    fun `CU-02 CU-05 a customer's devices filter the checks, one or several`() {
+        val phone = device()
+        val tablet = device()
+        assess(0.05, device = phone)
+        fail("EVIDENCE_MATCH_LOW", context(match = 0.41), device = phone)
+        assess(0.05, device = tablet)
+        assertEquals(2, items("?device_id=$phone").size)
+        assertEquals(3, items("?device_id=$phone&device_id=$tablet").size)
+        assertEquals(3, items("?device_id=$phone,$tablet").size)
+        assertEquals(1, items("?device_id=$phone&result=failed").size)
+        assertEquals(0, items("?device_id=dev_nobody").size)
+        val many = (1..21).joinToString("&") { "device_id=dev_$it" }
+        read("$GW/face-checks?$many", status = 400)
+    }
+
+    @Test
     fun `FC-01 every check is listed newest first with its scores and context, and the filters combine`() {
         day()
         val all = items()

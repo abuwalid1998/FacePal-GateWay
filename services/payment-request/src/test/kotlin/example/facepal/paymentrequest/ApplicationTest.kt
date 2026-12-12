@@ -13,6 +13,7 @@ import example.facepal.paymentrequest.risk.FaceCheckFailure
 import example.facepal.paymentrequest.risk.RiskAssessment
 import example.facepal.paymentrequest.risk.RiskEngine
 import example.facepal.paymentrequest.risk.RiskRequest
+import example.facepal.paymentrequest.trust.CustomerLimits
 import example.facepal.paymentrequest.trust.FaceCheckSummary
 import example.facepal.paymentrequest.trust.TrustEngine
 import example.facepal.paymentrequest.trust.VerificationRequest
@@ -416,6 +417,8 @@ class ApplicationTest(
             "APPROVAL_MALFORMED" to 400,
             "SIGNATURE_INVALID" to 403,
             "DEVICE_REVOKED" to 403,
+            "FACEPAL_BLOCKED" to 403,
+            "REENROLMENT_REQUIRED" to 403,
             "EVIDENCE_LIVENESS_LOW" to 403,
             "REPLAY" to 409,
         )
@@ -495,6 +498,14 @@ class ApplicationTest(
     // ---- Stage S: the risk engine decides after the trust engine (ADR-0024) -----------------
 
     private fun payerView(id: String): JsonNode = json(mvc.get("/v1/payment-requests/$id").andExpect { status { isOk() } })
+
+    @Test
+    fun `CU-04 the customer's own limits from the trust engine reach the risk engine as they are`() {
+        val limits = CustomerLimits("300.00", "900.00", "ILS")
+        trust.answer = { ScriptedTrustEngine.accept(it).copy(customerLimits = limits) }
+        approve(newRequest()["id"].asText()).andExpect { status { isAccepted() } }
+        assertEquals(limits, risk.calls.single().customerLimits)
+    }
 
     @Test
     fun `a low score approves, the risk engine sees scores and never faces, and the engine gets the verdict`() {

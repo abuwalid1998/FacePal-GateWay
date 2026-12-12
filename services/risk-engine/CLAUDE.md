@@ -53,6 +53,11 @@ and the Fraud centre (ADR-0041): `getPaymentRisk`, `listFraudAlerts`, `updateFra
   changes with every override. Amounts stay decimal strings; `proposed_threshold` is in minor units.
 - Statistics (FD-09): true positives are CLOSED_FRAUD; value saved sums their amounts where the
   action was DECLINE or HOLD, per currency, as decimal strings.
+- Customer limits (CU-04, ADR-0043): an assessment may carry `customer_limits` (from the FPID
+  vault through the trust engine and payment request service); in the payment's currency the
+  lower of the customer's and the bank's limits applies, LIMIT_EXCEEDED with reason
+  LIMIT_CUSTOMER_PER_PAYMENT or LIMIT_CUSTOMER_DAILY. `listFaceChecks` takes `device_id` (up to
+  20) so a customer's checks are their devices' (CU-02, CU-05).
 - Never log the FPID, the device, the amount or the features.
 
 Commands: `./gradlew :services:risk-engine:test` (PostgreSQL and redis-server; set

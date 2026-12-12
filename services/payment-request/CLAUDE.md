@@ -14,6 +14,8 @@ Payment requests (design 4.8, ADR-0014): `createPaymentRequest`, `getPaymentRequ
   and `step_up_required`; High hands over to be held; Critical, a limit or a blocked device is
   handed over as DECLINED. No risk answer is 503 `RISK_UNAVAILABLE`: never pay unscored.
   Failed face checks on a proven device are reported to the risk engine (FF-08).
+  The trust engine's `customer_limits` go to the risk engine as they are (ADR-0043);
+  FACEPAL_BLOCKED and REENROLMENT_REQUIRED are refusals with their own words for the payer.
 - Every write goes through `IdempotentResponses`: state change, outbox events and the answer
   commit together, and a repeat gets the first answer, refusals included.
 - `getSdkSettings` serves each bank's `sdk`/`face_check` tenant blocks as a JWS signed with the

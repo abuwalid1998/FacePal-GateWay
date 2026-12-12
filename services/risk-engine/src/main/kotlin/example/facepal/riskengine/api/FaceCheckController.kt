@@ -38,6 +38,7 @@ class FaceCheckController(private val checks: FaceChecks, mapper: ObjectMapper) 
         @RequestParam(name = "fraud_only", required = false, defaultValue = "false") fraudOnly: Boolean,
         @RequestParam(name = "device_model", required = false) deviceModel: String?,
         @RequestParam(name = "sdk_version", required = false) sdkVersion: String?,
+        @RequestParam(name = "device_id", required = false) deviceIds: List<String>?,
         @RequestParam(required = false) from: String?,
         @RequestParam(required = false) to: String?,
         @RequestParam allParams: Map<String, String>,
@@ -48,6 +49,8 @@ class FaceCheckController(private val checks: FaceChecks, mapper: ObjectMapper) 
         val types = csv(fraudType).onEach { check(it in FaceChecks.FRAUD_TYPES, "fraud_type") }
         check((deviceModel?.length ?: 1) in 1..64, "device_model")
         check((sdkVersion?.length ?: 1) in 1..20, "sdk_version")
+        val devices = deviceIds.orEmpty().flatMap { it.split(",") }.map { it.trim() }.filter { it.isNotEmpty() }
+        check(devices.size <= 20 && devices.all { it.length <= 80 }, "device_id")
         val scores = FaceChecks.SCORE_COLUMNS.keys.mapNotNull { s ->
             val min = allParams["${s}_min"]?.let { score(it, "${s}_min") }
             val max = allParams["${s}_max"]?.let { score(it, "${s}_max") }
@@ -56,7 +59,8 @@ class FaceCheckController(private val checks: FaceChecks, mapper: ObjectMapper) 
             check(range.start <= range.endInclusive, "${s}_min")
             s to range
         }.toMap()
-        val filter = FaceCheckFilter(results, types, fraudOnly, deviceModel, sdkVersion, instant(from, "from"), instant(to, "to"), scores)
+        val filter =
+            FaceCheckFilter(results, types, fraudOnly, deviceModel, sdkVersion, instant(from, "from"), instant(to, "to"), scores, devices)
         return checks.list(tenant, filter, limit, cursor)
     }
 

@@ -225,6 +225,7 @@ class PaymentRequests(
             // What the phone signed and the trust engine checked, not what this row asked for.
             stepUp = v.stepUp ?: false,
             faceCheck = FaceCheckContext.of(fc),
+            customerLimits = v.customerLimits,
         )
     }
 

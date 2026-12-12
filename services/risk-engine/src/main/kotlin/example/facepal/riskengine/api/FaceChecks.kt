@@ -29,6 +29,8 @@ data class FaceCheckFilter(
     val from: Instant? = null,
     val to: Instant? = null,
     val scores: Map<String, ClosedFloatingPointRange<Double>> = emptyMap(),
+    /** CU-02, CU-05 (ADR-0043): only these devices, the customer's as the FPID vault lists them. */
+    val deviceIds: List<String> = emptyList(),
 )
 
 /**
@@ -74,6 +76,10 @@ class FaceChecks(
             params["types"] = f.fraudTypes
         }
         if (f.fraudOnly) sql += " AND fraud_type IS NOT NULL"
+        if (f.deviceIds.isNotEmpty()) {
+            sql += " AND device_id IN (:devices)"
+            params["devices"] = f.deviceIds
+        }
         f.deviceModel?.let {
             sql += " AND device_model = :model"
             params["model"] = it

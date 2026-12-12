@@ -1,6 +1,7 @@
 package example.facepal.paymentrequest.risk
 
 import example.facepal.kit.ApiProblem
+import example.facepal.paymentrequest.trust.CustomerLimits
 import example.facepal.paymentrequest.trust.FaceCheckSummary
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
@@ -21,6 +22,8 @@ data class RiskRequest(
     val deviceId: String,
     val stepUp: Boolean,
     val faceCheck: FaceCheckContext,
+    /** The customer's own limits (CU-04, ADR-0043); absent, the bank's limits alone apply. */
+    val customerLimits: CustomerLimits? = null,
 )
 
 /**

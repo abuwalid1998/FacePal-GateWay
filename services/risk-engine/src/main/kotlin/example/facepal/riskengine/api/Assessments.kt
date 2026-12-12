@@ -17,6 +17,7 @@ import example.facepal.riskengine.model.ModelOutcome
 import example.facepal.riskengine.model.RiskModel
 import example.facepal.riskengine.policy.RiskPolicy
 import example.facepal.riskengine.policy.RulePolicies
+import example.facepal.riskengine.scoring.CustomerLimit
 import example.facepal.riskengine.scoring.Decision
 import example.facepal.riskengine.scoring.FaceFraud
 import example.facepal.riskengine.scoring.RuleInputs
@@ -79,7 +80,11 @@ data class AssessmentRequest(
     val deviceId: String,
     val stepUp: Boolean,
     val faceCheck: FaceCheckScores,
+    val customerLimits: CustomerLimitsIn? = null,
 )
+
+/** risk-v1 `CustomerLimits` (CU-04, ADR-0043): the customer's own limits, decimal strings. */
+data class CustomerLimitsIn(val perPayment: String, val perDay: String, val currency: String)
 
 data class FaceCheckFailure(
     val tenantId: String,
@@ -147,7 +152,18 @@ class Assessments(
             val modelAnswer = (outcome as? ModelOutcome.Scored)?.answer
             if (outcome is ModelOutcome.Unavailable) log.warn("risk model unavailable reason={}", outcome.reason)
             val inputs =
-                RuleInputs(amount, body.currency, priorDaily(snap.history.payments, now), body.stepUp, snap.deviceBlockedUntil, now)
+                RuleInputs(
+                    amount,
+                    body.currency,
+                    priorDaily(snap.history.payments, now),
+                    body.stepUp,
+                    snap.deviceBlockedUntil,
+                    now,
+                    // Only limits in the payment's currency bind it.
+                    body.customerLimits?.takeIf {
+                        it.currency == body.currency
+                    }?.let { CustomerLimit(BigDecimal(it.perPayment), BigDecimal(it.perDay)) },
+                )
             val d = scorer.decide(policy, features, inputs, modelAnswer)
 
             // A step-up is not a payment yet: the next approval of the same payment is scored afresh.

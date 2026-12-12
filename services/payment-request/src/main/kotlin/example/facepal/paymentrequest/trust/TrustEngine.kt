@@ -43,6 +43,9 @@ data class FaceCheckSummary(
     val durationsMs: Map<String, Long>? = null,
 )
 
+/** risk-v1 `CustomerLimits`: decimal strings, never floats. */
+data class CustomerLimits(val perPayment: String, val perDay: String, val currency: String)
+
 data class VerificationResult(
     val result: String,
     val code: String? = null,
@@ -52,6 +55,8 @@ data class VerificationResult(
     val sourceAccountRef: String? = null,
     val stepUp: Boolean? = null,
     val faceCheck: FaceCheckSummary? = null,
+    /** The customer's own limits from the FPID vault (ADR-0043), passed to the risk engine as they are. */
+    val customerLimits: CustomerLimits? = null,
 ) {
     val accepted: Boolean get() = result == "ACCEPTED"
 }

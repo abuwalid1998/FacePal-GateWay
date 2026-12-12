@@ -38,6 +38,12 @@ class RiskController(private val assessments: Assessments, mapper: ObjectMapper)
         check(FPID.matches(b.fpid), "fpid")
         check(DEVICE.matches(b.deviceId), "device_id")
         check(b.faceCheck.valid(), "face_check")
+        check(
+            b.customerLimits?.let {
+                AMOUNT.matches(it.perPayment) && AMOUNT.matches(it.perDay) && CURRENCY.matches(it.currency)
+            } ?: true,
+            "customer_limits",
+        )
         return render(assessments.assess(key, b, IdempotentResponses.fingerprint("assessment", raw)))
     }
 

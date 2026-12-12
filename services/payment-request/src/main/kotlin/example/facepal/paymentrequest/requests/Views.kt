@@ -89,6 +89,9 @@ object Views {
         code == "REPLAY" || code == "REQUEST_NOT_PENDING" -> "This payment has already been answered."
         code.startsWith("EVIDENCE_") -> "The face check did not pass. Please look at the camera again."
         code == "DEVICE_REVOKED" -> "FacePal is switched off on this phone. Contact your bank."
+        // ADR-0043: the bank blocked FacePal, or asked the customer to enrol their face again.
+        code == "FACEPAL_BLOCKED" -> "Your bank has paused FacePal for you. Please contact your bank."
+        code == "REENROLMENT_REQUIRED" -> "Your bank asks you to set up FacePal again. Open your bank's app to do it."
         // Risk decisions (ADR-0024): plain words, never a score or a rule.
         code == "STEP_UP_REQUIRED" -> "Please look at the camera once more to confirm this payment."
         code == "RISK_CRITICAL" -> "Your bank stopped this payment to protect you. Please contact your bank."

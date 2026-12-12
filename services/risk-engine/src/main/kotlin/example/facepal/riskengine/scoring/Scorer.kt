@@ -32,7 +32,11 @@ data class RuleInputs(
     val stepUp: Boolean,
     val deviceBlockedUntil: Instant?,
     val now: Instant,
+    /** The customer's own limits in this currency (CU-04, ADR-0043); the lower of theirs and the bank's applies. */
+    val customer: CustomerLimit? = null,
 )
+
+data class CustomerLimit(val maxPayment: BigDecimal, val maxDaily: BigDecimal)
 
 /**
  * Rules first, then the model (ADR-0023). Score = round(100 × probability) + the rules' points,
@@ -63,6 +67,16 @@ class Scorer(private val spec: FeatureSpec) {
         if (r.priorDaily + r.amount > limits.maxDaily) {
             declineCode = declineCode ?: "LIMIT_EXCEEDED"
             pinned += Reason("LIMIT_DAILY", "Above the bank's daily limit", 0)
+        }
+        r.customer?.let { c ->
+            if (r.amount > c.maxPayment && r.amount <= limits.maxPayment) {
+                declineCode = declineCode ?: "LIMIT_EXCEEDED"
+                pinned += Reason("LIMIT_CUSTOMER_PER_PAYMENT", "Above the customer's limit per payment", 0)
+            }
+            if (r.priorDaily + r.amount > c.maxDaily && r.priorDaily + r.amount <= limits.maxDaily) {
+                declineCode = declineCode ?: "LIMIT_EXCEEDED"
+                pinned += Reason("LIMIT_CUSTOMER_DAILY", "Above the customer's daily limit", 0)
+            }
         }
         if (feature("fpid_payments_10m") >= policy.velocityMax10m) {
             added += Reason("VELOCITY_10M", "Several payments in 10 minutes", policy.velocityPoints)

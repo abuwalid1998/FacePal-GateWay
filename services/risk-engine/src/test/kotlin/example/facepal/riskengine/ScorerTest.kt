@@ -2,10 +2,12 @@ package example.facepal.riskengine
 
 import example.facepal.riskengine.policy.RiskPolicy
 import example.facepal.riskengine.policy.TenantPolicies
+import example.facepal.riskengine.scoring.CustomerLimit
 import example.facepal.riskengine.scoring.FaceFraud
 import example.facepal.riskengine.scoring.RuleInputs
 import example.facepal.riskengine.scoring.Scorer
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -31,8 +33,13 @@ class ScorerTest {
         return DoubleArray(spec.names.size) { f.getValue(spec.names[it]) }
     }
 
-    private fun inputs(amount: String = "40.00", prior: String = "0.00", stepUp: Boolean = false, blocked: Instant? = null) =
-        RuleInputs(BigDecimal(amount), "ILS", BigDecimal(prior), stepUp, blocked, now)
+    private fun inputs(
+        amount: String = "40.00",
+        prior: String = "0.00",
+        stepUp: Boolean = false,
+        blocked: Instant? = null,
+        customer: CustomerLimit? = null,
+    ) = RuleInputs(BigDecimal(amount), "ILS", BigDecimal(prior), stepUp, blocked, now, customer)
 
     @Test
     fun `each band triggers its action`() {
@@ -78,6 +85,21 @@ class ScorerTest {
         )
         assertEquals(listOf("device_age_hours" to 38, "payee_new" to 19), d.reasons.map { it.code to it.points })
         assertEquals("New device", d.reasons[0].text)
+    }
+
+    @Test
+    fun `CU-04 the customer's own limits decline below the bank's, named as the customer's`() {
+        val own = CustomerLimit(BigDecimal("500.00"), BigDecimal("2000.00"))
+        val each = scorer.decide(policy, features(), inputs(amount = "500.01", customer = own), Fixtures.answer(0.01))
+        assertEquals("DECLINE" to "LIMIT_EXCEEDED", each.action to each.declineCode)
+        assertEquals("LIMIT_CUSTOMER_PER_PAYMENT", each.reasons.first().code)
+        val day = scorer.decide(policy, features(), inputs(amount = "100.00", prior = "1900.01", customer = own), Fixtures.answer(0.01))
+        assertEquals("LIMIT_CUSTOMER_DAILY", day.reasons.first().code)
+        assertEquals("APPROVE", scorer.decide(policy, features(), inputs(amount = "500.00", customer = own), Fixtures.answer(0.01)).action)
+        // Above the bank's limit per payment too: the bank's reason comes first, the customer's is not repeated.
+        val both = scorer.decide(policy, features(), inputs(amount = "5000.01", customer = own), Fixtures.answer(0.01))
+        assertEquals("LIMIT_PER_PAYMENT", both.reasons.first().code)
+        assertFalse(both.reasons.any { it.code == "LIMIT_CUSTOMER_PER_PAYMENT" })
     }
 
     @Test
