@@ -14,6 +14,9 @@ every gateway-v1 operation here except `streamEvents` (notifications). For each 
    `X-FacePal-Actor-Sub|Role|Base` and `X-FacePal-Checker-Sub|Role|Base`. Signed headers and
    `Authorization` never travel further; identity headers that arrive are deleted first.
    An operation with no owner yet answers 501 OPERATION_NOT_AVAILABLE after verification.
+   An operation whose contract header is `CheckerOptional` and that has actions with and without
+   a checker (`updateFraudCase`) is `checker_optional`: a checker that is sent is checked, none
+   is forwarded as none, and the owner must refuse what needs one (ADR-0042).
 
 Files: `operations.go` (builds and loads `operations.json`), `gateway.go` (the checks and the
 proxy), `upstreams.yaml`, `main.go` (environment, replay store, health).

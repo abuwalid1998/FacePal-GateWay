@@ -5,6 +5,7 @@ import example.facepal.dashboardbff.actions.Catalog
 import example.facepal.dashboardbff.policy.Decision
 import example.facepal.dashboardbff.policy.OpaPolicy
 import example.facepal.dashboardbff.policy.PolicyUser
+import example.facepal.kit.ApiProblem
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -24,16 +25,21 @@ class CatalogTest {
         (JSONObjectUtils.parse(File(policyDir, "data.json").readText())["facepal"] as Map<String, Any?>)
             .let { it["dashboard_tables"] as Map<String, Any?> }["actions"] as Map<String, Map<String, Any?>>
 
-    /** operationId -> (method, path, has Checker header) from the contract. */
+    /** operationId -> (method, path, checker header: "required", "optional" or "none") from the contract. */
     @Suppress("UNCHECKED_CAST")
-    private val operations: Map<String, Triple<String, String, Boolean>> =
+    private val operations: Map<String, Triple<String, String, String>> =
         File(contracts, "openapi/gateway-v1.yaml").reader().use { Yaml().load<Map<String, Any?>>(it) }
             .let { it["paths"] as Map<String, Map<String, Any?>> }
             .flatMap { (path, ops) ->
                 ops.filterKeys { it in setOf("get", "post", "put", "patch", "delete") }.map { (method, op) ->
                     op as Map<String, Any?>
                     val params = (op["parameters"] as? List<Map<String, Any?>>).orEmpty().mapNotNull { it["\$ref"] as? String }
-                    op["operationId"] as String to Triple(method.uppercase(), path, params.any { it.endsWith("/Checker") })
+                    val checker = when {
+                        params.any { it.endsWith("/Checker") } -> "required"
+                        params.any { it.endsWith("/CheckerOptional") } -> "optional"
+                        else -> "none"
+                    }
+                    op["operationId"] as String to Triple(method.uppercase(), path, checker)
                 }
             }.toMap()
 
@@ -59,6 +65,10 @@ class CatalogTest {
                 "scope" to "customer",
                 "label" to "genuine",
                 "settings" to mapOf<String, Any>(),
+                "closure_reason" to "FF-09",
+                "kind" to "note",
+                "entries" to listOf<Any>(),
+                "proposed_value" to "35",
             )
             val spec = Catalog.build(action, "id_1", Catalog.required(action).associateWith { samples.getValue(it) }, "r")
             val (method, path, _) = operations[spec.operationId] ?: error("${spec.operationId} is not in gateway-v1")
@@ -74,8 +84,71 @@ class CatalogTest {
             val op = Catalog.operationId(action)!!
             val contractChecker = operations.getValue(op).third
             val policyCheckers = (policyActions.getValue(action)["checkers"] as List<*>).isNotEmpty()
-            assertEquals(contractChecker, policyCheckers, "$action ($op): contract checker $contractChecker, policy $policyCheckers")
+            // ADR-0042: an optional checker header serves operations whose actions differ.
+            if (contractChecker != "optional") {
+                assertEquals(
+                    contractChecker == "required",
+                    policyCheckers,
+                    "$action ($op): contract checker $contractChecker, policy $policyCheckers",
+                )
+            }
         }
+    }
+
+    private fun refusal(action: String, target: String, p: Map<String, Any?>): String? =
+        (runCatching { Catalog.build(action, target, p, "x") }.exceptionOrNull() as? ApiProblem)?.code
+
+    @Test
+    fun `FD-06 the case actions share updateFraudCase, and only closing takes a checker`() {
+        val closing = Catalog.build("close_case_as_fraud", "fcs_1", mapOf("status" to "CLOSED", "closure_reason" to "GENUINE"), "no fraud")
+        assertEquals("""{"status":"CLOSED","closure_reason":"GENUINE","note":"no fraud"}""", String(closing.body!!))
+        val fraud = Catalog.build("close_case_as_fraud", "fcs_1", mapOf("closure_reason" to "FF-09"), "confirmed")
+        assertEquals("CONFIRMED_FRAUD", JSONObjectUtils.parse(String(fraud.body!!))["status"])
+        assertEquals(
+            "INVALID_PARAMETERS",
+            refusal("close_case_as_fraud", "fcs_1", mapOf("status" to "CLOSED", "closure_reason" to "FF-09")),
+        )
+        assertEquals("updateFraudCase", Catalog.operationId("reopen_case"))
+        assertTrue((policyActions.getValue("update_fraud_case")["checkers"] as List<*>).isEmpty())
+        assertEquals("optional", operations.getValue("updateFraudCase").third)
+    }
+
+    @Test
+    fun `FD-04 FD-05 FD-07 FD-08 the Fraud centre's bodies follow the contract`() {
+        val case = Catalog.build(
+            "create_fraud_case",
+            "pay_1",
+            mapOf("payment_ids" to listOf("pay_2", "pay_1"), "alert_ids" to listOf("fa_1")),
+            "card testing",
+        )
+        assertEquals("""{"payment_ids":["pay_1","pay_2"],"alert_ids":["fa_1"],"note":"card testing"}""", String(case.body!!))
+        val evidence = mapOf("name" to "cctv.mp4", "reference" to "dms://1", "sha256" to "a".repeat(64))
+        val entry = Catalog.build("add_case_entry", "fcs_1", mapOf("kind" to "evidence", "evidence" to evidence), "the CCTV")
+        assertEquals("/fraud/cases/fcs_1/entries", entry.path)
+        assertEquals("the CCTV", JSONObjectUtils.parse(String(entry.body!!))["text"])
+        assertEquals("INVALID_PARAMETERS", refusal("add_case_entry", "fcs_1", mapOf("kind" to "evidence")))
+        assertEquals("INVALID_PARAMETERS", refusal("add_case_entry", "fcs_1", mapOf("kind" to "task_done")))
+        assertEquals(
+            "INVALID_PARAMETER:evidence",
+            refusal("add_case_entry", "fcs_1", mapOf("kind" to "evidence", "evidence" to evidence + ("file" to "base64..."))),
+            "a reference, never the file",
+        )
+        assertEquals(
+            "INVALID_PARAMETER:parties",
+            refusal("add_case_entry", "fcs_1", mapOf("kind" to "link", "parties" to mapOf("accounts" to listOf("acc_1")))),
+        )
+        val entries = listOf(mapOf("kind" to "device", "value" to "dev_1"))
+        assertEquals("PUT", Catalog.build("update_watchlists", "watchlists", mapOf("entries" to entries), "stolen").method)
+        assertEquals(
+            "INVALID_PARAMETER:entries",
+            refusal("update_watchlists", "watchlists", mapOf("entries" to listOf(mapOf("kind" to "account", "value" to "acc_1")))),
+            "no account watchlists yet",
+        )
+        val rule = Catalog.build("propose_rule_change", "rules.velocity_points", mapOf("proposed_value" to "35"), "card testing wave")
+        assertEquals(
+            """{"rule_id":"rules.velocity_points","proposed_value":"35","justification":"card testing wave"}""",
+            String(rule.body!!),
+        )
     }
 
     @Test

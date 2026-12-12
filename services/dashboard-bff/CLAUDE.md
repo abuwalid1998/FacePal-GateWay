@@ -78,6 +78,13 @@ and a check says `allowed_actions` (`label_face_check` when the roles may label)
 device and step durations are rebuilt member by member, so nothing about a face can pass
 (FC-05). FC-06 is the action `label_face_check` (FRA, FRM, CMP,
 no checker; the reason is sent as the label's note).
+Fraud centre actions (ADR-0041, ADR-0042): `update_fraud_alert`, `create_fraud_case` (the target
+is the first payment), `update_fraud_case` (INVESTIGATING or a note), `add_case_entry` (the
+reason is the note's or task's text; evidence is a reference and a SHA-256, never a file),
+`refer_case_to_compliance`, `update_watchlists` (the whole list; no account entries) with no
+checker; `reopen_case` (FRM alone); `close_case_as_fraud` (status CONFIRMED_FRAUD or CLOSED with
+its reason code, FRM or CMP checks) and `propose_rule_change` (the target is the rule; FRM
+checks). `decide_hold` sends the hold decision to the transaction engine.
 `GET /api/events` (LM-01) relays gateway-v1 `streamEvents` as unnamed SSE frames rebuilt from
 an allow-list (`reads/Events.kt`); it needs `journey.view`, and the browser reconnects with
 `Last-Event-ID` when the gateway ends a stream.

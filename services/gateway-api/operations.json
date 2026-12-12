@@ -3,7 +3,12 @@
     "method": "POST",
     "path": "/fraud/cases/{id}/entries",
     "actor": true,
-    "checker": false
+    "checker": false,
+    "makers": [
+      "CMP",
+      "FRA",
+      "FRM"
+    ]
   },
   "applyExceptionFix": {
     "method": "POST",
@@ -40,7 +45,12 @@
     "method": "POST",
     "path": "/fraud/cases",
     "actor": true,
-    "checker": false
+    "checker": false,
+    "makers": [
+      "CMP",
+      "FRA",
+      "FRM"
+    ]
   },
   "createRefundForPayment": {
     "method": "POST",
@@ -256,7 +266,14 @@
     "method": "POST",
     "path": "/fraud/rules/proposals",
     "actor": true,
-    "checker": false
+    "checker": true,
+    "makers": [
+      "FRA",
+      "FRM"
+    ],
+    "checkers": [
+      "FRM"
+    ]
   },
   "putIntegrationSettings": {
     "method": "PUT",
@@ -286,13 +303,23 @@
     "method": "PUT",
     "path": "/fraud/watchlists",
     "actor": true,
-    "checker": false
+    "checker": false,
+    "makers": [
+      "CMP",
+      "FRA",
+      "FRM"
+    ]
   },
   "referFraudCase": {
     "method": "POST",
     "path": "/fraud/cases/{id}/referrals",
     "actor": true,
-    "checker": false
+    "checker": false,
+    "makers": [
+      "CMP",
+      "FRA",
+      "FRM"
+    ]
   },
   "reinstateMerchant": {
     "method": "DELETE",
@@ -399,15 +426,23 @@
     "method": "PATCH",
     "path": "/fraud/alerts/{id}",
     "actor": true,
-    "checker": false
+    "checker": false,
+    "makers": [
+      "CMP",
+      "FRA",
+      "FRM"
+    ]
   },
   "updateFraudCase": {
     "method": "PATCH",
     "path": "/fraud/cases/{id}",
     "actor": true,
     "checker": true,
+    "checker_optional": true,
     "makers": [
-      "FRA"
+      "CMP",
+      "FRA",
+      "FRM"
     ],
     "checkers": [
       "CMP",

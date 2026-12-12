@@ -1163,8 +1163,9 @@ paths:
       operationId: updateFraudCase
       summary: Update a case; confirming fraud and closing needs a checker
       description: 'Update a case; confirming fraud and closing needs a checker. Used by the dashboard''s Fraud
-        centre module (BRD). Money-moving or control-weakening action: needs a maker (X-FacePal-Actor) and a different
-        checker (X-FacePal-Checker).'
+        centre module (BRD). Closing either way (CONFIRMED_FRAUD or CLOSED) needs a maker (X-FacePal-Actor) and a
+        different checker (X-FacePal-Checker, FRM or CMP); moving a case to INVESTIGATING, a note, or a reopen by a
+        fraud manager needs none (ADR-0042).'
       parameters:
       - $ref: '#/components/parameters/Traceparent'
       - name: id
@@ -1174,7 +1175,7 @@ paths:
           type: string
       - $ref: '#/components/parameters/Actor'
       - $ref: '#/components/parameters/IdempotencyKey'
-      - $ref: '#/components/parameters/Checker'
+      - $ref: '#/components/parameters/CheckerOptional'
       requestBody:
         required: true
         content:
@@ -1396,11 +1397,12 @@ paths:
       operationId: proposeRuleChange
       summary: Propose a threshold change (fraud manager approves)
       description: Propose a threshold change (fraud manager approves). Used by the dashboard's Fraud centre module
-        (BRD).
+        (BRD). Sent once the fraud manager approved it, with the fraud manager as X-FacePal-Checker (ADR-0042).
       parameters:
       - $ref: '#/components/parameters/Traceparent'
       - $ref: '#/components/parameters/Actor'
       - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/CheckerOptional'
       requestBody:
         required: true
         content:
@@ -2139,6 +2141,15 @@ components:
       in: header
       required: true
       description: Signed approving user and role for money-moving actions; must differ from the actor.
+      schema:
+        type: string
+    CheckerOptional:
+      name: X-FacePal-Checker
+      in: header
+      required: false
+      description: The signed approving user and role, where the dashboard's action for this request needs one; must
+        differ from the actor. gateway-api requires it when every action on the operation needs a checker, and checks
+        it whenever it is sent; the owning service requires it for the changes that need it (ADR-0042).
       schema:
         type: string
     Limit:

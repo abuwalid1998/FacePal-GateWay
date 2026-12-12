@@ -169,6 +169,38 @@ test_fd_06_closing_as_fraud_needs_frm_or_cmp if {
 	not approve("b", ["FRA"], "close_case_as_fraud", "a").allow
 }
 
+# FD-01, FD-04, FD-05, FD-07, FD-10 (ADR-0041): the fraud roles work alerts, cases and
+# watchlists themselves, without a checker; nobody else may.
+test_fd_fraud_roles_work_alerts_cases_and_watchlists_without_a_checker if {
+	every action in ["update_fraud_alert", "create_fraud_case", "update_fraud_case", "add_case_entry", "refer_case_to_compliance", "update_watchlists"] {
+		act("a", ["FRA"], action).allow
+		not act("a", ["FRA"], action).needs_checker
+		act("b", ["FRM"], action).allow
+		act("c", ["CMP"], action).allow
+		not act("d", ["OPS"], action).allow
+		not act("e", ["AUD"], action).allow
+		not act("f", ["CSA"], action).allow
+	}
+}
+
+# FD-06: only a fraud manager reopens a closed case.
+test_fd_06_only_a_fraud_manager_reopens if {
+	act("a", ["FRM"], "reopen_case").allow
+	not act("a", ["FRM"], "reopen_case").needs_checker
+	not act("b", ["FRA"], "reopen_case").allow
+	not act("c", ["CMP"], "reopen_case").allow
+}
+
+# FD-08: a rule change takes effect only once a fraud manager approves it.
+test_fd_08_rule_changes_need_the_fraud_manager if {
+	act("a", ["FRA"], "propose_rule_change").needs_checker
+	act("b", ["FRM"], "propose_rule_change").allow
+	approve("c", ["FRM"], "propose_rule_change", "a").allow
+	not approve("c", ["FRA"], "propose_rule_change", "a").allow
+	not approve("c", ["CMP"], "propose_rule_change", "a").allow
+	not act("d", ["CMP"], "propose_rule_change").allow
+}
+
 # Access rule 5: SDK changes need fraud manager approval.
 test_sdk_changes_need_the_fraud_manager if {
 	act("e", ["ENG"], "change_sdk_settings").needs_checker

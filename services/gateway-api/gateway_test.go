@@ -287,8 +287,8 @@ func TestRefusals(t *testing.T) {
 				actor: r.sign(actor.ActorType, "u_ops", "OPS", "sendStatusInquiry", nil)}
 		}, 403, "ACTOR_WRONG_OPERATION"},
 		"an action no role may do yet": {func(r *rig) call {
-			return call{method: "PATCH", path: "/v1/fraud/alerts/fa_1", op: "updateFraudAlert", body: `{}`,
-				actor: r.sign(actor.ActorType, "u_fra", "FRA", "updateFraudAlert", nil)}
+			return call{method: "DELETE", path: "/v1/merchants/mer_1/suspensions", op: "reinstateMerchant", body: `{}`,
+				actor: r.sign(actor.ActorType, "u_fra", "FRA", "reinstateMerchant", nil)}
 		}, 403, "OPERATION_NOT_PERMITTED"},
 		"a verified action with no owner yet": {func(r *rig) call {
 			return call{method: "POST", path: "/v1/payments/pay_1/inquiries", op: "sendStatusInquiry",
@@ -469,5 +469,60 @@ func TestLakehouseReportsReachTheReconciliationService(t *testing.T) {
 	if u := r.got[0].URL; seen[0] != "reconciliation" || u.Path != "/internal/gateway/v1/reports/RP-23" ||
 		u.RawQuery != "from=2026-11-01&to=2026-11-30&merchant_id=mer_001" {
 		t.Fatalf("forwarded to %s: %s", seen[0], u)
+	}
+}
+
+// ADR-0042: updateFraudCase carries an optional checker. A move to INVESTIGATING has none and
+// is forwarded without one; a checker that is sent is checked as always; the risk engine
+// refuses a closing without one. proposeRuleChange's only action has a checker, so it is
+// required there although the contract's header is optional.
+func TestAnOptionalCheckerIsCheckedWhenSentAndRequiredWhereEveryActionHasOne(t *testing.T) {
+	ops, _ := loadOperations()
+	if !ops["updateFraudCase"].CheckerOptional || ops["proposeRuleChange"].CheckerOptional || !ops["proposeRuleChange"].Checker {
+		t.Fatalf("updateFraudCase %+v proposeRuleChange %+v", ops["updateFraudCase"], ops["proposeRuleChange"])
+	}
+	const investigate = `{"status":"INVESTIGATING"}`
+	const confirm = `{"status":"CONFIRMED_FRAUD","closure_reason":"FF-09"}`
+	checker := func(r *rig, sub, role, op, body string) string {
+		sum := sha256.Sum256([]byte(body))
+		return r.sign(actor.CheckerType, sub, role, op, map[string]any{"action": "act_1", "req": base64.RawURLEncoding.EncodeToString(sum[:])})
+	}
+	path := "/v1/fraud/cases/fcs_01JF8Q2K9D4X7M5N3P2R6S8T0D"
+
+	r := newRig(t)
+	r.gw.Upstreams["updateFraudCase"] = Upstream{Service: "risk-engine", Prefix: "/internal/gateway"}
+	w := r.do(call{method: "PATCH", path: path, op: "updateFraudCase", body: investigate,
+		actor: r.sign(actor.ActorType, "u_fra", "FRA", "updateFraudCase", nil)})
+	if w.Code != 201 || r.got[0].Header.Get("X-FacePal-Checker-Sub") != "" {
+		t.Fatalf("without a checker: %d %s", w.Code, w.Body)
+	}
+	w = r.do(call{method: "PATCH", path: path, op: "updateFraudCase", body: confirm,
+		actor: r.sign(actor.ActorType, "u_fra", "FRA", "updateFraudCase", nil), checker: checker(r, "u_frm", "FRM", "updateFraudCase", confirm)})
+	if w.Code != 201 || r.got[1].Header.Get("X-FacePal-Checker-Sub") != "u_frm" || r.got[1].Header.Get("X-FacePal-Checker-Base") != "FRM" {
+		t.Fatalf("with a checker: %d %s", w.Code, w.Body)
+	}
+	for name, c := range map[string]string{
+		"a checker for another body":           checker(r, "u_frm", "FRM", "updateFraudCase", investigate),
+		"a checker whose role may not approve": checker(r, "u_ops", "OPS", "updateFraudCase", confirm),
+		"a checker that is not signed":         "not-a-jws",
+	} {
+		if w := r.do(call{method: "PATCH", path: path, op: "updateFraudCase", body: confirm,
+			actor: r.sign(actor.ActorType, "u_fra", "FRA", "updateFraudCase", nil), checker: c}); w.Code < 400 {
+			t.Fatalf("%s: got %d", name, w.Code)
+		}
+	}
+
+	r = newRig(t)
+	r.gw.Upstreams["proposeRuleChange"] = Upstream{Service: "risk-engine", Prefix: "/internal/gateway"}
+	const rule = `{"rule_id":"rules.velocity_points","proposed_value":"35"}`
+	w = r.do(call{method: "POST", path: "/v1/fraud/rules/proposals", op: "proposeRuleChange", body: rule,
+		actor: r.sign(actor.ActorType, "u_fra", "FRA", "proposeRuleChange", nil)})
+	if w.Code != 403 || problemCode(w) != "CHECKER_REQUIRED" || len(r.got) != 0 {
+		t.Fatalf("a rule change without the fraud manager: %d %s", w.Code, w.Body)
+	}
+	w = r.do(call{method: "POST", path: "/v1/fraud/rules/proposals", op: "proposeRuleChange", body: rule,
+		actor: r.sign(actor.ActorType, "u_fra", "FRA", "proposeRuleChange", nil), checker: checker(r, "u_frm", "FRM", "proposeRuleChange", rule)})
+	if w.Code != 201 {
+		t.Fatalf("approved: %d %s", w.Code, w.Body)
 	}
 }

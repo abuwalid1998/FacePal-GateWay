@@ -21,6 +21,8 @@ object Catalog {
         val params: Map<String, (Any?) -> Boolean> = emptyMap(),
         val required: Set<String> = emptySet(),
         val body: ((target: String, p: Map<String, Any?>, reason: String) -> Any)? = null,
+        /** Rules across parameters, checked before anyone is asked to approve. */
+        val check: (p: Map<String, Any?>) -> Boolean = { true },
     )
 
     private val ID = Regex("^[A-Za-z0-9_.:-]{1,80}$")
@@ -33,6 +35,41 @@ object Catalog {
     private fun oneOf(vararg v: String): (Any?) -> Boolean = { it in v }
 
     private val anObject: (Any?) -> Boolean = { it is Map<*, *> }
+
+    private val AMOUNT = Regex("^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,2})?$")
+    private val SHA256 = Regex("^[0-9a-f]{64}$")
+
+    private fun ids(max: Int): (Any?) -> Boolean = { v -> v is List<*> && v.size in 1..max && v.all { it is String && ID.matches(it) } }
+
+    /** FraudCaseParties: FPIDs, devices and merchants; never a name or an account. */
+    private val parties: (Any?) -> Boolean = { v ->
+        v is Map<*, *> && v.isNotEmpty() && v.all { (k, list) -> k in setOf("fpids", "device_ids", "merchant_ids") && ids(500)(list) }
+    }
+
+    /** EvidenceReference (ADR-0041): a name, the bank's own document reference and a SHA-256, never the file. */
+    private val evidence: (Any?) -> Boolean = { v ->
+        v is Map<*, *> &&
+            v.keys == setOf("name", "reference", "sha256") &&
+            text(120)(v["name"]) &&
+            text(200)(v["reference"]) &&
+            (v["sha256"] as? String)?.let(SHA256::matches) == true
+    }
+
+    private val watchlistEntries: (Any?) -> Boolean = { v ->
+        v is List<*> &&
+            v.size <= 5000 &&
+            v.all { e ->
+                e is Map<*, *> &&
+                    e.keys.all { it in setOf("kind", "value", "expires_at", "reason") } &&
+                    e["kind"] in setOf("device", "fpid", "merchant") &&
+                    (e["value"] as? String)?.let(ID::matches) == true &&
+                    (e["expires_at"] == null || (e["expires_at"] as? String)?.let(TIMESTAMP::matches) == true) &&
+                    (e["reason"] == null || text(200)(e["reason"]))
+            }
+    }
+
+    private val FRAUD_REASONS = (1..9).map { "FF-0$it" }.toSet() + setOf("ACCOUNT_TAKEOVER", "SOCIAL_ENGINEERING", "OTHER")
+    private val CLOSING_REASONS = setOf("GENUINE", "INSUFFICIENT_EVIDENCE", "DUPLICATE", "OTHER")
 
     private fun withNote(p: Map<String, Any?>, vararg pairs: Pair<String, Any?>): Map<String, Any?> =
         (pairs.toMap() + mapOf("note" to p["note"])).filterValues { it != null }
@@ -125,12 +162,134 @@ object Catalog {
                     params = mapOf("block_id" to { it is String && ID.matches(it) }),
                     required = setOf("block_id"),
                 ),
+            // FD-06, ADR-0042: closing either way takes a reason code and an FRM or CMP checker.
             "close_case_as_fraud" to
                 Spec(
                     "updateFraudCase",
                     "PATCH",
                     { t, _ -> "/fraud/cases/$t" },
-                    body = { _, _, reason -> mapOf("status" to "CONFIRMED_FRAUD", "closure_reason" to reason) },
+                    params = mapOf(
+                        "status" to oneOf("CONFIRMED_FRAUD", "CLOSED"),
+                        "closure_reason" to oneOf(*(FRAUD_REASONS + CLOSING_REASONS).toTypedArray()),
+                    ),
+                    required = setOf("closure_reason"),
+                    body = { _, p, reason ->
+                        mapOf("status" to (p["status"] ?: "CONFIRMED_FRAUD"), "closure_reason" to p["closure_reason"], "note" to reason)
+                    },
+                    check = { p -> p["closure_reason"] in (if (p["status"] == "CLOSED") CLOSING_REASONS else FRAUD_REASONS) },
+                ),
+            // The Fraud centre's own actions (ADR-0041); the reason travels as the note.
+            "update_fraud_alert" to
+                Spec(
+                    "updateFraudAlert",
+                    "PATCH",
+                    { t, _ -> "/fraud/alerts/$t" },
+                    params = mapOf(
+                        "status" to oneOf("IN_REVIEW", "ESCALATED", "CLOSED_FRAUD", "CLOSED_GENUINE"),
+                        "assignee" to { it is String && ID.matches(it) },
+                        "case_id" to { it is String && ID.matches(it) },
+                    ),
+                    body = { _, p, reason ->
+                        mapOf("status" to p["status"], "assignee" to p["assignee"], "case_id" to p["case_id"], "note" to reason)
+                            .filterValues { it != null }
+                    },
+                ),
+            // The target is the payment the case starts from.
+            "create_fraud_case" to
+                Spec(
+                    "createFraudCase",
+                    "POST",
+                    { _, _ -> "/fraud/cases" },
+                    params = mapOf("payment_ids" to ids(499), "alert_ids" to ids(50), "title" to text(120)),
+                    body = { t, p, reason ->
+                        mapOf(
+                            "payment_ids" to (listOf(t) + (p["payment_ids"] as List<*>? ?: emptyList<Any>())).distinct(),
+                            "alert_ids" to p["alert_ids"],
+                            "title" to p["title"],
+                            "note" to reason,
+                        ).filterValues { it != null }
+                    },
+                ),
+            "update_fraud_case" to
+                Spec(
+                    "updateFraudCase",
+                    "PATCH",
+                    { t, _ -> "/fraud/cases/$t" },
+                    params = mapOf("status" to oneOf("INVESTIGATING")),
+                    body = { _, p, reason -> mapOf("status" to p["status"], "note" to reason).filterValues { it != null } },
+                ),
+            "reopen_case" to
+                Spec(
+                    "updateFraudCase",
+                    "PATCH",
+                    { t, _ -> "/fraud/cases/$t" },
+                    body = { _, _, reason -> mapOf("status" to "INVESTIGATING", "note" to reason) },
+                ),
+            // A note's or a task's text is the reason.
+            "add_case_entry" to
+                Spec(
+                    "addFraudCaseEntry",
+                    "POST",
+                    { t, _ -> "/fraud/cases/$t/entries" },
+                    params = mapOf(
+                        "kind" to oneOf("note", "task", "task_done", "evidence", "link"),
+                        "task_id" to { it is String && ID.matches(it) },
+                        "evidence" to evidence,
+                        "payment_ids" to ids(500),
+                        "parties" to parties,
+                    ),
+                    required = setOf("kind"),
+                    body = { _, p, reason ->
+                        mapOf(
+                            "kind" to p["kind"],
+                            "text" to reason,
+                            "task_id" to p["task_id"],
+                            "evidence" to p["evidence"],
+                            "payment_ids" to p["payment_ids"],
+                            "parties" to p["parties"],
+                        ).filterValues { it != null }
+                    },
+                    check = { p ->
+                        when (p["kind"]) {
+                            "task_done" -> p["task_id"] != null
+                            "evidence" -> p["evidence"] != null
+                            "link" -> p["payment_ids"] != null || p["parties"] != null
+                            else -> true
+                        }
+                    },
+                ),
+            "refer_case_to_compliance" to
+                Spec("referFraudCase", "POST", { t, _ -> "/fraud/cases/$t/referrals" }, body = { _, _, reason -> mapOf("note" to reason) }),
+            // The whole list, as the bank wants it to be (FD-07).
+            "update_watchlists" to
+                Spec(
+                    "putWatchlists",
+                    "PUT",
+                    { _, _ -> "/fraud/watchlists" },
+                    params = mapOf("entries" to watchlistEntries),
+                    required = setOf("entries"),
+                    body = { _, p, _ -> mapOf("entries" to p["entries"]) },
+                ),
+            // FD-08: the target is the rule; the fraud manager approves before it is sent.
+            "propose_rule_change" to
+                Spec(
+                    "proposeRuleChange",
+                    "POST",
+                    { _, _ -> "/fraud/rules/proposals" },
+                    params = mapOf(
+                        "proposed_value" to { it is String && AMOUNT.matches(it) },
+                        "currency" to { it is String && CURRENCY.matches(it) },
+                    ),
+                    required = setOf("proposed_value"),
+                    body = { t, p, reason ->
+                        mapOf(
+                            "rule_id" to t,
+                            "proposed_value" to p["proposed_value"],
+                            "currency" to p["currency"],
+                            "justification" to reason,
+                        )
+                            .filterValues { it != null }
+                    },
                 ),
             "suspend_merchant" to
                 Spec("suspendMerchant", "POST", { t, _ ->
@@ -198,6 +357,7 @@ object Catalog {
         params.entries.firstOrNull { (k, v) -> v != null && !spec.params.getValue(k)(v) }?.let {
             throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER:${it.key}", "parameter not valid")
         }
+        if (!spec.check(params)) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_PARAMETERS", "the parameters do not go together")
         val body = spec.body?.invoke(target, params, reason)?.let { JSONObjectUtils.toJSONString(asJsonObject(it)).toByteArray() }
         return GatewayCall(spec.operationId, spec.method, spec.path(target, params), body)
     }

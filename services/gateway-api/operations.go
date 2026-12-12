@@ -15,13 +15,20 @@ import (
 // Checkers are the standard roles that may make and check it, from the dashboard policy's
 // action table (services/dashboard-bff/policy/data.json). An operation that needs an actor but
 // names no makers is refused: the policy has not given it to anyone yet.
+//
+// CheckerOptional (ADR-0042): the contract's X-FacePal-Checker is optional (CheckerOptional
+// parameter) and some action on the operation has no checker. The gateway then checks a checker
+// header whenever one is sent and forwards without one otherwise; the owning service refuses
+// the changes that need one. Where every action on such an operation has a checker, it is
+// required as usual.
 type Operation struct {
-	Method   string   `json:"method"`
-	Path     string   `json:"path"`
-	Actor    bool     `json:"actor"`
-	Checker  bool     `json:"checker"`
-	Makers   []string `json:"makers,omitempty"`
-	Checkers []string `json:"checkers,omitempty"`
+	Method          string   `json:"method"`
+	Path            string   `json:"path"`
+	Actor           bool     `json:"actor"`
+	Checker         bool     `json:"checker"`
+	CheckerOptional bool     `json:"checker_optional,omitempty"`
+	Makers          []string `json:"makers,omitempty"`
+	Checkers        []string `json:"checkers,omitempty"`
 }
 
 // operations.json is generated: go test ./services/gateway-api -run TestOperationsAreCurrent -update
@@ -51,6 +58,7 @@ func buildOperations(contract, policyData []byte) (map[string]Operation, error) 
 		return nil, err
 	}
 	ops := map[string]Operation{}
+	optional := map[string]bool{} // the contract's checker header is optional
 	for path, methods := range spec.Paths {
 		for method, op := range methods {
 			if op.OperationID == "" {
@@ -63,6 +71,9 @@ func buildOperations(contract, policyData []byte) (map[string]Operation, error) 
 					o.Actor = true
 				case strings.HasSuffix(p.Ref, "/Checker"):
 					o.Checker = true
+				case strings.HasSuffix(p.Ref, "/CheckerOptional"):
+					o.Checker = true
+					optional[op.OperationID] = true
 				}
 			}
 			ops[op.OperationID] = o
@@ -93,8 +104,11 @@ func buildOperations(contract, policyData []byte) (map[string]Operation, error) 
 		if !o.Actor {
 			return nil, fmt.Errorf("policy action %s runs %s, which carries no X-FacePal-Actor", name, *a.Operation)
 		}
-		if o.Checker != (len(a.Checkers) > 0) {
+		if !optional[*a.Operation] && o.Checker != (len(a.Checkers) > 0) {
 			return nil, fmt.Errorf("policy action %s and gateway-v1 %s disagree on the checker", name, *a.Operation)
+		}
+		if optional[*a.Operation] && len(a.Checkers) == 0 {
+			o.CheckerOptional = true
 		}
 		o.Makers = union(o.Makers, a.Makers)
 		o.Checkers = union(o.Checkers, a.Checkers)

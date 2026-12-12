@@ -58,7 +58,7 @@ data class Signed(val sub: String, val base: String?)
 
 /**
  * Fraud cases (FD-04 to FD-06, FD-10, ADR-0041). A case groups 1 to 500 payments with the
- * parties linked to them and keeps a timeline. Closing as fraud needs a checker (FRM or CMP);
+ * parties linked to them and keeps a timeline. Closing needs a checker (FRM or CMP);
  * only a fraud manager reopens. Confirming fraud closes the case's open alerts as fraud, and a
  * case closed as genuine closes them as genuine, so the statistics follow the investigation.
  */
@@ -131,8 +131,9 @@ class Cases(
     }
 
     /**
-     * INVESTIGATING (or a reopen, FRM only), CONFIRMED_FRAUD (a fraud reason and a checker who is
-     * FRM or CMP and not the maker) or CLOSED (a closing reason). A note alone is a timeline note.
+     * INVESTIGATING (or a reopen, FRM only), CONFIRMED_FRAUD (a fraud reason) or CLOSED (a closing
+     * reason); closing either way needs a checker who is FRM or CMP and not the maker (ADR-0042).
+     * A note alone is a timeline note.
      */
     fun update(
         tenant: String,
@@ -173,18 +174,11 @@ class Cases(
                 if (u.closureReason !in reasons) {
                     throw ApiProblem(HttpStatus.BAD_REQUEST, "CLOSURE_REASON_REQUIRED", "closing takes one of the closure reasons")
                 }
-                val approver = if (fraud) {
-                    val c = checker ?: throw ApiProblem(HttpStatus.FORBIDDEN, "CHECKER_REQUIRED", "closing as fraud needs FRM or CMP")
-                    if (c.base !in
-                        setOf("FRM", "CMP")
-                    ) {
-                        throw ApiProblem(HttpStatus.FORBIDDEN, "CHECKER_REQUIRED", "the checker is FRM or CMP")
-                    }
-                    if (c.sub == actor.sub) throw ApiProblem(HttpStatus.FORBIDDEN, "CHECKER_IS_MAKER", "the checker is someone else")
-                    c.sub
-                } else {
-                    null
-                }
+                // ADR-0042: closing either way is close_case_as_fraud, approved by FRM or CMP.
+                val c = checker ?: throw ApiProblem(HttpStatus.FORBIDDEN, "CHECKER_REQUIRED", "closing a case needs FRM or CMP")
+                if (c.base !in CLOSERS) throw ApiProblem(HttpStatus.FORBIDDEN, "CHECKER_REQUIRED", "the checker is FRM or CMP")
+                if (c.sub == actor.sub) throw ApiProblem(HttpStatus.FORBIDDEN, "CHECKER_IS_MAKER", "the checker is someone else")
+                val approver = c.sub
                 jdbc.sql(
                     """
                         UPDATE fraud_cases SET status = :s, closure_reason = :r, approver = :a, closed_at = :now, updated_at = :now
@@ -462,6 +456,7 @@ class Cases(
         const val MAX_PAYMENTS = 500
         val STATUSES = setOf("OPEN", "INVESTIGATING", "CONFIRMED_FRAUD", "CLOSED")
         val CLOSED_STATUSES = setOf("CONFIRMED_FRAUD", "CLOSED")
+        val CLOSERS = setOf("FRM", "CMP")
         val CLOSING_REASONS = setOf("GENUINE", "INSUFFICIENT_EVIDENCE", "DUPLICATE", "OTHER")
         val FRAUD_REASONS = FaceChecks.FRAUD_TYPES + setOf("ACCOUNT_TAKEOVER", "SOCIAL_ENGINEERING", "OTHER")
         val ID = Alerts.CASE_ID

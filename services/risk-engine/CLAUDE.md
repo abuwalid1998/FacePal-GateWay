@@ -36,8 +36,10 @@ and the Fraud centre (ADR-0041): `getPaymentRisk`, `listFraudAlerts`, `updateFra
   takes an outcome (CLOSED_FRAUD or CLOSED_GENUINE); `fraud.alert.updated` never carries the note.
 - Cases (FD-04 to FD-06): 1 to 500 payments, the parties (FPID, device, merchant) from their
   alerts and assessments, and a timeline (notes, tasks, evidence references with SHA-256, links).
-  CONFIRMED_FRAUD needs a fraud reason and a checker who is FRM or CMP and not the maker, and
-  closes the case's open alerts as CLOSED_FRAUD; CLOSED as GENUINE closes them as genuine. A
+  Closing (CONFIRMED_FRAUD with a fraud reason, CLOSED with a closing reason) needs a checker who
+  is FRM or CMP and not the maker (ADR-0042: gateway-api forwards updateFraudCase without one for
+  the other changes, so this check is the engine's). CONFIRMED_FRAUD closes the case's open
+  alerts as CLOSED_FRAUD; CLOSED as GENUINE closes them as genuine. A
   closed case takes nothing but a reopen (INVESTIGATING), by FRM only. Referral (FD-10) answers
   the report draft from the engine's own records. `fraud.case.updated` carries the status only.
 - Watchlists (FD-07, `fraud_watchlist`): device, FPID and merchant entries, optionally expiring,

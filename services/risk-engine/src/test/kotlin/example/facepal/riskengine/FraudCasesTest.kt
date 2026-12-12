@@ -190,7 +190,7 @@ class FraudCasesTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClien
     }
 
     @Test
-    fun `FD-06 closing as fraud needs a checker and closes the alerts, only a fraud manager reopens`() {
+    fun `FD-06 closing needs a checker, confirming fraud closes the alerts, only a fraud manager reopens`() {
         val a = assess(0.95, "300.00")
         val id = create(listOf(a), alerts = listOf(alertOf(a)))["id"].asText()
         val path = "$GW/cases/$id"
@@ -218,8 +218,10 @@ class FraudCasesTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClien
         assertEquals("INVESTIGATING", reopened["status"].asText())
         assertFalse(reopened.has("closed_at"))
         assertFalse(reopened.has("closure_reason"))
-        write("PATCH", path, """{"status":"CLOSED","closure_reason":"FF-09"}""", 400)
-        val genuine = write("PATCH", path, """{"status":"CLOSED","closure_reason":"INSUFFICIENT_EVIDENCE"}""", 200)
+        write("PATCH", path, """{"status":"CLOSED","closure_reason":"FF-09"}""", 400, checker = "u_cmp_1" to "CMP")
+        val insufficient = """{"status":"CLOSED","closure_reason":"INSUFFICIENT_EVIDENCE"}"""
+        assertEquals("CHECKER_REQUIRED", write("PATCH", path, insufficient, 403)["code"].asText(), "closing either way needs a checker")
+        val genuine = write("PATCH", path, insufficient, 200, checker = "u_cmp_1" to "CMP")
         assertEquals("CLOSED", genuine["status"].asText())
         assertEquals(
             listOf("INVESTIGATING", "CONFIRMED_FRAUD", "INVESTIGATING", "CLOSED"),

@@ -39,7 +39,8 @@ func (u Upstream) For(path string) Upstream {
 // -Client and -Operation (stripping any the caller sent). The gateway then:
 //  1. accepts only the bank's own dashboard client (tenant file dashboard.client_id);
 //  2. for an action, verifies X-FacePal-Actor and that its standard role may make the
-//     operation; for a money-moving action, X-FacePal-Checker and that its role may check it;
+//     operation; for a money-moving action, X-FacePal-Checker and that its role may check it
+//     (where the operation's checker is optional, whenever one is sent: ADR-0042);
 //  3. forwards to the owning service with the verified identities in plain headers
 //     (X-FacePal-Actor-Sub/-Role/-Base, X-FacePal-Checker-Sub/-Role/-Base), never the JWS.
 type Gateway struct {
@@ -123,7 +124,7 @@ func (g *Gateway) checkActors(w http.ResponseWriter, r *http.Request, tenant, op
 	r.Header.Set("X-FacePal-Actor-Sub", a.Sub)
 	r.Header.Set("X-FacePal-Actor-Role", a.Role)
 	r.Header.Set("X-FacePal-Actor-Base", a.Base)
-	if !op.Checker {
+	if !op.Checker || (op.CheckerOptional && r.Header.Get("X-FacePal-Checker") == "") {
 		return true
 	}
 	c, err := g.Verifier.Checker(ctx, tenant, opID, r.Header.Get("X-FacePal-Checker"), a, r.Header.Get("Idempotency-Key"), body)
