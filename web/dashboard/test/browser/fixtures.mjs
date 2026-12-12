@@ -133,6 +133,43 @@ const reportCatalogue = [
   { id: "RP-30", group: "platform", available: true, regulatory: false },
 ];
 
+/** Face checks (FC-01 to FC-06): scores and context only. */
+const faceChecks = [
+  ["fc_01JHX4C2Q8", "passed", undefined, undefined, 0.97, 0.99, 0.02, "Pixel 9", 0],
+  ["fc_01JHX4BZ7T", "failed", "match", "FF-07", 0.41, 0.93, 0.04, "SM-S921B", -60_000],
+  ["fc_01JHX4BV1M", "blocked", "capture", "FF-05", undefined, undefined, undefined, "iPhone 15", -120_000],
+  ["fc_01JHX4BQ0K", "step_up", undefined, undefined, 0.88, 0.9, 0.1, "Pixel 9", -125_000],
+].map(([id, result, failed_step, fraud_type, match, liveness, deepfake, model, ms]) => ({
+  id,
+  created_at: at(ms),
+  payment_id: `pay_${id.slice(3)}`,
+  result,
+  ...(failed_step ? { failed_step, reason_code: failed_step === "match" ? "EVIDENCE_MATCH_LOW" : "EVIDENCE_CAMERA_NOT_REAL" } : {}),
+  ...(fraud_type ? { fraud_type } : {}),
+  ...(match === undefined ? {} : { scores: { match, liveness, deepfake, rppg: 0.8 } }),
+  rppg_pulse: true,
+  camera_integrity: fraud_type === "FF-05" ? "virtual" : "real",
+  attestation: "passed",
+  device: { model, os_version: "15", rooted: false },
+  device_id: "dev_…T0B",
+  model_version: "fr-2.3.1",
+  sdk_version: "1.4.0",
+  durations_ms: { capture: 400, geometry: 120, rppg: 900, deepfake: 210, match: 35, signing: 12 },
+}));
+const faceStats = {
+  from: at(-86_400_000),
+  to: at(0),
+  total: 4,
+  by_result: { passed: 1, step_up: 1, failed: 1, blocked: 1 },
+  by_failed_step: { match: 1, capture: 1 },
+  by_fraud_type: { "FF-05": 1, "FF-07": 1 },
+  by_device_model: [
+    { key: "Pixel 9", total: 2, failed: 0, fraud: 0 },
+    { key: "SM-S921B", total: 1, failed: 1, fraud: 1 },
+  ],
+  by_sdk_version: [{ key: "1.4.0", total: 4, failed: 2, fraud: 2 }],
+};
+
 export function routes(modules = ["overview", "live_monitor", "transactions", "face_recognition", "fraud_centre", "customers", "merchants", "exceptions", "reports", "integrations", "notifications"]) {
   return {
     "/api/me": { user_id: "u_1042", display_name: "Rana Haddad", roles: ["OPS"], modules, csrf_token: "csrf", expires_at: "2027-01-13T16:00:00Z" },
@@ -158,6 +195,9 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     "/api/reports": { items: reportCatalogue },
     "/api/reports/runs": { items: [reportRun] },
     [`/api/reports/runs/${reportRun.id}`]: reportRun,
+    "/api/face-checks": { items: faceChecks, next_cursor: null, fraud_queue: true },
+    "/api/face-checks/stats": faceStats,
+    "/api/face-checks/fc_01JHX4BZ7T": { ...faceChecks[1], allowed_actions: ["label_face_check"] },
   };
 }
 

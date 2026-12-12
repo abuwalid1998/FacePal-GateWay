@@ -6,6 +6,7 @@ import { I18nContext, i18n, useI18n as i18nFromContext, type Lang } from "./i18n
 import { GROUPS, groupKey, moduleKey, moduleOf, visible } from "./modules";
 import { HealthStrip } from "./components/HealthStrip";
 import { Exceptions } from "./pages/Exceptions";
+import { FaceChecks } from "./pages/FaceChecks";
 import { Integrations } from "./pages/Integrations";
 import { Live } from "./pages/Live";
 import { Overview } from "./pages/Overview";
@@ -81,7 +82,8 @@ export function App() {
   else if (current.id === "transactions") {
     const id = path.split("/")[2];
     page = <Transactions userId={me.user_id} paymentId={id ? decodeURIComponent(id) : undefined} />;
-  } else if (current.id === "exceptions") page = <Exceptions me={me} path={path} />;
+  } else if (current.id === "face_recognition") page = <FaceChecks me={me} path={path} />;
+  else if (current.id === "exceptions") page = <Exceptions me={me} path={path} />;
   else if (current.id === "integrations") page = <Integrations />;
   else if (current.id === "reports") page = <Reports me={me} path={path} />;
   else page = <NotBuilt title={t(moduleKey(current))} />;

@@ -69,6 +69,9 @@ describe("accessibility", () => {
       ["/exceptions/reconciliation", ".detail table.data tbody tr"],
       ["/integrations", ".services li"],
       ["/reports?report=RP-01", ".run-form"],
+      ["/face-checks/fc_01JHX4BZ7T", ".fc-steps li"],
+      ["/face-checks/fraud", ".ff-counts li"],
+      ["/face-checks/stats", ".fc-rates"],
       ["/reports/runs/rpr_0123456789abcdef01234567", "table.report-table tbody tr"],
     ]) {
       it(`CM-04 ${path} in ${lang} has no WCAG 2.2 AA violations`, async () => {

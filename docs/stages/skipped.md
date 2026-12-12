@@ -13,15 +13,11 @@ gateway-api verification of signed actor headers, and the end-to-end test (ADR-0
 Every gateway-v1 operation without an owner in `services/gateway-api/upstreams.yaml` answers
 501 OPERATION_NOT_AVAILABLE, and the BFF fails such an action at once (ADR-0033).
 
-To build, in BRD order (docs/design/dashboard-brd.md):
+Face recognition checks (FC-01 to FC-06) were built on 2026-12-12 (ADR-0040). The risk engine
+already keeps the face checks; the Fraud centre's alerts can link to them.
 
-1. **Face recognition checks** (FC-01 to FC-06; BRD lines about 766 to 860).
-   - gateway-v1: `listFaceChecks`, `getFaceCheck`, `labelFaceCheck` (schemas `FaceCheck`,
-     `FaceCheckLabel`). Likely owner: the trust engine, under `/internal/gateway`.
-   - Scores and context only; no image, template or embedding field anywhere (FC-05, CLAUDE.md).
-   - Result labels Passed / Step-up / Failed / Blocked; attempt types FF-01 to FF-09.
-   - Web: `/face-checks`, then set `built: true` for `face_recognition` in
-     `web/dashboard/src/modules.ts`.
+Still to build, in BRD order (docs/design/dashboard-brd.md):
+
 2. **Fraud centre** (FD-01 to FD-10).
    - gateway-v1: `getPaymentRisk`, `listFraudAlerts`, `updateFraudAlert`, `decideHold`,
      `createFraudCase`, `getFraudCase`, `updateFraudCase`, `getWatchlists`, `putWatchlists`,

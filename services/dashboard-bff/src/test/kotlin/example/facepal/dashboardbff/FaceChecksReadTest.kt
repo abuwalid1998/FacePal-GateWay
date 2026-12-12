@@ -27,6 +27,7 @@ class FaceChecksReadTest : BffTest() {
             jsonPath("$.items[0].durations_ms.capture") { value(400) }
             jsonPath("$.items[0].device_id") { value("dev_01JF8Q2K9D4X7M5N3P2R6S8T0B") }
             jsonPath("$.next_cursor") { value("bmV4dA") }
+            jsonPath("$.fraud_queue") { value(false) }
             // FC-05: nothing the gateway might add about a face, and no fields outside the allow-list.
             jsonPath("$.items[0].template") { doesNotExist() }
             jsonPath("$.items[0].scores.face_image") { doesNotExist() }
@@ -47,6 +48,7 @@ class FaceChecksReadTest : BffTest() {
         signIn("u_fra_fc03", "FRA").get("/api/face-checks?fraud_only=true").andExpect {
             status { isOk() }
             jsonPath("$.items[0].fraud_type") { value("FF-07") }
+            jsonPath("$.fraud_queue") { value(true) }
         }
         assert(gateway.calls.last().query == "fraud_only=true")
         signIn("u_ops_fc03", "OPS").get("/api/face-checks?fraud_only=true").andExpect { status { isForbidden() } }
@@ -57,6 +59,11 @@ class FaceChecksReadTest : BffTest() {
             status { isOk() }
             jsonPath("$.reason_code") { value("EVIDENCE_MATCH_LOW") }
             jsonPath("$.device_id") { value("dev_…T0B") }
+            jsonPath("$.allowed_actions.length()") { value(0) }
+        }
+        // FC-06: the label button is offered only to the roles that may label.
+        signIn("u_fra_fc03b", "FRA").get("/api/face-checks/fc_01JF8Q2K9D4X7M5N3P2R6S8T0D").andExpect {
+            jsonPath("$.allowed_actions[0]") { value("label_face_check") }
         }
     }
 

@@ -126,13 +126,20 @@ class Reads(
         }
         val unmasked = may(s, "customer.unmasked")
         val body = ask("/face-checks", pick(query, FACE_CHECK_QUERY))
-        return mapOf("items" to items(body).map { faceCheck(it, fraud, unmasked) }, "next_cursor" to body["next_cursor"])
+        return mapOf(
+            "items" to items(body).map { faceCheck(it, fraud, unmasked) },
+            "next_cursor" to body["next_cursor"],
+            "fraud_queue" to fraud,
+        )
     }
 
+    /** FC-02, with the label action (FC-06) in `allowed_actions` when the roles may start it. */
     fun faceCheck(s: Session, id: String): Map<String, Any?> {
         checkId(id)
         allowed(s, "face_checks.view")
-        return faceCheck(ask("/face-checks/$id", emptyList()), may(s, "face_fraud_queue.view"), may(s, "customer.unmasked"))
+        val row = faceCheck(ask("/face-checks/$id", emptyList()), may(s, "face_fraud_queue.view"), may(s, "customer.unmasked"))
+        val label = policy.act(customRoles.user(s), "label_face_check").allow
+        return row + mapOf("allowed_actions" to if (label) listOf("label_face_check") else emptyList())
     }
 
     /** FC-04: counts for a period; the FF counts only with `face_fraud_queue.view`. */

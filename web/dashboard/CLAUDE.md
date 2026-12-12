@@ -42,6 +42,14 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   and amounts are formatted with integer arithmetic; each date sits in its own `<bdi dir="ltr">`.
   RP-21 to RP-24 (ADR-0039, `LAKEHOUSE`) are built each morning: their form asks no time zone,
   RP-23 and RP-24 count billing months (`MONTHLY`), and a run shows "Figures as of" the build.
+- Face recognition (`src/faceChecks.ts`, `pages/FaceChecks.tsx`, FC-01 to FC-06, ADR-0040):
+  every check (`/face-checks`, the FC-01 filters in the URL; a score bound outside 0 to 1 is
+  left out), one check (`/face-checks/{id}`: the step timeline names the failing step, later
+  steps "Not judged"), the face fraud queue (`/face-checks/fraud`, shown only when the BFF
+  answers `fraud_queue: true`) and statistics (`/face-checks/stats`, rates by integer
+  arithmetic so they agree with the report). Every view carries the privacy notice. Never add
+  an image, video or canvas here (FC-05). The label form shows only when `allowed_actions`
+  has `label_face_check`; it is an action with a reason and a fresh Idempotency-Key.
 - Test names start with the BRD requirement ID they prove.
 - Never store customer data in the browser. `localStorage` holds only the language and the
   user's saved filters (TX-02).

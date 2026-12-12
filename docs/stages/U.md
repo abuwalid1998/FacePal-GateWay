@@ -1,6 +1,6 @@
 # Stage U: Bank dashboard
 
-Status: In progress. Parts 1 to 4 are built and await review. Part 5 (the six remaining modules) is skipped for now; see [skipped.md](skipped.md).
+Status: In progress. Parts 1 to 4 are built and await review. Part 5a (Face recognition) is built. The other five modules of part 5 are still to build; see [skipped.md](skipped.md).
 
 Goal: The console from the Bank Dashboard BRD, ready for bank staff
 
@@ -78,9 +78,31 @@ Changed from the plan:
 - Exceptions: the engine raises EX-01, EX-02, EX-03 and EX-10. EX-04 to EX-09 need stage V
   (reconciliation) and the connector's reports.
 
-Part 5, skipped for now and noted in [skipped.md](skipped.md) with where to start:
+Part 5a, Face recognition (FC-01 to FC-06, ADR-0040):
 
-- Modules: Face recognition checks (scores only), Fraud centre, Customers, Merchants,
+- The risk engine keeps one `face_checks` row per check, in the payer's cell, written in the
+  same transaction as the assessment or the refused check, so a check is listed as soon as
+  the phone has its answer (FC-03). The trust engine now reports the evidence of a refused
+  check as well as an accepted one: scores, rPPG pulse, camera integrity, attestation, device
+  and the time of each step. There is no field for an image, a template or an embedding
+  anywhere (FC-05).
+- gateway-api sends `listFaceChecks`, `getFaceCheck`, `labelFaceCheck` and the new
+  `getFaceCheckStats` to the risk engine.
+- The BFF rebuilds each check from an allow-list. The FF classification and the fraud
+  queue need `face_fraud_queue.view`, and device IDs are masked without `customer.unmasked`.
+  Labels are the action `label_face_check` (FRA, FRM, CMP, no checker). The reason is kept as
+  the label's note and never goes into the `face_check.labelled` event.
+- `/face-checks` in the dashboard shows:
+  - every check, with the FC-01 filters;
+  - a detail with a step timeline that names the failing step (FC-02);
+  - the face fraud queue, with counts per FF type (FC-03);
+  - statistics with integer-arithmetic rates (FC-04);
+  - a privacy notice on every view (FC-05);
+  - the label form for the roles that may label (FC-06).
+
+Part 5, still to build and noted in [skipped.md](skipped.md) with where to start:
+
+- Modules: Fraud centre, Customers, Merchants,
   Administration (users and where each role comes from, settings IN-04, maintenance windows
   IN-08) and Notifications (including email alerts).
 - The cell services that will take dashboard refunds, recalls, inquiries and repairs.

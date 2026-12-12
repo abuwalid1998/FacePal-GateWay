@@ -1364,6 +1364,177 @@ select:invalid:focus {
   overflow-x: auto;
 }
 
+/* --- face recognition (FC-01 to FC-06) ---------------------------------------------------- */
+.privacy {
+  margin: 0 0 var(--space);
+  padding: 0.5rem 0.9rem;
+  font-size: var(--step--1);
+  color: var(--teal);
+  background: var(--surface);
+  border-inline-start: 4px solid var(--teal);
+}
+
+.fc-filters .score-range {
+  grid-column: span 2;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.fc-filters .score-range legend {
+  padding: 0;
+  margin-block-end: 0.25rem;
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+}
+
+.fc-filters .score-range input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  box-sizing: border-box;
+}
+
+.fc-filters input[aria-invalid="true"] {
+  border-color: var(--red);
+}
+
+.ff-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  list-style: none;
+  margin: 0 0 var(--space);
+  padding: 0.6rem 0.9rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  font-size: var(--step--1);
+}
+
+.ff-counts strong {
+  margin-inline-start: 0.25rem;
+}
+
+.fc-result,
+.fc-verdict {
+  font-weight: 600;
+}
+
+.fc-passed {
+  color: var(--teal);
+}
+
+.fc-step_up {
+  color: var(--amber);
+}
+
+.fc-failed,
+.fc-blocked {
+  color: var(--red);
+}
+
+.fc-verdict {
+  margin: 0 0 var(--space);
+  font-size: var(--step-1);
+}
+
+.fc-because {
+  font-weight: 400;
+  color: var(--ink);
+}
+
+/* The step timeline: one rail, a mark per step; the failing step is red, later steps unjudged. */
+.fc-steps {
+  list-style: none;
+  margin: 0 0 var(--space);
+  padding: 0;
+  border-inline-start: 2px solid var(--rule);
+}
+
+.fc-steps li {
+  display: grid;
+  grid-template-columns: 1.6rem 1fr auto auto;
+  gap: 0.75rem;
+  align-items: center;
+  padding-block: 0.3rem;
+  margin-inline-start: -0.85rem;
+}
+
+.fc-step-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 1.6rem;
+  block-size: 1.6rem;
+  border-radius: 50%;
+  font-size: var(--step--1);
+  font-weight: 700;
+  background: var(--surface);
+  border: 2px solid var(--teal);
+  color: var(--teal);
+}
+
+.fc-step-failed .fc-step-mark {
+  border-color: var(--red);
+  background: var(--red);
+  color: var(--surface);
+}
+
+.fc-step-failed .step-name,
+.fc-step-failed .fc-step-state {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.fc-step-not_judged .fc-step-mark {
+  border-style: dashed;
+  border-color: var(--ink-soft);
+  color: var(--ink-soft);
+}
+
+.fc-step-not_judged .step-name,
+.fc-step-state {
+  color: var(--ink-soft);
+}
+
+.fc-steps .num {
+  font-variant-numeric: tabular-nums;
+  min-inline-size: 4.5rem;
+  text-align: end;
+}
+
+.fc-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fc-labels legend {
+  padding: 0;
+  margin-block-end: 0.4rem;
+}
+
+.fc-labels label {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--ink);
+}
+
+.fc-rates dd.muted {
+  font-size: var(--step--1);
+  font-weight: 400;
+}
+
+.fc-stats .data {
+  margin-block-end: var(--space);
+}
+
 @media print {
   .menu,
   .health-strip,

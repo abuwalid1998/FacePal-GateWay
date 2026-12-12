@@ -73,8 +73,10 @@ Face checks (ADR-0040): `GET /api/face-checks` (FC-01; filters passed on from an
 `GET /api/face-checks/{id}` (FC-02) and `GET /api/face-checks/stats` (FC-04), from the risk
 engine through gateway-v1. They need `face_checks.view`; the FF code, the fraud queue
 (`fraud_only`, `fraud_type`) and the FF counts need `face_fraud_queue.view`; device IDs are masked
-without `customer.unmasked`. Scores, device and step durations are rebuilt member by member, so
-nothing about a face can pass (FC-05). FC-06 is the action `label_face_check` (FRA, FRM, CMP,
+without `customer.unmasked`. The list says `fraud_queue` (whether the roles open the queue)
+and a check says `allowed_actions` (`label_face_check` when the roles may label). Scores,
+device and step durations are rebuilt member by member, so nothing about a face can pass
+(FC-05). FC-06 is the action `label_face_check` (FRA, FRM, CMP,
 no checker; the reason is sent as the label's note).
 `GET /api/events` (LM-01) relays gateway-v1 `streamEvents` as unnamed SSE frames rebuilt from
 an allow-list (`reads/Events.kt`); it needs `journey.view`, and the browser reconnects with
