@@ -413,6 +413,23 @@ class ApplicationTest(
     }
 
     @Test
+    fun `payment final tells the merchant FacePal's fee, and no other webhook carries one`() {
+        val (rq, pay) = created()
+        fact(rq, pay, 4, "CREDITED", "APPROVED").andExpect { status { isNoContent() } }
+        fact(rq, pay, 5, "FINAL", "APPROVED", extra = mapOf("fee" to "0.88")).andExpect { status { isNoContent() } }
+        val bodies =
+            jdbc
+                .sql("SELECT event_type, body FROM webhook_deliveries WHERE payment_id = :p")
+                .param("p", pay)
+                .query { rs, _ -> rs.getString(1) to mapper.readTree(rs.getString(2)) }
+                .list()
+                .toMap()
+        assertEquals("0.88", bodies.getValue("payment.final")["fee"].asText())
+        assertEquals("87.50", bodies.getValue("payment.final")["amount"].asText())
+        assertTrue(!bodies.getValue("merchant.credited").has("fee"))
+    }
+
+    @Test
     fun `merchant credited is handed to the notification service, retried until it is taken`() {
         val (rq, pay) = created()
         fact(rq, pay, 4, "CREDITED", "APPROVED")

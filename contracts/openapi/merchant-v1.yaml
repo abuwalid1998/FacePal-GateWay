@@ -311,3 +311,6 @@ components:
         refund_id:
           type: string
           description: refund.created only. amount and currency are then the refund's, not the payment's.
+        fee:
+          $ref: '#/components/schemas/Amount'
+          description: payment.final only. FacePal's fee on the payment, in its currency, on the merchant's fee plan (ADR-0036).

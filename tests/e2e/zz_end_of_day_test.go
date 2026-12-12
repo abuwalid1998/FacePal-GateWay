@@ -91,6 +91,19 @@ func TestTheEndOfTheDayIsReconciled(t *testing.T) {
 	p := waitFor(t, paymentID, "FINAL", 30*time.Second)
 	t.Logf("%s reconciled: %v", paymentID, p["status"])
 
+	// FINAL is "reconciled and fee billed" (ADR-0036): mer_001 is on the standard plan, 1.00%
+	// of 31.20 is 0.312, billed half-even as 0.31. The payer's bank sees it on the dashboard.
+	if bff, signinURL := os.Getenv("E2E_BFF_URL"), os.Getenv("E2E_SIGNIN_URL"); bff != "" && signinURL != "" {
+		addUser(t, signinURL, "ops.eod", []string{"OPS"}, []string{"pwd", "otp"})
+		ops, status, _ := signIn(t, bff, "ops.eod")
+		if status != 200 {
+			t.Fatalf("sign-in: %d", status)
+		}
+		if d := ops.json("GET", "/api/payments/"+paymentID, nil, 200); d["fee"] != "0.31" {
+			t.Errorf("fee: %v", d["fee"])
+		}
+	}
+
 	// The same file again is a repeat; FacePal keeps what it has.
 	var again map[string]any
 	call(t, "POST", payerConnectorLocal+"/local/v1/reconciliation-files", "", map[string]any{"business_date": day, "source": "bank"}, 200, &again)

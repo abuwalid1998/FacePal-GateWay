@@ -45,10 +45,11 @@
           "PAYMENT_EXPIRED",
           "PAYMENT_CANCELLED",
           "PAYMENT_FINAL",
-          "PAYMENT_DECLINED"
+          "PAYMENT_DECLINED",
+          "PAYMENT_FEE_ADJUSTED"
         ]
       },
-      "doc": "Event type; wire names: payment.created, payment.held, payment.hold_decided, payment.submitted_to_bank, payment.blocked, payment.expired, payment.cancelled, payment.final, payment.declined (refused before money moved: the bank declined, or it never answered and confirmed the cancellation; ADR-0016)."
+      "doc": "Event type; wire names: payment.created, payment.held, payment.hold_decided, payment.submitted_to_bank, payment.blocked, payment.expired, payment.cancelled, payment.final, payment.declined (refused before money moved: the bank declined, or it never answered and confirmed the cancellation; ADR-0016), payment.fee_adjusted (the EX-09 fix billed the payment again on its merchant's bank's plan; ADR-0036)."
     },
     {
       "name": "payment_id",
@@ -185,7 +186,7 @@
         "string"
       ],
       "default": null,
-      "doc": "FacePal fee, for payment.final."
+      "doc": "FacePal fee, a decimal string in the payment's currency, for payment.final and payment.fee_adjusted (ADR-0036)."
     }
   ]
 }

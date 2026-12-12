@@ -35,6 +35,8 @@ data class PaymentFact(
     val refundId: String? = null,
     val refundAmount: String? = null,
     val refundStatus: String? = null,
+    /** FacePal's fee, on FINAL only (ADR-0036). */
+    val fee: String? = null,
 )
 
 /** Delivers one fact; throws if the merchant API did not take it. */

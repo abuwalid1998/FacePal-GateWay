@@ -51,3 +51,10 @@ sdk:
 # apps:
 #   android: { package: ps.example.bank, signing_cert_sha256: [<hex SHA-256 of the signing certificate>] }
 #   ios: { app_id: <team ID>.ps.example.bank }
+# Billing (stage V, ADR-0036): the bank's share of FacePal's fee on payments its customers make,
+# and the fee plan it agreed with each merchant it serves (EX-09 when FacePal's record differs).
+billing:
+  revenue_share_percent: "20.00"
+  merchant_plans:
+    mer_003: standard
+    mer_006: growth

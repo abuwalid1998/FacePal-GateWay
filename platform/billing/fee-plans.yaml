@@ -1,0 +1,10 @@
+# FacePal's fee plans (solution overview, "Business model"; ADR-0036): what a merchant pays per
+# payment, as a percentage of the amount. Every rate lies between 0.75 and 1.00, or the engine
+# refuses to start. A merchant's plan is `fee_plan` in its merchant record; the plan its bank
+# agreed is `billing.merchant_plans` in the bank's tenant file (EX-09 when they differ).
+# Changing a rate changes the fee of payments reconciled from then on; billed fees keep theirs.
+# Owner: the finance lead.
+plans:
+  standard: { rate_percent: "1.00" }
+  growth: { rate_percent: "0.90" }
+  volume: { rate_percent: "0.75" }

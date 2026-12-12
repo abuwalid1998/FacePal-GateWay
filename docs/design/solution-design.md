@@ -98,7 +98,9 @@ Reconciliation matches FacePal, bank and iBURAQ records by end-to-end ID, amount
 a missing or different record is a break, raised as EX-07 [BRD]. A matched payment moves to
 `FINAL` and the FacePal fee (0.75%–1.0% by merchant plan) and the bank's revenue share are
 calculated [SO, Business model]. Every amount must reconcile or appear as a break [BRD, Data
-quality rules].
+quality rules]. **Decision (ADR-0036)**: the transaction engine bills the fee and the payer's
+bank's share in the transaction that makes the payment `FINAL`; a plan the merchant's bank lists
+differently raises EX-09; statements are built from the lakehouse, across cells.
 
 ### 4.5 Transaction engine and the payment state machine
 

@@ -151,25 +151,37 @@ class Exceptions(private val jdbc: JdbcClient, private val tx: TransactionTempla
         load(tenant, id)
     }!!
 
-    /** gateway-v1 applyExceptionFix: a fix that can move money, or a write-off, maker and checker. */
-    fun fix(tenant: String, id: String, f: ExceptionFixRequest, actor: Signer, checker: Signer?, key: String): Map<String, Any?> =
-        tx.execute {
-            if (checker == null) throw ApiProblem(HttpStatus.FORBIDDEN, "CHECKER_REQUIRED", "this fix needs a second person")
-            if (checker.sub == actor.sub) throw ApiProblem(HttpStatus.FORBIDDEN, "SAME_PERSON", "the checker cannot be the maker (BR-09)")
-            val e = lock(tenant, id)
-            if (replayed(e.id, key)) return@execute load(tenant, id)
-            val allowed = FIX_TYPES[f.fix] ?: bad("INVALID_REQUEST", "fix")
-            if (f.reason.isNullOrBlank()) bad("REASON_REQUIRED", "a fix needs a reason (RS-08)")
-            if (f.reason.length > 500) bad("INVALID_REQUEST", "reason")
-            if (e.type !in allowed) conflict("FIX_NOT_ALLOWED", "${f.fix} does not fix ${e.type} (RS-03)")
-            if (f.fix == "write_off" && (actor.base != "SUP" || checker.base != "SUP")) {
-                throw ApiProblem(HttpStatus.FORBIDDEN, "ROLE_NOT_PERMITTED", "a write-off is made and checked by supervisors")
-            }
-            if (e.status == "RESOLVED" || e.status == "WRITTEN_OFF") conflict("EXCEPTION_CLOSED", "the exception is closed")
-            val status = if (f.fix == "write_off") "WRITTEN_OFF" else "RESOLVED"
-            save(e, status, e.owner, f.reason, f.fix, actor, checker, key)
-            load(tenant, id)
-        }!!
+    /**
+     * gateway-v1 applyExceptionFix: a fix that can move money, or a write-off, maker and checker.
+     * [apply] carries out the fix on the payment (`adjust_fee` bills it again, ADR-0036) in the
+     * same transaction, once: a replay does not call it, and its refusal changes nothing.
+     */
+    fun fix(
+        tenant: String,
+        id: String,
+        f: ExceptionFixRequest,
+        actor: Signer,
+        checker: Signer?,
+        key: String,
+        apply: (fix: String, paymentId: String) -> Unit = { _, _ -> },
+    ): Map<String, Any?> = tx.execute {
+        if (checker == null) throw ApiProblem(HttpStatus.FORBIDDEN, "CHECKER_REQUIRED", "this fix needs a second person")
+        if (checker.sub == actor.sub) throw ApiProblem(HttpStatus.FORBIDDEN, "SAME_PERSON", "the checker cannot be the maker (BR-09)")
+        val e = lock(tenant, id)
+        if (replayed(e.id, key)) return@execute load(tenant, id)
+        val allowed = FIX_TYPES[f.fix] ?: bad("INVALID_REQUEST", "fix")
+        if (f.reason.isNullOrBlank()) bad("REASON_REQUIRED", "a fix needs a reason (RS-08)")
+        if (f.reason.length > 500) bad("INVALID_REQUEST", "reason")
+        if (e.type !in allowed) conflict("FIX_NOT_ALLOWED", "${f.fix} does not fix ${e.type} (RS-03)")
+        if (f.fix == "write_off" && (actor.base != "SUP" || checker.base != "SUP")) {
+            throw ApiProblem(HttpStatus.FORBIDDEN, "ROLE_NOT_PERMITTED", "a write-off is made and checked by supervisors")
+        }
+        if (e.status == "RESOLVED" || e.status == "WRITTEN_OFF") conflict("EXCEPTION_CLOSED", "the exception is closed")
+        apply(f.fix!!, e.paymentId)
+        val status = if (f.fix == "write_off") "WRITTEN_OFF" else "RESOLVED"
+        save(e, status, e.owner, f.reason, f.fix, actor, checker, key)
+        load(tenant, id)
+    }!!
 
     // ---- storage -----------------------------------------------------------------------------
 

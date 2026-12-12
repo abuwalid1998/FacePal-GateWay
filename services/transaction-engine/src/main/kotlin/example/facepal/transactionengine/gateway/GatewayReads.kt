@@ -92,8 +92,16 @@ class GatewayReads(private val jdbc: JdbcClient, private val clock: Clock) {
 
     fun detail(tenant: String, id: String): Map<String, Any?> {
         val p = load(tenant, id)
+        val fee =
+            jdbc
+                .sql("SELECT fee FROM payment_fees WHERE payment_id = :id")
+                .param("id", id)
+                .query(String::class.java)
+                .optional()
+                .orElse(null)
         return summary(p) +
             linkedMapOf(
+                "fee" to fee,
                 "funding_source_type" to if (p.rail == "card") "card_token" else "account",
                 "terminal_id" to p.terminalId,
                 "reason_code" to p.reasonCode,

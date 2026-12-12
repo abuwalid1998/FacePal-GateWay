@@ -61,6 +61,8 @@ data class PaymentFact(
     val refundId: String? = null,
     val refundAmount: String? = null,
     val refundStatus: String? = null,
+    /** FacePal's fee, on FINAL only (ADR-0036); passed on in the payment.final webhook. */
+    val fee: String? = null,
 )
 
 data class RequestRow(
@@ -291,7 +293,8 @@ class MerchantPayments(
                             m,
                             it,
                             f.paymentId,
-                            common + mapOf("status" to f.status, "amount" to f.amount, "currency" to f.currency),
+                            common + mapOf("status" to f.status, "amount" to f.amount, "currency" to f.currency) +
+                                (if (it == "payment.final" && f.fee != null) mapOf("fee" to f.fee) else emptyMap()),
                         )
                     }
                 }

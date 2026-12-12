@@ -21,6 +21,8 @@ spring:
     enabled: true
 transaction-engine:
   merchants-file: ${MERCHANTS_FILE:/etc/facepal/merchants.yaml}
+  # FacePal's fee plans (ADR-0036): platform/billing/fee-plans.yaml.
+  fee-plans-file: ${FEE_PLANS_FILE:/etc/facepal/fee-plans.yaml}
   tenants-dir: ${FACEPAL_TENANTS_DIR:/etc/facepal/tenants}
   # connector: signed instructions to each bank's connector over mTLS (ADR-0019); sim: the bank simulator.
   bank-mode: ${BANK_MODE:connector}

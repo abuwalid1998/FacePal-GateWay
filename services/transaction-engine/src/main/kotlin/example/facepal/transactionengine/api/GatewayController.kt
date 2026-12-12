@@ -8,6 +8,7 @@ import example.facepal.transactionengine.exceptions.Exceptions
 import example.facepal.transactionengine.exceptions.Signer
 import example.facepal.transactionengine.gateway.GatewayReads
 import example.facepal.transactionengine.integrations.IntegrationMonitor
+import example.facepal.transactionengine.payments.Payments
 import example.facepal.transactionengine.reports.Reports
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
@@ -32,6 +33,7 @@ class GatewayController(
     private val exceptions: Exceptions,
     private val integrations: IntegrationMonitor,
     private val reports: Reports,
+    private val payments: Payments,
 ) {
     /** gateway-v1 `getReportData` (RP-F1, ADR-0030): aggregates for the payer's bank, never a customer field. */
     @GetMapping("/reports/{reportId}")
@@ -135,7 +137,7 @@ class GatewayController(
             Signer(it, checkerBase)
         },
         key(key),
-    )
+    ) { fix, paymentId -> if (fix == "adjust_fee") payments.adjustFee(paymentId, tenant) }
 
     private fun csv(v: String?): List<String> = v?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
 

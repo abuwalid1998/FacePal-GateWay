@@ -16,6 +16,7 @@ import example.facepal.transactionengine.bank.BankInstruction
 import example.facepal.transactionengine.bank.BankUnavailable
 import example.facepal.transactionengine.bank.CardContext
 import example.facepal.transactionengine.bank.CardRail
+import example.facepal.transactionengine.billing.Billing
 import example.facepal.transactionengine.exceptions.Exceptions
 import example.facepal.transactionengine.notify.MerchantNotifications
 import example.facepal.transactionengine.notify.PaymentFact
@@ -126,6 +127,8 @@ class Payments(
     private val timings: EngineTimings = EngineTimings(),
     /** The card rail (the token service); payments from a linked card go there. */
     private val cards: CardRail? = null,
+    /** The fee ledger (ADR-0036): a payment is billed as it becomes FINAL. */
+    private val billing: Billing? = null,
 ) {
     private val log = LoggerFactory.getLogger(Payments::class.java)
 
@@ -521,6 +524,7 @@ class Payments(
         refundId = refund?.id,
         refundAmount = refund?.amount,
         refundStatus = refund?.let { Refunds.publicStatus(it.status) },
+        fee = if (p.status == State.FINAL && refund == null) billing?.find(p.id)?.quote?.fee else null,
     )
 
     /** Fully refunded: the last step of the payment (design 4.5, CREDITED or FINAL to REFUNDED). */
@@ -530,17 +534,37 @@ class Payments(
 
     /**
      * A payment of [tenant] that reconciliation matched to iBURAQ's and the bank's records:
-     * CREDITED moves to FINAL (design 4.4). The status it had before, or null when [tenant] has
-     * no such payment. Any other status is left alone: a rerun finds FINAL, a refund REFUNDED.
+     * CREDITED moves to FINAL and its fee is billed, in one transaction (design 4.4, ADR-0036).
+     * A fee on a plan the merchant's bank does not list raises EX-09. The status it had before,
+     * or null when [tenant] has no such payment. Any other status is left alone: a rerun finds
+     * FINAL, a refund REFUNDED.
      */
     fun reconciled(id: String, tenant: String): State? = tx.execute {
         val p = load(id, lock = true)?.takeIf { it.tenantId == tenant } ?: return@execute null
         if (p.status == State.CREDITED) {
+            val bill = billing?.bill(p) ?: error("no fee ledger: a payment cannot become FINAL unbilled")
             val done = transition(p, State.FINAL, next = null)
-            paymentEvent(done, "PAYMENT_FINAL", "settled")
-            log.info("payment reconciled payment_id={} status=FINAL", id)
+            paymentEvent(done, "PAYMENT_FINAL", "settled", fee = bill.quote.fee)
+            bill.quote.mismatch?.let { raiseException(done, "EX-09", it) }
+            log.info("payment reconciled payment_id={} status=FINAL fee_status={}", id, bill.status)
         }
         p.status
+    }
+
+    /**
+     * The EX-09 fix `adjust_fee` (ADR-0036): bills a payment of [tenant] again on the plan its
+     * merchant's bank lists and publishes `payment.fee_adjusted`. Runs inside the fix's
+     * transaction (gateway-v1 `applyExceptionFix`, maker and checker).
+     */
+    fun adjustFee(id: String, tenant: String) {
+        tx.executeWithoutResult {
+            val p =
+                load(id, lock = true)?.takeIf { it.tenantId == tenant }
+                    ?: throw ApiProblem(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "no such payment")
+            val bill = billing?.adjust(p) ?: error("no fee ledger")
+            paymentEvent(p, "PAYMENT_FEE_ADJUSTED", "settled", fee = bill.quote.fee)
+            log.info("payment fee adjusted payment_id={} fee_status={}", id, bill.status)
+        }
     }
 
     /**
@@ -573,7 +597,7 @@ class Payments(
 
     // ---- Events (contracts/events; IDs and amounts only, never account references) ----------
 
-    private fun paymentEvent(p: Payment, type: String, station: String, holdDecision: String? = null) = event(
+    private fun paymentEvent(p: Payment, type: String, station: String, holdDecision: String? = null, fee: String? = null) = event(
         "facepal.payment.v1",
         p,
         type,
@@ -585,7 +609,7 @@ class Payments(
             "channel" to null,
             "reason_code" to p.reasonCode,
             "hold_decision" to holdDecision,
-            "fee" to null,
+            "fee" to fee,
         ),
         station,
     )

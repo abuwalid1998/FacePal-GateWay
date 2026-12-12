@@ -14,6 +14,8 @@ import example.facepal.transactionengine.bank.ConnectorDirectory
 import example.facepal.transactionengine.bank.InstructionKey
 import example.facepal.transactionengine.bank.SimBankConnector
 import example.facepal.transactionengine.bank.TokenServiceRail
+import example.facepal.transactionengine.billing.Billing
+import example.facepal.transactionengine.billing.FeeSchedule
 import example.facepal.transactionengine.exceptions.Exceptions
 import example.facepal.transactionengine.integrations.HealthProbe
 import example.facepal.transactionengine.integrations.HttpHealthProbe
@@ -52,6 +54,8 @@ import java.time.Duration
 @ConfigurationProperties("transaction-engine")
 data class EngineProperties(
     val merchantsFile: String = "/etc/facepal/merchants.yaml",
+    /** FacePal's fee plans (platform/billing/fee-plans.yaml, ADR-0036). */
+    val feePlansFile: String = "/etc/facepal/fee-plans.yaml",
     val tenantsDir: String = "/etc/facepal/tenants",
     /** `connector` (signed instructions to each bank's connector, ADR-0019) or `sim` (the bank simulator, tests). */
     val bankMode: String = "connector",
@@ -106,6 +110,14 @@ class Application {
     @Bean
     @ConditionalOnMissingBean
     fun creditors(p: EngineProperties): CreditorDirectory = FileCreditorDirectory(p.merchantsFile, p.tenantsDir)
+
+    /** Fee plans, merchants' plans and banks' billing terms (ADR-0036); the engine does not start without them. */
+    @Bean
+    @ConditionalOnMissingBean
+    fun feeSchedule(p: EngineProperties): FeeSchedule = FeeSchedule.load(p.feePlansFile, p.merchantsFile, p.tenantsDir)
+
+    @Bean
+    fun billing(jdbc: JdbcClient, schedule: FeeSchedule, clock: Clock) = Billing(jdbc, schedule, clock)
 
     @Bean
     @ConditionalOnMissingBean
@@ -223,6 +235,7 @@ class Application {
         notifications: MerchantNotifications,
         exceptions: Exceptions,
         cards: CardRail,
+        billing: Billing,
     ) = Payments(
         jdbc,
         tx,
@@ -238,6 +251,7 @@ class Application {
         exceptions,
         timings,
         cards,
+        billing,
     )
 
     @Bean

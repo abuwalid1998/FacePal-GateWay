@@ -67,3 +67,10 @@ risk:
     night_points: 10
   limits:
     ILS: { max_payment: "5000.00", max_daily: "10000.00", high_value_from: "1000.00", new_device_hold_from: "2000.00", night_review_from: "500.00" }
+# Billing (stage V, ADR-0036): the bank's share of FacePal's fee on payments its customers make,
+# and the fee plan it agreed with each merchant it serves (EX-09 when FacePal's record differs).
+billing:
+  revenue_share_percent: "20.00"
+  merchant_plans:
+    mer_001: standard
+    mer_004: volume

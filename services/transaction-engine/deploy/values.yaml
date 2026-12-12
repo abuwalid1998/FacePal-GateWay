@@ -19,6 +19,7 @@ env:
   FACEPAL_TENANTS_DIR: /etc/facepal/tenants
   TOKEN_SERVICE_URL: http://token-service.pci:8080
   MERCHANTS_FILE: /etc/facepal/merchants.yaml
+  FEE_PLANS_FILE: /etc/facepal/fee-plans.yaml   # platform/billing/fee-plans.yaml (ADR-0036)
   # Signed instructions to each bank's connector over mTLS (stage O, ADR-0019). Addresses come
   # from `connector.url` in the tenant files; results arrive through the edge (submitBankResult).
   BANK_MODE: connector

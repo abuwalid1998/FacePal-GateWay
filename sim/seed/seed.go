@@ -25,6 +25,7 @@ type Merchant struct {
 	MCC       string   `yaml:"mcc" json:"mcc"`
 	Bank      string   `yaml:"bank" json:"bank"`
 	IBAN      string   `yaml:"iban" json:"iban"`
+	FeePlan   string   `yaml:"fee_plan" json:"fee_plan"` // FacePal's plan for the merchant (ADR-0036)
 	Terminals []string `yaml:"terminals" json:"terminals"`
 }
 
@@ -117,6 +118,9 @@ func (d Data) Validate() error {
 		checkIBAN(m.ID, m.Bank, m.IBAN)
 		if !syntheticName.MatchString(m.Name) {
 			bad("%s: name must start with Sandbox", m.ID)
+		}
+		if m.FeePlan == "" {
+			bad("%s: needs a fee_plan (platform/billing/fee-plans.yaml)", m.ID)
 		}
 	}
 	for _, c := range d.Customers {

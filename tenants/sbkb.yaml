@@ -57,3 +57,10 @@ risk:
   hold_minutes: 10
   limits:
     ILS: { max_payment: "3000.00", max_daily: "6000.00" }
+# Billing (stage V, ADR-0036): the bank's share of FacePal's fee on payments its customers make,
+# and the fee plan it agreed with each merchant it serves (EX-09 when FacePal's record differs).
+billing:
+  revenue_share_percent: "25.00"
+  merchant_plans:
+    mer_002: growth
+    mer_005: standard

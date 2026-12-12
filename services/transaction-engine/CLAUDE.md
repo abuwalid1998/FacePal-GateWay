@@ -41,6 +41,13 @@ gateway-api, for the payer's bank only. Read-only: the journey is derived from
   (`Payments.reconciled`, `payment.final`) and raises EX-07 for breaks
   (`Payments.reconciliationBreak`, the break kind as the reason). Both are repeat-safe and only
   touch the named bank's payments.
+- Billing (ADR-0036, `billing/`): `Payments.reconciled` bills the payment in the transaction that
+  makes it FINAL: one `payment_fees` row (merchant's plan from the merchants file, rate from
+  platform/billing/fee-plans.yaml, the payer's bank's `billing.revenue_share_percent`), and
+  `payment.final` and the merchant's fact carry the fee. `BigDecimal`, half-even to the cent.
+  A plan the merchant's bank (`billing.merchant_plans`) lists differently or not at all raises
+  EX-09; the fix `adjust_fee` re-bills on the bank's plan (`Payments.adjustFee`,
+  `payment.fee_adjusted`). The engine does not start without fee plans and billing terms.
 - `state/Transitions.kt` is the single source of truth for states, transitions and timeouts.
   `TransitionsTest` checks it against the table in docs/design/solution-design.md 4.5, so a
   change to one without the other fails. Red zone: solution architect and security lead.

@@ -23,4 +23,7 @@ springBoot { mainClass.set("example.facepal.transactionengine.ApplicationKt") }
 tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") { archiveFileName.set("app.jar") }
 tasks.named<Jar>("jar") { enabled = false }
 
-tasks.test { systemProperty("facepal.root", rootDir.absolutePath) }
+tasks.test {
+    systemProperty("facepal.root", rootDir.absolutePath)
+    systemProperty("transaction-engine.fee-plans-file", rootDir.resolve("platform/billing/fee-plans.yaml").absolutePath)
+}

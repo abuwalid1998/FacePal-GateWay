@@ -66,6 +66,7 @@ func TestValidateRefusesBadData(t *testing.T) {
 		"duplicate customer":    func(d *Data) { d.Customers[1].ID = d.Customers[0].ID },
 		"real looking name":     func(d *Data) { d.Customers[0].Name = "Ahmad Khalil" },
 		"no cell":               func(d *Data) { d.Tenants[0].Cell = "" },
+		"merchant without plan": func(d *Data) { d.Merchants[0].FeePlan = "" },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
