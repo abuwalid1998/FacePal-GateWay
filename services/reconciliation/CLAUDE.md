@@ -15,7 +15,8 @@ records, the bank's records and iBURAQ's file by end-to-end ID, amount and curre
   `POST /internal/v1/reconciliation/runs`). FacePal's records stream from the engine
   (`GET /internal/v1/reconciliation/records`) into `COPY`; one FULL JOIN is read through a
   cursor; `Matcher.kt` decides each ID; outcomes go to the engine
-  (`POST /internal/v1/reconciliation/outcomes`) in batches of 1,000: matched payments move to
+  (`POST /internal/v1/reconciliation/outcomes`) in batches of 1,000, four in flight
+  (`reconciliation.outcomes-in-flight`; the first refusal fails the run): matched payments move to
   FINAL, breaks raise EX-07. Reruns replace the run's breaks; the engine ignores repeats.
   Each break and each finished attempt (FAILED included) is published on
   `facepal.reconciliation.v1` through the outbox, in the transaction that records it
@@ -50,5 +51,8 @@ Rules:
   break that is not found is a failing test, never a tolerance.
 
 Commands: `./gradlew :services:reconciliation:test` (PostgreSQL binaries; see
-libs/service-kit-data `LocalPostgres`). `make reports` (or `dbt/test.sh`, after
+libs/service-kit-data `LocalPostgres`). `./gradlew :services:reconciliation:scaleTest`
+(`-Precon.scale.payments=n`, default 1,000,000) runs a simulated day with 1,000 seeded breaks
+through the real service and database (`MillionPaymentDayTest`; weekly in `scale.yml`).
+`make reports` (or `dbt/test.sh`, after
 `pip install -r dbt/requirements.txt`) builds and checks every dbt model.

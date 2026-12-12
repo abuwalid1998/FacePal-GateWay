@@ -26,6 +26,11 @@ data class ReconciliationProperties(
     val carryWindow: Duration = Duration.ofMinutes(10),
     /** Outcomes per call to the engine (its limit is 1,000). */
     val batchSize: Int = 1000,
+    /**
+     * Batches of outcomes sent to the engine at once. Each payment is its own transaction there,
+     * so four in flight finalise a million payments in under two minutes instead of nine (V.6).
+     */
+    val outcomesInFlight: Int = 4,
     /** Start a run as soon as both files of a date are in. */
     val autoRun: Boolean = true,
     val maxFileBytes: Long = 512L * 1024 * 1024,

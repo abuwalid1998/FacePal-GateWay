@@ -20,7 +20,10 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.Future
+import java.util.concurrent.Semaphore
 import javax.sql.DataSource
 
 data class Run(
@@ -273,8 +276,9 @@ class Runner(
         // A payment carried past midnight was booked by the bank the day before (ADR-0034).
         val bkBefore = files.find(run.tenantId, run.businessDate.minusDays(1), "bank") ?: bk
         val counts = Counts()
-        val pending = ArrayList<Pending>(props.batchSize)
+        var pending = ArrayList<Pending>(props.batchSize)
         var batch = 0
+        val inFlight = InFlight(executor, props.outcomesInFlight)
         val cursor = JdbcTemplate(ds).apply { fetchSize = 10_000 }
         readTx.executeWithoutResult {
             cursor.query(
@@ -296,15 +300,55 @@ class Runner(
                         }
                     }
                     if (pending.size >= props.batchSize) {
-                        flush(run, ++batch, pending)
-                        pending.clear()
+                        val items = pending
+                        val n = ++batch
+                        inFlight.submit { flush(run, n, items) }
+                        pending = ArrayList(props.batchSize)
                     }
                 },
                 run.tenantId, run.businessDate, run.tenantId, run.businessDate, run.id, ib.id, bk.id, bkBefore.id, bk.id,
             )
         }
-        if (pending.isNotEmpty()) flush(run, ++batch, pending)
+        if (pending.isNotEmpty()) {
+            val items = pending
+            val n = ++batch
+            inFlight.submit { flush(run, n, items) }
+        }
+        inFlight.await()
         return counts
+    }
+
+    /**
+     * Up to [limit] batches at the engine at once (V.6): the cursor keeps reading while they are
+     * out. [await] waits for all of them and rethrows the first failure, which fails the run.
+     */
+    private class InFlight(private val executor: ExecutorService, limit: Int) {
+        private val slots = Semaphore(limit)
+        private val futures = ArrayList<Future<*>>()
+
+        fun submit(work: () -> Unit) {
+            slots.acquire()
+            futures +=
+                executor.submit {
+                    try {
+                        work()
+                    } finally {
+                        slots.release()
+                    }
+                }
+        }
+
+        fun await() {
+            var failure: Throwable? = null
+            for (f in futures) {
+                try {
+                    f.get()
+                } catch (e: ExecutionException) {
+                    if (failure == null) failure = e.cause ?: e
+                }
+            }
+            failure?.let { throw it }
+        }
     }
 
     /** One batch: the engine first (repeat-safe), then the breaks with their EX-07 IDs and the matches. */

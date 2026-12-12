@@ -23,4 +23,22 @@ springBoot { mainClass.set("example.facepal.reconciliation.ApplicationKt") }
 tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") { archiveFileName.set("app.jar") }
 tasks.named<Jar>("jar") { enabled = false }
 
-tasks.test { systemProperty("facepal.root", rootDir.absolutePath) }
+tasks.test {
+    systemProperty("facepal.root", rootDir.absolutePath)
+    useJUnitPlatform { excludeTags("scale") }
+}
+
+// V.6: a simulated day of a million payments (MillionPaymentDayTest); minutes, so not in `test`.
+// -Precon.scale.payments=n changes the size. The heap is fixed so memory is part of the result.
+tasks.register<Test>("scaleTest") {
+    description = "Reconciles a simulated day of a million payments with seeded breaks"
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("scale") }
+    systemProperty("facepal.root", rootDir.absolutePath)
+    systemProperty("recon.scale.payments", (findProperty("recon.scale.payments") ?: "1000000").toString())
+    maxHeapSize = "1g"
+    testLogging { showStandardStreams = true }
+    outputs.upToDateWhen { false }
+}

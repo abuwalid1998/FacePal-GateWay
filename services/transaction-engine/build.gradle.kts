@@ -26,4 +26,21 @@ tasks.named<Jar>("jar") { enabled = false }
 tasks.test {
     systemProperty("facepal.root", rootDir.absolutePath)
     systemProperty("transaction-engine.fee-plans-file", rootDir.resolve("platform/billing/fee-plans.yaml").absolutePath)
+    useJUnitPlatform { excludeTags("scale") }
+}
+
+// V.6: the engine's side of a big reconciliation day (ReconciliationScaleTest); not in `test`.
+tasks.register<Test>("scaleTest") {
+    description = "Exports and finalises a big day of reconciled payments"
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("scale") }
+    systemProperty("facepal.root", rootDir.absolutePath)
+    systemProperty("transaction-engine.fee-plans-file", rootDir.resolve("platform/billing/fee-plans.yaml").absolutePath)
+    systemProperty("engine.scale.payments", (findProperty("engine.scale.payments") ?: "50000").toString())
+    systemProperty("engine.scale.parallel", (findProperty("engine.scale.parallel") ?: "1").toString())
+    maxHeapSize = "1g"
+    testLogging { showStandardStreams = true }
+    outputs.upToDateWhen { false }
 }

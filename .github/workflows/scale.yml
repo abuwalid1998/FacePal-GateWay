@@ -1,0 +1,44 @@
+# The day of a million payments (stage V, V.6, ADR-0034): both sides of reconciliation at full
+# size, against real PostgreSQL. Too slow for every change, so weekly and on demand.
+name: scale
+
+on:
+  schedule:
+    - cron: '17 2 * * 0'
+  workflow_dispatch:
+    inputs:
+      payments:
+        description: Payments in the simulated day
+        default: '1000000'
+
+permissions:
+  contents: read
+
+jobs:
+  reconciliation-day:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PAYMENTS: ${{ inputs.payments || '1000000' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Vault (the engine's Transit key for debtor tokens)
+        run: |
+          V=1.18.3; F=vault_${V}_linux_amd64.zip
+          curl -fsSLO https://releases.hashicorp.com/vault/$V/$F
+          curl -fsSL https://releases.hashicorp.com/vault/$V/vault_${V}_SHA256SUMS | grep " $F$" | sha256sum -c -
+          unzip -q $F vault && sudo mv vault /usr/local/bin/ && rm $F
+      - name: Reconciliation service, files to breaks (every seeded break must be found)
+        run: ./gradlew :services:reconciliation:scaleTest -Precon.scale.payments="$PAYMENTS"
+        env:
+          FACEPAL_REQUIRE_POSTGRES: '1'
+      - name: Transaction engine, export and outcomes (every matched payment FINAL and billed)
+        run: ./gradlew :services:transaction-engine:scaleTest -Pengine.scale.payments="$PAYMENTS" -Pengine.scale.parallel=4
+        env:
+          FACEPAL_REQUIRE_POSTGRES: '1'
+          FACEPAL_REQUIRE_VAULT: '1'

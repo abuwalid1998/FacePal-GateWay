@@ -68,15 +68,28 @@ the bank resends it; nothing is half loaded. Rows go into the service's database
 PostgreSQL `COPY` (YugabyteDB speaks it), FacePal's export is streamed from the engine straight
 into `COPY` as well, and one `FULL JOIN` of the three sets is read back in order with a fetch
 size, so memory does not grow with the file. The service classifies each joined row (the table
-above, in `Matcher.kt`, unit tested) and sends the results to the engine in batches of 1,000.
+above, in `Matcher.kt`, unit tested) and sends the results to the engine in batches of 1,000,
+up to four batches in flight (`reconciliation.outcomes-in-flight`); the first batch the
+engine refuses fails the run with its code, and a rerun repeats nothing the engine already did.
 
 A repeated end-to-end ID is found while parsing with a set of 64-bit hashes (16 MB for a
 million rows); a false "repeated" is about one in thirty million files, and would only refuse a
 file, never accept a wrong one. The table's primary key stays the final check.
 
-Spark is not used yet: a set-based join in the database handles a day of a million payments per
-bank well inside BR-12's window (part 5 measures it). Spark comes back if a bank's file outgrows
-that, behind the same `Matcher`.
+Spark is not used: a set-based join in the database handles a day of a million payments per
+bank well inside BR-12's window. Part 5 measured it on 4 vCPUs against PostgreSQL, with 1,000
+seeded breaks of every kind, every one found (`scaleTest` in both services, weekly in CI):
+
+| Step, one bank, 1,000,000 payments | Time |
+|---|---|
+| Load the iBURAQ and bank files (89 and 108 MiB), parse, hash, `COPY` | 17 s |
+| Stream the engine's export (63 MiB), join, match, send outcomes (4 in flight) | 37 s |
+| Engine: export alone | 10 s |
+| Engine: 995,900 payments to FINAL, billed, with events (4 in flight, 10,000 a second) | 98 s |
+
+Heap stayed near 120 MiB, whatever the size of the day. One batch at a time the engine took
+nine minutes, which is why outcomes go four at a time. Spark comes back if a bank's file
+outgrows this by an order of magnitude, behind the same `Matcher`.
 
 ### 4. The engine owns the payment and the exception
 Two in-cell endpoints, reached only by the reconciliation service:

@@ -68,4 +68,6 @@ gateway-api, for the payer's bank only. Read-only: the journey is derived from
 
 Commands: `./gradlew :services:transaction-engine:test` (PostgreSQL and a dev Vault; set
 `VAULT_BIN` if `vault` is not on PATH; `CHAOS_SEED=n` replays a chaos run). `make e2e` runs
-milestone 1 against every service as a local process.
+milestone 1 against every service as a local process. `scaleTest` (`-Pengine.scale.payments=n`,
+`-Pengine.scale.parallel=n`) times the reconciliation export and outcomes for a day of payments
+(`ReconciliationScaleTest`; weekly in `.github/workflows/scale.yml`).

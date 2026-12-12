@@ -53,6 +53,9 @@ class FakeEngine : Engine {
     /** The engine cannot be reached while this is set. */
     @Volatile var down = false
 
+    /** The engine refuses outcomes while this is set (its export still works). */
+    @Volatile var outcomesDown = false
+
     override fun records(tenant: String, from: Instant, to: Instant, read: (InputStream) -> Unit) {
         if (down) throw EngineUnavailable("records: 503")
         val csv = StringBuilder(Parsers.FACEPAL_HEADER).append('\n')
@@ -65,6 +68,7 @@ class FakeEngine : Engine {
     }
 
     override fun apply(tenant: String, outcomes: Outcomes, idempotencyKey: String): Applied {
+        if (outcomesDown) throw EngineUnavailable("outcomes: 503")
         calls += idempotencyKey to outcomes
         val byPayment = records.values.filter { it.kind == "payment" }.associateBy { it.paymentId }
         val finalised = mutableListOf<String>()
@@ -527,6 +531,30 @@ class ReconciliationTest(
             assertTrue(events(run.id, "RECONCILIATION_BREAK_FOUND").isEmpty())
         } finally {
             engine.down = false
+        }
+    }
+
+    @Test
+    @Order(8)
+    fun `V-6 a batch the engine refuses while others are in flight fails the run with its code`() {
+        val date = "2026-12-02"
+        val ibFile = StringBuilder(Parsers.IBURAQ_HEADER).append('\n')
+        val bankFile = StringBuilder(Parsers.BANK_HEADER).append('\n')
+        repeat(450) {
+            val e = e2e()
+            pay(e, settled = at("10:00:00", date))
+            ib(e, to = ibFile, day = date)
+            bk(e, to = bankFile, day = date)
+        }
+        engine.outcomesDown = true
+        try {
+            upload(date, "iburaq", ibFile.toString()).andExpect { status { isCreated() } }
+            upload(date, "bank", bankFile.toString()).andExpect { status { isCreated() } }
+            val run = awaitRun(date)
+            assertEquals("FAILED", run.status)
+            assertEquals("ENGINE_UNAVAILABLE", run.error)
+        } finally {
+            engine.outcomesDown = false
         }
     }
 }
