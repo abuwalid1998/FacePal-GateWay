@@ -214,6 +214,21 @@ class Alerts(
         return toFrm.size + toHead.size
     }
 
+    /** A case's outcome closes its open alerts with the same outcome (ADR-0041). */
+    fun closeForCase(tenant: String, caseId: String, status: String, now: Instant): Int {
+        require(status == "CLOSED_FRAUD" || status == "CLOSED_GENUINE")
+        val closed = jdbc.sql(
+            """
+            UPDATE fraud_alerts SET status = :s, closed_at = :now, updated_at = :now
+            WHERE tenant_id = :t AND case_id = :c AND closed_at IS NULL
+            RETURNING id, tenant_id, payment_id, priority, type
+            """.trimIndent(),
+        ).param("s", status).param("now", Timestamp.from(now)).param("t", tenant).param("c", caseId)
+            .query { rs, _ -> Escalated(rs, "") }.list()
+        for (a in closed) event(tenant, a.paymentId ?: a.id, "FRAUD_ALERT_UPDATED", now, a.id, a.paymentId, a.priority, status, a.type)
+        return closed.size
+    }
+
     /** FD-09, with the definitions of ADR-0041; the fraud reports use the same ones. */
     fun stats(tenant: String, from: Instant?, to: Instant?): Map<String, Any?> {
         val end = to ?: clock.instant()
@@ -262,6 +277,7 @@ class Alerts(
         )
     }
 
+    /** A row an UPDATE ... RETURNING changed. */
     private class Escalated(rs: ResultSet, val to: String) {
         val id: String = rs.getString("id")
         val tenant: String = rs.getString("tenant_id")

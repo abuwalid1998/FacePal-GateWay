@@ -412,6 +412,8 @@ func TestFraudCentreReachesItsOwners(t *testing.T) {
 		{"getPaymentRisk", "risk-engine", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0D/risk"},
 		{"getFraudStats", "risk-engine", "/v1/fraud/stats?from=2026-12-01T00:00:00Z"},
 		{"listHeldPayments", "transaction-engine", "/v1/fraud/holds?limit=20"},
+		{"listFraudCases", "risk-engine", "/v1/fraud/cases?status=OPEN,INVESTIGATING"},
+		{"getFraudCase", "risk-engine", "/v1/fraud/cases/fcs_01JF8Q2K9D4X7M5N3P2R6S8T0D"},
 	} {
 		if ups[c.op].Service != c.owner || ups[c.op].Prefix != "/internal/gateway" {
 			t.Fatalf("%s is owned by %+v", c.op, ups[c.op])
@@ -426,8 +428,13 @@ func TestFraudCentreReachesItsOwners(t *testing.T) {
 			t.Fatalf("%s: forwarded %s", c.op, u)
 		}
 	}
-	if ups["updateFraudAlert"].Service != "risk-engine" || ups["decideHold"].Service != "transaction-engine" {
-		t.Fatal("the actions go where their reads do")
+	for _, op := range []string{"updateFraudAlert", "createFraudCase", "updateFraudCase", "addFraudCaseEntry", "referFraudCase"} {
+		if ups[op].Service != "risk-engine" {
+			t.Fatalf("%s goes where its reads do", op)
+		}
+	}
+	if ups["decideHold"].Service != "transaction-engine" {
+		t.Fatal("decideHold goes to the engine, which owns the payment's state")
 	}
 }
 

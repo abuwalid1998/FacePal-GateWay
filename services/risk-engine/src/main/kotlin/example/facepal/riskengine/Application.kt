@@ -5,6 +5,7 @@ import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
 import example.facepal.riskengine.api.Alerts
 import example.facepal.riskengine.api.Assessments
+import example.facepal.riskengine.api.Cases
 import example.facepal.riskengine.api.FaceChecks
 import example.facepal.riskengine.features.BatchFeatures
 import example.facepal.riskengine.features.BatchValues
@@ -126,6 +127,16 @@ class Application {
         clock: Clock,
         tx: TransactionTemplate,
     ): Alerts = Alerts(jdbc, outbox, idempotency, mapper, clock, tx)
+
+    @Bean
+    fun cases(
+        jdbc: JdbcClient,
+        outbox: Outbox,
+        idempotency: IdempotentResponses,
+        mapper: ObjectMapper,
+        clock: Clock,
+        alerts: Alerts,
+    ): Cases = Cases(jdbc, outbox, idempotency, mapper, clock, alerts)
 
     /** ADR-0040: the same store, read by the dashboard through gateway-api. */
     @Bean

@@ -42,3 +42,10 @@ updateFraudAlert: { service: risk-engine, prefix: /internal/gateway }
 getFraudStats: { service: risk-engine, prefix: /internal/gateway }
 listHeldPayments: { service: transaction-engine, prefix: /internal/gateway }
 decideHold: { service: transaction-engine, prefix: /internal/gateway }
+# Cases, their timeline and the report draft (FD-04 to FD-06, FD-10), from the risk engine.
+listFraudCases: { service: risk-engine, prefix: /internal/gateway }
+createFraudCase: { service: risk-engine, prefix: /internal/gateway }
+getFraudCase: { service: risk-engine, prefix: /internal/gateway }
+updateFraudCase: { service: risk-engine, prefix: /internal/gateway }
+addFraudCaseEntry: { service: risk-engine, prefix: /internal/gateway }
+referFraudCase: { service: risk-engine, prefix: /internal/gateway }

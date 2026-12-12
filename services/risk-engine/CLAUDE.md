@@ -5,7 +5,9 @@ The fraud and risk engine (design 4.7, stage S, ADR-0023): `scoreRisk`, `getRisk
 service; and, through gateway-api only, the dashboard's face checks (ADR-0040): gateway-v1
 `listFaceChecks`, `getFaceCheck`, `labelFaceCheck`, `getFaceCheckStats` under `/internal/gateway`,
 and the Fraud centre (ADR-0041): `getPaymentRisk`, `listFraudAlerts`, `updateFraudAlert`,
-`getFraudStats` (`api/Alerts.kt`, `api/FraudController.kt`).
+`getFraudStats` (`api/Alerts.kt`, `api/FraudController.kt`), and the cases: `listFraudCases`,
+`createFraudCase`, `getFraudCase`, `updateFraudCase`, `addFraudCaseEntry`, `referFraudCase`
+(`api/Cases.kt`, `api/CasesController.kt`).
 
 - Score 0 to 100, band, action, model version, rules version and at most five reasons, within
   100 ms (p95). Rules run first (limits, velocity, failed checks FF-08, takeover pattern FF-09,
@@ -31,6 +33,12 @@ and the Fraud centre (ADR-0041): `getPaymentRisk`, `listFraudAlerts`, `updateFra
   `AlertEscalation` runs every `risk.escalation-interval` (30 s): an untaken P1 or an alert past
   its resolution time goes to FRM, a P1 already with FRM to HEAD_OF_RISK, each once. Closing
   takes an outcome (CLOSED_FRAUD or CLOSED_GENUINE); `fraud.alert.updated` never carries the note.
+- Cases (FD-04 to FD-06): 1 to 500 payments, the parties (FPID, device, merchant) from their
+  alerts and assessments, and a timeline (notes, tasks, evidence references with SHA-256, links).
+  CONFIRMED_FRAUD needs a fraud reason and a checker who is FRM or CMP and not the maker, and
+  closes the case's open alerts as CLOSED_FRAUD; CLOSED as GENUINE closes them as genuine. A
+  closed case takes nothing but a reopen (INVESTIGATING), by FRM only. Referral (FD-10) answers
+  the report draft from the engine's own records. `fraud.case.updated` carries the status only.
 - Statistics (FD-09): true positives are CLOSED_FRAUD; value saved sums their amounts where the
   action was DECLINE or HOLD, per currency, as decimal strings.
 - Never log the FPID, the device, the amount or the features.
