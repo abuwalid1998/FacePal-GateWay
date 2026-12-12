@@ -162,6 +162,27 @@ test_fc_06_fraud_roles_label_face_checks_without_a_checker if {
 	not act("d", ["AUD"], "label_face_check").allow
 }
 
+# CU-03, CU-04, CU-06 (ADR-0043): blocks and re-enrolment without a checker; lifting a block
+# and changing limits weaken a control, so FRA makes and FRM checks.
+test_cu_customer_controls if {
+	every action in ["block_customer", "force_re_enrolment"] {
+		every role in ["FRA", "FRM", "CMP", "CSA"] {
+			act("a", [role], action).allow
+			not act("a", [role], action).needs_checker
+		}
+		not act("b", ["OPS"], action).allow
+		not act("b", ["AUD"], action).allow
+	}
+	every action in ["unblock_customer", "change_customer_limits"] {
+		act("a", ["FRA"], action).needs_checker
+		act("a", ["FRA"], action).expires_minutes == 1440
+		approve("c", ["FRM"], action, "a").allow
+		not approve("c", ["CMP"], action, "a").allow
+		not act("b", ["CSA"], action).allow
+		not act("b", ["OPS"], action).allow
+	}
+}
+
 # FD-06: closing a case as fraud needs FRM or CMP approval.
 test_fd_06_closing_as_fraud_needs_frm_or_cmp if {
 	act("a", ["FRA"], "close_case_as_fraud").needs_checker

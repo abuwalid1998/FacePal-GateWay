@@ -69,6 +69,8 @@ class CatalogTest {
                 "kind" to "note",
                 "entries" to listOf<Any>(),
                 "proposed_value" to "35",
+                "per_payment" to "500.00",
+                "per_day" to "2000.00",
             )
             val spec = Catalog.build(action, "id_1", Catalog.required(action).associateWith { samples.getValue(it) }, "r")
             val (method, path, _) = operations[spec.operationId] ?: error("${spec.operationId} is not in gateway-v1")
@@ -149,6 +151,53 @@ class CatalogTest {
             """{"rule_id":"rules.velocity_points","proposed_value":"35","justification":"card testing wave"}""",
             String(rule.body!!),
         )
+    }
+
+    @Test
+    fun `CU-03 CU-04 CU-06 the Customers bodies follow the contract`() {
+        val block = Catalog.build(
+            "block_customer",
+            "fp_1",
+            mapOf(
+                "scope" to "device",
+                "device_id" to "dev_1",
+                "reason_code" to "DEVICE_LOST",
+            ),
+            "lost",
+        )
+        assertEquals("""{"scope":"device","device_id":"dev_1","reason_code":"DEVICE_LOST","reason":"lost"}""", String(block.body!!))
+        assertEquals("INVALID_PARAMETERS", refusal("block_customer", "fp_1", mapOf("scope" to "device")), "names its device")
+        assertEquals("INVALID_PARAMETERS", refusal("block_customer", "fp_1", mapOf("scope" to "customer", "device_id" to "dev_1")))
+        assertEquals(
+            "INVALID_PARAMETER:reason_code",
+            refusal(
+                "block_customer",
+                "fp_1",
+                mapOf(
+                    "scope" to "customer",
+                    "reason_code" to "BORED",
+                ),
+            ),
+        )
+        val limits = Catalog.build(
+            "change_customer_limits",
+            "fp_1",
+            mapOf(
+                "per_payment" to "500.00",
+                "per_day" to "2000.00",
+                "currency" to "ILS",
+            ),
+            "asked",
+        )
+        assertEquals("PATCH", limits.method)
+        assertEquals("""{"per_payment":"500.00","per_day":"2000.00","currency":"ILS"}""", String(limits.body!!))
+        val over = mapOf("per_payment" to "2500.00", "per_day" to "2000.00", "currency" to "ILS")
+        assertEquals("INVALID_PARAMETERS", refusal("change_customer_limits", "fp_1", over), "a payment limit above the daily one")
+        assertEquals("INVALID_PARAMETERS", refusal("change_customer_limits", "fp_1", over + ("per_payment" to "0.00")))
+        assertEquals("INVALID_PARAMETER:per_day", refusal("change_customer_limits", "fp_1", over + ("per_day" to "2000.555")))
+        val again = Catalog.build("force_re_enrolment", "fp_1", emptyMap(), "new phone, face changed")
+        assertEquals("/customers/fp_1/re-enrolments", again.path)
+        assertEquals("""{"reason":"new phone, face changed"}""", String(again.body!!))
     }
 
     @Test

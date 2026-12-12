@@ -193,6 +193,19 @@ components:
         face_check:
           $ref: '#/components/schemas/FaceCheckContext'
           description: The check that passed the bank's thresholds. Scores only, never images.
+        customer_limits:
+          $ref: '#/components/schemas/CustomerLimits'
+    CustomerLimits:
+      type: object
+      additionalProperties: false
+      required: [per_payment, per_day, currency]
+      description: >-
+        The customer's own FacePal limits from the FPID vault (CU-04, ADR-0043). The risk engine
+        applies the lower of these and the bank's limits; absent, the bank's limits alone.
+      properties:
+        per_payment: { $ref: '#/components/schemas/Amount' }
+        per_day: { $ref: '#/components/schemas/Amount' }
+        currency: { $ref: '#/components/schemas/Currency' }
     FaceCheckContext:
       type: object
       additionalProperties: false

@@ -3,6 +3,7 @@ package example.facepal.dashboardbff.actions
 import com.nimbusds.jose.util.JSONObjectUtils
 import example.facepal.kit.ApiProblem
 import org.springframework.http.HttpStatus
+import java.math.BigDecimal
 
 /** One gateway-v1 call: what an approved action does. [body] is sent byte for byte as signed. */
 data class GatewayCall(val operationId: String, val method: String, val path: String, val body: ByteArray?)
@@ -70,6 +71,9 @@ object Catalog {
 
     private val FRAUD_REASONS = (1..9).map { "FF-0$it" }.toSet() + setOf("ACCOUNT_TAKEOVER", "SOCIAL_ENGINEERING", "OTHER")
     private val CLOSING_REASONS = setOf("GENUINE", "INSUFFICIENT_EVIDENCE", "DUPLICATE", "OTHER")
+
+    /** CU-03 BlockReasonCode (ADR-0043). */
+    private val BLOCK_REASONS = setOf("FRAUD_SUSPECTED", "CUSTOMER_REQUEST", "DEVICE_LOST", "DEVICE_COMPROMISED", "COMPLIANCE", "OTHER")
 
     private fun withNote(p: Map<String, Any?>, vararg pairs: Pair<String, Any?>): Map<String, Any?> =
         (pairs.toMap() + mapOf("note" to p["note"])).filterValues { it != null }
@@ -146,13 +150,21 @@ object Catalog {
                     params = mapOf(
                         "scope" to oneOf("customer", "device"),
                         "device_id" to { it is String && ID.matches(it) },
+                        "reason_code" to oneOf(*BLOCK_REASONS.toTypedArray()),
                         "expires_at" to { it is String && TIMESTAMP.matches(it) },
                     ),
                     required = setOf("scope"),
                     body = { _, p, reason ->
-                        mapOf("scope" to p["scope"], "device_id" to p["device_id"], "reason" to reason, "expires_at" to p["expires_at"])
-                            .filterValues { it != null }
+                        mapOf(
+                            "scope" to p["scope"],
+                            "device_id" to p["device_id"],
+                            "reason_code" to p["reason_code"],
+                            "reason" to reason,
+                            "expires_at" to p["expires_at"],
+                        ).filterValues { it != null }
                     },
+                    // CU-03: a device block names its device; a customer block names none.
+                    check = { p -> (p["scope"] == "device") == (p["device_id"] != null) },
                 ),
             "unblock_customer" to
                 Spec(
@@ -161,6 +173,32 @@ object Catalog {
                     { t, p -> "/customers/$t/blocks/${p["block_id"]}" },
                     params = mapOf("block_id" to { it is String && ID.matches(it) }),
                     required = setOf("block_id"),
+                ),
+            // CU-04, ADR-0043: FRA makes, FRM checks; the vault refuses a limit above the ceiling.
+            "change_customer_limits" to
+                Spec(
+                    "changeCustomerLimits",
+                    "PATCH",
+                    { t, _ -> "/customers/$t/limits" },
+                    params = mapOf(
+                        "per_payment" to { it is String && AMOUNT.matches(it) },
+                        "per_day" to { it is String && AMOUNT.matches(it) },
+                        "currency" to { it is String && CURRENCY.matches(it) },
+                    ),
+                    required = setOf("per_payment", "per_day", "currency"),
+                    body = { _, p, _ -> mapOf("per_payment" to p["per_payment"], "per_day" to p["per_day"], "currency" to p["currency"]) },
+                    check = { p ->
+                        val each = BigDecimal(p["per_payment"] as String)
+                        each.signum() > 0 && each <= BigDecimal(p["per_day"] as String)
+                    },
+                ),
+            // CU-06, ADR-0043: the next payment attempt starts enrolment in the app.
+            "force_re_enrolment" to
+                Spec(
+                    "forceReEnrolment",
+                    "POST",
+                    { t, _ -> "/customers/$t/re-enrolments" },
+                    body = { _, _, reason -> mapOf("reason" to reason) },
                 ),
             // FD-06, ADR-0042: closing either way takes a reason code and an FRM or CMP checker.
             "close_case_as_fraud" to
