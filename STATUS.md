@@ -5,6 +5,8 @@ pushed to the one branch **`claude/great-ritchie-7fjfbh`** (head at the time of 
 commit that adds this file, after `cce64bc`). No pull request has been opened. Nothing is
 merged into the default branch.
 
+To hand the work to a coding agent, paste the prompt in [RESUME_PROMPT.md](RESUME_PROMPT.md).
+
 Read this file first when work resumes, then [CLAUDE.md](CLAUDE.md), then the stage card you
 pick up in [docs/stages/](docs/stages/README.md).
 
