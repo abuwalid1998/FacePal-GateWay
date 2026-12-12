@@ -30,9 +30,10 @@ class Reads(
         return keep(body, setOf("period", "totals", "series"))
     }
 
-    fun search(s: Session, query: Map<String, String?>): Map<String, Any?> {
+    /** [extra] carries what the BFF itself adds, such as a customer's device IDs (CU-05). */
+    fun search(s: Session, query: Map<String, String?>, extra: List<Pair<String, String>> = emptyList()): Map<String, Any?> {
         val d = allowed(s, "transactions.view")
-        val body = ask("/payments", pick(query, SEARCH_QUERY))
+        val body = ask("/payments", pick(query, SEARCH_QUERY) + extra)
         if (!d.masked) audit.append(s.tenant, s.userId, s.roles, "payments.search", "payments", "OK", unmasked = true)
         return mapOf(
             "items" to items(body).map { shape(it, SUMMARY, d) },
@@ -118,14 +119,14 @@ class Reads(
      * classification and the face fraud queue need `face_fraud_queue.view`; device IDs are masked
      * without `customer.unmasked`. A field the gateway adds (an image, say) never passes (FC-05).
      */
-    fun faceChecks(s: Session, query: Map<String, String?>): Map<String, Any?> {
+    fun faceChecks(s: Session, query: Map<String, String?>, extra: List<Pair<String, String>> = emptyList()): Map<String, Any?> {
         allowed(s, "face_checks.view")
         val fraud = may(s, "face_fraud_queue.view")
         if (!fraud && (query["fraud_only"] == "true" || !query["fraud_type"].isNullOrBlank())) {
             throw ApiProblem(HttpStatus.FORBIDDEN, "NOT_PERMITTED", "Not permitted")
         }
         val unmasked = may(s, "customer.unmasked")
-        val body = ask("/face-checks", pick(query, FACE_CHECK_QUERY))
+        val body = ask("/face-checks", pick(query, FACE_CHECK_QUERY) + extra)
         return mapOf(
             "items" to items(body).map { faceCheck(it, fraud, unmasked) },
             "next_cursor" to body["next_cursor"],

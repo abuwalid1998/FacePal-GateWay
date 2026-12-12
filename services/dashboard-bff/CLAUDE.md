@@ -92,6 +92,16 @@ reason is the note's or task's text; evidence is a reference and a SHA-256, neve
 checker; `reopen_case` (FRM alone); `close_case_as_fraud` (status CONFIRMED_FRAUD or CLOSED with
 its reason code, FRM or CMP checks) and `propose_rule_change` (the target is the rule; FRM
 checks). `decide_hold` sends the hold decision to the transaction engine.
+Customers (`reads/CustomerReads.kt`, ADR-0043): `GET /api/customers/{ref}` (CU-01, CU-02: the
+FPID vault's profile, each device with its last 10 face checks and `last_used_at` when the roles
+have `face_checks.view`), `/api/customers/{ref}/payments` and `/face-checks` (CU-05: the transaction
+search and the face checks for the customer's device IDs, at most 20). `{ref}` is the FPID or, for
+a masked reader, one of the customer's payment IDs. They need `transactions.view`; without
+`customer.unmasked` the FPID, device and payment method IDs are masked, block reasons withheld and
+no action offered; an unmasked profile is audited (`customer.view`). Payment methods are ID, type,
+label and masked reference only. Actions: `block_customer` (with `reason_code`; device scope
+needs `device_id`), `unblock_customer` (only while a block is active), `change_customer_limits`
+(FRA makes, FRM checks) and `force_re_enrolment`; none once FacePal is switched off.
 `GET /api/events` (LM-01) relays gateway-v1 `streamEvents` as unnamed SSE frames rebuilt from
 an allow-list (`reads/Events.kt`); it needs `journey.view`, and the browser reconnects with
 `Last-Event-ID` when the gateway ends a stream.
