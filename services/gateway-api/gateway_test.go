@@ -365,6 +365,39 @@ func TestReconciliationReadsReachTheReconciliationService(t *testing.T) {
 	}
 }
 
+// ADR-0040: face checks are kept by the risk engine of the bank's cell; filters are kept.
+func TestFaceChecksReachTheRiskEngine(t *testing.T) {
+	ups, err := loadUpstreams()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ op, path string }{
+		{"listFaceChecks", "/v1/face-checks?result=failed,blocked&device_model=Pixel%209&match_max=0.5"},
+		{"getFaceCheck", "/v1/face-checks/fc_01JF8Q2K9D4X7M5N3P2R6S8T0D"},
+		{"getFaceCheckStats", "/v1/face-check-stats?from=2026-12-01T00:00:00Z"},
+	} {
+		if ups[c.op].Service != "risk-engine" || ups[c.op].Prefix != "/internal/gateway" {
+			t.Fatalf("%s is owned by %+v", c.op, ups[c.op])
+		}
+		r := newRig(t)
+		r.gw.Upstreams[c.op] = ups[c.op]
+		if w := r.do(call{method: "GET", path: c.path, op: c.op}); w.Code != 201 {
+			t.Fatalf("%s: got %d %s", c.op, w.Code, w.Body)
+		}
+		u := r.got[0].URL
+		got := "/v1" + strings.TrimPrefix(u.Path, "/internal/gateway/v1")
+		if u.RawQuery != "" {
+			got += "?" + u.RawQuery
+		}
+		if !strings.HasPrefix(u.Path, "/internal/gateway/v1/") || got != c.path {
+			t.Fatalf("%s: forwarded %s", c.op, u)
+		}
+	}
+	if ups["labelFaceCheck"].Service != "risk-engine" {
+		t.Fatal("labelFaceCheck goes to the risk engine too")
+	}
+}
+
 // ADR-0039: RP-21 to RP-24 go to the reconciliation service, every other report to the engine.
 // Only exact paths move: a look-alike stays with the engine, which knows no such report.
 func TestLakehouseReportsReachTheReconciliationService(t *testing.T) {

@@ -24,4 +24,4 @@ networkPolicy:
   allowFromNamespaces: [edge]
   allowEgressTo: [{ namespace: data, port: 5433 }]
   # The owners in upstreams.yaml; each joins this list when its upstream entry is added.
-  allowEgressToServices: [notifications, transaction-engine, reconciliation]   # reconciliation: ADR-0037
+  allowEgressToServices: [notifications, transaction-engine, reconciliation, risk-engine]   # ADR-0037, ADR-0040

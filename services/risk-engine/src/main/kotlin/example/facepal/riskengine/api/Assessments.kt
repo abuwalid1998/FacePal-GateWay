@@ -108,6 +108,7 @@ class Assessments(
     private val mapper: ObjectMapper,
     private val clock: Clock,
     meters: MeterRegistry,
+    private val faceChecks: FaceChecks,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val calculator = Calculator(spec)
@@ -151,6 +152,7 @@ class Assessments(
             d.deviceBlockedUntil?.let { state.blockDevice(body.deviceId, it, now) }
 
             val view = store(body, d, now)
+            faceChecks.recordAssessed(body, d, now)
             events(body, d, features, now, modelAnswer?.latencyMs ?: (outcome as ModelOutcome.Unavailable).latencyMs)
             if (shadow != null) job = Runnable { shadowScore(policy, body, features, inputs, d) }
             meters.counter(
@@ -193,9 +195,11 @@ class Assessments(
     fun recordFailure(key: String, body: FaceCheckFailure, fingerprint: String): StoredResponse =
         idempotency.execute("face-check-failure", key, body.tenantId, fingerprint) {
             val policy = policies[body.tenantId] ?: throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "TENANT_UNKNOWN", "no such bank")
-            val now = clock.instant()
+            val now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MILLIS)
             val type = FaceFraud.classify(body.code)
             if (type == null) {
+                // A record that could not be read is still a failed check, with no FF code (ADR-0040).
+                if (body.code.startsWith("EVIDENCE_")) faceChecks.recordRefused(body, null, now)
                 return@execute StoredResponse(
                     202,
                     mapper.writeValueAsString(
@@ -208,6 +212,7 @@ class Assessments(
             }
             val n = state.recordFailure(body.deviceId, "fc:${body.paymentId ?: "-"}:$key", now)
             val reported = if (n >= policy.failedChecksFrom) "FF-08" else type
+            faceChecks.recordRefused(body, reported, now)
             outbox.write(
                 OutboxEvent(
                     "facepal.face_check.v1",

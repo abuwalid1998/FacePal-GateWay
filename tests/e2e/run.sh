@@ -330,7 +330,7 @@ OAUTH_JWKS_URL=http://127.0.0.1:$SIGNIN_PORT/realms/facepal-clients/protocol/ope
 echo $! >"$WORK/run/cell-router.pid"
 FRONT_ADDR=127.0.0.1:$EDGE_PORT GATEWAY_ADDR=127.0.0.1:$GATEWAY_EDGE_PORT CELL_ADDR=127.0.0.1:$CELL_PORT CA_FILE="$PKI/ca.crt" TLS_CERT_FILE="$PKI/edge.crt" \
   TLS_KEY_FILE="$PKI/edge.key" ROUTER_URL=http://127.0.0.1:$ROUTER_PORT OWNERS_FILE="$ROOT/services/cell-router/owners.yaml" \
-  SERVICE_URLS="transaction-engine=http://127.0.0.1:$ENGINE_PORT,fpid-vault=http://127.0.0.1:$VAULT_SVC_PORT,payment-request=http://127.0.0.1:$PR_PORT,gateway-api=http://127.0.0.1:$GATEWAY_API_PORT,notifications=http://127.0.0.1:$NOTIFICATIONS_PORT,reconciliation=http://127.0.0.1:$RECON_PORT" \
+  SERVICE_URLS="transaction-engine=http://127.0.0.1:$ENGINE_PORT,fpid-vault=http://127.0.0.1:$VAULT_SVC_PORT,payment-request=http://127.0.0.1:$PR_PORT,gateway-api=http://127.0.0.1:$GATEWAY_API_PORT,notifications=http://127.0.0.1:$NOTIFICATIONS_PORT,reconciliation=http://127.0.0.1:$RECON_PORT,risk-engine=http://127.0.0.1:$RISK_PORT" \
   "$WORK/bin/edge" >"$WORK/log/edge.log" 2>&1 &
 echo $! >"$WORK/run/edge.pid"
 wait_http http://127.0.0.1:9447/readyz cell-router

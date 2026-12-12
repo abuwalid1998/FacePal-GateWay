@@ -1,8 +1,9 @@
 # services/risk-engine (red zone owner: fraud lead, with the ML lead)
 
 The fraud and risk engine (design 4.7, stage S, ADR-0023): `scoreRisk`, `getRiskAssessment`,
-`recordFaceCheckFailure` from `contracts/openapi/risk-v1.yaml`. Only the payment request service
-calls it.
+`recordFaceCheckFailure` from `contracts/openapi/risk-v1.yaml`, called by the payment request
+service; and, through gateway-api only, the dashboard's face checks (ADR-0040): gateway-v1
+`listFaceChecks`, `getFaceCheck`, `labelFaceCheck`, `getFaceCheckStats` under `/internal/gateway`.
 
 - Score 0 to 100, band, action, model version, rules version and at most five reasons, within
   100 ms (p95). Rules run first (limits, velocity, failed checks FF-08, takeover pattern FF-09,
@@ -18,6 +19,11 @@ calls it.
   KServe's, and `model_version` says which version answered.
 - Events through the outbox: `risk.scored`, the decision log with the feature vector, fraud
   alerts (High P2, Critical P1) and failed face checks with their FF code.
+- Face checks (`api/FaceChecks.kt`, table `face_checks`): one row per check, written in the same
+  transaction as its assessment or failure (FC-03: listed as soon as the phone has its answer).
+  Result: passed / step_up / failed / blocked; a refusal names its failing step (FC-02). Scores
+  and context only: never add a column for an image, template or embedding (FC-05). A label
+  (FC-06) is kept with its note; `face_check.labelled` carries the label, never the note.
 - Never log the FPID, the device, the amount or the features.
 
 Commands: `./gradlew :services:risk-engine:test` (PostgreSQL and redis-server; set

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
 import example.facepal.riskengine.api.Assessments
+import example.facepal.riskengine.api.FaceChecks
 import example.facepal.riskengine.features.BatchFeatures
 import example.facepal.riskengine.features.BatchValues
 import example.facepal.riskengine.features.FeastBatchFeatures
@@ -101,12 +102,20 @@ class Application {
         mapper: ObjectMapper,
         clock: Clock,
         meters: MeterRegistry,
+        faceChecks: FaceChecks,
     ): Assessments {
         val shadow = p.shadowModelUrl.takeIf {
             it.isNotBlank()
         }?.let { V2RiskModel(it, spec.featureSet, spec.names.size, mapper, p.shadowTimeout) }
-        return Assessments(jdbc, outbox, idempotency, tx, spec, policies, state, batch, live, shadow, runner, mapper, clock, meters)
+        return Assessments(
+            jdbc, outbox, idempotency, tx, spec, policies, state, batch, live, shadow, runner, mapper, clock, meters, faceChecks,
+        )
     }
+
+    /** ADR-0040: the same store, read by the dashboard through gateway-api. */
+    @Bean
+    fun faceChecks(jdbc: JdbcClient, outbox: Outbox, idempotency: IdempotentResponses, mapper: ObjectMapper, clock: Clock): FaceChecks =
+        FaceChecks(jdbc, outbox, idempotency, mapper, clock)
 }
 
 fun main(args: Array<String>) {
