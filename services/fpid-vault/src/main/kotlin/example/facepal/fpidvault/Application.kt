@@ -1,6 +1,7 @@
 package example.facepal.fpidvault
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import example.facepal.common.Money
 import example.facepal.crypto.FieldCipher
 import example.facepal.crypto.VaultTransit
 import example.facepal.data.IdempotentResponses
@@ -15,6 +16,8 @@ import example.facepal.fpidvault.crypto.HttpStatusList
 import example.facepal.fpidvault.crypto.PlatformAttestation
 import example.facepal.fpidvault.crypto.PlayIntegrity
 import example.facepal.fpidvault.crypto.TrustAnchors
+import example.facepal.fpidvault.customers.Customers
+import example.facepal.fpidvault.customers.IburaqCap
 import example.facepal.fpidvault.enrolment.AttestationVerifier
 import example.facepal.fpidvault.enrolment.Enrolments
 import example.facepal.fpidvault.enrolment.EvidenceChecker
@@ -46,7 +49,15 @@ data class FpidVaultProperties(
     val tokenServiceTimeout: Duration = Duration.ofSeconds(15),
     val transit: Transit = Transit(),
     val attestation: Attestation = Attestation(),
+    val iburaq: Iburaq = Iburaq(),
 ) {
+    /**
+     * The iBURAQ caps on a customer's FacePal limits (CU-04, ADR-0043), per currency. The default
+     * is the launch figure (Instructions No. 7 of 2024); the PMA has amended it since, so every
+     * site sets the current one. A currency with no cap is bounded by the bank's limits alone.
+     */
+    data class Iburaq(val caps: Map<String, IburaqCap> = mapOf("ILS" to IburaqCap("1000.00", "4000.00")))
+
     /**
      * Platform attestation (ADR-0020). [allowSandbox] is off unless a local or sandbox deployment
      * turns it on; production refuses sandbox attestations whatever the bank's file says.
@@ -146,6 +157,25 @@ class Application {
         clock: Clock,
         cards: Cards,
     ) = Enrolments(jdbc, tx, outbox, idempotency, tenants, cipher, attestation, evidence, mapper, clock, cards)
+
+    @Bean
+    fun customers(
+        jdbc: JdbcClient,
+        tx: TransactionTemplate,
+        idempotency: IdempotentResponses,
+        tenants: TenantDirectory,
+        p: FpidVaultProperties,
+        mapper: ObjectMapper,
+        clock: Clock,
+    ): Customers {
+        p.iburaq.caps.forEach { (currency, cap) ->
+            require(Regex("^[A-Z]{3}$").matches(currency)) { "fpid-vault.iburaq.caps: $currency is not an ISO 4217 code" }
+            require(Money.isValidAmount(cap.perPayment) && Money.isValidAmount(cap.perDay)) {
+                "fpid-vault.iburaq.caps.$currency: decimal strings with two fraction digits"
+            }
+        }
+        return Customers(jdbc, tx, idempotency, tenants, p.iburaq.caps, mapper, clock)
+    }
 
     private fun factory(read: Duration) = SimpleClientHttpRequestFactory().apply {
         setConnectTimeout(Duration.ofMillis(500))

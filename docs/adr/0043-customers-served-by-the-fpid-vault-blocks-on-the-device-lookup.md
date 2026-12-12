@@ -45,20 +45,25 @@ and its maker-checker table names neither.
   it does (part 2/5), and its egress allows the vault.
 - **2(a).** A new `blocks` table (scope `customer` or `device`, a reason code, the reason, who,
   when, an optional expiry, when lifted and by whom). The device lookup the trust engine calls on
-  every approval (`/internal/v1/devices/by-key/{keyId}`) answers `status: BLOCKED` while a block
-  on the customer or that device is active; it already answers `REVOKED` for a switched-off FPID.
-  The trust engine refuses with a new code `FACEPAL_BLOCKED`. The lookup is not cached, so the
-  block takes effect on the next approval, well within 5 seconds. The cell router's 10-second
-  cache of the public key lookup is left alone: it routes, it does not decide.
+  every approval (`/internal/v1/devices/by-key/{keyId}`) answers `status: SUSPENDED`, no account
+  references and `refusal: FACEPAL_BLOCKED` while a block on the customer or that device is
+  active; it already answers `REVOKED` for a switched-off FPID. SUSPENDED is a status every trust
+  engine already refuses, so a trust engine older than this change still fails safe
+  (DEVICE_REVOKED); a current one refuses with the `refusal` code. The lookup is not cached, so
+  the block takes effect on the next approval, well within 5 seconds. The router's lookup
+  (`/public`) and its 10-second cache are left alone: it routes, it does not decide, and the
+  phone must reach the trust engine to hear why it was refused.
   - Reason codes: `FRAUD_SUSPECTED`, `CUSTOMER_REQUEST`, `DEVICE_LOST`, `DEVICE_COMPROMISED`,
     `COMPLIANCE`, `OTHER`. `BlockRequest.reason_code` is optional in the contract (additive);
     the vault records `OTHER` when it is missing, and the dashboard always sends one.
   - Lifting a block keeps the row (lifted_at, lifted_by): the history is the customer's
     attestation and block history on the profile.
-- **Re-enrolment (CU-06).** `forceReEnrolment` sets `reenrolment_requested_at` on the FPID. The
-  device lookup then answers `status: REENROLMENT_REQUIRED` and the trust engine refuses with
-  `REENROLMENT_REQUIRED`; both SDKs map that code to their enrolment flow. Enrolling again clears
-  the flag. A block wins over a re-enrolment request.
+- **Re-enrolment (CU-06).** `forceReEnrolment` sets `reenrolment_requested_at` on the FPID. Every
+  device enrolled before that moment is then answered `SUSPENDED` with `refusal:
+  REENROLMENT_REQUIRED`, and the trust engine refuses with that code; both SDKs map it to their
+  enrolment flow, which enrols a new device key for the same FPID. Each phone must enrol again
+  on its own: nothing is cleared, a new device is simply later than the request. A block wins
+  over a re-enrolment request.
 - **3(b).** `searchPayments` and `listFaceChecks` gain a repeatable `device_id` filter (at most
   20). The dashboard asks the vault for the customer's devices, revoked ones included, then asks
   both with the same device IDs, so CU-05's history and transaction search agree by construction.
@@ -68,7 +73,9 @@ and its maker-checker table names neither.
   1,000.00 per payment, 4,000.00 per day). The PMA has amended them since, so operations must set
   the current figures; a currency with no cap configured is bounded by the bank's limits alone.
   The bank's product limits are its tenant file's `risk.limits.<currency>` (`max_payment`,
-  `max_daily`). The ceiling is the lower of the two, per currency.
+  `max_daily`), FacePal's own where the file sets none. The ceiling is the lower of the two, per
+  currency. Rule changes approved in the Fraud centre (ADR-0041) lower the risk engine's limits
+  without the vault knowing; the risk engine applies them at payment time all the same.
   - `changeCustomerLimits` refuses with 422: `LIMIT_ABOVE_IBURAQ_CAP` or `LIMIT_ABOVE_BANK_LIMIT`,
     with a `detail` that names the ceiling. `getCustomer` returns the ceiling as `limit_caps`, so
     the dashboard can say it before sending.
@@ -91,7 +98,9 @@ and its maker-checker table names neither.
   the data protection officer.
 - The Customer profile gains `payment_methods` (type, label and a masked token reference),
   `blocks`, `reenrolment_requested_at`, `limit_caps` and, per device, `platform`, `enrolled_at`
-  and `attestations` (type and the SHA-256 of the evidence, never the evidence). "Last used" and
+  and `attestations` (type and the SHA-256 of the evidence, never the evidence). Payment methods
+  are the account's ID, type and the bank's label: the vault never decrypts a reference to show
+  it. "Last used" and
   the last 10 face checks come from the risk engine through `listFaceChecks?device_id=`.
 - A customer limit below a payment now declines it: the e2e enrolments use limits that suit
   their payments.

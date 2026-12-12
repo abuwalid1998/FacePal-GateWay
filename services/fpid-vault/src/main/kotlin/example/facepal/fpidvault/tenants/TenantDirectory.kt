@@ -14,7 +14,24 @@ data class Tenant(
     val cell: String?,
     val android: AndroidApp? = null,
     val ios: IosApp? = null,
+    /** The bank's product limits per currency (`risk.limits`), FacePal's own where the file sets none (ADR-0043). */
+    val limits: Map<String, BankLimits> = FACEPAL_LIMITS,
 )
+
+/** Decimal strings, never floats: the most one payment and one day may move. */
+data class BankLimits(val maxPayment: String, val maxDaily: String)
+
+/**
+ * FacePal's own limits, the ceiling any bank's file may only lower. The same figures as the risk
+ * engine's `RiskPolicy.DEFAULT_LIMITS`; `TenantLimitsTest` keeps the two in step.
+ */
+val FACEPAL_LIMITS: Map<String, BankLimits> =
+    mapOf(
+        "ILS" to BankLimits("5000.00", "10000.00"),
+        "USD" to BankLimits("1400.00", "2800.00"),
+        "EUR" to BankLimits("1300.00", "2600.00"),
+        "JOD" to BankLimits("1000.00", "2000.00"),
+    )
 
 /** The bank's Android app as attestations name it (ADR-0020). Digests are hex SHA-256 of the signing certificates. */
 data class AndroidApp(val packageName: String, val signingCertSha256: Set<String>)
@@ -66,6 +83,12 @@ class FileTenantDirectory(dir: String) : TenantDirectory {
 
         val ID = Regex("^[a-z][a-z0-9]{1,39}$")
 
+        /** `risk.limits.<currency>.max_payment` and `max_daily`; the risk engine checks they only lower FacePal's. */
+        fun limits(n: JsonNode): Map<String, BankLimits> = FACEPAL_LIMITS.mapValues { (currency, facepal) ->
+            val c = n.path(currency)
+            BankLimits(c.path("max_payment").textValue() ?: facepal.maxPayment, c.path("max_daily").textValue() ?: facepal.maxDaily)
+        }
+
         fun load(dir: File): Map<String, Tenant> {
             val files = dir.listFiles { f -> f.name.endsWith(".yaml") }?.sortedBy { it.name } ?: error("no tenants directory at $dir")
             val yaml = ObjectMapper(YAMLFactory())
@@ -82,6 +105,7 @@ class FileTenantDirectory(dir: String) : TenantDirectory {
                         cell = n.path("cell").textValue(),
                         android = android(n.path("apps").path("android")),
                         ios = ios(n.path("apps").path("ios")),
+                        limits = limits(n.path("risk").path("limits")),
                     )
             }
         }

@@ -2,7 +2,7 @@
 
 The FPID vault (design 4.9, ADR-0015): `createEnrolment`, `revokeDevice`, `switchOffFacePal`
 from `contracts/openapi/payment-v1.yaml`, plus in-cell `GET /internal/v1/devices/by-key/{keyId}`
-for the trust engine and `GET /internal/v1/tenants/{id}` (tenant service, from `tenants/`).
+for the trust engine (with the customer's limits and any `refusal`) and `GET /internal/v1/tenants/{id}` (tenant service, from `tenants/`).
 
 - Customer and account references are encrypted with Vault Transit (derived key, context
   `<tenant>/<fpid>`) before they reach SQL. Never add a plaintext reference column; the dump
@@ -19,6 +19,15 @@ for the trust engine and `GET /internal/v1/tenants/{id}` (tenant service, from `
   whose reference is its `card_ref`. Enrolment refuses `network_token` accounts and any `ctr_`
   reference; adding a device keeps the FPID's cards. Unlink and switch-off queue the token
   service deletion in `card_deletions` in the same transaction, drained at once and retried.
+- Customers (stage U part 5c, ADR-0043): gateway-v1 `getCustomer`, `blockCustomer`,
+  `unblockCustomer`, `changeCustomerLimits`, `forceReEnrolment` under `/internal/gateway/v1`
+  (`customers/`, `api/CustomerController.kt`), through gateway-api only. A block (`blocks`) or a
+  re-enrolment request makes the trust engine's device lookup answer `SUSPENDED` with
+  `refusal` FACEPAL_BLOCKED or REENROLMENT_REQUIRED (devices enrolled before the request); the
+  router's `/public` lookup is unchanged. Lifting a block and changing limits need a checker who
+  is not the maker. Limits stay within the lower of the bank's `risk.limits` and the iBURAQ caps
+  (`fpid-vault.iburaq.caps`, 422 LIMIT_ABOVE_IBURAQ_CAP / LIMIT_ABOVE_BANK_LIMIT). The profile
+  never decrypts a reference: payment methods are ID, type and label.
 - No face images or templates, no card numbers, no references in events or logs.
 
 Commands: `./gradlew :services:fpid-vault:test` (PostgreSQL and a dev Vault; set `VAULT_BIN`

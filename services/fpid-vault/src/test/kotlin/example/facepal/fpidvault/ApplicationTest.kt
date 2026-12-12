@@ -193,13 +193,14 @@ class ApplicationTest(
         val fpid = json(enrol(enrolment(device, accounts = accounts)).andExpect { status { isCreated() } })["fpid"].asText()
         val r = json(lookup(device.keyId).andExpect { status { isOk() } })
         assertEquals(
-            setOf("device_id", "key_id", "tenant_id", "fpid", "status", "public_jwk", "account_refs"),
+            setOf("device_id", "key_id", "tenant_id", "fpid", "status", "public_jwk", "account_refs", "limits"),
             r.fieldNames().asSequence().toSet(),
         )
         assertEquals("sbka", r["tenant_id"].asText())
         assertEquals(fpid, r["fpid"].asText())
         assertEquals("ACTIVE", r["status"].asText())
         assertEquals(listOf("alias_first", "acct_tok_second"), r["account_refs"].map { it.asText() })
+        assertEquals("""{"per_payment":"500.00","per_day":"2000.00","currency":"ILS"}""", r["limits"].toString())
         assertEquals(setOf("kty", "crv", "x", "y"), r["public_jwk"].fieldNames().asSequence().toSet())
         assertEquals(device.keyId, ECKey.parse(mapper.writeValueAsString(r["public_jwk"])).computeThumbprint().toString())
         lookup("no-such-key").andExpect { status { isNotFound() } }

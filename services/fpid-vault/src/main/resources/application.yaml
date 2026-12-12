@@ -28,6 +28,12 @@ fpid-vault:
     address: ${VAULT_ADDR:http://vault.vault:8200}
     token-file: ${VAULT_TOKEN_FILE:/vault/secrets/token}
   # ADR-0020. Sandbox attestations stay off unless a local or sandbox deployment turns them on.
+  # CU-04 (ADR-0043): the PMA's current iBURAQ caps; the default is the 2024 launch figure.
+  iburaq:
+    caps:
+      "[ILS]":
+        per-payment: ${IBURAQ_CAP_ILS_PER_PAYMENT:1000.00}
+        per-day: ${IBURAQ_CAP_ILS_PER_DAY:4000.00}
   attestation:
     allow-sandbox: ${ATTESTATION_ALLOW_SANDBOX:false}
     integrity-keys-dir: ${PLAY_INTEGRITY_KEYS_DIR:/vault/secrets/play-integrity}

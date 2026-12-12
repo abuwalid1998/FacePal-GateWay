@@ -54,3 +54,9 @@ getWatchlists: { service: risk-engine, prefix: /internal/gateway }
 putWatchlists: { service: risk-engine, prefix: /internal/gateway }
 listFraudRules: { service: risk-engine, prefix: /internal/gateway }
 proposeRuleChange: { service: risk-engine, prefix: /internal/gateway }
+# Stage U part 5c (ADR-0043): Customers, from the FPID vault of the customer's cell.
+getCustomer: { service: fpid-vault, prefix: /internal/gateway }
+blockCustomer: { service: fpid-vault, prefix: /internal/gateway }
+unblockCustomer: { service: fpid-vault, prefix: /internal/gateway }
+changeCustomerLimits: { service: fpid-vault, prefix: /internal/gateway }
+forceReEnrolment: { service: fpid-vault, prefix: /internal/gateway }

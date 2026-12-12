@@ -31,9 +31,10 @@ outbox:
   enabled: true
   database: fpid_vault
 networkPolicy:
-  # Bank connectors through the edge; the trust engine for device lookups (/internal, in-cell only).
+  # Bank connectors through the edge; the trust engine for device lookups (/internal, in-cell only);
+  # gateway-api for the dashboard's Customers (/internal/gateway, ADR-0043).
   allowFromNamespaces: [edge]
-  allowFromServices: [trust-engine]
+  allowFromServices: [trust-engine, gateway-api]
   # The token service (pci, stage T) tokenises and deletes linked cards.
   allowEgressTo: [{ namespace: data, port: 5433 }, { namespace: pci, port: 8080 }]
   allowEgressToServices: [trust-engine]   # enrolment face scan scores

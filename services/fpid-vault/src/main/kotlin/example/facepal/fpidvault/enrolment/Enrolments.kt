@@ -25,7 +25,12 @@ import java.sql.Timestamp
 import java.time.Clock
 import java.time.Instant
 
-/** A device as the trust engine needs it, with the FPID's account references decrypted. */
+/**
+ * A device as the trust engine needs it, with the FPID's account references decrypted.
+ * A block or a re-enrolment request (ADR-0043) makes an active device SUSPENDED, which every
+ * trust engine refuses, and names why in [refusal] (FACEPAL_BLOCKED or REENROLMENT_REQUIRED).
+ * [limits] are the customer's own, for the risk engine.
+ */
 data class DeviceLookup(
     val deviceId: String,
     val keyId: String,
@@ -34,6 +39,8 @@ data class DeviceLookup(
     val status: String,
     val publicJwk: Map<String, Any>,
     val accountRefs: List<String>,
+    val refusal: String? = null,
+    val limits: Map<String, String>? = null,
 )
 
 data class DeviceKey(val deviceId: String, val keyId: String, val tenantId: String, val status: String, val publicJwk: Map<String, Any>)
@@ -368,9 +375,30 @@ class Enrolments(
                 .optional()
                 .orElse(null) ?: return null
         val row = device(d.first, d.second, lock = false) ?: return null
-        val fpidActive =
-            jdbc.sql("SELECT status FROM fpids WHERE id = :id").param("id", row.fpid).query(String::class.java).single() == "ACTIVE"
-        val status = if (fpidActive) row.status else "REVOKED"
+        val f =
+            jdbc
+                .sql("SELECT status, per_payment, per_day, limit_currency, reenrolment_requested_at FROM fpids WHERE id = :id")
+                .param("id", row.fpid)
+                .query { rs, _ ->
+                    FpidState(
+                        rs.getString(1) == "ACTIVE",
+                        mapOf("per_payment" to rs.getString(2), "per_day" to rs.getString(3), "currency" to rs.getString(4)),
+                        rs.getTimestamp(5)?.toInstant(),
+                    )
+                }.single()
+        val refusal =
+            when {
+                !f.active || row.status != "ACTIVE" -> null
+                blocked(row.fpid, row.id) -> "FACEPAL_BLOCKED"
+                f.reenrolmentAt != null && row.createdAt < f.reenrolmentAt -> "REENROLMENT_REQUIRED"
+                else -> null
+            }
+        val status =
+            when {
+                !f.active -> "REVOKED"
+                refusal != null -> "SUSPENDED"
+                else -> row.status
+            }
         val refs =
             if (status != "ACTIVE") {
                 emptyList()
@@ -385,8 +413,24 @@ class Enrolments(
 
         @Suppress("UNCHECKED_CAST")
         val jwk = mapper.readValue(row.publicJwk, Map::class.java) as Map<String, Any>
-        return DeviceLookup(row.id, row.keyId, row.tenantId, row.fpid, status, jwk, refs)
+        return DeviceLookup(row.id, row.keyId, row.tenantId, row.fpid, status, jwk, refs, refusal, f.limits.takeIf { status == "ACTIVE" })
     }
+
+    private data class FpidState(val active: Boolean, val limits: Map<String, String>, val reenrolmentAt: Instant?)
+
+    /** An active block (ADR-0043) on the customer or on this device: not lifted, not expired. */
+    private fun blocked(fpid: String, deviceId: String): Boolean = jdbc
+        .sql(
+            """
+            SELECT count(*) FROM blocks
+            WHERE fpid = :fpid AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > :now)
+              AND (scope = 'customer' OR device_id = :device)
+            """.trimIndent(),
+        ).param("fpid", fpid)
+        .param("device", deviceId)
+        .param("now", Timestamp.from(clock.instant()))
+        .query(Long::class.java)
+        .single() > 0
 
     fun tenant(id: String): Tenant? = tenants.find(id)
 
@@ -399,6 +443,7 @@ class Enrolments(
         val platform: String,
         val publicJwk: String,
         val revokedAt: Instant?,
+        val createdAt: Instant,
     ) {
         fun view(): Map<String, Any?> =
             mapOf("id" to id, "key_id" to keyId, "status" to status, "platform" to platform, "revoked_at" to revokedAt?.toString())
@@ -407,7 +452,7 @@ class Enrolments(
 
     private fun device(id: String, tenantId: String, lock: Boolean): DeviceRow? = jdbc
         .sql(
-            "SELECT id, key_id, fpid, tenant_id, status, platform, public_jwk, revoked_at FROM devices " +
+            "SELECT id, key_id, fpid, tenant_id, status, platform, public_jwk, revoked_at, created_at FROM devices " +
                 "WHERE id = :id AND tenant_id = :tenant" + if (lock) " FOR UPDATE" else "",
         ).param("id", id)
         .param("tenant", tenantId)
@@ -421,6 +466,7 @@ class Enrolments(
                 rs.getString(6),
                 rs.getString(7),
                 rs.getTimestamp(8)?.toInstant(),
+                rs.getTimestamp(9).toInstant(),
             )
         }.optional()
         .orElse(null)
