@@ -187,6 +187,69 @@
       ],
       "default": null,
       "doc": "FacePal fee, a decimal string in the payment's currency, for payment.final and payment.fee_adjusted (ADR-0036)."
+    },
+    {
+      "name": "fee_plan",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "FacePal plan the fee was billed on (platform/billing/fee-plans.yaml); payment.final and payment.fee_adjusted only (ADR-0038)."
+    },
+    {
+      "name": "fee_rate_percent",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "The plan's rate when billed, a decimal string in percent, e.g. \"0.90\"."
+    },
+    {
+      "name": "fee_status",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "BILLED, MISMATCH (EX-09 raised: the merchant's bank lists another plan or none) or ADJUSTED (the EX-09 fix billed it again; ADR-0036)."
+    },
+    {
+      "name": "bank_fee_plan",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "The plan the merchant's bank lists for the merchant; null when it lists none."
+    },
+    {
+      "name": "revenue_share",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "The payer's bank's share of the fee, a decimal string in the payment's currency; FacePal keeps fee minus this."
+    },
+    {
+      "name": "revenue_share_percent",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "The payer's bank's share in percent when billed, a decimal string."
+    },
+    {
+      "name": "merchant_tenant_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "The merchant's bank (it may differ from tenant_id, the payer's bank); on billing events only."
     }
   ]
 }

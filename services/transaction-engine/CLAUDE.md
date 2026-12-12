@@ -48,6 +48,8 @@ gateway-api, for the payer's bank only. Read-only: the journey is derived from
   A plan the merchant's bank (`billing.merchant_plans`) lists differently or not at all raises
   EX-09; the fix `adjust_fee` re-bills on the bank's plan (`Payments.adjustFee`,
   `payment.fee_adjusted`). The engine does not start without fee plans and billing terms.
+  Both events carry the whole bill (plan, rate, status, the bank's plan, share, merchant's
+  bank; ADR-0038) for the statements in the lakehouse; other payment events leave it null.
 - `state/Transitions.kt` is the single source of truth for states, transitions and timeouts.
   `TransitionsTest` checks it against the table in docs/design/solution-design.md 4.5, so a
   change to one without the other fails. Red zone: solution architect and security lead.

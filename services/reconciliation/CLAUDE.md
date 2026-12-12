@@ -17,6 +17,10 @@ records, the bank's records and iBURAQ's file by end-to-end ID, amount and curre
   cursor; `Matcher.kt` decides each ID; outcomes go to the engine
   (`POST /internal/v1/reconciliation/outcomes`) in batches of 1,000: matched payments move to
   FINAL, breaks raise EX-07. Reruns replace the run's breaks; the engine ignores repeats.
+  Each break and each finished attempt (FAILED included) is published on
+  `facepal.reconciliation.v1` through the outbox, in the transaction that records it
+  (ADR-0038): IDs, codes, counts and amounts, with the run's `attempt` so the lakehouse keeps
+  the latest.
 - `Matcher.kt`: the rules table of ADR-0034, pure and unit tested. Change the table and the ADR
   together.
 - `Uploads.kt`, `UploadsController.kt` (ADR-0035): payment-v1 `createReconciliationFile`,

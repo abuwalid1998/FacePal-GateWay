@@ -50,7 +50,11 @@ class FakeEngine : Engine {
     val calls = CopyOnWriteArrayList<Pair<String, Outcomes>>()
     val exceptions = ConcurrentHashMap<String, String>()
 
+    /** The engine cannot be reached while this is set. */
+    @Volatile var down = false
+
     override fun records(tenant: String, from: Instant, to: Instant, read: (InputStream) -> Unit) {
+        if (down) throw EngineUnavailable("records: 503")
         val csv = StringBuilder(Parsers.FACEPAL_HEADER).append('\n')
         for (r in records.values.sortedBy { it.e2e }) {
             csv.append(
@@ -337,7 +341,48 @@ class ReconciliationTest(
         assertTrue(engine.calls.size > 1, "outcomes go in batches")
         assertTrue(engine.calls.all { it.second.final.size + it.second.breaks.size <= 100 })
         assertTrue(normal.all { engine.records.getValue(it).status == "FINAL" })
+
+        // ADR-0038: the run and each break, published through the outbox for the lakehouse.
+        val finished = events(run.id, "RECONCILIATION_RUN_FINISHED").single()
+        assertEquals(
+            mapOf<String, Any?>(
+                "tenant_id" to "sbkb",
+                "run_id" to run.id,
+                "attempt" to 1,
+                "business_date" to DAY,
+                "status" to "BREAKS",
+                "facepal_records" to run.facepalRecords,
+                "matched" to run.matched,
+                "breaks" to run.breaks,
+                "carried" to 3,
+                "error" to null,
+            ),
+            finished.filterKeys { it in runFields },
+        )
+        val published = events(run.id, "RECONCILIATION_BREAK_FOUND")
+        assertEquals(expected, published.associate { it["end_to_end_id"] as String to it["kind"] }, "one event per break")
+        assertTrue(published.all { it["attempt"] == 1 && it["business_date"] == DAY && it["currency"] == "ILS" && it["amount"] != null })
+        published.forEach { e -> assertEquals(found.getValue(e["end_to_end_id"] as String)["exception_id"], e["exception_id"]) }
+        assertTrue(
+            published.flatMap { it.keys }.none { it.contains("account") || it.contains("iban") || it.contains("name") },
+            "IDs, codes and amounts only",
+        )
     }
+
+    private val runFields =
+        setOf("tenant_id", "run_id", "attempt", "business_date", "status", "facepal_records", "matched", "breaks", "carried", "error")
+
+    /** The outbox's events of [runId] of [type], keyed by the run ID (ADR-0038). */
+    private fun events(runId: String, type: String): List<Map<String, Any?>> = jdbc
+        .sql(
+            "SELECT payload FROM outbox WHERE topic = 'facepal.reconciliation.v1' AND aggregate_id = :id AND event_type = :t " +
+                "ORDER BY created_at, id",
+        )
+        .param("id", runId)
+        .param("t", type)
+        .query(String::class.java)
+        .list()
+        .map { mapper.readValue(it) }
 
     @Test
     @Order(2)
@@ -354,6 +399,8 @@ class ReconciliationTest(
         assertTrue(rerunCalls.isNotEmpty() && rerunCalls.all { it.first.startsWith("${again.id}-a2-") }, "new keys for the new attempt")
         assertTrue(rerunCalls.all { it.second.final.isEmpty() }, "FINAL payments are matched again, not finalised again")
         assertEquals(engine.exceptions.size, rerunCalls.flatMap { it.second.breaks }.size, "the same EX-07s, asked again")
+        assertEquals(listOf(1, 2), events(again.id, "RECONCILIATION_RUN_FINISHED").map { it["attempt"] }, "each attempt is published")
+        assertEquals(before.breaks, events(again.id, "RECONCILIATION_BREAK_FOUND").count { it["attempt"] == 2 })
     }
 
     @Test
@@ -457,5 +504,29 @@ class ReconciliationTest(
         assertTrue(seeded.all { it["run_id"] == first["id"] && it["kind"] in expected.values })
         assertEquals(emptyList<Any>(), items(page("runs", "sbka")), "another bank sees none of them")
         assertEquals(emptyList<Any>(), items(page("breaks", "sbka", "run_id" to first["id"] as String)))
+    }
+
+    @Test
+    @Order(7)
+    fun `ADR-0038 a run the engine cannot serve is published as FAILED with its code`() {
+        val date = "2026-12-01"
+        val ibFile = StringBuilder(Parsers.IBURAQ_HEADER).append('\n')
+        val bankFile = StringBuilder(Parsers.BANK_HEADER).append('\n')
+        val e = e2e()
+        ib(e, to = ibFile, day = date)
+        bk(e, to = bankFile, day = date)
+        engine.down = true
+        try {
+            upload(date, "iburaq", ibFile.toString()).andExpect { status { isCreated() } }
+            upload(date, "bank", bankFile.toString()).andExpect { status { isCreated() } }
+            val run = awaitRun(date)
+            assertEquals("FAILED", run.status)
+            assertEquals("ENGINE_UNAVAILABLE", run.error)
+            val f = events(run.id, "RECONCILIATION_RUN_FINISHED").single()
+            assertEquals(listOf("FAILED", "ENGINE_UNAVAILABLE", date, 1), listOf(f["status"], f["error"], f["business_date"], f["attempt"]))
+            assertTrue(events(run.id, "RECONCILIATION_BREAK_FOUND").isEmpty())
+        } finally {
+            engine.down = false
+        }
     }
 }

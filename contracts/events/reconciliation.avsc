@@ -1,0 +1,188 @@
+{
+  "type": "record",
+  "name": "ReconciliationEvent",
+  "namespace": "example.facepal.events",
+  "doc": "Daily reconciliation runs and their breaks (ADR-0034, ADR-0038). Kafka key: the run ID. A rerun replaces a run's breaks: keep the breaks of the latest finished attempt. IDs, codes and amounts only; never an account, IBAN or name. Backward-compatible changes only (schema registry).",
+  "fields": [
+    {
+      "name": "id",
+      "type": "string",
+      "doc": "Event ID, evt_ prefix."
+    },
+    {
+      "name": "occurred_at",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
+      },
+      "doc": "UTC."
+    },
+    {
+      "name": "tenant_id",
+      "type": "string",
+      "doc": "The bank whose payments were reconciled (the payer's bank)."
+    },
+    {
+      "name": "traceparent",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "W3C trace context."
+    },
+    {
+      "name": "type",
+      "type": {
+        "type": "enum",
+        "name": "ReconciliationEventType",
+        "symbols": [
+          "RECONCILIATION_RUN_FINISHED",
+          "RECONCILIATION_BREAK_FOUND"
+        ]
+      },
+      "doc": "Event type; wire names: reconciliation.run_finished, reconciliation.break_found."
+    },
+    {
+      "name": "run_id",
+      "type": "string",
+      "doc": "rcr_ prefixed run ID."
+    },
+    {
+      "name": "attempt",
+      "type": "int",
+      "doc": "The run's attempt, from 1; a rerun of the date is the next attempt."
+    },
+    {
+      "name": "business_date",
+      "type": "string",
+      "doc": "The day iBURAQ's file covers, ISO 8601 (YYYY-MM-DD), in the reconciliation's business time zone."
+    },
+    {
+      "name": "status",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "run_finished: MATCHED, BREAKS or FAILED."
+    },
+    {
+      "name": "facepal_records",
+      "type": [
+        "null",
+        "int"
+      ],
+      "default": null,
+      "doc": "run_finished: FacePal's records loaded for the run."
+    },
+    {
+      "name": "matched",
+      "type": [
+        "null",
+        "int"
+      ],
+      "default": null,
+      "doc": "run_finished: end-to-end IDs matched."
+    },
+    {
+      "name": "breaks",
+      "type": [
+        "null",
+        "int"
+      ],
+      "default": null,
+      "doc": "run_finished: breaks found."
+    },
+    {
+      "name": "carried",
+      "type": [
+        "null",
+        "int"
+      ],
+      "default": null,
+      "doc": "run_finished: settlements left for the next day's file."
+    },
+    {
+      "name": "error",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "run_finished, FAILED only: a code such as ENGINE_UNAVAILABLE; never a message."
+    },
+    {
+      "name": "break_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "break_found: rcb_ prefixed break ID."
+    },
+    {
+      "name": "end_to_end_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "break_found: iBURAQ end-to-end ID."
+    },
+    {
+      "name": "payment_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "break_found: pay_ prefixed ID; null when FacePal does not have the transfer."
+    },
+    {
+      "name": "record_kind",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "break_found: payment or refund; null when FacePal does not have the transfer."
+    },
+    {
+      "name": "kind",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "break_found: missing_in_iburaq, missing_in_facepal, missing_in_bank or amount_differs (gateway-v1 ReconciliationBreak.kind)."
+    },
+    {
+      "name": "amount",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "break_found: decimal string; FacePal's amount when it has the transfer, else iBURAQ's, else the bank's."
+    },
+    {
+      "name": "currency",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "break_found: ISO 4217."
+    },
+    {
+      "name": "exception_id",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "break_found: the EX-07 the engine raised; null when FacePal does not have the payment."
+    }
+  ]
+}

@@ -80,6 +80,17 @@ class FeesTest(
     @BeforeEach
     fun reset() = bank.reset()
 
+    private val billFields =
+        listOf(
+            "fee_plan",
+            "fee_rate_percent",
+            "fee_status",
+            "bank_fee_plan",
+            "revenue_share",
+            "revenue_share_percent",
+            "merchant_tenant_id",
+        )
+
     /** A payment by a customer of sbkb, credited and then reconciled. */
     private fun finalPayment(merchant: String, merchantBank: String, amount: String): String {
         clock.advance(Duration.ofMinutes(1))
@@ -162,6 +173,21 @@ class FeesTest(
 
         val final = mapper.readTree(events(pay, "PAYMENT_FINAL").single())
         assertEquals("0.88", final["fee"].asText())
+        // ADR-0038: the whole bill rides on the event, for the statements in the lakehouse.
+        assertEquals(
+            mapOf(
+                "fee_plan" to "standard",
+                "fee_rate_percent" to "1.00",
+                "fee_status" to "BILLED",
+                "bank_fee_plan" to "standard",
+                "revenue_share" to "0.22",
+                "revenue_share_percent" to "25.00",
+                "merchant_tenant_id" to "sbka",
+            ),
+            billFields.associateWith { final[it].asText() },
+        )
+        val sent = mapper.readTree(events(pay, "PAYMENT_SUBMITTED_TO_BANK").single())
+        assertTrue(billFields.none { sent.has(it) && !sent[it].isNull }, "only billing events carry the bill")
         val facts =
             jdbc
                 .sql("SELECT payload FROM merchant_notifications WHERE payment_id = :id ORDER BY seq")
@@ -195,7 +221,10 @@ class FeesTest(
         val ex = exception(pay)!!
         assertEquals("OPEN", ex["status"])
         assertEquals("fee_plan_differs", ex["reason"])
-        assertEquals("1.50", mapper.readTree(events(pay, "PAYMENT_FINAL").single())["fee"].asText())
+        val final = mapper.readTree(events(pay, "PAYMENT_FINAL").single())
+        assertEquals("1.50", final["fee"].asText())
+        assertEquals("MISMATCH", final["fee_status"].asText())
+        assertEquals("growth", final["bank_fee_plan"].asText())
 
         val key = UUID.randomUUID().toString()
         adjust(ex["id"] as String, key).andExpect {
@@ -209,7 +238,12 @@ class FeesTest(
         assertEquals("1.80", a["fee"])
         assertEquals("0.45", a["revenue_share"])
         assertEquals("ADJUSTED", a["status"])
-        assertEquals("1.80", mapper.readTree(events(pay, "PAYMENT_FEE_ADJUSTED").single())["fee"].asText())
+        val adjusted = mapper.readTree(events(pay, "PAYMENT_FEE_ADJUSTED").single())
+        assertEquals("1.80", adjusted["fee"].asText())
+        assertEquals(
+            listOf("growth", "0.90", "ADJUSTED", "growth", "0.45", "25.00", "sbka"),
+            billFields.map { adjusted[it].asText() },
+        )
 
         adjust(ex["id"] as String, key).andExpect { status { isOk() } }
         assertEquals(1, events(pay, "PAYMENT_FEE_ADJUSTED").size, "a replayed fix changes nothing")

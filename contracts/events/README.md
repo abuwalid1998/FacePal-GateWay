@@ -20,6 +20,7 @@ family; the `type` enum lists the wire names (`iburaq.accepted` is `IBURAQ_ACCEP
 | `facepal.sdk.v1` | sdk.avsc | device ID |
 | `facepal.device.v1` | device.avsc | FPID |
 | `facepal.notification_dlq.v1` | notification_dlq.avsc | endpoint or device ID |
+| `facepal.reconciliation.v1` | reconciliation.avsc | run ID (ADR-0038) |
 
 Rules: backward-compatible changes only (new optional fields with defaults); every event is
 written through the transactional outbox; no event carries face data, card numbers, account

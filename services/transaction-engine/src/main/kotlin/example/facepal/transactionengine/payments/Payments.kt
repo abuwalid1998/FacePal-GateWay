@@ -16,6 +16,7 @@ import example.facepal.transactionengine.bank.BankInstruction
 import example.facepal.transactionengine.bank.BankUnavailable
 import example.facepal.transactionengine.bank.CardContext
 import example.facepal.transactionengine.bank.CardRail
+import example.facepal.transactionengine.billing.Bill
 import example.facepal.transactionengine.billing.Billing
 import example.facepal.transactionengine.exceptions.Exceptions
 import example.facepal.transactionengine.notify.MerchantNotifications
@@ -544,7 +545,7 @@ class Payments(
         if (p.status == State.CREDITED) {
             val bill = billing?.bill(p) ?: error("no fee ledger: a payment cannot become FINAL unbilled")
             val done = transition(p, State.FINAL, next = null)
-            paymentEvent(done, "PAYMENT_FINAL", "settled", fee = bill.quote.fee)
+            paymentEvent(done, "PAYMENT_FINAL", "settled", bill = bill)
             bill.quote.mismatch?.let { raiseException(done, "EX-09", it) }
             log.info("payment reconciled payment_id={} status=FINAL fee_status={}", id, bill.status)
         }
@@ -562,7 +563,7 @@ class Payments(
                 load(id, lock = true)?.takeIf { it.tenantId == tenant }
                     ?: throw ApiProblem(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "no such payment")
             val bill = billing?.adjust(p) ?: error("no fee ledger")
-            paymentEvent(p, "PAYMENT_FEE_ADJUSTED", "settled", fee = bill.quote.fee)
+            paymentEvent(p, "PAYMENT_FEE_ADJUSTED", "settled", bill = bill)
             log.info("payment fee adjusted payment_id={} fee_status={}", id, bill.status)
         }
     }
@@ -597,7 +598,8 @@ class Payments(
 
     // ---- Events (contracts/events; IDs and amounts only, never account references) ----------
 
-    private fun paymentEvent(p: Payment, type: String, station: String, holdDecision: String? = null, fee: String? = null) = event(
+    /** A payment event; [bill] only on payment.final and payment.fee_adjusted, the whole bill (ADR-0036, ADR-0038). */
+    private fun paymentEvent(p: Payment, type: String, station: String, holdDecision: String? = null, bill: Bill? = null) = event(
         "facepal.payment.v1",
         p,
         type,
@@ -609,7 +611,14 @@ class Payments(
             "channel" to null,
             "reason_code" to p.reasonCode,
             "hold_decision" to holdDecision,
-            "fee" to fee,
+            "fee" to bill?.quote?.fee,
+            "fee_plan" to bill?.quote?.plan,
+            "fee_rate_percent" to bill?.quote?.ratePercent,
+            "fee_status" to bill?.status,
+            "bank_fee_plan" to bill?.quote?.bankPlan,
+            "revenue_share" to bill?.quote?.revenueShare,
+            "revenue_share_percent" to bill?.quote?.sharePercent,
+            "merchant_tenant_id" to bill?.let { p.merchantTenantId },
         ),
         station,
     )

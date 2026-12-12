@@ -1,6 +1,6 @@
 # Stage V: Reconciliation, billing and reports
 
-Status: In progress (parts 1 to 3 of 5: the reconciliation service core, ADR-0034; the connector forwards the files, ADR-0035; fees and the bank's revenue share, ADR-0036; part 4a, the dashboard reads reconciliation runs and breaks, ADR-0037)
+Status: In progress (parts 1 to 3 of 5: the reconciliation service core, ADR-0034; the connector forwards the files, ADR-0035; fees and the bank's revenue share, ADR-0036; part 4a, the dashboard reads reconciliation runs and breaks, ADR-0037; part 4b, reconciliation and billing events for the lakehouse, ADR-0038)
 
 Goal: Every payment matched every night, and every fee calculated
 

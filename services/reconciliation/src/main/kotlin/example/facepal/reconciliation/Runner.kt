@@ -1,6 +1,9 @@
 package example.facepal.reconciliation
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import example.facepal.common.Ids
+import example.facepal.data.Outbox
+import example.facepal.data.OutboxEvent
 import example.facepal.kit.ApiProblem
 import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
@@ -56,7 +59,8 @@ data class Run(
  * from the engine are copied in beside the two files, one FULL JOIN is read back through a
  * cursor, [Matcher] decides each end-to-end ID, and the outcomes go to the engine in batches.
  * Rerunning a date replaces its breaks and repeats the outcomes, which the engine ignores when
- * already applied.
+ * already applied. Each finished attempt and each break it found is published on
+ * `facepal.reconciliation.v1` through the outbox, in the transaction that records it (ADR-0038).
  */
 @Component
 class Runner(
@@ -69,6 +73,8 @@ class Runner(
     private val clock: Clock,
     private val executor: ExecutorService,
     private val meters: MeterRegistry,
+    private val outbox: Outbox,
+    private val mapper: ObjectMapper,
 ) {
     private val log = LoggerFactory.getLogger(Runner::class.java)
     private val tx = TransactionTemplate(txm)
@@ -186,20 +192,23 @@ class Runner(
             val records = loadFacePal(run, dayStart.minus(Duration.ofDays(1)), nextDay.plus(props.carryWindow))
             val counts = match(run, nextDay.minus(props.carryWindow))
             val status = if (counts.breaks > 0) "BREAKS" else "MATCHED"
-            jdbc
-                .sql(
-                    """
-                    UPDATE recon_runs SET status = :s, facepal_records = :f, matched = :m, breaks = :b, carried = :c, finished_at = :now
-                    WHERE id = :id
-                    """.trimIndent(),
-                ).param("s", status)
-                .param("f", records)
-                .param("m", counts.matched)
-                .param("b", counts.breaks)
-                .param("c", counts.carried)
-                .param("now", Timestamp.from(clock.instant()))
-                .param("id", run.id)
-                .update()
+            tx.executeWithoutResult {
+                jdbc
+                    .sql(
+                        """
+                        UPDATE recon_runs SET status = :s, facepal_records = :f, matched = :m, breaks = :b, carried = :c, finished_at = :now
+                        WHERE id = :id
+                        """.trimIndent(),
+                    ).param("s", status)
+                    .param("f", records)
+                    .param("m", counts.matched)
+                    .param("b", counts.breaks)
+                    .param("c", counts.carried)
+                    .param("now", Timestamp.from(clock.instant()))
+                    .param("id", run.id)
+                    .update()
+                finished(run, status, records, counts.matched, counts.breaks, counts.carried, null)
+            }
             meters.timer("reconciliation_run_seconds", "status", status).record(Duration.ofNanos(System.nanoTime() - started))
             log.info(
                 "reconciliation finished run_id={} tenant={} date={} status={} matched={} breaks={} carried={}",
@@ -221,12 +230,16 @@ class Runner(
                 "RUN_FAILED"
             }
             log.error("reconciliation failed run_id={} tenant={} date={} code={}", run.id, run.tenantId, run.businessDate, code, e)
-            jdbc
-                .sql("UPDATE recon_runs SET status = 'FAILED', error = :e, finished_at = :now WHERE id = :id")
-                .param("e", code)
-                .param("now", Timestamp.from(clock.instant()))
-                .param("id", run.id)
-                .update()
+            tx.executeWithoutResult {
+                jdbc
+                    .sql("UPDATE recon_runs SET status = 'FAILED', error = :e, finished_at = :now WHERE id = :id")
+                    .param("e", code)
+                    .param("now", Timestamp.from(clock.instant()))
+                    .param("id", run.id)
+                    .update()
+                val failed = find(run.tenantId, run.id)!!
+                finished(run, "FAILED", failed.facepalRecords, failed.matched, failed.breaks, failed.carried, code)
+            }
             meters.counter("reconciliation_runs_failed_total").increment()
             find(run.tenantId, run.id)!!
         }
@@ -313,7 +326,9 @@ class Runner(
             for (p in items) {
                 val f = p.joined.facepal
                 when (val d = p.decision) {
-                    is Decision.Break ->
+                    is Decision.Break -> {
+                        val breakId = Ids.new("rcb", clock.instant())
+                        val exceptionId = f?.let { applied.exceptions[it.paymentId] }
                         jdbc
                             .sql(
                                 """
@@ -321,7 +336,7 @@ class Runner(
                                                           exception_id, created_at)
                                 VALUES (:id, :run, :t, :d, :e2e, :rk, :pay, :kind, :reason, :ex, :now)
                                 """.trimIndent(),
-                            ).param("id", Ids.new("rcb", clock.instant()))
+                            ).param("id", breakId)
                             .param("run", run.id)
                             .param("t", run.tenantId)
                             .param("d", run.businessDate)
@@ -330,9 +345,25 @@ class Runner(
                             .param("pay", f?.paymentId, java.sql.Types.VARCHAR)
                             .param("kind", d.kind)
                             .param("reason", d.reason)
-                            .param("ex", f?.let { applied.exceptions[it.paymentId] }, java.sql.Types.VARCHAR)
+                            .param("ex", exceptionId, java.sql.Types.VARCHAR)
                             .param("now", now)
                             .update()
+                        val j = p.joined
+                        publish(
+                            run,
+                            "RECONCILIATION_BREAK_FOUND",
+                            mapOf(
+                                "break_id" to breakId,
+                                "end_to_end_id" to j.endToEndId,
+                                "payment_id" to f?.paymentId,
+                                "record_kind" to f?.kind,
+                                "kind" to d.kind,
+                                "amount" to (f?.amount ?: j.iburaq?.amount ?: j.bank?.amount),
+                                "currency" to (f?.currency ?: j.iburaq?.currency ?: j.bank?.currency),
+                                "exception_id" to exceptionId,
+                            ),
+                        )
+                    }
                     is Decision.Match ->
                         jdbc
                             .sql(
@@ -349,6 +380,37 @@ class Runner(
                 }
             }
         }
+    }
+
+    /** `reconciliation.run_finished`, inside the transaction that records the end of the attempt. */
+    private fun finished(run: Run, status: String, records: Int, matched: Int, breaks: Int, carried: Int, error: String?) = publish(
+        run,
+        "RECONCILIATION_RUN_FINISHED",
+        mapOf(
+            "status" to status,
+            "facepal_records" to records,
+            "matched" to matched,
+            "breaks" to breaks,
+            "carried" to carried,
+            "error" to error,
+        ),
+    )
+
+    /** One event of contracts/events/reconciliation.avsc, keyed by the run ID (ADR-0038). */
+    private fun publish(run: Run, type: String, fields: Map<String, Any?>) {
+        val payload =
+            linkedMapOf<String, Any?>(
+                "id" to Ids.new("evt", clock.instant()),
+                "occurred_at" to clock.millis(),
+                "tenant_id" to run.tenantId,
+                "traceparent" to null,
+                "type" to type,
+                "run_id" to run.id,
+                "attempt" to run.attempt,
+                "business_date" to run.businessDate.toString(),
+            )
+        payload.putAll(fields)
+        outbox.write(OutboxEvent("facepal.reconciliation.v1", run.tenantId, run.id, type, mapper.writeValueAsString(payload)))
     }
 
     private fun <T> retry(work: () -> T): T {
