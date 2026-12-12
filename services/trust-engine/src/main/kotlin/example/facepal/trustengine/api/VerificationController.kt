@@ -1,6 +1,7 @@
 package example.facepal.trustengine.api
 
 import example.facepal.trustengine.approval.ApprovalVerifier
+import example.facepal.trustengine.approval.CustomerLimits
 import example.facepal.trustengine.approval.EvidenceJudge
 import example.facepal.trustengine.approval.LivenessEvidence
 import example.facepal.trustengine.approval.StoredRequest
@@ -64,6 +65,8 @@ data class VerificationResult(
     val sourceAccountRef: String? = null,
     val stepUp: Boolean? = null,
     val faceCheck: FaceCheckSummary? = null,
+    /** The customer's own limits from the FPID vault, for the risk engine (ADR-0043). */
+    val customerLimits: CustomerLimits? = null,
 )
 
 /**
@@ -116,6 +119,7 @@ class VerificationController(private val verifier: ApprovalVerifier, private val
                         sourceAccountRef = v.sourceAccountRef,
                         stepUp = v.stepUp,
                         faceCheck = summary(v.evidence, v.rppgPulse),
+                        customerLimits = v.customerLimits,
                     )
             }
         // Never log the JWS, the evidence or the account reference (CLAUDE.md).

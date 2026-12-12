@@ -52,6 +52,29 @@ class ChecksTest {
             w.devices[w.device.keyId] = w.device.copy(status = DeviceStatus.SUSPENDED)
             assertEquals(Verdict.Refused("DEVICE_REVOKED"), w.approve().first)
         }
+        // CU-03, CU-06 (ADR-0043): the vault names a block or a re-enrolment request; anything else stays DEVICE_REVOKED.
+        for (code in listOf("FACEPAL_BLOCKED", "REENROLMENT_REQUIRED")) {
+            World().let { w ->
+                w.devices[w.device.keyId] = w.device.copy(status = DeviceStatus.SUSPENDED, refusal = code)
+                assertEquals(Verdict.Refused(code), w.approve().first)
+            }
+        }
+        World().let { w ->
+            w.devices[w.device.keyId] = w.device.copy(status = DeviceStatus.SUSPENDED, refusal = "SOMETHING_ELSE")
+            assertEquals(Verdict.Refused("DEVICE_REVOKED"), w.approve().first)
+        }
+        World().let { w ->
+            w.devices[w.device.keyId] = w.device.copy(status = DeviceStatus.REVOKED, refusal = "FACEPAL_BLOCKED")
+            assertEquals(Verdict.Refused("DEVICE_REVOKED"), w.approve().first)
+        }
+    }
+
+    @Test
+    fun `CU-04 an acceptance carries the customer's own limits for the risk engine`() {
+        val w = World()
+        val limits = CustomerLimits("500.00", "2000.00", "ILS")
+        w.devices[w.device.keyId] = w.device.copy(limits = limits)
+        assertEquals(limits, (w.approve().first as Verdict.Accepted).customerLimits)
     }
 
     @Test

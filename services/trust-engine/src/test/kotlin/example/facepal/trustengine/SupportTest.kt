@@ -1,6 +1,7 @@
 package example.facepal.trustengine
 
 import example.facepal.crypto.TestKeys
+import example.facepal.trustengine.approval.CustomerLimits
 import example.facepal.trustengine.approval.DeviceStatus
 import example.facepal.trustengine.devices.HttpDeviceDirectory
 import example.facepal.trustengine.tenants.TenantThresholds
@@ -45,10 +46,30 @@ class SupportTest {
 
         val device = directory.byKeyId("key-dev-1")!!
         assertEquals(DeviceStatus.REVOKED, device.status)
+        assertNull(device.refusal)
+        assertNull(device.limits)
         assertEquals(jwk.toECPublicKey(), device.publicKey)
         assertNull(directory.byKeyId("nobody"))
         assertThrows(IllegalArgumentException::class.java) { directory.byKeyId("leaky") }
         assertThrows(IllegalStateException::class.java) { directory.byKeyId("down") }
+    }
+
+    @Test
+    fun `CU-03 CU-04 the vault's refusal and the customer's limits are read`() {
+        val builder = RestClient.builder()
+        val server = MockRestServiceServer.bindTo(builder).build()
+        val jwk = TestKeys.signer("key-dev-2").publicJwk
+        val record =
+            """{"device_id":"dev_2","key_id":"key-dev-2","tenant_id":"sbka","fpid":"fp_2","status":"SUSPENDED",""" +
+                """"public_jwk":${jwk.toJSONString()},"account_refs":[],"refusal":"FACEPAL_BLOCKED",""" +
+                """"limits":{"per_payment":"500.00","per_day":"2000.00","currency":"ILS"}}"""
+        server.expect(
+            requestTo("http://vault/internal/v1/devices/by-key/key-dev-2"),
+        ).andRespond(withSuccess(record, MediaType.APPLICATION_JSON))
+        val device = HttpDeviceDirectory("http://vault", builder).byKeyId("key-dev-2")!!
+        assertEquals(DeviceStatus.SUSPENDED, device.status)
+        assertEquals("FACEPAL_BLOCKED", device.refusal)
+        assertEquals(CustomerLimits("500.00", "2000.00", "ILS"), device.limits)
     }
 
     @Test

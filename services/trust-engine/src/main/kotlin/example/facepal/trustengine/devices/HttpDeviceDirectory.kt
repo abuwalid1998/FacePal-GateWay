@@ -3,6 +3,7 @@ package example.facepal.trustengine.devices
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.nimbusds.jose.jwk.Curve
 import com.nimbusds.jose.jwk.ECKey
+import example.facepal.trustengine.approval.CustomerLimits
 import example.facepal.trustengine.approval.Device
 import example.facepal.trustengine.approval.DeviceDirectory
 import example.facepal.trustengine.approval.DeviceStatus
@@ -23,6 +24,8 @@ class HttpDeviceDirectory(baseUrl: String, builder: RestClient.Builder = RestCli
         @JsonProperty("status") val status: DeviceStatus,
         @JsonProperty("public_jwk") val publicJwk: Map<String, Any>,
         @JsonProperty("account_refs") val accountRefs: Set<String>,
+        @JsonProperty("refusal") val refusal: String? = null,
+        @JsonProperty("limits") val limits: Map<String, String>? = null,
     )
 
     override fun byKeyId(keyId: String): Device? {
@@ -39,6 +42,12 @@ class HttpDeviceDirectory(baseUrl: String, builder: RestClient.Builder = RestCli
                 } ?: return null
         val jwk = ECKey.parse(r.publicJwk)
         require(jwk.curve == Curve.P_256 && !jwk.isPrivate) { "device keys are public P-256 keys" }
-        return Device(r.deviceId, r.keyId, r.tenantId, r.fpid, r.status, jwk.toECPublicKey(), r.accountRefs)
+        val limits = r.limits?.let { l ->
+            val each = l["per_payment"]
+            val day = l["per_day"]
+            val currency = l["currency"]
+            if (each != null && day != null && currency != null) CustomerLimits(each, day, currency) else null
+        }
+        return Device(r.deviceId, r.keyId, r.tenantId, r.fpid, r.status, jwk.toECPublicKey(), r.accountRefs, r.refusal, limits)
     }
 }

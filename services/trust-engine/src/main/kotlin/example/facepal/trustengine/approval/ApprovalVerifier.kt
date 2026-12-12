@@ -27,7 +27,13 @@ data class StoredRequest(
 
 enum class DeviceStatus { ACTIVE, SUSPENDED, REVOKED }
 
-/** A registered device key (FPID vault, stage K). [accountRefs] are the FPID's account token references. */
+/** The customer's own FacePal limits (ADR-0043): decimal strings, passed on to the risk engine. */
+data class CustomerLimits(val perPayment: String, val perDay: String, val currency: String)
+
+/**
+ * A registered device key (FPID vault, stage K). [accountRefs] are the FPID's account token references.
+ * [refusal] says why a SUSPENDED device is refused (ADR-0043): FACEPAL_BLOCKED or REENROLMENT_REQUIRED.
+ */
 data class Device(
     val deviceId: String,
     val keyId: String,
@@ -36,6 +42,8 @@ data class Device(
     val status: DeviceStatus,
     val publicKey: ECPublicKey,
     val accountRefs: Set<String>,
+    val refusal: String? = null,
+    val limits: CustomerLimits? = null,
 )
 
 /** Looks up device keys. Never cached: a revocation must take effect on the next approval (< 1 s). */
@@ -69,6 +77,7 @@ sealed interface Verdict {
         val stepUp: Boolean,
         val evidence: LivenessEvidence,
         val rppgPulse: Boolean = true,
+        val customerLimits: CustomerLimits? = null,
     ) : Verdict
 
     /**
@@ -117,7 +126,13 @@ class ApprovalVerifier(
         // 2. The key is known, its device active and enrolled with the payer's bank.
         val device = devices.byKeyId(jws.keyId)
         if (device == null || device.tenantId != payerTenantId || device.keyId != jws.keyId) return refused("DEVICE_UNKNOWN")
-        if (device.status != DeviceStatus.ACTIVE) return refused("DEVICE_REVOKED")
+        if (device.status != DeviceStatus.ACTIVE) {
+            // ADR-0043: a block or a re-enrolment request is named, but only to the device itself.
+            if (device.status == DeviceStatus.SUSPENDED && device.refusal in NAMED_REFUSALS && jws.isSignedBy(device.publicKey)) {
+                return refused(device.refusal!!)
+            }
+            return refused("DEVICE_REVOKED")
+        }
 
         // 3. ECDSA P-256 over the exact bytes received.
         if (!jws.isSignedBy(device.publicKey)) return refused("SIGNATURE_INVALID")
@@ -157,6 +172,7 @@ class ApprovalVerifier(
             challenge.stepUp,
             judged.evidence,
             judged.rppgPulse,
+            device.limits,
         )
     }
 
@@ -182,6 +198,9 @@ class ApprovalVerifier(
     companion object {
         const val TYPE = "facepal-approval+jws"
         const val MALFORMED = "APPROVAL_MALFORMED"
+
+        /** The FPID vault's reasons for a SUSPENDED device that the phone may hear (ADR-0043). */
+        val NAMED_REFUSALS = setOf("FACEPAL_BLOCKED", "REENROLMENT_REQUIRED")
 
         /** Identifies one approval: a retry of the same bytes is the same approval, not a replay. */
         fun digest(approvalJws: String, livenessEvidence: String): String {
