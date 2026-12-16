@@ -60,3 +60,9 @@ blockCustomer: { service: fpid-vault, prefix: /internal/gateway }
 unblockCustomer: { service: fpid-vault, prefix: /internal/gateway }
 changeCustomerLimits: { service: fpid-vault, prefix: /internal/gateway }
 forceReEnrolment: { service: fpid-vault, prefix: /internal/gateway }
+# Stage U part 5d (ADR-0044): the bank's own merchants, from the merchant API of its cell.
+listMerchants: { service: merchant-api, prefix: /internal/gateway }
+getMerchant: { service: merchant-api, prefix: /internal/gateway }
+listMerchantPayments: { service: merchant-api, prefix: /internal/gateway }
+suspendMerchant: { service: merchant-api, prefix: /internal/gateway }
+reinstateMerchant: { service: merchant-api, prefix: /internal/gateway }

@@ -24,8 +24,9 @@ vault:
 outbox:
   enabled: false                    # MERCHANT_NOTIFIED comes from the notification service (ADR-0018)
 networkPolicy:
-  # Merchants arrive through the edge; the engine reports payment facts (ADR-0017).
-  allowFromServices: [transaction-engine]
+  # Merchants arrive through the edge; the engine reports payment facts (ADR-0017); gateway-api
+  # for the dashboard's Merchants (/internal/gateway, ADR-0044).
+  allowFromServices: [transaction-engine, gateway-api]
   allowEgressTo: [{ namespace: data, port: 5433 }]
   allowEgressToServices: [payment-request, transaction-engine, notifications]
   # No internet: webhooks are delivered by the notification service (ADR-0018).

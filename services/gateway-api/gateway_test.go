@@ -452,6 +452,38 @@ func TestFraudCentreReachesItsOwners(t *testing.T) {
 	}
 }
 
+// ADR-0044: the bank's merchants, their payments, suspension and reinstatement come from the
+// merchant API of the bank's cell.
+func TestMerchantsReachTheMerchantAPI(t *testing.T) {
+	ups, err := loadUpstreams()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ op, path string }{
+		{"listMerchants", "/v1/merchants?status=SUSPENDED&q=cafe"},
+		{"getMerchant", "/v1/merchants/mer_001"},
+		{"listMerchantPayments", "/v1/merchants/mer_001/payments?status=CREDITED&limit=20"},
+	} {
+		if ups[c.op].Service != "merchant-api" || ups[c.op].Prefix != "/internal/gateway" {
+			t.Fatalf("%s is owned by %+v", c.op, ups[c.op])
+		}
+		r := newRig(t)
+		r.gw.Upstreams[c.op] = ups[c.op]
+		if w := r.do(call{method: "GET", path: c.path, op: c.op}); w.Code != 201 {
+			t.Fatalf("%s: got %d %s", c.op, w.Code, w.Body)
+		}
+		u := r.got[0].URL
+		if got := "/v1" + strings.TrimPrefix(u.Path, "/internal/gateway/v1") + "?" + u.RawQuery; strings.TrimSuffix(got, "?") != c.path {
+			t.Fatalf("%s: forwarded %s", c.op, u)
+		}
+	}
+	for _, op := range []string{"suspendMerchant", "reinstateMerchant"} {
+		if ups[op].Service != "merchant-api" {
+			t.Fatalf("%s goes where the merchant's reads do", op)
+		}
+	}
+}
+
 // ADR-0039: RP-21 to RP-24 go to the reconciliation service, every other report to the engine.
 // Only exact paths move: a look-alike stays with the engine, which knows no such report.
 func TestLakehouseReportsReachTheReconciliationService(t *testing.T) {

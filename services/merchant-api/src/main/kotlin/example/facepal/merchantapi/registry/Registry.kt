@@ -181,13 +181,20 @@ class Registry(
                 jdbc
                     .sql(
                         """
-                        INSERT INTO merchants (id, tenant_id, name, status, created_at, updated_at)
-                        VALUES (:id, :tenant, :name, 'ACTIVE', :now, :now)
-                        ON CONFLICT (id) DO UPDATE SET tenant_id = EXCLUDED.tenant_id, name = EXCLUDED.name, updated_at = EXCLUDED.updated_at
+                        INSERT INTO merchants (id, tenant_id, name, status, category_code, fee_plan, account_last4,
+                                               onboarded_at, created_at, updated_at)
+                        VALUES (:id, :tenant, :name, 'ACTIVE', :mcc, :plan, :last4, :now, :now, :now)
+                        ON CONFLICT (id) DO UPDATE SET tenant_id = EXCLUDED.tenant_id, name = EXCLUDED.name,
+                               category_code = EXCLUDED.category_code, fee_plan = EXCLUDED.fee_plan,
+                               account_last4 = EXCLUDED.account_last4, updated_at = EXCLUDED.updated_at
                         """.trimIndent(),
                     ).param("id", id)
                     .param("tenant", m.path("bank").asText())
                     .param("name", m.path("name").asText())
+                    .param("mcc", m.path("mcc").textValue())
+                    .param("plan", m.path("fee_plan").textValue())
+                    // ADR-0044: only the account's last four characters are kept, never the IBAN.
+                    .param("last4", m.path("iban").textValue()?.takeLast(4))
                     .param("now", now)
                     .update()
                 for (t in m.path("terminals")) {

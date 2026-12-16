@@ -298,7 +298,24 @@ class MerchantPayments(
                         )
                     }
                 }
-                "REFUND_CREATED" ->
+                "REFUND_CREATED" -> {
+                    // ME-02 (ADR-0044): the bank's Merchants module lists the merchant's refunds.
+                    if (f.refundId != null && f.refundAmount != null) {
+                        jdbc
+                            .sql(
+                                """
+                                INSERT INTO merchant_refunds (refund_id, payment_id, merchant_id, amount, currency, status, created_at)
+                                VALUES (:id, :pay, :m, :amount, :currency, :status, :at) ON CONFLICT (refund_id) DO NOTHING
+                                """.trimIndent(),
+                            ).param("id", f.refundId)
+                            .param("pay", f.paymentId)
+                            .param("m", m.id)
+                            .param("amount", f.refundAmount)
+                            .param("currency", f.currency)
+                            .param("status", f.refundStatus)
+                            .param("at", Timestamp.from(runCatching { Instant.parse(f.occurredAt) }.getOrDefault(clock.instant())))
+                            .update()
+                    }
                     webhooks.enqueue(
                         m,
                         "refund.created",
@@ -306,10 +323,61 @@ class MerchantPayments(
                         common +
                             mapOf("status" to f.status, "refund_id" to f.refundId, "amount" to f.refundAmount, "currency" to f.currency),
                     )
+                }
                 else -> log.warn("unknown fact kind={} payment_id={}", f.kind, f.paymentId)
             }
             signals.afterCommit(f.requestId)
         }
+    }
+
+    /**
+     * ME-03 (ADR-0044): a suspended merchant's waiting requests are cancelled at the payment
+     * request service, so nobody can approve them, and the merchant hears `payment.cancelled`.
+     * A request the service cannot cancel now is tried again by the next sweep.
+     */
+    fun cancelWaiting(m: Merchant, suspensionId: String): Int {
+        val waiting =
+            jdbc
+                .sql("SELECT * FROM merchant_requests WHERE merchant_id = :m AND pos_result = 'WAITING' ORDER BY created_at")
+                .param("m", m.id)
+                .query { rs, _ -> row(rs) }
+                .list()
+        var cancelled = 0
+        for (row in waiting) {
+            val answer =
+                try {
+                    requests.cancel(m.tenantId, row.requestId, "susp:$suspensionId:${row.requestId}")
+                } catch (e: Exception) {
+                    log.warn("cancel for suspension failed request_id={} error={}", row.requestId, e.javaClass.simpleName)
+                    continue
+                }
+            if (answer.status != 200) {
+                log.warn("cancel for suspension refused request_id={} status={}", row.requestId, answer.status)
+                continue
+            }
+            tx.executeWithoutResult {
+                if (close(row, "CANCELLED")) {
+                    webhooks.enqueue(m, "payment.cancelled", row.paymentId, fields(row, "CANCELLED"))
+                    cancelled++
+                }
+            }
+        }
+        return cancelled
+    }
+
+    /** The sweep for [cancelWaiting]: waiting requests of merchants suspended meanwhile. */
+    fun cancelForSuspendedMerchants() {
+        val suspended =
+            jdbc
+                .sql(
+                    """
+                    SELECT DISTINCT s.merchant_id, s.id FROM merchant_suspensions s
+                    JOIN merchant_requests r ON r.merchant_id = s.merchant_id AND r.pos_result = 'WAITING'
+                    WHERE s.lifted_at IS NULL
+                    """.trimIndent(),
+                ).query { rs, _ -> rs.getString(1) to rs.getString(2) }
+                .list()
+        for ((merchantId, suspensionId) in suspended) registry.merchant(merchantId)?.let { cancelWaiting(it, suspensionId) }
     }
 
     /** Requests nobody approved: expired by the payment request service (checked once due). */

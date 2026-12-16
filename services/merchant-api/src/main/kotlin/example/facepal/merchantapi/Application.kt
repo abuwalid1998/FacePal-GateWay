@@ -2,6 +2,7 @@ package example.facepal.merchantapi
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import example.facepal.data.IdempotentResponses
+import example.facepal.merchantapi.dashboard.MerchantDirectory
 import example.facepal.merchantapi.downstream.EngineService
 import example.facepal.merchantapi.downstream.HttpEngineService
 import example.facepal.merchantapi.downstream.HttpPaymentRequestService
@@ -103,6 +104,18 @@ class Application {
         mapper: ObjectMapper,
         clock: Clock,
     ) = MerchantPayments(jdbc, tx, idempotency, registry, webhooks, requests, engine, signals, mapper, clock)
+
+    /** The bank dashboard's Merchants module (ADR-0044), through gateway-api. */
+    @Bean
+    fun merchantDirectory(
+        jdbc: JdbcClient,
+        tx: TransactionTemplate,
+        idempotency: IdempotentResponses,
+        registry: Registry,
+        payments: MerchantPayments,
+        mapper: ObjectMapper,
+        clock: Clock,
+    ) = MerchantDirectory(jdbc, tx, idempotency, registry, payments, mapper, clock)
 
     @Bean
     @ConditionalOnProperty("merchant-api.worker.enabled", havingValue = "true", matchIfMissing = true)
