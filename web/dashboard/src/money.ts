@@ -1,14 +1,15 @@
 // Money is a decimal string plus an ISO 4217 code (CLAUDE.md); never a float. Formatting groups
 // the integer part with BigInt, so no amount is ever rounded on its way to the screen.
 
-const AMOUNT = /^(0|[1-9][0-9]{0,14})\.([0-9]{2})$/;
+// A merchant's net for a month may be negative (ADR-0044), so a leading minus is kept.
+const AMOUNT = /^(-?)(0|[1-9][0-9]{0,14})\.([0-9]{2})$/;
 
 export function formatAmount(amount: string, currency: string, locale: string): string {
   const m = AMOUNT.exec(amount);
   if (!m) return `${amount} ${currency}`;
   const nf = new Intl.NumberFormat(locale, { useGrouping: true });
   const decimal = nf.formatToParts(1.5).find((p) => p.type === "decimal")?.value ?? ".";
-  return `${nf.format(BigInt(m[1]!))}${decimal}${m[2]} ${currency}`;
+  return `${m[1]}${nf.format(BigInt(m[2]!))}${decimal}${m[3]} ${currency}`;
 }
 
 /** A share to one decimal place (OV-07): integer arithmetic on counts, not on money. */

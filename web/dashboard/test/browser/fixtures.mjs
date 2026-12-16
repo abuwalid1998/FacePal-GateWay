@@ -229,6 +229,58 @@ const fraudCase = {
   allowed_actions: ["update_fraud_case", "add_case_entry", "refer_case_to_compliance", "close_case_as_fraud", "block_customer", "request_recall", "suspend_merchant"],
 };
 
+// Merchants (ME-01, ME-02): the month's lines are the merchant statement's.
+const merchantLine = (merchant_id, over = {}) => ({
+  merchant_id,
+  currency: "ILS",
+  payments: 412,
+  payment_value: "48210.50",
+  refunds: 6,
+  refund_value: "730.00",
+  fees: "385.68",
+  net: "47094.82",
+  refund_rate: "0.0146",
+  risk_level: "low",
+  ...over,
+});
+const merchants = {
+  month: "2027-01",
+  generated_at: at(-3 * 3_600_000),
+  activity_available: true,
+  items: [
+    { id: "mer_001", name: "Bakery Al-Quds", masked_account: "…4321", category_code: "5462", fee_plan: "standard", status: "ACTIVE", onboarded_at: at(-200 * 86_400_000), terminals: 3, activity: [merchantLine("mer_001")], risk_level: "low" },
+    {
+      id: "mer_004",
+      name: "Nablus Electronics",
+      masked_account: "…7788",
+      category_code: "5732",
+      fee_plan: "standard",
+      status: "SUSPENDED",
+      terminals: 2,
+      activity: [merchantLine("mer_004", { payments: 20, payment_value: "9900.00", refunds: 2, refund_value: "1200.00", fees: "79.20", net: "8620.80", refund_rate: "0.1000", risk_level: "high" })],
+      risk_level: "high",
+    },
+    { id: "mer_002", name: "Pharmacy Jenin", masked_account: "…5501", category_code: "5912", fee_plan: "reduced", status: "ACTIVE", terminals: 1 },
+  ],
+  totals: [{ currency: "ILS", payments: 432, payment_value: "58110.50", refunds: 8, refund_value: "1930.00", fees: "464.88", net: "55715.62" }],
+  next_cursor: null,
+};
+const merchant = {
+  ...merchants.items[0],
+  month: "2027-01",
+  generated_at: merchants.generated_at,
+  activity_available: true,
+  suspensions: [{ id: "sus_0", merchant_id: "mer_001", reason: "refund spike", created_at: at(-60 * 86_400_000), created_by: "u_1042", approved_by: "u_2001", lifted_at: at(-58 * 86_400_000), lifted_by: "u_2001" }],
+  payment_counts: { CREDITED: 398, DECLINED: 9, CANCELLED: 5 },
+  recent_refunds: [{ refund_id: "ref_1", payment_id: "pay_01JHX4C2Q8", amount: "120.00", currency: "ILS", status: "REFUNDED", created_at: at(-86_400_000) }],
+  fraud_alerts: [{ id: "fa_01", type: "RISK_HIGH", priority: "P2", status: "NEW", payment_id: "pay_01JHX4BZ7T", created_at: at(-3_600_000), merchant_id: "mer_001" }],
+  allowed_actions: ["suspend_merchant"],
+};
+const merchantPayments = [
+  { request_id: "prq_01", payment_id: "pay_01JHX4C2Q8", terminal_id: "term_001_01", amount: "87.50", currency: "ILS", status: "CREDITED", created_at: at(-600_000) },
+  { request_id: "prq_02", terminal_id: "term_001_02", amount: "40.00", currency: "ILS", status: "CANCELLED", reason_code: "MERCHANT_SUSPENDED", created_at: at(-900_000) },
+];
+
 export function routes(modules = ["overview", "live_monitor", "transactions", "face_recognition", "fraud_centre", "customers", "merchants", "exceptions", "reports", "integrations", "notifications"]) {
   return {
     "/api/me": { user_id: "u_1042", display_name: "Rana Haddad", roles: ["OPS"], modules, csrf_token: "csrf", expires_at: "2027-01-13T16:00:00Z" },
@@ -302,6 +354,9 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     [`/api/customers/${customer.fpid}`]: customer,
     [`/api/customers/${customer.fpid}/payments`]: { items: payments, next_cursor: null, masked: false },
     [`/api/customers/${customer.fpid}/face-checks`]: { items: faceChecks, next_cursor: null },
+    "/api/merchants": merchants,
+    "/api/merchants/mer_001": merchant,
+    "/api/merchants/mer_001/payments": { items: merchantPayments, next_cursor: null },
     "/api/fraud/stats": {
       from: at(-86_400_000),
       to: at(0),

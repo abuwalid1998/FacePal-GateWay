@@ -6,6 +6,7 @@ import { I18nContext, i18n, useI18n as i18nFromContext, type Lang } from "./i18n
 import { GROUPS, groupKey, moduleKey, moduleOf, visible } from "./modules";
 import { HealthStrip } from "./components/HealthStrip";
 import { Customers } from "./pages/Customers";
+import { Merchants } from "./pages/Merchants";
 import { Exceptions } from "./pages/Exceptions";
 import { FaceChecks } from "./pages/FaceChecks";
 import { Fraud } from "./pages/Fraud";
@@ -87,6 +88,7 @@ export function App() {
   } else if (current.id === "face_recognition") page = <FaceChecks me={me} path={path} />;
   else if (current.id === "fraud_centre") page = <Fraud me={me} path={path} />;
   else if (current.id === "customers") page = <Customers me={me} path={path} />;
+  else if (current.id === "merchants") page = <Merchants me={me} path={path} />;
   else if (current.id === "exceptions") page = <Exceptions me={me} path={path} />;
   else if (current.id === "integrations") page = <Integrations />;
   else if (current.id === "reports") page = <Reports me={me} path={path} />;

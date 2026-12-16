@@ -71,6 +71,17 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   `ActionForm`, only as `allowed_actions` lists them and never on a masked value. Limits are
   checked with `limitProblem` (decimal strings) before sending, naming the iBURAQ cap or the
   bank's limit they pass (CU-04).
+- Merchants (`src/merchants.ts`, `pages/Merchants.tsx`, ME-01 to ME-03, ADR-0044): the list for a
+  billing month (`/merchants?month=YYYY-MM&status=&q=`, the current month by default), the
+  month's totals by currency first, as on the merchant statement, with "Figures as of" the build;
+  when the lakehouse does not answer the merchants are still listed and the page says so. Risk has
+  an icon and words (the provisional bands are named under the table); the refund rate is a
+  four-digit decimal string turned into a percentage with BigInt (`ratePercent`), and a negative
+  net is formatted from its string. One merchant (`/merchants/{id}`): masked settlement account,
+  category, fee plan, the month's lines, counts of the last 30 days that open its payment
+  requests (`/merchants/{id}/payments?status=`), refunds, suspensions and the bank's alerts on it.
+  `suspend_merchant` and `reinstate_merchant` (with the suspension in force) go through
+  `ActionForm`, only as `allowed_actions` lists them.
 - Test names start with the BRD requirement ID they prove.
 - Never store customer data in the browser. `localStorage` holds only the language and the
   user's saved filters (TX-02).

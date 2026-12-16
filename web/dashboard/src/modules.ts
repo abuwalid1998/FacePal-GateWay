@@ -16,7 +16,7 @@ export const MODULES: Module[] = [
   { id: "face_recognition", path: "/face-checks", group: "investigate", built: true },
   { id: "fraud_centre", path: "/fraud", group: "investigate", built: true },
   { id: "customers", path: "/customers", group: "investigate", built: true },
-  { id: "merchants", path: "/merchants", group: "investigate", built: false },
+  { id: "merchants", path: "/merchants", group: "investigate", built: true },
   { id: "exceptions", path: "/exceptions", group: "act", built: true },
   { id: "reports", path: "/reports", group: "report", built: true },
   { id: "integrations", path: "/integrations", group: "configure", built: true },

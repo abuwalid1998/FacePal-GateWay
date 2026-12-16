@@ -2220,3 +2220,153 @@ button.danger:not(.quiet) {
 .cu-blocks tr.cu-active td {
   background: var(--red-wash);
 }
+
+/* Merchants (ME-01 to ME-03): a ledger for the month and a dossier per merchant. The month is
+   the page's heading, stepped back and forth beside it; the totals sit first because they are the
+   statement's. Risk has an icon and words as well as a colour; the dossier's head carries the
+   merchant's state as a rule on its leading edge, as a customer's does. */
+.me-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem var(--space);
+}
+
+.me-filters .filter-actions {
+  margin: 0;
+}
+
+.me-filters .field-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.me-monthbar {
+  align-items: baseline;
+}
+
+.me-monthbar h2 {
+  margin: 0;
+  font-size: var(--step-2);
+  font-weight: 600;
+}
+
+.me-step {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.me-totals {
+  max-inline-size: 56rem;
+  margin-block-end: calc(var(--space) * 1.5);
+}
+
+.me-totals caption {
+  caption-side: top;
+  text-align: start;
+  padding-block-end: 0.4rem;
+  font-weight: 600;
+}
+
+.me-net {
+  font-weight: 600;
+}
+
+.me-list td div + div {
+  margin-block-start: 0.15rem;
+  color: var(--ink-soft);
+}
+
+.me-list tr.me-high td {
+  background: var(--red-wash);
+}
+
+.me-status,
+.me-risk {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.me-ACTIVE,
+.me-risk-low {
+  color: var(--teal);
+}
+
+.me-SUSPENDED,
+.me-risk-high,
+.me-inforce td:last-child {
+  color: var(--red);
+}
+
+.me-CLOSED {
+  color: var(--ink-soft);
+}
+
+.me-risk-medium {
+  color: var(--amber);
+}
+
+.me-note {
+  max-inline-size: 70ch;
+  font-size: var(--step--1);
+}
+
+.me-back {
+  margin-block: 0 var(--space);
+}
+
+.me-dossier > section {
+  margin-block-end: calc(var(--space) * 1.5);
+}
+
+.me-head {
+  padding: var(--space);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-inline-start: 6px solid var(--teal);
+}
+
+.me-head:has(.me-SUSPENDED) {
+  border-inline-start-color: var(--red);
+}
+
+.me-head:has(.me-CLOSED) {
+  border-inline-start-color: var(--ink-soft);
+}
+
+.me-head h2 {
+  margin: 0;
+  font-size: var(--step-2);
+  font-weight: 600;
+}
+
+.me-headline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem var(--space);
+  margin-block: 0.25rem var(--space);
+}
+
+.me-suspended {
+  border-inline-start: 4px solid var(--red);
+  background: var(--red-wash);
+}
+
+.me-moves {
+  margin-block-start: var(--space);
+}
+
+.me-dossier .views {
+  margin-block-end: var(--space);
+}
+
+.me-counts {
+  max-inline-size: 24rem;
+}
+
+.me-totals tbody th,
+.me-lines tbody th {
+  border-block-end-width: 1px;
+  border-block-end-color: var(--rule);
+  color: var(--ink);
+}
