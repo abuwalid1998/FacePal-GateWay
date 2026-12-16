@@ -99,6 +99,21 @@ models:
             compare_columns: [merchant_id, merchant_tenant_id, statement_month, currency, payments, payment_value, refunds, refund_value, fees, net]
           config:
             enabled: "{{ target.name == 'test' }}"
+  - name: rpt_merchant_activity
+    description: "ME-01 merchant activity per merchant and month (ADR-0044): the statement's lines with refund rate and risk level."
+    data_tests:
+      - equals_expected:
+          arguments:
+            expected: expected_merchant_activity
+            compare_columns: [merchant_id, merchant_tenant_id, statement_month, currency, payments, payment_value, refunds, refund_value, fees, net, refund_rate_e4, risk_level]
+          config:
+            enabled: "{{ target.name == 'test' }}"
+    columns:
+      - name: risk_level
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [low, medium, high]
   - name: report_built
     description: "When the reports were built and the date ages count from; served as generated_at (ADR-0039)."
     columns:

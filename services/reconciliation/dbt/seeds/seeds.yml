@@ -100,6 +100,21 @@ seeds:
         payment_value: varchar
         fees: varchar
         fee_differences: varchar
+  - name: expected_merchant_activity
+    config:
+      column_types:
+        merchant_id: varchar
+        merchant_tenant_id: varchar
+        statement_month: varchar
+        currency: varchar
+        payments: varchar
+        payment_value: varchar
+        refunds: varchar
+        refund_value: varchar
+        fees: varchar
+        net: varchar
+        refund_rate_e4: varchar
+        risk_level: varchar
   - name: expected_merchant_statement
     config:
       column_types:

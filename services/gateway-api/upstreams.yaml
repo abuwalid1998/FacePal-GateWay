@@ -66,3 +66,5 @@ getMerchant: { service: merchant-api, prefix: /internal/gateway }
 listMerchantPayments: { service: merchant-api, prefix: /internal/gateway }
 suspendMerchant: { service: merchant-api, prefix: /internal/gateway }
 reinstateMerchant: { service: merchant-api, prefix: /internal/gateway }
+# The month's figures (ME-01), from the lakehouse model the merchant statement uses.
+listMerchantActivity: { service: reconciliation, prefix: /internal/gateway }

@@ -47,12 +47,7 @@ class LakehouseReports(private val source: () -> DataSource?, private val tenant
             )
         val ds = source() ?: throw ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "LAKEHOUSE_NOT_CONFIGURED", "reports are not served here")
         ds.connection.use { c ->
-            val builtAt =
-                c.createStatement().use { s ->
-                    s.executeQuery("select built_at from reports.report_built").use { rs ->
-                        if (rs.next()) instant(rs.getObject(1)) else null
-                    }
-                } ?: throw ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "REPORTS_NOT_BUILT", "the reports have not been built yet")
+            val builtAt = builtAt(c)
             val (text, names) = bind(sql)
             c.prepareStatement(text).use { ps ->
                 names.forEachIndexed { i, n -> ps.setString(i + 1, values.getValue(n)) }
@@ -78,7 +73,59 @@ class LakehouseReports(private val source: () -> DataSource?, private val tenant
         }
     }
 
+    /**
+     * ME-01 (ADR-0044): gateway-v1 `listMerchantActivity`, one billing month of the bank's merchants
+     * from dbt's rpt_merchant_activity (the merchant statement's lines). Counts are integers, money
+     * decimal strings, the refund rate a four-digit decimal; no rate or level for a month without
+     * payments.
+     */
+    fun merchantActivity(tenant: String, month: String): Map<String, Any?> {
+        if (!MONTH.matches(month)) bad("month is like 2026-12")
+        if (!tenants(tenant)) throw ApiProblem(HttpStatus.NOT_FOUND, "TENANT_NOT_FOUND", "no such bank in this cell")
+        val ds = source() ?: throw ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "LAKEHOUSE_NOT_CONFIGURED", "reports are not served here")
+        ds.connection.use { c ->
+            val builtAt = builtAt(c)
+            val (text, names) = bind(MERCHANT_ACTIVITY)
+            val values = mapOf("bank" to tenant, "month" to "$month-01")
+            c.prepareStatement(text).use { ps ->
+                names.forEachIndexed { i, n -> ps.setString(i + 1, values.getValue(n)) }
+                ps.executeQuery().use { rs ->
+                    val items = mutableListOf<Map<String, Any?>>()
+                    while (rs.next() && items.size < MAX_MERCHANTS) {
+                        items +=
+                            linkedMapOf(
+                                "merchant_id" to rs.getString("merchant_id"),
+                                "currency" to rs.getString("currency"),
+                                "payments" to (rs.getObject("payments") as Number).toInt(),
+                                "payment_value" to cell(rs.getObject("payment_value")),
+                                "refunds" to (rs.getObject("refunds") as Number).toInt(),
+                                "refund_value" to cell(rs.getObject("refund_value")),
+                                "fees" to cell(rs.getObject("fees")),
+                                "net" to cell(rs.getObject("net")),
+                                "refund_rate" to (rs.getObject("refund_rate_e4") as Number?)?.let {
+                                    BigDecimal.valueOf(it.toLong(), 4).toPlainString()
+                                },
+                                "risk_level" to rs.getString("risk_level"),
+                            ).filterValues { it != null }
+                    }
+                    return mapOf("month" to month, "generated_at" to builtAt.truncatedTo(ChronoUnit.SECONDS).toString(), "items" to items)
+                }
+            }
+        }
+    }
+
+    private fun builtAt(c: java.sql.Connection): Instant = c.createStatement().use { s ->
+        s.executeQuery("select built_at from reports.report_built").use { rs ->
+            if (rs.next()) instant(rs.getObject(1)) else null
+        }
+    } ?: throw ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "REPORTS_NOT_BUILT", "the reports have not been built yet")
+
     companion object {
+        private val MERCHANT_ACTIVITY = LakehouseReports::class.java.getResource("/lakehouse/merchant-activity.sql")!!.readText()
+        private val MONTH = Regex("^[0-9]{4}-(0[1-9]|1[0-2])$")
+
+        /** A bank's merchants in one month; more than this is a sign of a wrong query, not a page. */
+        private const val MAX_MERCHANTS = 50_000
         val REPORTS = listOf("RP-21", "RP-22", "RP-23", "RP-24")
         private val MONTHLY = setOf("RP-23", "RP-24")
         private val QUERIES = REPORTS.associateWith { LakehouseReports::class.java.getResource("/lakehouse/$it.sql")!!.readText() }
@@ -161,4 +208,15 @@ class LakehouseReportsController(private val reports: LakehouseReports) {
         @RequestParam(name = "time_zone", defaultValue = "Asia/Hebron") timeZone: String,
         @RequestParam(name = "merchant_id", required = false) merchantId: String?,
     ): Map<String, Any?> = reports.run(tenant, reportId, from, to, timeZone, merchantId)
+}
+
+/** ME-01 (ADR-0044): gateway-v1 `listMerchantActivity`, through gateway-api only. */
+@RestController
+@RequestMapping("/internal/gateway/v1/merchant-activity")
+class MerchantActivityController(private val reports: LakehouseReports) {
+    @GetMapping
+    fun activity(
+        @RequestHeader(ReconciliationController.TENANT) tenant: String,
+        @RequestParam(required = false) month: String?,
+    ): Map<String, Any?> = reports.merchantActivity(tenant, month ?: "")
 }

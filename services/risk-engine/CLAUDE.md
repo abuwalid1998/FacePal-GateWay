@@ -34,6 +34,8 @@ and the Fraud centre (ADR-0041): `getPaymentRisk`, `listFraudAlerts`, `updateFra
   `AlertEscalation` runs every `risk.escalation-interval` (30 s): an untaken P1 or an alert past
   its resolution time goes to FRM, a P1 already with FRM to HEAD_OF_RISK, each once. Closing
   takes an outcome (CLOSED_FRAUD or CLOSED_GENUINE); `fraud.alert.updated` never carries the note.
+  `listFraudAlerts` takes `merchant_id` for the Merchants module (ME-02, ADR-0044): the bank's own
+  cell's alerts only, never another bank's.
 - Cases (FD-04 to FD-06): 1 to 500 payments, the parties (FPID, device, merchant) from their
   alerts and assessments, and a timeline (notes, tasks, evidence references with SHA-256, links).
   Closing (CONFIRMED_FRAUD with a fraud reason, CLOSED with a closing reason) needs a checker who

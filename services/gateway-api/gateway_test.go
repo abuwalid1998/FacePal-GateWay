@@ -482,6 +482,17 @@ func TestMerchantsReachTheMerchantAPI(t *testing.T) {
 			t.Fatalf("%s goes where the merchant's reads do", op)
 		}
 	}
+	if a := ups["listMerchantActivity"]; a.Service != "reconciliation" || a.Prefix != "/internal/gateway" {
+		t.Fatalf("the month's figures come from the lakehouse through the reconciliation service: %+v", a)
+	}
+	r := newRig(t)
+	r.gw.Upstreams["listMerchantActivity"] = ups["listMerchantActivity"]
+	if w := r.do(call{method: "GET", path: "/v1/merchant-activity?month=2026-12", op: "listMerchantActivity"}); w.Code != 201 {
+		t.Fatalf("listMerchantActivity: got %d %s", w.Code, w.Body)
+	}
+	if u := r.got[0].URL; u.Path != "/internal/gateway/v1/merchant-activity" || u.RawQuery != "month=2026-12" {
+		t.Fatalf("listMerchantActivity: forwarded %s", u)
+	}
 }
 
 // ADR-0039: RP-21 to RP-24 go to the reconciliation service, every other report to the engine.

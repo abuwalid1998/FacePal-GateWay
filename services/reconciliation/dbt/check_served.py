@@ -1,4 +1,4 @@
-"""The dashboard's queries (ADR-0039), run on the models test.sh just built.
+"""The dashboard's queries (ADR-0039, ADR-0044), run on the models test.sh just built.
 
 The reconciliation service serves RP-21 to RP-24 with the SQL files in
 src/main/resources/lakehouse, exactly as written, against Trino. Here each runs on DuckDB for one
@@ -12,13 +12,15 @@ import sys
 import duckdb
 
 SQL = pathlib.Path(__file__).resolve().parent.parent / "src/main/resources/lakehouse"
-WIDE = {"from": "2000-01-01", "to": "2100-12-31", "merchant": ""}
+WIDE = {"from": "2000-01-01", "to": "2100-12-31", "merchant": "", "month": "2026-12-01"}
 # report: (bank, expected table, the bank's column there, extra condition on the expected rows)
 CASES = {
     "RP-21": ("sbkb", "expected_settlement_reconciliation", "tenant_id", "true", "business_date, run_id"),
     "RP-22": ("sbkb", "expected_reconciliation_breaks", "tenant_id", "is_open = 'true'", "business_date, break_id"),
     "RP-23": ("sbka", "expected_fee_statement_by_merchant", "merchant_tenant_id", "true", "billing_month, merchant_id, currency"),
     "RP-24": ("sbkb", "expected_revenue_share_statement", "payer_tenant_id", "true", "billing_month, currency"),
+    # ME-01 (ADR-0044): the Merchants page's month, served by listMerchantActivity.
+    "merchant-activity": ("sbka", "expected_merchant_activity", "merchant_tenant_id", "statement_month = '2026-12-01'", "merchant_id, currency"),
 }
 
 

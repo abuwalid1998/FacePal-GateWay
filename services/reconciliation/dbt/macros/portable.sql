@@ -28,3 +28,24 @@
 {% macro generate_schema_name(custom_schema_name, node) -%}
   {{ custom_schema_name | trim if custom_schema_name is not none else target.schema }}
 {%- endmacro %}
+
+{#- Integer division, rounding down: Trino's / on integers, DuckDB's //. -#}
+{% macro int_div(a, b) -%}
+  {%- if target.type == 'duckdb' -%}
+    ({{ a }}) // ({{ b }})
+  {%- else -%}
+    ({{ a }}) / ({{ b }})
+  {%- endif -%}
+{%- endmacro %}
+
+{#- ME-01 risk level from the refund rate by count (ADR-0044), compared exactly in integers:
+    high from merchant_risk_high_from_e4 ten-thousandths, medium from merchant_risk_medium_from_e4.
+    No payments in the month: no rate and no level. Provisional until the fraud lead confirms. -#}
+{% macro merchant_risk_level(refunds, payments) -%}
+  case
+    when {{ payments }} = 0 then null
+    when {{ refunds }} * 10000 >= {{ var('merchant_risk_high_from_e4') }} * {{ payments }} then 'high'
+    when {{ refunds }} * 10000 >= {{ var('merchant_risk_medium_from_e4') }} * {{ payments }} then 'medium'
+    else 'low'
+  end
+{%- endmacro %}

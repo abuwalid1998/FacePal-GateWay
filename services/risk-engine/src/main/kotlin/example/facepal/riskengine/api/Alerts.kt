@@ -45,6 +45,8 @@ data class AlertFilter(
     val assignee: String? = null,
     val from: Instant? = null,
     val to: Instant? = null,
+    /** ME-02 (ADR-0044): only alerts on this merchant's payments. */
+    val merchantId: String? = null,
 ) {
     companion object {
         val OPEN = listOf("NEW", "IN_REVIEW", "ESCALATED")
@@ -106,6 +108,10 @@ class Alerts(
                 sql += " AND assignee = :assignee"
                 params["assignee"] = f.assignee
             }
+        }
+        f.merchantId?.let {
+            sql += " AND merchant_id = :merchant"
+            params["merchant"] = it
         }
         f.from?.let {
             sql += " AND created_at >= :from"

@@ -59,13 +59,13 @@ class FraudAlertsTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClie
         jdbc.sql("DELETE FROM fraud_alerts").update()
     }
 
-    private fun assess(probability: Double, amount: String = "40.00", tenant: String = "sbka"): String {
+    private fun assess(probability: Double, amount: String = "40.00", tenant: String = "sbka", merchant: String = "M-12345"): String {
         live.probability = probability
         val pay = "pay_" + Ids.ulid()
         mvc.post("/internal/v1/risk/assessments") {
             header("Idempotency-Key", UUID.randomUUID().toString())
             contentType = MediaType.APPLICATION_JSON
-            content = """{"payment_id":"$pay","tenant_id":"$tenant","merchant_id":"M-12345","amount":"$amount","currency":"ILS",
+            content = """{"payment_id":"$pay","tenant_id":"$tenant","merchant_id":"$merchant","amount":"$amount","currency":"ILS",
                 "channel":"pos_nfc_qr","fpid":"fp_a${UUID.randomUUID().toString().take(8)}",
                 "device_id":"dev_a${UUID.randomUUID().toString().replace("-", "").take(20)}","step_up":false,
                 "face_check":{"match_score":0.96,"deepfake_score":0.01}}"""
@@ -131,6 +131,15 @@ class FraudAlertsTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClie
         assertEquals(2, queue("?assignee=none").size)
         assertEquals(0, read("$GW/fraud/alerts", tenant = "sbkb")["items"].size())
         read("$GW/fraud/alerts?status=WHATEVER", status = 400)
+    }
+
+    @Test
+    fun `ME-02 a merchant's detail lists the bank's alerts on that merchant's payments only`() {
+        val mine = assess(0.95, merchant = "mer_me02")
+        assess(0.95, merchant = "mer_other")
+        assertEquals(listOf(mine), queue("?merchant_id=mer_me02").map { it["payment_id"].asText() })
+        assertEquals(0, read("$GW/fraud/alerts?merchant_id=mer_me02", tenant = "sbkb")["items"].size())
+        read("$GW/fraud/alerts?merchant_id=mer%20me02", status = 400)
     }
 
     @Test

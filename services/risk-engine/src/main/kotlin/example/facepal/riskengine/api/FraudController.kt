@@ -47,6 +47,7 @@ class FraudController(private val alerts: Alerts, private val assessments: Asses
         @RequestParam(required = false) priority: String?,
         @RequestParam(required = false) type: String?,
         @RequestParam(required = false) assignee: String?,
+        @RequestParam(name = "merchant_id", required = false) merchantId: String?,
         @RequestParam(required = false) from: String?,
         @RequestParam(required = false) to: String?,
         @RequestParam(required = false, defaultValue = "50") limit: Int,
@@ -56,7 +57,9 @@ class FraudController(private val alerts: Alerts, private val assessments: Asses
         check(priority == null || priority in Alerts.SERVICE_LEVELS, "priority")
         check(type == null || type in Alerts.TYPES, "type")
         check(assignee == null || Alerts.SUBJECT.matches(assignee), "assignee")
-        return alerts.list(tenant, AlertFilter(statuses, priority, type, assignee, instant(from, "from"), instant(to, "to")), limit, cursor)
+        check(merchantId == null || MERCHANT.matches(merchantId), "merchant_id")
+        val f = AlertFilter(statuses, priority, type, assignee, instant(from, "from"), instant(to, "to"), merchantId)
+        return alerts.list(tenant, f, limit, cursor)
     }
 
     @PatchMapping("/fraud/alerts/{id}")
@@ -117,6 +120,7 @@ class FraudController(private val alerts: Alerts, private val assessments: Asses
 
     companion object {
         const val TENANT = "X-FacePal-Tenant"
+        private val MERCHANT = Regex("^[A-Za-z0-9_.:-]{1,64}$")
     }
 }
 

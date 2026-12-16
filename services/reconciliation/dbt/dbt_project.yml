@@ -18,6 +18,10 @@ flags:
 vars:
   # The day reports are aged against (RP-22); the current date when not given.
   as_of_date: null
+  # ME-01 risk bands by refund rate (ADR-0044), in ten-thousandths: medium from 2 %, high from 5 %.
+  # Provisional until the fraud lead confirms them; RP-19 must use the same model.
+  merchant_risk_medium_from_e4: 200
+  merchant_risk_high_from_e4: 500
 
 models:
   facepal_reports:
