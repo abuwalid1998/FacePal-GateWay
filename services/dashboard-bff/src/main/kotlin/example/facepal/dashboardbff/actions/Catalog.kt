@@ -384,6 +384,9 @@ object Catalog {
     const val SCHEDULE_MAINTENANCE = "schedule_maintenance"
     const val CANCEL_MAINTENANCE = "cancel_maintenance"
 
+    /** NT-02: the routes to the bank's email, SMS and chat relay (notify/, ADR-0046). */
+    const val CHANGE_NOTIFICATION_ROUTES = "change_notification_routes"
+
     /** Actions whose target is a dashboard user: never your own account, as maker or checker. */
     val userActions = setOf(CHANGE_USER_ROLES, DISABLE_USER, ENABLE_USER)
 
@@ -397,6 +400,7 @@ object Catalog {
             CHANGE_BANK_SETTINGS,
             SCHEDULE_MAINTENANCE,
             CANCEL_MAINTENANCE,
+            CHANGE_NOTIFICATION_ROUTES,
         )
 
     val actions: Set<String> get() = specs.keys

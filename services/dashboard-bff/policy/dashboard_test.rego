@@ -198,9 +198,9 @@ test_me_03_suspend_and_reinstate_merchant_need_frm if {
 	}
 }
 
-# AD-02, AD-03, AD-07 (ADR-0045): an administrator proposes, a second administrator approves.
+# AD-02, AD-03, AD-07 (ADR-0045), NT-02 routes (ADR-0046): an administrator proposes, a second administrator approves.
 test_ad_administration_actions_need_a_second_administrator if {
-	every action in ["disable_user", "enable_user", "change_custom_role", "change_bank_settings"] {
+	every action in ["disable_user", "enable_user", "change_custom_role", "change_bank_settings", "change_notification_routes"] {
 		act("a", ["ADM"], action).needs_checker
 		approve("b", ["ADM"], action, "a").allow
 		not approve("a", ["ADM"], action, "a").allow
@@ -235,6 +235,14 @@ test_in_08_maintenance_windows if {
 	c := act("a", ["ENG"], "cancel_maintenance")
 	c.allow
 	not c.needs_checker
+}
+
+# NT-01 (ADR-0046): the Notification centre is open to every role.
+test_nt_01_every_role_opens_the_notification_centre if {
+	every role in ["ADM", "VWR", "OPS", "SUP", "FRA", "FRM", "CMP", "CSA", "ENG", "AUD", "EXE"] {
+		r := dashboard.decision with input as {"user": user("a", [role]), "request": {"kind": "view", "permission": "overview.view"}}
+		r.allow
+	}
 }
 
 # FD-06: closing a case as fraud needs FRM or CMP approval.
