@@ -250,6 +250,18 @@
     "actor": false,
     "checker": false
   },
+  "listMerchantActivity": {
+    "method": "GET",
+    "path": "/merchant-activity",
+    "actor": false,
+    "checker": false
+  },
+  "listMerchantPayments": {
+    "method": "GET",
+    "path": "/merchants/{id}/payments",
+    "actor": false,
+    "checker": false
+  },
   "listMerchants": {
     "method": "GET",
     "path": "/merchants",
@@ -337,7 +349,14 @@
     "method": "DELETE",
     "path": "/merchants/{id}/suspensions/{suspensionId}",
     "actor": true,
-    "checker": true
+    "checker": true,
+    "makers": [
+      "CMP",
+      "FRA"
+    ],
+    "checkers": [
+      "FRM"
+    ]
   },
   "requestRecall": {
     "method": "POST",

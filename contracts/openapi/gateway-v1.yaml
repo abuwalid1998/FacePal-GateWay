@@ -946,6 +946,13 @@ paths:
         schema:
           type: string
           maxLength: 64
+      - name: merchant_id
+        in: query
+        required: false
+        description: Only alerts on this merchant's payments (ME-02, ADR-0044).
+        schema:
+          type: string
+          maxLength: 64
       - $ref: '#/components/parameters/From'
       - $ref: '#/components/parameters/To'
       responses:
@@ -1642,11 +1649,29 @@ paths:
       - Merchants
       operationId: listMerchants
       summary: Merchant list
-      description: Merchant list. Used by the dashboard's Merchants module (BRD).
+      description: The merchants paid into the bank's accounts, by name (ME-01). Used by the dashboard's
+        Merchants module (BRD, ADR-0044); the month's figures come from listMerchantActivity.
       parameters:
       - $ref: '#/components/parameters/Traceparent'
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/Cursor'
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - SUSPENDED
+          - CLOSED
+      - name: q
+        in: query
+        required: false
+        description: Part of the merchant's name or ID, case ignored.
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 80
       responses:
         '200':
           description: A page
@@ -1675,7 +1700,8 @@ paths:
       - Merchants
       operationId: getMerchant
       summary: Merchant detail
-      description: Merchant detail. Used by the dashboard's Merchants module (BRD).
+      description: One merchant with its account (masked), category, onboarding date, fee plan, payment
+        counts of the last 30 days, recent refunds and suspensions (ME-02, ADR-0044).
       parameters:
       - $ref: '#/components/parameters/Traceparent'
       - name: id
@@ -1694,13 +1720,90 @@ paths:
           $ref: '#/components/responses/Problem'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /merchants/{id}/payments:
+    get:
+      tags:
+      - Merchants
+      operationId: listMerchantPayments
+      summary: The merchant's payments
+      description: The merchant's payment requests, newest first (ME-02, ADR-0044); the counts on getMerchant
+        link here.
+      parameters:
+      - $ref: '#/components/parameters/Traceparent'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: status
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/MerchantPaymentStatus'
+      - $ref: '#/components/parameters/From'
+      - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: A page
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MerchantPayment'
+                  next_cursor:
+                    type:
+                    - string
+                    - 'null'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /merchant-activity:
+    get:
+      tags:
+      - Merchants
+      operationId: listMerchantActivity
+      summary: Merchant figures for a month
+      description: Each merchant's payments, refunds, fees, refund rate and risk level for one billing month,
+        from the lakehouse model the merchant statement uses, so the totals match it (ME-01, ADR-0044).
+      parameters:
+      - $ref: '#/components/parameters/Traceparent'
+      - name: month
+        in: query
+        required: true
+        description: Billing month, YYYY-MM.
+        schema:
+          type: string
+          pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantActivity'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Problem'
   /merchants/{id}/suspensions:
     post:
       tags:
       - Merchants
       operationId: suspendMerchant
       summary: Suspend a merchant
-      description: 'Suspend a merchant. Used by the dashboard''s Merchants module (BRD). Money-moving or control-weakening
+      description: 'Suspend a merchant (ME-03, ADR-0044): new payment requests are refused and waiting ones are
+        cancelled. Used by the dashboard''s Merchants module (BRD). Money-moving or control-weakening
         action: needs a maker (X-FacePal-Actor) and a different checker (X-FacePal-Checker).'
       parameters:
       - $ref: '#/components/parameters/Traceparent'
@@ -1741,7 +1844,8 @@ paths:
       - Merchants
       operationId: reinstateMerchant
       summary: Reinstate a merchant
-      description: 'Reinstate a merchant. Used by the dashboard''s Merchants module (BRD). Money-moving or control-weakening
+      description: 'Reinstate a merchant by lifting its active suspension (ME-03, ADR-0044). Used by the
+        dashboard''s Merchants module (BRD). Money-moving or control-weakening
         action: needs a maker (X-FacePal-Actor) and a different checker (X-FacePal-Checker).'
       parameters:
       - $ref: '#/components/parameters/Traceparent'
@@ -3776,6 +3880,153 @@ components:
           - ACTIVE
           - SUSPENDED
           - CLOSED
+        onboarded_at:
+          $ref: '#/components/schemas/Timestamp'
+        terminals:
+          type: integer
+          minimum: 0
+          description: Number of the merchant's terminals.
+        suspension:
+          $ref: '#/components/schemas/Suspension'
+        suspensions:
+          type: array
+          description: Suspensions, newest first (detail only).
+          items:
+            $ref: '#/components/schemas/Suspension'
+        payment_counts:
+          type: object
+          description: Payment requests of the last 30 days by status (detail only).
+          additionalProperties:
+            type: integer
+            minimum: 0
+        recent_refunds:
+          type: array
+          description: The last 20 refunds (detail only).
+          items:
+            $ref: '#/components/schemas/MerchantRefund'
+    MerchantPaymentStatus:
+      type: string
+      enum:
+      - CREATED
+      - AUTHORISED
+      - HELD
+      - SUBMITTED
+      - SENT
+      - UNKNOWN
+      - CREDITED
+      - FINAL
+      - DECLINED
+      - REJECTED
+      - EXPIRED
+      - CANCELLED
+      - REFUNDED
+    MerchantPayment:
+      type: object
+      required:
+      - request_id
+      - status
+      - amount
+      - currency
+      - created_at
+      properties:
+        request_id:
+          type: string
+        payment_id:
+          type: string
+        terminal_id:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Amount'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        status:
+          $ref: '#/components/schemas/MerchantPaymentStatus'
+        reason_code:
+          type: string
+        end_to_end_id:
+          type: string
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+    MerchantRefund:
+      type: object
+      required:
+      - refund_id
+      - payment_id
+      - amount
+      - currency
+      - created_at
+      properties:
+        refund_id:
+          type: string
+        payment_id:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Amount'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        status:
+          type: string
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+    MerchantActivity:
+      type: object
+      required:
+      - month
+      - items
+      properties:
+        month:
+          type: string
+          pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+        generated_at:
+          $ref: '#/components/schemas/Timestamp'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MerchantActivityLine'
+    MerchantActivityLine:
+      type: object
+      required:
+      - merchant_id
+      - currency
+      - payments
+      - payment_value
+      - refunds
+      - refund_value
+      - fees
+      - net
+      properties:
+        merchant_id:
+          type: string
+        currency:
+          $ref: '#/components/schemas/Currency'
+        payments:
+          type: integer
+          minimum: 0
+        payment_value:
+          $ref: '#/components/schemas/Amount'
+        refunds:
+          type: integer
+          minimum: 0
+        refund_value:
+          $ref: '#/components/schemas/Amount'
+        fees:
+          $ref: '#/components/schemas/Amount'
+        net:
+          type: string
+          description: Payments less refunds and fees; may be negative.
+          pattern: ^-?(0|[1-9][0-9]{0,11})\.[0-9]{2}$
+        refund_rate:
+          type: string
+          description: Refunds per payment, by count, as a decimal string with four fraction digits (0.0250).
+          pattern: ^[0-9]+\.[0-9]{4}$
+        risk_level:
+          type: string
+          enum:
+          - low
+          - medium
+          - high
     SuspensionRequest:
       type: object
       additionalProperties: false
@@ -3798,6 +4049,16 @@ components:
           type: string
         created_at:
           $ref: '#/components/schemas/Timestamp'
+        created_by:
+          type: string
+          description: The maker's user subject.
+        approved_by:
+          type: string
+          description: The checker's user subject.
+        lifted_at:
+          $ref: '#/components/schemas/Timestamp'
+        lifted_by:
+          type: string
     ReconciliationRun:
       type: object
       required:

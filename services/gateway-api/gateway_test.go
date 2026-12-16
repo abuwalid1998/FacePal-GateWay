@@ -60,9 +60,16 @@ func TestTheTableMatchesTheBRD(t *testing.T) {
 	}
 	// 48 from the BRD's API table, plus getFaceCheckStats for FC-04 (ADR-0040) and the Fraud
 	// centre's listHeldPayments, listFraudCases, addFraudCaseEntry, referFraudCase and
-	// getFraudStats (ADR-0041).
-	if len(ops) != 54 {
-		t.Fatalf("gateway-v1 has 54 operations, table has %d", len(ops))
+	// getFraudStats (ADR-0041), and the Merchants module's listMerchantPayments and
+	// listMerchantActivity (ADR-0044).
+	if len(ops) != 56 {
+		t.Fatalf("gateway-v1 has 56 operations, table has %d", len(ops))
+	}
+	// ME-03, ADR-0044: reinstating a merchant is made and checked as suspending it is.
+	for _, id := range []string{"suspendMerchant", "reinstateMerchant"} {
+		if m := ops[id]; !m.Checker || strings.Join(m.Makers, ",") != "CMP,FRA" || strings.Join(m.Checkers, ",") != "FRM" {
+			t.Fatalf("%s: %+v", id, m)
+		}
 	}
 	// ADR-0030: report data is a read, run by the dashboard for its user.
 	if ops["getReportData"].Actor {
@@ -286,8 +293,13 @@ func TestRefusals(t *testing.T) {
 			return call{method: "POST", path: "/v1/payments/pay_1/recalls", op: "requestRecall", body: recallBody,
 				actor: r.sign(actor.ActorType, "u_ops", "OPS", "sendStatusInquiry", nil)}
 		}, 403, "ACTOR_WRONG_OPERATION"},
+		// Every operation in gateway-v1 has a role today (ADR-0044 gave reinstateMerchant its own);
+		// an operation added to the contract before the policy names a role must still be refused.
 		"an action no role may do yet": {func(r *rig) call {
-			return call{method: "DELETE", path: "/v1/merchants/mer_1/suspensions", op: "reinstateMerchant", body: `{}`,
+			op := r.gw.Ops["reinstateMerchant"]
+			op.Makers, op.Checkers = nil, nil
+			r.gw.Ops["reinstateMerchant"] = op
+			return call{method: "DELETE", path: "/v1/merchants/mer_1/suspensions/sus_1", op: "reinstateMerchant", body: `{}`,
 				actor: r.sign(actor.ActorType, "u_fra", "FRA", "reinstateMerchant", nil)}
 		}, 403, "OPERATION_NOT_PERMITTED"},
 		"a verified action with no owner yet": {func(r *rig) call {

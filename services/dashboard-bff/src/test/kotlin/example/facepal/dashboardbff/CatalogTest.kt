@@ -58,6 +58,7 @@ class CatalogTest {
         Catalog.actions.forEach { action ->
             val samples = mapOf(
                 "block_id" to "blk_1",
+                "suspension_id" to "sus_1",
                 "reason_code" to "DUPL",
                 "amount" to "1.00",
                 "currency" to "SAR",

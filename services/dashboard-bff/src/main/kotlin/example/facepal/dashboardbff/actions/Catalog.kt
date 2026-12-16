@@ -329,10 +329,19 @@ object Catalog {
                             .filterValues { it != null }
                     },
                 ),
+            // ME-03, ADR-0044: FRA or CMP makes, FRM checks, both ways.
             "suspend_merchant" to
                 Spec("suspendMerchant", "POST", { t, _ ->
                     "/merchants/$t/suspensions"
                 }, body = { _, _, reason -> mapOf("reason" to reason) }),
+            "reinstate_merchant" to
+                Spec(
+                    "reinstateMerchant",
+                    "DELETE",
+                    { t, p -> "/merchants/$t/suspensions/${p["suspension_id"]}" },
+                    params = mapOf("suspension_id" to { it is String && ID.matches(it) }),
+                    required = setOf("suspension_id"),
+                ),
             "change_sdk_settings" to
                 Spec(
                     "putSdkSettings",

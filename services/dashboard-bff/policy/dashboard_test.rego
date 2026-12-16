@@ -183,6 +183,21 @@ test_cu_customer_controls if {
 	}
 }
 
+# ME-03 (ADR-0044): suspending and reinstating a merchant are made by FRA or CMP and checked by FRM.
+test_me_03_suspend_and_reinstate_merchant_need_frm if {
+	every action in ["suspend_merchant", "reinstate_merchant"] {
+		act("a", ["FRA"], action).needs_checker
+		act("a", ["CMP"], action).needs_checker
+		act("a", ["FRA"], action).expires_minutes == 1440
+		approve("c", ["FRM"], action, "a").allow
+		not approve("c", ["CMP"], action, "a").allow
+		not approve("a", ["FRM"], action, "a").allow
+		not act("b", ["FRM"], action).allow
+		not act("b", ["OPS"], action).allow
+		not act("b", ["AUD"], action).allow
+	}
+}
+
 # FD-06: closing a case as fraud needs FRM or CMP approval.
 test_fd_06_closing_as_fraud_needs_frm_or_cmp if {
 	act("a", ["FRA"], "close_case_as_fraud").needs_checker
