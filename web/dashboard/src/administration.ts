@@ -97,3 +97,162 @@ export function definition(name: string, base: StandardRole | undefined, grants:
   }
   return { base: base.name, grants: kept };
 }
+
+// AD-05 ----------------------------------------------------------------------------------------
+
+export interface AuditEntry {
+  position: number;
+  id: string;
+  at: string;
+  user_id: string;
+  roles: string;
+  event: string;
+  object: string;
+  outcome: string;
+  unmasked: boolean;
+  trace_id?: string;
+}
+
+export interface AuditPage {
+  items: AuditEntry[];
+  next_cursor?: string;
+}
+
+export interface ChainCheck {
+  ok: boolean;
+  entries: number;
+  broken_at?: number | null;
+}
+
+const EVENT = /^[a-z_.]{1,40}$/;
+const USER = /^[A-Za-z0-9_.@-]{1,80}$/;
+
+export const validEvent = (e: string) => e === "" || EVENT.test(e);
+export const validUser = (u: string) => u === "" || USER.test(u);
+
+/** A `datetime-local` value, read in this device's time zone, as the instant the BFF takes; null when empty or not a time. */
+export function localToIso(v: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(v)) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/** An instant as a `datetime-local` value in this device's time zone. */
+export function isoToLocal(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+// AD-07 ----------------------------------------------------------------------------------------
+
+export const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] as const;
+export type Day = (typeof DAYS)[number];
+
+export interface Holiday {
+  date: string;
+  name: string;
+}
+
+export interface BankSettings {
+  name: string;
+  time_zone: string;
+  currencies: string[];
+  business_days: Day[];
+  holidays: Holiday[];
+}
+
+export interface SettingsVersion {
+  version: number;
+  settings: BankSettings;
+  rolled_back_from?: number;
+  action_id: string;
+  created_at: string;
+}
+
+export interface SettingsPage {
+  current: SettingsVersion | null;
+  history: SettingsVersion[];
+  allowed_actions: string[];
+}
+
+const TEXT = /^[\p{L}\p{N}\p{M} .,'&()/-]{1,80}$/u;
+
+export const validName = (n: string) => TEXT.test(n);
+
+/** An IANA time zone this browser knows, such as Asia/Hebron. */
+export function validZone(z: string): boolean {
+  if (!/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)+$|^UTC$/.test(z)) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: z });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** "ILS, JOD usd" to ["ILS", "JOD", "USD"]; null unless 1 to 10 distinct three-letter codes. */
+export function parseCurrencies(text: string): string[] | null {
+  const codes = text
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map((c) => c.toUpperCase());
+  if (codes.length < 1 || codes.length > 10 || new Set(codes).size !== codes.length || codes.some((c) => !/^[A-Z]{3}$/.test(c))) return null;
+  return codes;
+}
+
+/** A real calendar date written YYYY-MM-DD. */
+export function validDate(d: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+  if (!m) return false;
+  const [y, mo, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = new Date(Date.UTC(y, mo - 1, day));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === day;
+}
+
+/** One holiday a line, "2026-12-25 Christmas"; null when a line is not a date and a name, or a date repeats. */
+export function parseHolidays(text: string): Holiday[] | null {
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length > 100) return null;
+  const out: Holiday[] = [];
+  for (const l of lines) {
+    const m = /^(\S+)\s+(.+)$/.exec(l);
+    if (!m || !validDate(m[1]!) || !validName(m[2]!.trim())) return null;
+    out.push({ date: m[1]!, name: m[2]!.trim() });
+  }
+  return new Set(out.map((h) => h.date)).size === out.length ? out : null;
+}
+
+export const holidaysText = (hs: Holiday[]) => hs.map((h) => `${h.date} ${h.name}`).join("\n");
+
+// IN-08 ----------------------------------------------------------------------------------------
+
+export interface MaintenanceWindow {
+  id: string;
+  service: string;
+  starts_at: string;
+  ends_at: string;
+  cancelled_at?: string;
+  state: "SCHEDULED" | "ACTIVE" | "ENDED" | "CANCELLED";
+}
+
+export interface MaintenancePage {
+  items: MaintenanceWindow[];
+  allowed_actions: string[];
+}
+
+const HOUR = 3_600_000;
+
+/** What is wrong with a window, as the BFF checks it: null when it may be proposed. */
+export function windowProblem(starts: string | null, ends: string | null, now: number): "startsInvalid" | "endsInvalid" | null {
+  if (!starts || Date.parse(starts) > now + 90 * 24 * HOUR) return "startsInvalid";
+  if (!ends) return "endsInvalid";
+  const s = Date.parse(starts);
+  const e = Date.parse(ends);
+  if (e <= s || e - s > 72 * HOUR || e <= now) return "endsInvalid";
+  return null;
+}

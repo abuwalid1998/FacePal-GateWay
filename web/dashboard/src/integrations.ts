@@ -13,6 +13,8 @@ export interface IntegrationStatus {
   error_rate: string;
   answers: number;
   unknown_count?: number;
+  /** IN-08: the declared maintenance window this service is in, beside what was measured. */
+  maintenance?: { id: string; ends_at: string };
 }
 
 export interface StatusPage {
@@ -35,10 +37,10 @@ export const sorted = (items: IntegrationStatus[]) => [...items].sort((a, b) => 
 /** An icon for each state, so the state never rests on colour alone (AN-07). */
 export const ICON: Record<IntegrationStatus["state"], string> = { OPERATIONAL: "✓", DEGRADED: "!", DOWN: "×", MAINTENANCE: "‖" };
 
-/** Not operational, worst first: the health strip shows these. */
+/** Not operational, worst first: the health strip shows these. Nothing is raised inside a declared window (IN-08). */
 export function troubled(items: IntegrationStatus[]): IntegrationStatus[] {
   const rank = { DOWN: 0, DEGRADED: 1, MAINTENANCE: 2, OPERATIONAL: 3 } as const;
-  return sorted(items.filter((i) => i.state !== "OPERATIONAL")).sort((a, b) => rank[a.state] - rank[b.state]);
+  return sorted(items.filter((i) => i.state !== "OPERATIONAL" && !i.maintenance)).sort((a, b) => rank[a.state] - rank[b.state]);
 }
 
 /** "0.0125" to "1.25%" with integer arithmetic only: rates are decimal strings, never floats. */

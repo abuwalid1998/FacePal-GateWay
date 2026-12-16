@@ -67,7 +67,7 @@ describe("accessibility", () => {
       ["/exceptions/ex_03", ".detail .fix-buttons"],
       ["/exceptions/approvals", ".inbox li"],
       ["/exceptions/reconciliation", ".detail table.data tbody tr"],
-      ["/integrations", ".services li"],
+      ["/integrations", ".mw-list tbody tr"],
       ["/reports?report=RP-01", ".run-form"],
       ["/face-checks/fc_01JHX4BZ7T", ".fc-steps li"],
       ["/face-checks/fraud", ".ff-counts li"],
@@ -86,6 +86,8 @@ describe("accessibility", () => {
       ["/merchants/mer_001/payments", ".me-payments tbody tr"],
       ["/administration", ".ad-users tbody tr"],
       ["/administration/roles", ".ad-matrix tbody tr"],
+      ["/administration/audit", ".ad-audit tbody tr"],
+      ["/administration/settings", ".ad-history tbody tr"],
       ["/reports/runs/rpr_0123456789abcdef01234567", "table.report-table tbody tr"],
     ]) {
       it(`CM-04 ${path} in ${lang} has no WCAG 2.2 AA violations`, async () => {

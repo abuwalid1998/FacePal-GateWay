@@ -95,8 +95,17 @@ const pendingActions = [
 const integrations = [
   { service: "gateway", state: "OPERATIONAL", since: inMinutes(-600), checked_at: inMinutes(0), last_success_at: inMinutes(0), latency_ms_p95: 84, error_rate: "0.0000", answers: 212 },
   { service: "iburaq", state: "DEGRADED", state_reason: "REJECT_RATE", since: inMinutes(-7), checked_at: inMinutes(0), last_success_at: inMinutes(-1), latency_ms_p95: 3400, error_rate: "0.0714", answers: 42, unknown_count: 1 },
-  { service: "connector", state: "OPERATIONAL", since: inMinutes(-1440), checked_at: inMinutes(0), last_success_at: inMinutes(0), latency_ms_p95: 41, error_rate: "0.0000", answers: 10 },
+  { service: "connector", state: "OPERATIONAL", since: inMinutes(-1440), checked_at: inMinutes(0), last_success_at: inMinutes(0), latency_ms_p95: 41, error_rate: "0.0000", answers: 10, maintenance: { id: "mw_a1", ends_at: inMinutes(60) } },
 ];
+
+const maintenanceWindows = {
+  items: [
+    { id: "mw_b2", service: "iburaq", starts_at: inMinutes(1440), ends_at: inMinutes(1560), state: "SCHEDULED" },
+    { id: "mw_a1", service: "connector", starts_at: inMinutes(-30), ends_at: inMinutes(60), state: "ACTIVE" },
+    { id: "mw_c3", service: "gateway", starts_at: inMinutes(-3000), ends_at: inMinutes(-2900), cancelled_at: inMinutes(-2950), state: "CANCELLED" },
+  ],
+  allowed_actions: ["schedule_maintenance", "cancel_maintenance"],
+};
 
 const series = Array.from({ length: 12 }, (_, h) => {
   const count = [3, 1, 0, 2, 8, 21, 34, 41, 38, 29, 17, 9][h];
@@ -301,6 +310,32 @@ const adminUsers = {
   allowed_actions: ["change_user_roles", "disable_user", "enable_user"],
 };
 
+const auditEntries = {
+  items: [
+    { position: 214, id: "aud_214", at: inMinutes(-2), user_id: "u_1042", roles: "OPS", event: "payment.view", object: "pay_01JHX4C2Q8", outcome: "OK", unmasked: true },
+    { position: 213, id: "aud_213", at: inMinutes(-9), user_id: "u_7", roles: "ADM", event: "action.proposed", object: "act_9c1d", outcome: "PENDING", unmasked: false, trace_id: "4bf92f3577b34da6a3ce929d0e0e4736" },
+    { position: 212, id: "aud_212", at: inMinutes(-20), user_id: "system", roles: "", event: "user.roles", object: "0f8e5c1a:OPS>OPS,SUP", outcome: "CHANGED", unmasked: false },
+  ],
+  next_cursor: "212",
+};
+
+const settingsV1 = {
+  version: 1,
+  settings: {
+    name: "Sandbox Bank A",
+    time_zone: "Asia/Hebron",
+    currencies: ["ILS", "JOD", "USD"],
+    business_days: ["SUN", "MON", "TUE", "WED", "THU"],
+    holidays: [
+      { date: "2026-12-25", name: "Christmas" },
+      { date: "2027-01-01", name: "New Year" },
+    ],
+  },
+  action_id: "act_a1",
+  created_at: inMinutes(-40000),
+};
+const settingsV2 = { ...settingsV1, version: 2, settings: { ...settingsV1.settings, name: "Bank A" }, action_id: "act_a2", created_at: inMinutes(-9000) };
+
 const adminRoles = {
   permissions: ["admin.users_roles", "customer.unmasked", "fraud_scores.view", "payment.inquiry", "transactions.view"],
   standard: [
@@ -392,6 +427,9 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     "/api/merchants/mer_001/payments": { items: merchantPayments, next_cursor: null },
     "/api/admin/users": adminUsers,
     "/api/admin/roles": adminRoles,
+    "/api/admin/settings": { current: settingsV2, history: [settingsV2, settingsV1], allowed_actions: ["change_bank_settings"] },
+    "/api/audit": auditEntries,
+    "/api/integrations/maintenance": maintenanceWindows,
     "/api/fraud/stats": {
       from: at(-86_400_000),
       to: at(0),

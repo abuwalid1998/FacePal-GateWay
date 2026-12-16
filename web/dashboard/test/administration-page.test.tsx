@@ -1,8 +1,28 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
-import { definition, roleChoices, rolesChange, startingGrants, validRoleName, validSearch, type RolesPage, type UsersPage } from "../src/administration";
+import {
+  definition,
+  isoToLocal,
+  localToIso,
+  parseCurrencies,
+  parseHolidays,
+  roleChoices,
+  rolesChange,
+  startingGrants,
+  validEvent,
+  validRoleName,
+  validSearch,
+  validUser,
+  validZone,
+  windowProblem,
+  type AuditPage,
+  type RolesPage,
+  type SettingsPage,
+  type SettingsVersion,
+  type UsersPage,
+} from "../src/administration";
 
 let calls: { path: string; method: string; body?: string; key?: string | null }[];
 let answers: Record<string, { status?: number; body: unknown }>;
@@ -225,5 +245,159 @@ describe("administration", () => {
     expect(definition("CSA-SENIOR", csa, { "transactions.view": "M", "payment.inquiry": "" })).toEqual({ base: "CSA", grants: { "transactions.view": "M" } });
     expect(definition("CSA-SENIOR", csa, { "fraud_scores.view": "V" })).toBeNull();
     expect(definition("CSA", csa, {})).toBeNull();
+  });
+});
+
+const auditPage = (over: Partial<AuditPage> = {}): AuditPage => ({
+  items: [
+    { position: 12, id: "aud_12", at: "2027-01-13T08:05:00Z", user_id: "u_1042", roles: "OPS", event: "payment.view", object: "pay_01JHX4C2Q8", outcome: "OK", unmasked: true },
+    { position: 11, id: "aud_11", at: "2027-01-13T08:00:00Z", user_id: "u_7", roles: "ADM", event: "action.proposed", object: "act_9", outcome: "PENDING", unmasked: false },
+  ],
+  ...over,
+});
+
+const settingsPage = (): SettingsPage => {
+  const v1: SettingsVersion = {
+    version: 1,
+    settings: {
+      name: "Sandbox Bank A",
+      time_zone: "Asia/Hebron",
+      currencies: ["ILS", "JOD", "USD"],
+      business_days: ["SUN", "MON", "TUE", "WED", "THU"],
+      holidays: [{ date: "2026-12-25", name: "Christmas" }],
+    },
+    action_id: "act_a1",
+    created_at: "2026-12-01T08:00:00Z",
+  };
+  const v2: SettingsVersion = { ...v1, version: 2, settings: { ...v1.settings, name: "Bank A" }, action_id: "act_a2", created_at: "2026-12-10T08:00:00Z" };
+  return { current: v2, history: [v2, v1], allowed_actions: ["change_bank_settings"] };
+};
+
+describe("administration: audit log and settings", () => {
+  it("AD-05 the audit log reads newest first, with filters the BFF applies and the chain checked on request", async () => {
+    answers["/api/audit"] = { body: auditPage({ next_cursor: "11" }) };
+    answers["/api/audit/verify"] = { body: { ok: true, entries: 12 } };
+    window.history.replaceState(null, "", "/administration/audit");
+    render(<App />);
+    const table = await screen.findByRole("table", { name: "Audit log entries, newest first" });
+    const [first, second] = within(table).getAllByRole("row").slice(1);
+    expect(first).toHaveTextContent("payment.view");
+    expect(first).toHaveTextContent("pay_01JHX4C2Q8");
+    expect(within(first!).getByText("Unmasked view")).toBeInTheDocument();
+    expect(second).toHaveTextContent("PENDING");
+    expect(screen.getByText(/Reading the audit log is itself recorded/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(gets("/api/audit").at(-1)).toBe("/api/audit?cursor=11");
+
+    await userEvent.type(screen.getByLabelText("Event"), "Payment View");
+    await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(screen.getByText("An event is lower-case letters, dots and underscores, as in payment.view.")).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText("Event"));
+    await userEvent.type(screen.getByLabelText("Event"), "payment.view");
+    await userEvent.type(screen.getByLabelText("User ID"), "u_1042");
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2027-01-13T08:00" } });
+    await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    await screen.findByRole("table", { name: "Audit log entries, newest first" });
+    const from = encodeURIComponent(new Date("2027-01-13T08:00").toISOString());
+    expect(gets("/api/audit").at(-1)).toBe(`/api/audit?event=payment.view&user=u_1042&from=${from}`);
+
+    await userEvent.click(screen.getByRole("button", { name: "Check the chain" }));
+    expect(await screen.findByText("The chain is intact: 12 entries checked.")).toBeInTheDocument();
+  });
+
+  it("AD-07 the settings in force, their history with rollback, and a change sent as a whole version", async () => {
+    answers["/api/admin/settings"] = { body: settingsPage() };
+    window.history.replaceState(null, "", "/administration/settings");
+    render(<App />);
+    const current = await screen.findByRole("region", { name: "Settings in force" });
+    expect(current).toHaveTextContent("Bank A");
+    expect(current).toHaveTextContent("Asia/Hebron");
+    expect(current).toHaveTextContent("ILS, JOD, USD");
+    expect(current).toHaveTextContent("Sunday, Monday, Tuesday, Wednesday, Thursday");
+    expect(current).toHaveTextContent("2026-12-25 Christmas");
+    expect(screen.getByText(/do not change service levels yet/)).toBeInTheDocument();
+
+    const history = screen.getByRole("table", { name: "Earlier versions" });
+    expect(within(history).queryByRole("button", { name: "Roll back to version 2" })).toBeNull();
+    await userEvent.click(within(history).getByRole("button", { name: "Roll back to version 1" }));
+    const back = screen.getByRole("form", { name: "Roll back to version 1" });
+    await userEvent.type(within(back).getByLabelText("Reason (kept in the audit log)"), "name change was wrong");
+    await userEvent.click(within(back).getByRole("button", { name: "Propose" }));
+    expect(posted()[0]).toMatchObject({ action: "change_bank_settings", target: "settings", params: { rollback_to: 1 } });
+
+    await userEvent.click(screen.getByRole("button", { name: "Change settings" }));
+    const form = screen.getByRole("form", { name: "Change settings" });
+    expect(within(form).getByLabelText("Bank name")).toHaveValue("Bank A");
+    await userEvent.clear(within(form).getByLabelText("Time zone"));
+    await userEvent.type(within(form).getByLabelText("Time zone"), "Mars/Olympus");
+    await userEvent.clear(within(form).getByLabelText("Currencies"));
+    await userEvent.type(within(form).getByLabelText("Currencies"), "ILS, US");
+    await userEvent.type(within(form).getByLabelText("Holidays, one a line"), "{enter}2026-02-30 Nowhere");
+    await userEvent.type(within(form).getByLabelText("Reason (kept in the audit log)"), "yearly review");
+    await userEvent.click(within(form).getByRole("button", { name: "Propose" }));
+    expect(within(form).getByText("Use a time zone name such as Asia/Hebron.")).toBeInTheDocument();
+    expect(within(form).getByText("Write 1 to 10 three-letter ISO 4217 codes, such as ILS, JOD, USD.")).toBeInTheDocument();
+    expect(within(form).getByText(/Write one holiday a line/)).toBeInTheDocument();
+    expect(posted()).toHaveLength(1);
+
+    await userEvent.clear(within(form).getByLabelText("Time zone"));
+    await userEvent.type(within(form).getByLabelText("Time zone"), "Asia/Hebron");
+    await userEvent.clear(within(form).getByLabelText("Currencies"));
+    await userEvent.type(within(form).getByLabelText("Currencies"), "ils, usd");
+    await userEvent.clear(within(form).getByLabelText("Holidays, one a line"));
+    await userEvent.type(within(form).getByLabelText("Holidays, one a line"), "2026-12-25 Christmas{enter}2027-01-01 New Year");
+    await userEvent.click(within(form).getByLabelText("Friday"));
+    await userEvent.click(within(form).getByRole("button", { name: "Propose" }));
+    expect(posted()[1]).toMatchObject({
+      action: "change_bank_settings",
+      target: "settings",
+      params: {
+        name: "Bank A",
+        time_zone: "Asia/Hebron",
+        currencies: ["ILS", "USD"],
+        business_days: ["MON", "TUE", "WED", "THU", "FRI", "SUN"],
+        holidays: [
+          { date: "2026-12-25", name: "Christmas" },
+          { date: "2027-01-01", name: "New Year" },
+        ],
+      },
+    });
+  });
+
+  it("AD-05 a view the roles do not open says so and leaves the other views in reach", async () => {
+    answers["/api/admin/users"] = { status: 403, body: { code: "NOT_PERMITTED" } };
+    window.history.replaceState(null, "", "/administration");
+    render(<App />);
+    expect(await screen.findByText(/The other views above may still be open to you/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Audit log" })).toHaveAttribute("href", "/administration/audit");
+  });
+
+  it("AD-07 the rules for settings, audit filters and times", () => {
+    expect(parseCurrencies("ils, JOD usd")).toEqual(["ILS", "JOD", "USD"]);
+    expect(parseCurrencies("ILS ILS")).toBeNull();
+    expect(parseCurrencies("")).toBeNull();
+    expect(parseHolidays("2026-12-25 Christmas\n\n2027-01-01  New Year ")).toEqual([
+      { date: "2026-12-25", name: "Christmas" },
+      { date: "2027-01-01", name: "New Year" },
+    ]);
+    expect(parseHolidays("2026-02-30 Nowhere")).toBeNull();
+    expect(parseHolidays("2026-12-25 A\n2026-12-25 B")).toBeNull();
+    expect(validZone("Asia/Hebron")).toBe(true);
+    expect(validZone("Mars/Olympus")).toBe(false);
+    expect(validZone("+02:00")).toBe(false);
+    expect(validEvent("payment.view")).toBe(true);
+    expect(validEvent("DROP TABLE")).toBe(false);
+    expect(validUser("u_1042")).toBe(true);
+    expect(localToIso("2027-01-13T08:00")).toBe(new Date("2027-01-13T08:00").toISOString());
+    expect(localToIso("13/01/2027")).toBeNull();
+    expect(isoToLocal(new Date("2027-01-13T08:00").toISOString())).toBe("2027-01-13T08:00");
+    const now = Date.parse("2027-01-13T08:00:00Z");
+    const h = (n: number) => new Date(now + n * 3_600_000).toISOString();
+    expect(windowProblem(h(1), h(3), now)).toBeNull();
+    expect(windowProblem(h(3), h(1), now)).toBe("endsInvalid");
+    expect(windowProblem(h(1), h(80), now)).toBe("endsInvalid");
+    expect(windowProblem(h(24 * 91), h(24 * 91 + 1), now)).toBe("startsInvalid");
+    expect(windowProblem(null, h(1), now)).toBe("startsInvalid");
   });
 });

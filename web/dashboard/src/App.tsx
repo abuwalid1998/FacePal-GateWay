@@ -91,7 +91,7 @@ export function App() {
   else if (current.id === "customers") page = <Customers me={me} path={path} />;
   else if (current.id === "merchants") page = <Merchants me={me} path={path} />;
   else if (current.id === "exceptions") page = <Exceptions me={me} path={path} />;
-  else if (current.id === "integrations") page = <Integrations />;
+  else if (current.id === "integrations") page = <Integrations me={me} />;
   else if (current.id === "reports") page = <Reports me={me} path={path} />;
   else if (current.id === "administration") page = <Administration me={me} path={path} />;
   else page = <NotBuilt title={t(moduleKey(current))} />;

@@ -52,6 +52,7 @@ describe("integrations", () => {
       "iBURAQ instant payments",
       "Bank connector",
       "Not monitored yet",
+      "Planned maintenance",
     ]);
     expect(screen.getByRole("heading", { name: "Not monitored yet" }).closest("section")).toHaveTextContent("iDplus digital identity");
   });
