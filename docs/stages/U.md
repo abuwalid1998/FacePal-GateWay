@@ -1,6 +1,6 @@
 # Stage U: Bank dashboard
 
-Status: In progress. Parts 1 to 4 are built and await review. Parts 5a (Face recognition), 5b (Fraud centre), 5c (Customers) and 5d (Merchants) are built. Administration and Notifications are still to build; see [skipped.md](skipped.md).
+Status: In progress. Parts 1 to 4 are built and await review. Parts 5a (Face recognition), 5b (Fraud centre), 5c (Customers), 5d (Merchants) and 5e (Administration) are built. Notifications are still to build; see [skipped.md](skipped.md).
 
 Goal: The console from the Bank Dashboard BRD, ready for bank staff
 
@@ -178,10 +178,36 @@ Part 5d, Merchants (ME-01 to ME-03, ADR-0044):
   dossier (masked account, category, fee plan, counts that open its payment requests, refunds,
   suspensions, alerts) and its payment requests; suspend and reinstate through `ActionForm`.
 
+Part 5e, Administration (AD-02, AD-03, AD-05, AD-07, IN-08, ADR-0045). Everything runs in the
+BFF: no gateway-v1 or cell change.
+
+- Users (`GET /api/admin/users`): the bank realm's users, 50 a page, each role with its source,
+  "directory" (a realm role the bank's identity provider maps at sign-in) or "dashboard" (a
+  `dashboard-<role>` group granted here). Never the email. Users appear at their first sign-in;
+  the dashboard creates no accounts (AD-01). `disable_user` and `enable_user` need a second
+  administrator; disabling also ends the user's Keycloak and BFF sessions. Nobody changes or
+  disables their own account: the BFF now sends the target user to the policy, which also
+  closes an older gap where a checker could approve a change to their own roles.
+- Roles (`GET /api/admin/roles`): the BRD matrix for the eleven standard roles with what each
+  family may never hold (the policy's new `matrix` decision), and the bank's clones.
+  `change_custom_role` defines, changes or removes a clone; the policy's `define_role` checks it
+  when proposed and again before it is stored. A clone is held through a `dashboard-<name>` group
+  the bank creates in its realm; the page says when it is missing.
+- Audit log (`GET /api/audit`, AD-05): newest first, by event, user and time; reading it is
+  itself an entry. The page checks the chain on request (`/api/audit/verify`).
+- Bank settings (`GET /api/admin/settings`, AD-07): name, time zone, currencies, business days
+  and holidays, each approved change a whole new version in `bank_settings` (the app role may
+  only add rows); `rollback_to` proposes an earlier version through the same approval.
+- Maintenance windows (`GET /api/integrations/maintenance`, IN-08): `schedule_maintenance`
+  (ENG, a second ENG approves, at most 72 hours, starting within 90 days) and
+  `cancel_maintenance` (ENG, no checker). Inside a window the status answer carries
+  `maintenance` beside the measured state, and the health strip raises nothing for it.
+- `/administration` in the dashboard: Users, Roles, Audit log and Bank settings tabs; the
+  Integrations page lists the windows and plans and ends them.
+
 Part 5, still to build and noted in [skipped.md](skipped.md) with where to start:
 
-- Modules: Administration (users and where each role comes from, settings IN-04, maintenance windows
-  IN-08) and Notifications (including email alerts).
+- Modules: Notifications (including email alerts).
 - The cell services that will take dashboard refunds, recalls, inquiries and repairs.
 - The remaining reports.
 - The BRD acceptance run with a pilot bank's operations and fraud teams.

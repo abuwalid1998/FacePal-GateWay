@@ -33,6 +33,14 @@ through the edge as an OAuth client. Roles and maker-checker are decided here, n
   administrator approves, `UserRoles` adds or removes the user's `dashboard-<role>` groups in
   the bank's Keycloak realm (client `dashboard-bff-admin`, service account only) and ends their
   sessions; nobody changes their own roles. Roles from the bank's directory change at the bank.
+  The same folder runs the other Administration actions (ADR-0045), each a `DashboardAction`
+  (`names`, `check`, `execute`) that `Actions` dispatches to once approved: `Users`
+  (`disable_user`, `enable_user`; disabling ends the Keycloak and BFF sessions), `Roles`
+  (`change_custom_role`; the policy's `define_role` is asked again before it is stored),
+  `Settings` (`change_bank_settings`, each change a whole new version in `bank_settings`;
+  `rollback_to` an earlier one) and `Maintenance` (`schedule_maintenance`, `cancel_maintenance`
+  in `maintenance_windows`, migration `V5`). The policy gets the target user, so nobody acts
+  on their own account. `AuditReads` serves the audit log and audits each read.
 - `web/` and deployment (ADR-0032): the BFF serves web/dashboard's built pages from its own
   origin (`DASHBOARD_STATIC_DIR`, set in the image): `/assets/**` cached for a year, any other
   page path answers `index.html`. `SecurityHeaders` sets the headers in
@@ -113,6 +121,14 @@ date, counts by status, refunds, suspensions, the month's lines, and the bank's 
 unmasked view, but every answer is rebuilt from an allow-list (no IBAN, webhook URL or customer
 field). Actions: `suspend_merchant` while ACTIVE, `reinstate_merchant` (param `suspension_id`)
 while a suspension is active; FRA or CMP make, FRM checks (ME-03).
+Administration (`admin/`, ADR-0045): `GET /api/admin/users` (AD-02: the realm's users, 50 a page,
+`?q=`, each role with its source, `directory` or `dashboard`; never the email), `GET
+/api/admin/roles` (AD-03: the policy's `matrix` decision for the standard roles and the bank's
+clones, each saying whether its `dashboard-<name>` group exists), `GET /api/admin/settings`
+(AD-07: the version in force and the last 50), `GET /api/audit` (AD-05: newest first, `event`,
+`user`, `from`, `to`, `cursor`, 50 a page; anything else is INVALID_REQUEST) and `GET
+/api/integrations/maintenance` (IN-08: windows with their state). Inside an active window the
+status answer's item carries `maintenance: {id, ends_at}` beside the measured state.
 `GET /api/events` (LM-01) relays gateway-v1 `streamEvents` as unnamed SSE frames rebuilt from
 an allow-list (`reads/Events.kt`); it needs `journey.view`, and the browser reconnects with
 `Last-Event-ID` when the gateway ends a stream.

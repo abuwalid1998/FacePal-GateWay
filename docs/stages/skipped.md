@@ -15,13 +15,13 @@ Every gateway-v1 operation without an owner in `services/gateway-api/upstreams.y
 
 Face recognition checks (FC-01 to FC-06) were built on 2026-12-12 (ADR-0040), and the Fraud
 centre (FD-01 to FD-10) the same day (ADR-0041, ADR-0042). Customers (CU-01 to CU-06) followed
-on 2026-12-12 (ADR-0043), and Merchants (ME-01 to ME-03) on 2026-12-16 (ADR-0044).
+on 2026-12-12 (ADR-0043), Merchants (ME-01 to ME-03) on 2026-12-16 (ADR-0044), and
+Administration (AD-02, AD-03, AD-05, AD-07, IN-08) the same day (ADR-0045).
 
 Still to build, in BRD order (docs/design/dashboard-brd.md):
 
-5. **Administration**: users and where each role comes from, settings (IN-04), maintenance
-   windows (IN-08).
-6. **Notifications**, including email alerts.
+6. **Notifications**, including email alerts. Alerts must stay quiet for a service inside a
+   maintenance window (IN-08): read `Maintenance.active` in the BFF, or the windows table.
 
 Also left:
 
@@ -74,6 +74,27 @@ Also left:
   - **The real-model-server test** in the risk engine (`RISK_PYTHON`) timed out once on a cold
     start and passed on the rerun; it is older than this part. Raise its start-up budget if it
     recurs in CI.
+
+- Administration, left out of part 5e (ADR-0045):
+  - **Holidays do not move service levels yet** (AD-07's acceptance criterion). The settings
+    keep business days and holidays in the BFF, but the exception and fraud service levels run
+    in the cells on the clock. Start with a gateway-v1 operation that hands the bank calendar to
+    the cell (a contract change, so an ADR), then count working time in the exception and alert
+    timers; the P2 working-hours entry above is the same work.
+  - **The logo and masking rules are not settings.** Masking stays the policy's; a logo needs a
+    file store the CSP allows (ADR-0032).
+  - **The audit log has no client IP and no before and after values** (AD-05). Both change the
+    hashed fields, so they need a second chain version in `AuditLog.hashOf` and `verify`.
+  - **Integration settings forms (IN-04 to IN-07)** are not built: `change_integration` exists in
+    the policy, and the Integrations page still says forms come with IN-04.
+  - **A clone needs its group created by the bank.** The BFF's Keycloak client has no realm
+    management, so `dashboard-<name>` and the realm role come from the realm configuration; the
+    Roles tab says when one is missing.
+  - **Times in the forms are the device's.** The window and audit filters read `datetime-local`
+    in the browser's time zone, while times are shown in Asia/Hebron; use the bank's time zone
+    setting for both once the settings feed the page.
+  - **`make e2e` was not extended** to the new actions; `tests/e2e/dashboard_test.go` still
+    covers sign-in, reads and the refund flow only.
 
 How to add a served operation (rules from `services/gateway-api/CLAUDE.md`, red zone):
 serve it under `/internal/gateway` plus the gateway-v1 path in the owning service, then add

@@ -35,6 +35,9 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   health strip on every page (`components/HealthStrip.tsx`) ask `GET /api/integrations/status`
   every 30 seconds. Every state has an icon and words; rates are decimal strings turned into
   percentages with integer arithmetic. Services nothing measures yet are named, never given a state.
+  Planned maintenance (IN-08, ADR-0045) is a section of the same page: the windows, a form to
+  plan one (at most 72 hours) and a button to end or drop one, through `ActionForm`. A service
+  inside a window says so on its card, and the health strip raises nothing for it.
 - Reports (`src/reports.ts`, `pages/Reports.tsx`, ADR-0030): the catalogue the BFF cut to the
   user's roles, grouped as the BRD groups it; a run form (`POST /api/reports/runs`, a fresh
   Idempotency-Key per form); the user's runs; one run on screen with its watermark, also at the
@@ -82,6 +85,16 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   requests (`/merchants/{id}/payments?status=`), refunds, suspensions and the bank's alerts on it.
   `suspend_merchant` and `reinstate_merchant` (with the suspension in force) go through
   `ActionForm`, only as `allowed_actions` lists them.
+- Administration (`src/administration.ts`, `pages/Administration.tsx`, ADR-0045): four tabs, each
+  shown as the BFF allows. Users (`/administration`): search, each role with where it comes from
+  (the bank's directory or this dashboard), and the role change, disable and enable buttons the
+  row's `allowed_actions` list (never on your own row). Roles (`/administration/roles`): the
+  matrix with a legend, the bank's clones (a warning when the bank has not made the clone's group)
+  and the form to define or remove one; the grants offered never include what the base family may
+  not hold. Audit log (`/administration/audit`): filters, "Show more" and "Check the chain".
+  Bank settings (`/administration/settings`): the version in force, the history with rollback, and
+  the form (business days, holidays one date a line, currencies as ISO 4217 codes). Times typed in
+  forms are read in the device's time zone (`localToIso`).
 - Test names start with the BRD requirement ID they prove.
 - Never store customer data in the browser. `localStorage` holds only the language and the
   user's saved filters (TX-02).

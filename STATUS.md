@@ -1,9 +1,9 @@
 # FacePal: where we stopped and where to start again
 
 Development paused on 2026-12-12 at the product owner's request and resumed on 2026-12-16 with
-stage U part 5d (Merchants). Everything is committed and pushed to the one branch
-**`claude/great-ritchie-7fjfbh`** (head at the time of writing: the commit that updates this
-file, after `df84570`). No pull request has been opened. Nothing is
+stage U parts 5d (Merchants) and 5e (Administration). Everything is committed and pushed to the
+one branch **`claude/great-ritchie-7fjfbh`** (head at the time of writing: the commit that updates
+this file). No pull request has been opened. Nothing is
 merged into the default branch.
 
 To hand the work to a coding agent, paste the prompt in [RESUME_PROMPT.md](RESUME_PROMPT.md).
@@ -20,7 +20,7 @@ passes; milestone 2 needs people and devices (see section 3).
 | Stage | Name | State |
 |---|---|---|
 | A to T | Architecture, tooling, contracts, local stack, infrastructure, security, edge, service template, simulators, trust engine, FPID vault, transaction engine, merchant API, notifications, bank connector, phone SDK, POS and checkout, FaceReader, risk engine and ML, card tokens | Built, awaiting review |
-| U | Bank dashboard | Parts 1 to 4 and 5a to 5d built; part 5 not finished (below) |
+| U | Bank dashboard | Parts 1 to 4 and 5a to 5e built; part 5 not finished (below) |
 | V | Reconciliation | Built, awaiting review; milestone 2 still to run |
 | W | Hardening | Not started |
 | X | Approvals | Not started |
@@ -28,11 +28,30 @@ passes; milestone 2 needs people and devices (see section 3).
 | Z | Pilot and scale | Not started |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
-`docs/adr/` (0001 to 0044).
+`docs/adr/` (0001 to 0045).
 
-### The last work done (stage U part 5d, Merchants, ADR-0044)
+### The last work done (stage U part 5e, Administration, ADR-0045)
 
-Six commits, `0112897` to the one that updates this file:
+Six commits, `882a704` to the one that updates this file:
+
+1. Decision and policy: Administration runs in the BFF with no gateway-v1 change; six new
+   dashboard actions; the policy now gets the target user, so nobody approves a change to their
+   own roles or disables themselves.
+2. BFF users and roles: `/api/admin/users` (each role with its source), `/api/admin/roles` (the
+   matrix and the bank's clones), `disable_user`, `enable_user`, `change_custom_role`.
+3. BFF audit log, bank settings and maintenance windows: `/api/audit`, `/api/admin/settings`
+   with versions and rollback (`bank_settings`), `/api/integrations/maintenance` with
+   `schedule_maintenance` and `cancel_maintenance` (migration `V5`).
+4. and 5. The web page `/administration` (Users, Roles, Audit log, Bank settings) and the
+   maintenance windows on the Integrations page, in English and Arabic.
+6. These docs.
+
+Last test results (all passing): dashboard BFF 110/110, OPA policies 27/27, gateway-api (no
+change, passing), web dashboard unit 139/139 and browser 75/75 (axe in English and Arabic).
+
+### Before that (stage U part 5d, Merchants, ADR-0044)
+
+Six commits, `0112897` to `ae5ae57`:
 
 1. Decisions, contracts and policy: gateway-v1 merchant operations grew additively
    (`listMerchantPayments`, `listMerchantActivity`, `listFraudAlerts` by `merchant_id`); the
@@ -58,24 +77,24 @@ passed on the rerun.
 In this order, each step its own set of commits (keep each under about 400 lines, tests first,
 an ADR for every choice):
 
-1. **Stage U part 5e: Administration** (BRD "Administration and audit (AD)"): users and where each role comes from, settings (IN-04),
-   maintenance windows (IN-08). `change_user_roles` already runs in the BFF (`admin/`).
-2. **Stage U part 5f: Notifications** (BRD "Notification centre (NT)"), including email alerts (`services/notifications` exists
+1. **Stage U part 5f: Notifications** (BRD "Notification centre (NT)"), including email alerts (`services/notifications` exists
    from stage N).
-3. **The rest of stage U**: the cell services that take dashboard refunds, recalls (`request_recall`
+2. **The rest of stage U**: the cell services that take dashboard refunds, recalls (`request_recall`
    still has no owner), inquiries and repairs (then change `tests/e2e/dashboard_test.go` to expect DONE); 25 of the 32 reports;
    the BRD acceptance run with a pilot bank.
-4. **Milestone 2** (needs people, not only code): follow
+3. **Milestone 2** (needs people, not only code): follow
    [docs/evidence/milestone-2.md](docs/evidence/milestone-2.md). It is blocked on choosing and
    signing the face models and on real devices.
-5. **Stage W (Hardening)**, then X, Y and Z, from their cards.
+4. **Stage W (Hardening)**, then X, Y and Z, from their cards.
 
 Everything set aside on purpose, with where to start on each, is in
 [docs/stages/skipped.md](docs/stages/skipped.md). It includes the gaps left in part 5c (limits
 are not checked at enrolment, the vault's ceiling ignores Fraud-centre rule overrides, "last
 used" comes from face checks, the iOS words for the two refusals were not run) and in part 5d
 (no disputes yet, provisional risk bands, alerts from the bank's own cell only, a suspended
-merchant cannot refund).
+merchant cannot refund), and in part 5e (holidays do not move service levels yet, no logo or
+masking settings, no IP or before and after values in the audit log, no integration settings
+forms, clone groups are created by the bank).
 
 ## 3. Waiting on people, not code
 
