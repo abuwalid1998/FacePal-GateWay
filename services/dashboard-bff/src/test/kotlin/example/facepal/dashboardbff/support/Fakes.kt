@@ -239,6 +239,26 @@ class FakeKeycloakAdmin {
     /** User ID to the IDs of their groups. */
     val members = ConcurrentHashMap<String, MutableSet<String>>()
 
+    /** User ID to the user's representation (username, firstName, lastName, enabled, createdTimestamp). */
+    val profiles = ConcurrentHashMap<String, MutableMap<String, Any?>>()
+
+    /** User ID to the realm roles mapped to them directly (the bank's directory, through the IdP mappers). */
+    val directRoles = ConcurrentHashMap<String, MutableList<String>>()
+
+    fun addUser(id: String, username: String, name: String, directory: List<String>, groupNames: List<String>) {
+        val (first, last) = name.split(' ', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+        profiles[id] = mutableMapOf(
+            "username" to username,
+            "firstName" to first,
+            "lastName" to last,
+            "enabled" to true,
+            "createdTimestamp" to 1_765_000_000_000L,
+            "email" to "$username@bank.test",
+        )
+        directRoles[id] = directory.toMutableList()
+        members[id] = groupNames.map { groups.getValue(it) }.toMutableSet()
+    }
+
     /** While set, every admin call answers 503. */
     @Volatile var down = false
 
@@ -259,6 +279,17 @@ class FakeKeycloakAdmin {
             when {
                 ex.requestHeaders.getFirst("Authorization") != "Bearer kc-admin-token" -> ex.reply(401, "{}")
                 down -> ex.reply(503, "{}")
+                ex.requestMethod == "GET" && parts == listOf("users") -> {
+                    val q = form(ex.requestURI.rawQuery.orEmpty())
+                    val search = q["search"].orEmpty()
+                    val first = q["first"]?.toInt() ?: 0
+                    val max = q["max"]?.toInt() ?: 100
+                    val found = profiles.entries.sortedBy { it.value["username"] as String }
+                        .filter { (_, p) -> search.isEmpty() || (p["username"] as String).contains(search) }
+                        .drop(first).take(max)
+                        .map { (id, p) -> JSONObjectUtils.toJSONString(p + ("id" to id)) }
+                    ex.reply(200, found.joinToString(",", "[", "]"))
+                }
                 ex.requestMethod == "GET" && parts == listOf("groups") -> {
                     val q = form(ex.requestURI.rawQuery.orEmpty())["search"].orEmpty()
                     val found = groups.filterKeys { it.contains(q) }.map { (n, id) -> """{"id":"$id","name":"$n","path":"/$n"}""" }
@@ -281,6 +312,19 @@ class FakeKeycloakAdmin {
                     }
                 }
                 ex.requestMethod == "POST" && parts.size == 3 && parts[2] == "logout" -> ex.reply(204, "")
+                ex.requestMethod == "GET" && parts.size == 4 && parts[2] == "role-mappings" && parts[3] == "realm" -> {
+                    ex.reply(200, directRoles[parts[1]].orEmpty().joinToString(",", "[", "]") { """{"id":"r-$it","name":"$it"}""" })
+                }
+                ex.requestMethod == "PUT" && parts.size == 2 -> {
+                    val body = JSONObjectUtils.parse(ex.requestBody.readAllBytes().decodeToString())
+                    val p = profiles[parts[1]]
+                    if (p == null || body.keys != setOf("enabled")) {
+                        ex.reply(400, "{}")
+                    } else {
+                        p["enabled"] = body["enabled"]
+                        ex.reply(204, "")
+                    }
+                }
                 else -> ex.reply(404, "{}")
             }
         }
@@ -291,6 +335,8 @@ class FakeKeycloakAdmin {
         calls.clear()
         down = false
         members.clear()
+        profiles.clear()
+        directRoles.clear()
         groups.clear()
         listOf("ADM", "VWR", "OPS", "SUP", "FRA", "FRM", "CMP", "CSA", "ENG", "AUD", "EXE").forEach {
             groups["dashboard-${it.lowercase()}"] = java.util.UUID.randomUUID().toString()

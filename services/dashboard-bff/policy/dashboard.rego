@@ -10,6 +10,7 @@
 #   approve  {"action": "request_recall", "maker": "u_1042", "target_user": "u_7"?}
 #   menu     {}
 #   define_role {"role": {"name": "...", "base": "OPS", "grants": {...}}}
+#   matrix   {}  (AD-03: the matrix and what each family may never hold, for the roles page)
 package facepal.dashboard
 
 import rego.v1
@@ -230,4 +231,18 @@ decision := {"allow": true} if {
 decision := {"allow": false, "reason": "CUSTOM_ROLE_REFUSED", "problems": sort([p | some p in role_problems])} if {
 	input.request.kind == "define_role"
 	count(role_problems) > 0
+}
+
+# --- the matrix, for the roles page (AD-03, ADR-0045) --------------------------------------
+
+barred_list(base) := sort([perm | some perm, _ in d.matrix; barred(base, perm)])
+
+decision := {
+	"allow": true,
+	"matrix": d.matrix,
+	"roles": d.roles,
+	"forbidden": {base: barred_list(base) | some base in d.roles},
+} if {
+	input.request.kind == "matrix"
+	any_view("admin.users_roles")
 }

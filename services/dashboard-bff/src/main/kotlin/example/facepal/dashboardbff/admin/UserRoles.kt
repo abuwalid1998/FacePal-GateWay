@@ -1,5 +1,7 @@
 package example.facepal.dashboardbff.admin
 
+import example.facepal.dashboardbff.actions.Catalog
+import example.facepal.dashboardbff.actions.DashboardAction
 import example.facepal.dashboardbff.actions.GatewayResult
 import example.facepal.dashboardbff.audit.AuditLog
 import example.facepal.dashboardbff.auth.Session
@@ -28,7 +30,15 @@ class UserRoles(
     private val jdbc: JdbcClient,
     private val audit: AuditLog,
     private val clock: Clock,
-) {
+) : DashboardAction {
+    override val names = setOf(Catalog.CHANGE_USER_ROLES)
+
+    override fun check(s: Session, action: String, target: String, params: Map<String, Any?>, reason: String) =
+        check(s, target, params, reason)
+
+    override fun execute(tenant: String, action: String, actionId: String, target: String, params: Map<String, Any?>) =
+        execute(tenant, actionId, target, params)
+
     /** Refuses a malformed or forbidden proposal before it is stored. */
     fun check(s: Session, target: String, params: Map<String, Any?>, reason: String) {
         if (!USER_ID.matches(target)) throw bad("INVALID_TARGET", "target must be the user's ID")
@@ -104,7 +114,7 @@ class UserRoles(
         /** The realm group that carries [role]: `dashboard-ops` for OPS. */
         fun group(role: String) = "dashboard-" + role.lowercase()
 
-        private fun role(group: String): String? = group.takeIf { it.startsWith("dashboard-") }?.removePrefix("dashboard-")?.uppercase()
+        fun role(group: String): String? = group.takeIf { it.startsWith("dashboard-") }?.removePrefix("dashboard-")?.uppercase()
 
         private fun names(v: Any?): List<String> = (v as? List<*>).orEmpty().filterIsInstance<String>().distinct()
     }

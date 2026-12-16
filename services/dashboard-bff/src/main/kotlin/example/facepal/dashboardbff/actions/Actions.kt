@@ -1,7 +1,6 @@
 package example.facepal.dashboardbff.actions
 
 import com.nimbusds.jose.util.JSONObjectUtils
-import example.facepal.dashboardbff.admin.UserRoles
 import example.facepal.dashboardbff.audit.AuditLog
 import example.facepal.dashboardbff.auth.OidcClient.Companion.sha256
 import example.facepal.dashboardbff.auth.Session
@@ -69,15 +68,19 @@ class Actions(
     private val gateway: GatewayClient,
     private val audit: AuditLog,
     private val clock: Clock,
-    private val userRoles: UserRoles,
+    dashboardActions: List<DashboardAction>,
 ) {
+    /** The actions the dashboard runs itself, by name (ADR-0031, ADR-0045). */
+    private val own: Map<String, DashboardAction> = dashboardActions.flatMap { a -> a.names.map { it to a } }.toMap()
+
     private val log = LoggerFactory.getLogger(Actions::class.java)
 
     fun propose(s: Session, idempotencyKey: String, req: ProposeRequest): ActionView {
         val params = req.params.orEmpty()
         // Refuses a malformed request now; the dashboard's own actions are checked by their executor.
-        if (req.action == Catalog.CHANGE_USER_ROLES) {
-            userRoles.check(s, req.target, params, req.reason)
+        val mine = own[req.action]
+        if (mine != null) {
+            mine.check(s, req.action, req.target, params, req.reason)
         } else {
             Catalog.build(req.action, req.target, params, req.reason)
         }
@@ -281,8 +284,8 @@ class Actions(
         val (a, tenant) =
             jdbc.sql("$SELECT WHERE id = :id").param("id", id).query { rs, _ -> view(rs) to rs.getString("tenant_id") }.single()
         val result =
-            if (a.action == Catalog.CHANGE_USER_ROLES) {
-                userRoles.execute(tenant, id, a.target, a.params)
+            own[a.action]?.execute(tenant, a.action, id, a.target, a.params) ?: if (a.action in Catalog.notThroughGateway) {
+                GatewayResult(501, "OPERATION_NOT_AVAILABLE")
             } else {
                 send(a, id)
             }

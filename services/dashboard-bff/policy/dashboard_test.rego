@@ -313,6 +313,19 @@ test_ad_03_granting_fraud_scores_to_csa_is_refused if {
 	"FORBIDDEN:payment.inquiry" in define({"name": "AUD-X", "base": "AUD", "grants": {"payment.inquiry": "A"}}).problems
 }
 
+# AD-03 (ADR-0045): the roles page reads the matrix and each family's barred permissions;
+# only those who see users and roles may.
+test_ad_03_the_matrix_for_the_roles_page if {
+	r := dashboard.decision with input as {"user": user("a", ["AUD"]), "request": {"kind": "matrix"}}
+	r.allow
+	r.matrix["transactions.view"].CSA == "M"
+	"fraud_scores.view" in r.forbidden.CSA
+	"payment.inquiry" in r.forbidden.AUD
+	r.forbidden.AUD != []
+	not "payment.inquiry" in r.forbidden.OPS
+	not dashboard.decision.allow with input as {"user": user("f", ["FRA"]), "request": {"kind": "matrix"}}
+}
+
 # A cloned role acts within its grants and can never use a forbidden one, even if stored.
 test_custom_roles_act_within_their_grants if {
 	custom := {"OPS-NIGHT": {"base": "OPS", "grants": {"payment.inquiry": "A", "fraud_scores.view": "V"}}}

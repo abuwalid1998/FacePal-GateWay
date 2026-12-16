@@ -15,12 +15,25 @@ import java.time.Instant
 /** Keycloak did not answer, or answered with a server error: worth trying again later. */
 class KeycloakUnavailable(message: String) : RuntimeException(message)
 
+/** A user of the bank's realm as the users page shows them (AD-02): never their email or attributes. */
+data class RealmUser(val id: String, val username: String, val name: String, val enabled: Boolean, val createdAt: Instant?)
+
 /**
- * What the BFF may do in the bank's realm (ADR-0031): read a user's groups, add or remove a
- * membership of a `dashboard-<role>` group, and end the user's Keycloak sessions. Nothing else:
- * the client's service account holds only view-users, manage-users and query-groups.
+ * What the BFF may do in the bank's realm (ADR-0031, ADR-0045): list users and read a user's
+ * groups and directly mapped realm roles, add or remove a membership of a `dashboard-<role>`
+ * group, enable or disable a user, and end the user's Keycloak sessions. Nothing else: the
+ * client's service account holds only view-users, manage-users and query-groups.
  */
 interface KeycloakAdmin {
+    /** A page of the realm's users, by username, optionally only those matching [search]. */
+    fun users(first: Int, max: Int, search: String?): List<RealmUser>
+
+    /** The realm roles mapped to [userId] directly: those the bank's directory gives at sign-in. */
+    fun realmRoles(userId: String): List<String>?
+
+    /** Enables or disables the user; false when there is no such user. */
+    fun setEnabled(userId: String, enabled: Boolean): Boolean
+
     /** The names of the groups [userId] belongs to; null when there is no such user. */
     fun groups(userId: String): List<String>?
 
@@ -44,6 +57,38 @@ class HttpKeycloakAdmin(private val p: DashboardProperties.KeycloakAdmin, privat
     private val realmUrl = p.url.trimEnd('/') + "/admin/realms/" + p.realm
 
     @Volatile private var token: Pair<String, Instant>? = null
+
+    override fun users(first: Int, max: Int, search: String?): List<RealmUser> {
+        val q =
+            "first=$first&max=$max&briefRepresentation=true" + (search?.let { "&search=" + URLEncoder.encode(it, Charsets.UTF_8) } ?: "")
+        val r = call("GET", "/users?$q")
+        expect(r, 200)
+        return JSONArrayUtils.parse(r.body()).mapNotNull { it as? Map<*, *> }.mapNotNull { u ->
+            val id = u["id"] as? String ?: return@mapNotNull null
+            val name = listOfNotNull(u["firstName"] as? String, u["lastName"] as? String).joinToString(" ").trim()
+            RealmUser(
+                id,
+                u["username"] as? String ?: id,
+                name,
+                u["enabled"] != false,
+                (u["createdTimestamp"] as? Number)?.let { Instant.ofEpochMilli(it.toLong()) },
+            )
+        }
+    }
+
+    override fun realmRoles(userId: String): List<String>? {
+        val r = call("GET", "/users/${path(userId)}/role-mappings/realm")
+        if (r.statusCode() == 404) return null
+        expect(r, 200)
+        return JSONArrayUtils.parse(r.body()).mapNotNull { (it as? Map<*, *>)?.get("name") as? String }
+    }
+
+    override fun setEnabled(userId: String, enabled: Boolean): Boolean {
+        val r = call("PUT", "/users/${path(userId)}", """{"enabled":$enabled}""")
+        if (r.statusCode() == 404) return false
+        expect(r, 204)
+        return true
+    }
 
     override fun groups(userId: String): List<String>? {
         val r = call("GET", "/users/${path(userId)}/groups?briefRepresentation=true&max=200")
@@ -69,14 +114,15 @@ class HttpKeycloakAdmin(private val p: DashboardProperties.KeycloakAdmin, privat
 
     override fun logout(userId: String) = expect(call("POST", "/users/${path(userId)}/logout"), 204)
 
-    private fun call(method: String, rel: String): HttpResponse<String> {
+    private fun call(method: String, rel: String, json: String? = null): HttpResponse<String> {
         val bearer = bearer()
         val request =
             HttpRequest.newBuilder(URI.create(realmUrl + rel))
                 .timeout(p.timeout)
                 .header("Authorization", "Bearer $bearer")
                 .header("Accept", "application/json")
-                .method(method, HttpRequest.BodyPublishers.noBody())
+                .apply { if (json != null) header("Content-Type", "application/json") }
+                .method(method, json?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody())
                 .build()
         val r =
             try {
