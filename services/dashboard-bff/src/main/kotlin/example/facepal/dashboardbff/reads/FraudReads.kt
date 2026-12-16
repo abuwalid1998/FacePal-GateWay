@@ -154,7 +154,7 @@ class FraudReads(private val reads: Reads, private val policy: Policy, private v
         private const val VIEW = "fraud_scores.view"
         private const val UNMASKED = "customer.unmasked"
         private val PAGE_QUERY = listOf("limit", "cursor")
-        private val ALERT_QUERY = listOf("status", "priority", "type", "assignee", "from", "to") + PAGE_QUERY
+        private val ALERT_QUERY = listOf("status", "priority", "type", "assignee", "merchant_id", "from", "to") + PAGE_QUERY
         private val RISK = setOf("score", "band", "model_version", "reasons", "action", "rules_version", "assessed_at")
 
         /** gateway-v1 FraudAlert, without the FPID; the note stays in the risk engine's own view. */

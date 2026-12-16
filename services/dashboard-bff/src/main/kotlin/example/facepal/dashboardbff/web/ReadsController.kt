@@ -3,6 +3,7 @@ package example.facepal.dashboardbff.web
 import example.facepal.dashboardbff.reads.CustomerReads
 import example.facepal.dashboardbff.reads.Events
 import example.facepal.dashboardbff.reads.FraudReads
+import example.facepal.dashboardbff.reads.MerchantReads
 import example.facepal.dashboardbff.reads.Reads
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.MediaType
@@ -20,6 +21,7 @@ class ReadsController(
     private val events: Events,
     private val fraud: FraudReads,
     private val customers: CustomerReads,
+    private val merchants: MerchantReads,
 ) {
     @GetMapping("/api/stats")
     fun stats(request: HttpServletRequest): Map<String, Any?> = reads.stats(SessionInterceptor.session(request), query(request))
@@ -96,6 +98,18 @@ class ReadsController(
     @GetMapping("/api/customers/{ref}/face-checks")
     fun customerFaceChecks(request: HttpServletRequest, @PathVariable ref: String): Map<String, Any?> =
         customers.faceChecks(SessionInterceptor.session(request), ref, query(request))
+
+    /** ME-01 to ME-03 (ADR-0044): the bank's merchants with the month's figures from the lakehouse. */
+    @GetMapping("/api/merchants")
+    fun merchants(request: HttpServletRequest): Map<String, Any?> = merchants.list(SessionInterceptor.session(request), query(request))
+
+    @GetMapping("/api/merchants/{id}")
+    fun merchant(request: HttpServletRequest, @PathVariable id: String): Map<String, Any?> =
+        merchants.detail(SessionInterceptor.session(request), id, query(request))
+
+    @GetMapping("/api/merchants/{id}/payments")
+    fun merchantPayments(request: HttpServletRequest, @PathVariable id: String): Map<String, Any?> =
+        merchants.payments(SessionInterceptor.session(request), id, query(request))
 
     /** IN-01: the status page and every user's health strip (ADR-0029). */
     @GetMapping("/api/integrations/status")

@@ -102,6 +102,17 @@ no action offered; an unmasked profile is audited (`customer.view`). Payment met
 label and masked reference only. Actions: `block_customer` (with `reason_code`; device scope
 needs `device_id`), `unblock_customer` (only while a block is active), `change_customer_limits`
 (FRA makes, FRM checks) and `force_re_enrolment`; none once FacePal is switched off.
+Merchants (`reads/MerchantReads.kt`, ADR-0044): `GET /api/merchants` (ME-01: the merchant API's
+list, `status`, `q` and pages passed on, joined to `listMerchantActivity` for `?month=YYYY-MM`,
+the current UTC month by default; `totals` by currency over every line of the month, decimal by
+decimal, so they match the merchant statement; `activity_available: false` when the lakehouse
+does not answer), `/api/merchants/{id}` (ME-02: masked account, category, fee plan, onboarding
+date, counts by status, refunds, suspensions, the month's lines, and the bank's alerts on it with
+`fraud_scores.view`) and `/api/merchants/{id}/payments` (status and dates). They need
+`transactions.view`. Merchant data is not customer data: nothing is masked or audited as an
+unmasked view, but every answer is rebuilt from an allow-list (no IBAN, webhook URL or customer
+field). Actions: `suspend_merchant` while ACTIVE, `reinstate_merchant` (param `suspension_id`)
+while a suspension is active; FRA or CMP make, FRM checks (ME-03).
 `GET /api/events` (LM-01) relays gateway-v1 `streamEvents` as unnamed SSE frames rebuilt from
 an allow-list (`reads/Events.kt`); it needs `journey.view`, and the browser reconnects with
 `Last-Event-ID` when the gateway ends a stream.
