@@ -5,6 +5,7 @@ import { ApiError, getJson, type Me } from "./api";
 import { I18nContext, i18n, useI18n as i18nFromContext, type Lang } from "./i18n";
 import { GROUPS, groupKey, moduleKey, moduleOf, visible } from "./modules";
 import { HealthStrip } from "./components/HealthStrip";
+import { Administration } from "./pages/Administration";
 import { Customers } from "./pages/Customers";
 import { Merchants } from "./pages/Merchants";
 import { Exceptions } from "./pages/Exceptions";
@@ -92,6 +93,7 @@ export function App() {
   else if (current.id === "exceptions") page = <Exceptions me={me} path={path} />;
   else if (current.id === "integrations") page = <Integrations />;
   else if (current.id === "reports") page = <Reports me={me} path={path} />;
+  else if (current.id === "administration") page = <Administration me={me} path={path} />;
   else page = <NotBuilt title={t(moduleKey(current))} />;
 
   return (

@@ -281,7 +281,40 @@ const merchantPayments = [
   { request_id: "prq_02", terminal_id: "term_001_02", amount: "40.00", currency: "ILS", status: "CANCELLED", reason_code: "MERCHANT_SUSPENDED", created_at: at(-900_000) },
 ];
 
-export function routes(modules = ["overview", "live_monitor", "transactions", "face_recognition", "fraud_centre", "customers", "merchants", "exceptions", "reports", "integrations", "notifications"]) {
+const adminUsers = {
+  items: [
+    {
+      id: "0f8e5c1a-3b2d-4c6e-9a7f-1d2e3f4a5b6c",
+      username: "rana.h",
+      name: "Rana Haddad",
+      enabled: true,
+      created_at: at(-40 * 86_400_000),
+      roles: [
+        { role: "OPS", source: "directory" },
+        { role: "SUP", source: "dashboard" },
+      ],
+      self: true,
+    },
+    { id: "7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d", username: "omar.k", name: "Omar Khalil", enabled: false, created_at: at(-90 * 86_400_000), roles: [{ role: "CSA", source: "directory" }], self: false },
+    { id: "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e", username: "lina.s", name: "Lina Saleh", enabled: true, roles: [{ role: "ADM", source: "directory" }], self: false },
+  ],
+  allowed_actions: ["change_user_roles", "disable_user", "enable_user"],
+};
+
+const adminRoles = {
+  permissions: ["admin.users_roles", "customer.unmasked", "fraud_scores.view", "payment.inquiry", "transactions.view"],
+  standard: [
+    { name: "ADM", grants: { "admin.users_roles": "A" }, forbidden: ["customer.unmasked", "payment.inquiry"] },
+    { name: "OPS", grants: { "transactions.view": "V", "payment.inquiry": "A" }, forbidden: ["admin.users_roles"] },
+    { name: "SUP", grants: { "transactions.view": "V", "payment.inquiry": "P" }, forbidden: ["admin.users_roles"] },
+    { name: "CSA", grants: { "transactions.view": "M" }, forbidden: ["fraud_scores.view", "payment.inquiry", "admin.users_roles"] },
+    { name: "AUD", grants: { "transactions.view": "M", "admin.users_roles": "V" }, forbidden: ["payment.inquiry"] },
+  ],
+  custom: [{ name: "OPS-NIGHT", base: "OPS", grants: { "transactions.view": "V" }, created_at: at(-5 * 86_400_000), in_sign_on: false }],
+  allowed_actions: ["change_custom_role"],
+};
+
+export function routes(modules = ["overview", "live_monitor", "transactions", "face_recognition", "fraud_centre", "customers", "merchants", "exceptions", "reports", "integrations", "administration", "notifications"]) {
   return {
     "/api/me": { user_id: "u_1042", display_name: "Rana Haddad", roles: ["OPS"], modules, csrf_token: "csrf", expires_at: "2027-01-13T16:00:00Z" },
     "/api/stats": { period: "today", totals: { count: 203, approved: 196, declined: 7, value: "12871.50", currency: "ILS" }, series },
@@ -357,6 +390,8 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     "/api/merchants": merchants,
     "/api/merchants/mer_001": merchant,
     "/api/merchants/mer_001/payments": { items: merchantPayments, next_cursor: null },
+    "/api/admin/users": adminUsers,
+    "/api/admin/roles": adminRoles,
     "/api/fraud/stats": {
       from: at(-86_400_000),
       to: at(0),
