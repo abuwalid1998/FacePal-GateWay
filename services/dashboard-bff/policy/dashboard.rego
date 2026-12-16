@@ -102,8 +102,12 @@ may_make_as(role, rule) if {
 # signed X-FacePal-Actor header names.
 making_roles(rule) := sort([role | some role in input.user.roles; may_make_as(role, rule)])
 
+# Actions on a user's own account: nobody changes their own roles or disables or enables
+# themselves, as maker or as checker (AD-02, ADR-0045).
+user_actions := {"change_user_roles", "disable_user", "enable_user"}
+
 own_roles if {
-	input.request.action == "change_user_roles"
+	input.request.action in user_actions
 	input.request.target_user == input.user.id
 }
 

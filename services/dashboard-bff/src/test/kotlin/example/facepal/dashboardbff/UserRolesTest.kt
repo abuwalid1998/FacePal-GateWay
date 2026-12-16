@@ -93,6 +93,21 @@ class UserRolesTest : BffTest() {
     }
 
     @Test
+    fun `AD-02 a second administrator never approves a change to their own roles`() {
+        val checker = UUID.randomUUID().toString()
+        keycloak.members[checker] = mutableSetOf(keycloak.groups.getValue("dashboard-adm"))
+        val id = idOf(
+            signIn("u_adm_6", "ADM").post("/api/actions", change(checker, grant = listOf("AUD"))).andReturn().response.contentAsString,
+        )
+        signIn(checker, "ADM").post("/api/actions/$id/approve").andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("OWN_ROLES") }
+        }
+        assertTrue(keycloak.calls.isEmpty())
+        signIn("u_adm_7", "ADM").post("/api/actions/$id/approve").andExpect { jsonPath("$.status") { value("DONE") } }
+    }
+
+    @Test
     fun `AD-02 Keycloak down is retried with the same change, a missing user or group fails`() {
         val user = newUser()
         val id = idOf(

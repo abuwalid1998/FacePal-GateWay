@@ -376,8 +376,28 @@ object Catalog {
     /** AD-02: run by the BFF itself in the bank's Keycloak realm (admin/UserRoles, ADR-0031). */
     const val CHANGE_USER_ROLES = "change_user_roles"
 
+    /** AD-02, AD-03, AD-07 and IN-08: run by the BFF itself (admin/, ADR-0045). */
+    const val DISABLE_USER = "disable_user"
+    const val ENABLE_USER = "enable_user"
+    const val CHANGE_CUSTOM_ROLE = "change_custom_role"
+    const val CHANGE_BANK_SETTINGS = "change_bank_settings"
+    const val SCHEDULE_MAINTENANCE = "schedule_maintenance"
+    const val CANCEL_MAINTENANCE = "cancel_maintenance"
+
+    /** Actions whose target is a dashboard user: never your own account, as maker or checker. */
+    val userActions = setOf(CHANGE_USER_ROLES, DISABLE_USER, ENABLE_USER)
+
     /** Actions the dashboard runs itself rather than through the gateway. */
-    val notThroughGateway = setOf(CHANGE_USER_ROLES)
+    val notThroughGateway =
+        setOf(
+            CHANGE_USER_ROLES,
+            DISABLE_USER,
+            ENABLE_USER,
+            CHANGE_CUSTOM_ROLE,
+            CHANGE_BANK_SETTINGS,
+            SCHEDULE_MAINTENANCE,
+            CANCEL_MAINTENANCE,
+        )
 
     val actions: Set<String> get() = specs.keys
 

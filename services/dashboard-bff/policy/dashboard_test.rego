@@ -198,6 +198,45 @@ test_me_03_suspend_and_reinstate_merchant_need_frm if {
 	}
 }
 
+# AD-02, AD-03, AD-07 (ADR-0045): an administrator proposes, a second administrator approves.
+test_ad_administration_actions_need_a_second_administrator if {
+	every action in ["disable_user", "enable_user", "change_custom_role", "change_bank_settings"] {
+		act("a", ["ADM"], action).needs_checker
+		approve("b", ["ADM"], action, "a").allow
+		not approve("a", ["ADM"], action, "a").allow
+		not act("b", ["AUD"], action).allow
+		not act("b", ["ENG"], action).allow
+	}
+}
+
+# AD-02: nobody disables or enables themselves, as maker or as checker.
+test_ad_02_nobody_disables_themselves if {
+	every action in ["disable_user", "enable_user"] {
+		r := dashboard.decision with input as {"user": user("a", ["ADM"]), "request": {"kind": "act", "action": action, "target_user": "a"}}
+		r.reason == "OWN_ROLES"
+		r2 := dashboard.decision with input as {
+			"user": user("b", ["ADM"]),
+			"request": {"kind": "approve", "action": action, "maker": "a", "target_user": "b"},
+		}
+		r2.reason == "OWN_ROLES"
+		ok := dashboard.decision with input as {"user": user("a", ["ADM"]), "request": {"kind": "act", "action": action, "target_user": "c"}}
+		ok.allow
+	}
+}
+
+# IN-08 (ADR-0045): an engineer schedules a window and a second engineer approves; ending one
+# early hides nothing and needs no checker.
+test_in_08_maintenance_windows if {
+	act("a", ["ENG"], "schedule_maintenance").needs_checker
+	approve("b", ["ENG"], "schedule_maintenance", "a").allow
+	not approve("a", ["ENG"], "schedule_maintenance", "a").allow
+	not act("a", ["ADM"], "schedule_maintenance").allow
+	not act("a", ["OPS"], "schedule_maintenance").allow
+	c := act("a", ["ENG"], "cancel_maintenance")
+	c.allow
+	not c.needs_checker
+}
+
 # FD-06: closing a case as fraud needs FRM or CMP approval.
 test_fd_06_closing_as_fraud_needs_frm_or_cmp if {
 	act("a", ["FRA"], "close_case_as_fraud").needs_checker

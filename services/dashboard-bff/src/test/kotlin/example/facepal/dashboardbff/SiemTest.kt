@@ -21,16 +21,23 @@ class SiemTest : BffTest() {
 
     private fun position(m: String) = Regex(" position=\"(\\d+)\"").find(m)!!.groupValues[1].toLong()
 
+    /** The fake SIEM reads each connection on its own thread: wait until [p] has arrived. */
+    private fun arrived(p: Long) {
+        val until = System.nanoTime() + Duration.ofSeconds(5).toNanos()
+        while (siem.messages.none { position(it) == p } && System.nanoTime() < until) Thread.sleep(10)
+    }
+
     @Test
     fun `AD-06 entries reach the SIEM as RFC 5424 over TLS, in order, and a failed send is sent again`() {
-        forwarder.forward(forwarder.sockets()) // whatever earlier tests logged
-        siem.messages.clear()
+        // Whatever earlier tests logged, which may be more than one batch, and may still be arriving.
+        while (forwarder.forward(forwarder.sockets()) > 0) Unit
 
         val a = audit.append("sbka", "u_adm_9", listOf("ADM"), "report.run", "RP-01:rpr_x\"]", "OK")
         val b = audit.append("sbka", "u_adm_9", listOf("ADM"), "logout", "dashboard", "OK")
         assertEquals(2, forwarder.forward(forwarder.sockets()))
-        assertEquals(listOf(a.position, b.position), siem.messages.map(::position))
-        val first = siem.messages.first()
+        arrived(b.position)
+        assertEquals(listOf(a.position, b.position), siem.messages.map(::position).filter { it >= a.position })
+        val first = siem.messages.first { position(it) == a.position }
         assertTrue(
             first.startsWith("<109>1 ${a.at} facepal-dashboard-sbka dashboard-bff - report.run [facepal@32473 tenant=\"sbka\""),
             first,
@@ -48,6 +55,7 @@ class SiemTest : BffTest() {
         assertTrue(forwarder.lag >= 20, "the lag shows on dashboard_siem_lag_seconds")
         siem.down = false
         assertEquals(1, forwarder.forward(forwarder.sockets()))
+        arrived(c.position)
         assertEquals(c.position, position(siem.messages.last()))
         assertEquals(0L, forwarder.lag)
     }

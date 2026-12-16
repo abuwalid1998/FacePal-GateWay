@@ -93,7 +93,7 @@ class Actions(
             }
             return existing
         }
-        val d = policy.act(customRoles.user(s), req.action)
+        val d = policy.act(customRoles.user(s), req.action, req.target.takeIf { req.action in Catalog.userActions })
         if (!d.allow) {
             audit.append(s.tenant, s.userId, s.roles, "action.denied", "${req.action}:${req.target}", d.reason ?: "NOT_PERMITTED")
             throw ApiProblem(HttpStatus.FORBIDDEN, d.reason ?: "NOT_PERMITTED", "your roles do not allow this action")
@@ -137,7 +137,15 @@ class Actions(
         if (current.checkerId == s.userId && current.status in setOf("EXECUTING", "DONE", "FAILED")) return current
         if (current.status != "PENDING") throw ApiProblem(HttpStatus.CONFLICT, "ACTION_NOT_PENDING", "the action is ${current.status}")
         if (expireIfDue(current)) throw ApiProblem(HttpStatus.CONFLICT, "ACTION_EXPIRED", "the action expired before approval")
-        val d = policy.approve(customRoles.user(s), current.action, current.makerId)
+        val d = policy.approve(
+            customRoles.user(s),
+            current.action,
+            current.makerId,
+            current.target.takeIf {
+                current.action in
+                    Catalog.userActions
+            },
+        )
         if (!d.allow) {
             audit.append(s.tenant, s.userId, s.roles, "action.approve.denied", "${current.action}:$id", d.reason ?: "NOT_PERMITTED")
             throw ApiProblem(HttpStatus.FORBIDDEN, d.reason ?: "NOT_PERMITTED", "you may not approve this action")
