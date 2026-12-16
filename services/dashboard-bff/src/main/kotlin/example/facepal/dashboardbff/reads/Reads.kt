@@ -1,6 +1,7 @@
 package example.facepal.dashboardbff.reads
 
 import example.facepal.dashboardbff.actions.GatewayClient
+import example.facepal.dashboardbff.admin.Maintenance
 import example.facepal.dashboardbff.audit.AuditLog
 import example.facepal.dashboardbff.auth.Session
 import example.facepal.dashboardbff.policy.CustomRoles
@@ -23,6 +24,7 @@ class Reads(
     private val gateway: GatewayClient,
     private val audit: AuditLog,
     private val health: GatewayHealth,
+    private val maintenance: Maintenance,
 ) {
     fun stats(s: Session, query: Map<String, String?>): Map<String, Any?> {
         allowed(s, "overview.view")
@@ -80,7 +82,8 @@ class Reads(
     /**
      * IN-01 (ADR-0029): the gateway as this BFF measures it, then what the cell measured (iBURAQ,
      * the bank connector). The page still answers when the gateway does not: the gateway shows
-     * Down and the rest is absent, with `reported: false`.
+     * Down and the rest is absent, with `reported: false`. A service inside a maintenance window
+     * (IN-08, ADR-0045) carries `maintenance` beside its measured state, and nothing is raised for it.
      */
     fun integrations(s: Session): Map<String, Any?> {
         allowed(s, "integrations.status")
@@ -94,7 +97,12 @@ class Reads(
             } else {
                 emptyList()
             }
-        return mapOf("items" to listOf(health.status()) + cell, "reported" to reported)
+        val windows = maintenance.active(s.tenant)
+        val items = (listOf(health.status()) + cell).map { item ->
+            val w = windows[item["service"]] ?: return@map item
+            item + ("maintenance" to mapOf("id" to w.id, "ends_at" to w.endsAt.toString()))
+        }
+        return mapOf("items" to items, "reported" to reported)
     }
 
     /**

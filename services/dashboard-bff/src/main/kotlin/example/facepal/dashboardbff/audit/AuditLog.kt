@@ -107,6 +107,26 @@ class AuditLog(private val jdbc: JdbcClient, private val tx: TransactionTemplate
         .list()
 
     /** Recomputes the whole chain for [tenant]: every hash, every link and no gaps in positions. */
+    /** AD-05: entries newest first, by event, user and time, before position [before] when paging. */
+    fun search(tenant: String, event: String?, user: String?, from: Instant?, to: Instant?, before: Long?, limit: Int): List<AuditEntry> {
+        val where =
+            listOfNotNull(
+                "tenant_id = :t",
+                event?.let { "event = :e" },
+                user?.let { "user_id = :u" },
+                from?.let { "at >= :from" },
+                to?.let { "at < :to" },
+                before?.let { "position < :before" },
+            ).joinToString(" AND ")
+        var q = jdbc.sql("$SELECT WHERE $where ORDER BY position DESC LIMIT :n").param("t", tenant).param("n", limit.coerceIn(1, 500))
+        event?.let { q = q.param("e", it) }
+        user?.let { q = q.param("u", it) }
+        from?.let { q = q.param("from", Timestamp.from(it)) }
+        to?.let { q = q.param("to", Timestamp.from(it)) }
+        before?.let { q = q.param("before", it) }
+        return q.query { rs, _ -> row(rs) }.list()
+    }
+
     fun verify(tenant: String): ChainCheck {
         var prev = GENESIS
         var expected = 1L

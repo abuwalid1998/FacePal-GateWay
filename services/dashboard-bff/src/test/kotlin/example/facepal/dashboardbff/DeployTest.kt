@@ -47,16 +47,17 @@ class DeployTest : BffTest() {
     @Test
     fun `AD-05 the migration job applies every migration with the bank's app role and nothing else`() {
         val url = LocalPostgres.jdbcUrl("dashboard_bff_migrate_test")
-        assertEquals(4, Migrate.run(url, "facepal", "", "dashboard_bff_mt_app"))
+        assertEquals(5, Migrate.run(url, "facepal", "", "dashboard_bff_mt_app"))
         assertEquals(0, Migrate.run(url, "facepal", "", "dashboard_bff_mt_app"), "a second run changes nothing")
         DriverManager.getConnection(url, "facepal", "").use { c ->
             val rs = c.createStatement().executeQuery(
                 "SELECT has_table_privilege('dashboard_bff_mt_app', 'audit_log', 'INSERT'), " +
                     "has_table_privilege('dashboard_bff_mt_app', 'audit_log', 'UPDATE'), " +
-                    "has_table_privilege('dashboard_bff_mt_app', 'actions', 'UPDATE')",
+                    "has_table_privilege('dashboard_bff_mt_app', 'actions', 'UPDATE'), " +
+                    "has_table_privilege('dashboard_bff_mt_app', 'bank_settings', 'UPDATE')",
             )
             rs.next()
-            assertEquals(listOf(true, false, true), listOf(rs.getBoolean(1), rs.getBoolean(2), rs.getBoolean(3)))
+            assertEquals(listOf(true, false, true, false), listOf(rs.getBoolean(1), rs.getBoolean(2), rs.getBoolean(3), rs.getBoolean(4)))
         }
         assertThrows(IllegalArgumentException::class.java) { Migrate.run(url, "facepal", "", "x; DROP TABLE audit_log") }
     }

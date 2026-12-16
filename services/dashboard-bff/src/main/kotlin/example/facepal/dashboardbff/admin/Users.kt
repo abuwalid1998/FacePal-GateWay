@@ -38,7 +38,7 @@ class Users(
     fun list(s: Session, q: String?, cursor: String?): Map<String, Any?> {
         val user = customRoles.user(s)
         val d = policy.view(user, VIEW)
-        if (!d.allow) throw ApiProblem(HttpStatus.FORBIDDEN, d.reason ?: "NOT_PERMITTED", "your roles do not include users and roles")
+        if (!d.allow) throw refused(d)
         val search = q?.trim()?.takeIf { it.isNotEmpty() }
         if (search != null &&
             !SEARCH.matches(search)

@@ -41,7 +41,7 @@ class Roles(
     fun read(s: Session): Map<String, Any?> {
         val user = customRoles.user(s)
         val d = policy.decide(user, mapOf("kind" to "matrix"))
-        if (!d.allow) throw ApiProblem(HttpStatus.FORBIDDEN, d.reason ?: "NOT_PERMITTED", "your roles do not include users and roles")
+        if (!d.allow) throw refused(d)
         val matrix = d.fields["matrix"] as? Map<String, Map<String, Any?>> ?: emptyMap()
         val forbidden = d.fields["forbidden"] as? Map<String, List<String>> ?: emptyMap()
         val standard = (d.fields["roles"] as? List<String>).orEmpty().map { role ->
