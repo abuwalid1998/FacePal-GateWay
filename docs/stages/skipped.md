@@ -15,11 +15,10 @@ Every gateway-v1 operation without an owner in `services/gateway-api/upstreams.y
 
 Face recognition checks (FC-01 to FC-06) were built on 2026-12-12 (ADR-0040), and the Fraud
 centre (FD-01 to FD-10) the same day (ADR-0041, ADR-0042). Customers (CU-01 to CU-06) followed
-on 2026-12-12 (ADR-0043).
+on 2026-12-12 (ADR-0043), and Merchants (ME-01 to ME-03) on 2026-12-16 (ADR-0044).
 
 Still to build, in BRD order (docs/design/dashboard-brd.md):
 
-4. **Merchants**.
 5. **Administration**: users and where each role comes from, settings (IN-04), maintenance
    windows (IN-08).
 6. **Notifications**, including email alerts.
@@ -39,9 +38,9 @@ Also left:
     `account` entries in `Watchlists.kt` and in the BFF's `update_watchlists` check.
   - **P2 service levels in working hours.** They run on the clock until the bank calendar
     (BR-13) exists; then count only its working hours in `Alerts.kt`.
-  - **The owners of `request_recall` and `suspend_merchant`.** The case page offers them, and
-    they answer 501 until the payment and merchant services take them (Merchants module).
-    `block_customer` is served by the FPID vault since part 5c.
+  - **The owner of `request_recall`.** The case page offers it, and it answers 501 until the
+    payment services take it. `block_customer` is served by the FPID vault since part 5c and
+    `suspend_merchant` by the merchant API since part 5d.
   - **FacePal's confirmation of model-level proposals.** They wait as `AWAITING_FACEPAL`;
     nothing in FacePal's own console confirms them yet.
 
@@ -56,6 +55,25 @@ Also left:
     trust engine's lookup if that matters.
   - **iOS strings** for FACEPAL_BLOCKED and REENROLMENT_REQUIRED were not run here (no Swift);
     `make sdk-ios` on macOS or Linux with Swift checks them.
+
+- Merchants, left out of part 5d (ADR-0044):
+  - **Disputes** (ME-02 lists them). There is no dispute record anywhere yet. Start with the
+    dispute flow (chargebacks on the card rail, complaints on iBURAQ), then add the count to
+    `getMerchant` and a section to `pages/Merchants.tsx`.
+  - **The risk bands are provisional.** Low below 2 %, medium from 2 %, high from 5 % of
+    payments refunded, by count (dbt vars `merchant_risk_*_from_e4`). The fraud lead decides
+    them; RP-19 (merchant risk report) must use the same model when it is built.
+  - **Alerts from the bank's own cell only.** A merchant paid by customers of banks in other
+    cells has alerts there too; the page lists the reader's bank's alerts, which is all its
+    roles may see. A cross-cell view would need the lakehouse.
+  - **A suspended merchant cannot refund either.** The merchant API refuses every call from a
+    suspended merchant (`Registry.caller`, MERCHANT_SUSPENDED), refunds included. If the bank
+    wants refunds allowed while suspended, let `createRefund` through in `caller()`.
+  - **Terraform checks were not run here** (registry.terraform.io is not reachable); the helm
+    renders for merchant-api and gateway-api were run by hand instead.
+  - **The real-model-server test** in the risk engine (`RISK_PYTHON`) timed out once on a cold
+    start and passed on the rerun; it is older than this part. Raise its start-up budget if it
+    recurs in CI.
 
 How to add a served operation (rules from `services/gateway-api/CLAUDE.md`, red zone):
 serve it under `/internal/gateway` plus the gateway-v1 path in the owning service, then add

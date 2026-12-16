@@ -1,6 +1,6 @@
 # Stage U: Bank dashboard
 
-Status: In progress. Parts 1 to 4 are built and await review. Parts 5a (Face recognition), 5b (Fraud centre) and 5c (Customers) are built. The other three modules of part 5 are still to build; see [skipped.md](skipped.md).
+Status: In progress. Parts 1 to 4 are built and await review. Parts 5a (Face recognition), 5b (Fraud centre), 5c (Customers) and 5d (Merchants) are built. Administration and Notifications are still to build; see [skipped.md](skipped.md).
 
 Goal: The console from the Bank Dashboard BRD, ready for bank staff
 
@@ -155,10 +155,32 @@ Part 5c, Customers (CU-01 to CU-06, ADR-0043):
   their reason codes, and the payment and face check history. Transactions links each payment
   to its customer, and the Fraud centre's block says "fraud suspected".
 
+Part 5d, Merchants (ME-01 to ME-03, ADR-0044):
+
+- The merchant API serves `listMerchants` (status and name or ID), `getMerchant`,
+  `listMerchantPayments`, `suspendMerchant` and `reinstateMerchant` under `/internal/gateway`
+  (migration `V4__dashboard_merchants.sql`). The settlement account is kept as its last four
+  digits only; no IBAN, webhook URL or secret leaves the service.
+- Suspension needs a checker (FRM) who is not the maker. From the commit the merchant's
+  credentials are refused, and its waiting payment requests are cancelled with the merchant told
+  (`payment.cancelled`); the worker's sweep retries a cancel that failed (ME-03). Reinstating takes
+  the same permission and pair.
+- The month's figures (ME-01) come from the lakehouse: `rpt_merchant_activity` is the merchant
+  statement's own lines plus the refund rate by count (integer ten-thousandths) and a
+  provisional risk level (low below 2 %, medium from 2 %, high from 5 %, dbt vars). A dbt test
+  holds it equal to `rpt_merchant_statement`; reconciliation serves it as `listMerchantActivity`.
+- The risk engine's `listFraudAlerts` takes `merchant_id`, so a merchant's page lists the bank's
+  own alerts on it (ME-02).
+- The BFF joins the list to the month's lines and adds the totals by currency, decimal by
+  decimal, so they match the statement; without the lakehouse the list still answers
+  (`activity_available: false`).
+- `/merchants` in the dashboard: the month's totals and list with risk in words, one merchant's
+  dossier (masked account, category, fee plan, counts that open its payment requests, refunds,
+  suspensions, alerts) and its payment requests; suspend and reinstate through `ActionForm`.
+
 Part 5, still to build and noted in [skipped.md](skipped.md) with where to start:
 
-- Modules: Merchants,
-  Administration (users and where each role comes from, settings IN-04, maintenance windows
+- Modules: Administration (users and where each role comes from, settings IN-04, maintenance windows
   IN-08) and Notifications (including email alerts).
 - The cell services that will take dashboard refunds, recalls, inquiries and repairs.
 - The remaining reports.

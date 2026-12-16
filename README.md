@@ -245,7 +245,7 @@ These paths need a named human expert's sign-off (see `.github/CODEOWNERS`):
 | 🧰 [Tech stack](docs/design/techstack.md) | The technology behind each component |
 | 📊 [Bank dashboard BRD](docs/design/dashboard-brd.md) | What banks see and do |
 | 🗓 [Development plan](docs/design/development-plan.md) | Stages A to Z and the milestones |
-| ⚖️ [Decision records](docs/adr) | 22 ADRs so far |
+| ⚖️ [Decision records](docs/adr) | 44 ADRs so far |
 
 ---
 

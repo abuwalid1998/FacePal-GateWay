@@ -1,8 +1,9 @@
 # FacePal: where we stopped and where to start again
 
-Development paused on 2026-12-12 at the product owner's request. Everything is committed and
-pushed to the one branch **`claude/great-ritchie-7fjfbh`** (head at the time of writing: the
-commit that adds this file, after `cce64bc`). No pull request has been opened. Nothing is
+Development paused on 2026-12-12 at the product owner's request and resumed on 2026-12-16 with
+stage U part 5d (Merchants). Everything is committed and pushed to the one branch
+**`claude/great-ritchie-7fjfbh`** (head at the time of writing: the commit that updates this
+file, after `df84570`). No pull request has been opened. Nothing is
 merged into the default branch.
 
 To hand the work to a coding agent, paste the prompt in [RESUME_PROMPT.md](RESUME_PROMPT.md).
@@ -19,7 +20,7 @@ passes; milestone 2 needs people and devices (see section 3).
 | Stage | Name | State |
 |---|---|---|
 | A to T | Architecture, tooling, contracts, local stack, infrastructure, security, edge, service template, simulators, trust engine, FPID vault, transaction engine, merchant API, notifications, bank connector, phone SDK, POS and checkout, FaceReader, risk engine and ML, card tokens | Built, awaiting review |
-| U | Bank dashboard | Parts 1 to 4 and 5a to 5c built; part 5 not finished (below) |
+| U | Bank dashboard | Parts 1 to 4 and 5a to 5d built; part 5 not finished (below) |
 | V | Reconciliation | Built, awaiting review; milestone 2 still to run |
 | W | Hardening | Not started |
 | X | Approvals | Not started |
@@ -27,57 +28,54 @@ passes; milestone 2 needs people and devices (see section 3).
 | Z | Pilot and scale | Not started |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
-`docs/adr/` (0001 to 0043).
+`docs/adr/` (0001 to 0044).
 
-### The last work done (stage U part 5c, Customers, ADR-0043)
+### The last work done (stage U part 5d, Merchants, ADR-0044)
 
-Five commits, `01e407c` to `cce64bc`:
+Six commits, `0112897` to the one that updates this file:
 
-1. Contracts and policy: gateway-v1 customer operations grew additively; the dashboard policy
-   gained `change_customer_limits` and `force_re_enrolment`.
-2. The FPID vault serves Customers: profile, blocks, limits within the iBURAQ caps and the bank's
-   limits, re-enrolment requests (migration `V4__customers.sql`).
-3. The payment path honours them: the device lookup answers SUSPENDED with a `refusal`
-   (FACEPAL_BLOCKED, REENROLMENT_REQUIRED); customer limits go vault, trust engine, payment
-   requests, risk engine; payments and face checks can be searched by `device_id`; the SDKs have
-   words for both refusals.
-4. The dashboard BFF reads `/api/customers/{ref}`, `/payments` and `/face-checks`, masked and
-   audited.
-5. The web page `/customers` in English and Arabic, with its unit and browser tests.
+1. Decisions, contracts and policy: gateway-v1 merchant operations grew additively
+   (`listMerchantPayments`, `listMerchantActivity`, `listFraudAlerts` by `merchant_id`); the
+   dashboard policy gained `reinstate_merchant`.
+2. The merchant API serves Merchants under `/internal/gateway` (migration
+   `V4__dashboard_merchants.sql`): list, detail, payments, suspend and reinstate with a checker;
+   suspension cancels waiting payment requests and tells the merchant.
+3. The month's figures come from the lakehouse model `rpt_merchant_activity` (equal to the merchant
+   statement, with refund rate and provisional risk level), served by reconciliation; the risk
+   engine lists alerts by merchant.
+4. The dashboard BFF reads `/api/merchants`, `/api/merchants/{id}` and `/payments`.
+5. The web page `/merchants` in English and Arabic, with its unit and browser tests.
+6. These docs.
 
-Last test results (all passing): dashboard BFF 97/97, FPID vault 67/67, trust engine 55/55,
-payment requests 26/26, risk engine 65/65, transaction engine 239/239, Android SDK core 45/45,
-web dashboard unit 113/113 and browser 61/61, OPA policies 22/22, contract lint, tests and
-mock check, Go tests for gateway-api and contracts.
+Last test results (all passing): dashboard BFF 102/102, merchant API 19/19, reconciliation 32/32,
+risk engine 67/67, gateway-api 28/28, dbt models and served queries 36/36, OPA policies 24/24,
+web dashboard unit 124/124 and browser 67/67, contract lint, tests and mock check, oasdiff (no
+breaking change). The risk engine's real-model-server test timed out once on a cold start and
+passed on the rerun.
 
 ## 2. Where to start again
 
 In this order, each step its own set of commits (keep each under about 400 lines, tests first,
 an ADR for every choice):
 
-1. **Stage U part 5d: Merchants** (BRD "Merchants (ME)" in `docs/design/dashboard-brd.md`).
-   Same recipe as Customers: decide which cell service owns the merchant reads and
-   `suspend_merchant` (an ADR), add the gateway-v1 operations (contracts need an ADR), serve them
-   under `/internal/gateway`, route them in `services/gateway-api/upstreams.yaml`, add a
-   `reads/MerchantReads.kt` in the BFF and `pages/Merchants.tsx` in `web/dashboard`, then set
-   `built: true` in `web/dashboard/src/modules.ts`. `request_recall` (Fraud centre) still has no
-   owner either.
-2. **Stage U part 5e: Administration** (BRD "Administration and audit (AD)"): users and where each role comes from, settings (IN-04),
+1. **Stage U part 5e: Administration** (BRD "Administration and audit (AD)"): users and where each role comes from, settings (IN-04),
    maintenance windows (IN-08). `change_user_roles` already runs in the BFF (`admin/`).
-3. **Stage U part 5f: Notifications** (BRD "Notification centre (NT)"), including email alerts (`services/notifications` exists
+2. **Stage U part 5f: Notifications** (BRD "Notification centre (NT)"), including email alerts (`services/notifications` exists
    from stage N).
-4. **The rest of stage U**: the cell services that take dashboard refunds, recalls, inquiries and
-   repairs (then change `tests/e2e/dashboard_test.go` to expect DONE); 25 of the 32 reports;
+3. **The rest of stage U**: the cell services that take dashboard refunds, recalls (`request_recall`
+   still has no owner), inquiries and repairs (then change `tests/e2e/dashboard_test.go` to expect DONE); 25 of the 32 reports;
    the BRD acceptance run with a pilot bank.
-5. **Milestone 2** (needs people, not only code): follow
+4. **Milestone 2** (needs people, not only code): follow
    [docs/evidence/milestone-2.md](docs/evidence/milestone-2.md). It is blocked on choosing and
    signing the face models and on real devices.
-6. **Stage W (Hardening)**, then X, Y and Z, from their cards.
+5. **Stage W (Hardening)**, then X, Y and Z, from their cards.
 
 Everything set aside on purpose, with where to start on each, is in
-[docs/stages/skipped.md](docs/stages/skipped.md). It includes the gaps left in part 5c: limits
+[docs/stages/skipped.md](docs/stages/skipped.md). It includes the gaps left in part 5c (limits
 are not checked at enrolment, the vault's ceiling ignores Fraud-centre rule overrides, "last
-used" comes from face checks, and the iOS words for the two refusals were not run (no Swift here).
+used" comes from face checks, the iOS words for the two refusals were not run) and in part 5d
+(no disputes yet, provisional risk bands, alerts from the bank's own cell only, a suspended
+merchant cannot refund).
 
 ## 3. Waiting on people, not code
 
