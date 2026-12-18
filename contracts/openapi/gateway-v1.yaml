@@ -2181,18 +2181,43 @@ paths:
           From the lakehouse, as of the last build, which `generated_at` gives (ADR-0039) - RP-21 settlement and
           reconciliation and RP-22 open reconciliation breaks, by business date; RP-23 FacePal fee statement per
           merchant, for the merchant's bank, and RP-24 bank revenue share statement, by billing month (the months
-          from the month of `from` to that of `to`; `time_zone` is not used).
+          from the month of `from` to that of `to`; `time_zone` is not used). ADR-0050 - from the transaction engine
+          RP-02 hourly volume and peak load, RP-06 exception resolution, RP-07 channel and funding mix, RP-25 recalls
+          and refunds; from the risk engine RP-09 face check performance, RP-10 face fraud attempts, RP-11 device and
+          SDK health, RP-13 score distributions, RP-14 fraud alerts summary, RP-15 fraud case register, RP-16 fraud
+          losses and value saved, RP-17 false positive analysis, RP-18 watchlist report (values masked), RP-20 rule
+          and threshold change log, RP-28 limits and caps compliance (regulatory); from the FPID vault RP-12
+          enrolment and re-enrolment; from the lakehouse RP-08 merchant activity and RP-19 merchant risk, by billing
+          month. A report whose owner does not serve it yet answers 404.
         schema:
           type: string
           enum:
           - RP-01
+          - RP-02
           - RP-03
           - RP-04
           - RP-05
+          - RP-06
+          - RP-07
+          - RP-08
+          - RP-09
+          - RP-10
+          - RP-11
+          - RP-12
+          - RP-13
+          - RP-14
+          - RP-15
+          - RP-16
+          - RP-17
+          - RP-18
+          - RP-19
+          - RP-20
           - RP-21
           - RP-22
           - RP-23
           - RP-24
+          - RP-25
+          - RP-28
           - RP-30
       - name: from
         in: query
