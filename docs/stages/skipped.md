@@ -11,19 +11,20 @@ stays "In progress" until these are built and the BRD acceptance run is done.
 Already in place: the BFF, OPA policy and maker-checker, sign-in, the six built modules, the
 gateway-api verification of signed actor headers, and the end-to-end test (ADR-0026 to 0033).
 Every gateway-v1 operation without an owner in `services/gateway-api/upstreams.yaml` answers
-501 OPERATION_NOT_AVAILABLE, and the BFF fails such an action at once (ADR-0033).
+501 OPERATION_NOT_AVAILABLE, and the BFF fails such an action at once (ADR-0033). Eight have
+none yet, none of them a money action: `getPaymentEvidence`, `getPaymentMessages`,
+`getIntegrationSettings`, `putIntegrationSettings`, `getSdkSettings`, `putSdkSettings`,
+`listSdkDevices` and `streamEvents` (served by notifications through the cell router).
 
 Face recognition checks (FC-01 to FC-06) were built on 2026-12-12 (ADR-0040), and the Fraud
 centre (FD-01 to FD-10) the same day (ADR-0041, ADR-0042). Customers (CU-01 to CU-06) followed
 on 2026-12-12 (ADR-0043), Merchants (ME-01 to ME-03) on 2026-12-16 (ADR-0044), and
 Administration (AD-02, AD-03, AD-05, AD-07, IN-08) the same day (ADR-0045), and Notifications
-(NT-01 to NT-03) on 2026-12-18 (ADR-0046). Every module is built.
+(NT-01 to NT-03) on 2026-12-18 (ADR-0046). Every module is built, and since part 5g the same
+day (ADR-0047) the money actions (inquiry, refund, recall, retry) have an owner in the cell.
 
 Still left:
 
-- The cell services that take dashboard refunds, recalls, inquiries and repairs. When they
-  exist, change `tests/e2e/dashboard_test.go` to expect the approved refund to end DONE
-  instead of FAILED with OPERATION_NOT_AVAILABLE.
 - 25 of the 32 reports (7 run today).
 - Exceptions EX-04 to EX-09: they come from reconciliation (stage V) and the connector's
   reports; once raised, check their allowed fixes in the dashboard.
@@ -34,9 +35,6 @@ Still left:
     `account` entries in `Watchlists.kt` and in the BFF's `update_watchlists` check.
   - **P2 service levels in working hours.** They run on the clock until the bank calendar
     (BR-13) exists; then count only its working hours in `Alerts.kt`.
-  - **The owner of `request_recall`.** The case page offers it, and it answers 501 until the
-    payment services take it. `block_customer` is served by the FPID vault since part 5c and
-    `suspend_merchant` by the merchant API since part 5d.
   - **FacePal's confirmation of model-level proposals.** They wait as `AWAITING_FACEPAL`;
     nothing in FacePal's own console confirms them yet.
 
@@ -111,6 +109,28 @@ the owner to `upstreams.yaml`, the service to `allowEgressToServices` in
 `services/gateway-api/deploy/values.yaml`, and regenerate `operations.json` with
 `go test ./services/gateway-api -run TestOperationsAreCurrent -update`. Record the owner
 choice in an ADR. Test names start with the BRD requirement ID.
+
+- The money actions, left out of part 5g (ADR-0047):
+  - **Retry offered on EX-10.** The BFF's exception fixes (`reads/Reads.kt`) offer
+    `retry_technical_reject` on EX-10 as well as EX-02, but an EX-10 payment is DECLINED (the
+    bank never answered and confirmed the cancellation), so the engine answers 409
+    PAYMENT_NOT_RETRIABLE. Decide with payments operations whether EX-10 needs a fix of its own
+    (a new payment) and drop the retry from EX-10's list.
+  - **Recalls in reconciliation.** sim/iburaq's daily file does not show the money a recall
+    returned, so reconciliation sees a REFUNDED payment without its return. Add the camt.029
+    returns to the file and to the three-way match (`services/reconciliation`).
+  - **Card payments.** No recall or retry on the card rail; refunds of card payments are still
+    refused. Both wait for acquirer refunds and chargebacks.
+  - **Dashboard refunds and the merchant's terms.** The bank asks for a refund on the merchant's
+    behalf; confirm with a pilot bank and its merchants that this matches the merchant
+    agreement before production.
+  - **Pull requests above 400 lines.** Part 5g (3/7) is 456 lines, (4/7) 760 and (5/7) 619: the
+    bank sim, iBURAQ and engine changes each needed their tests in the same commit. Review them
+    in the order of their commits.
+  - **The e2e risk tests.** `TestRiskHighIsHeldForTheBank` and
+    `TestRiskCriticalDeclinesAndBlocksTheDevice` fail since part 5c: payment requests refuses
+    their approval with 403 LIMIT_EXCEEDED (the customer limits of ADR-0043), so the risk
+    engine is never reached. Start by giving those tests' customers limits above their amounts.
 
 ## Stage V: what is not built yet
 

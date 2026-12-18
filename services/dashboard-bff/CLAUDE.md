@@ -72,6 +72,8 @@ Reads (`reads/`, ADR-0027): `GET /api/stats`, `GET /api/payments`, `GET /api/pay
 `GET /api/payments/{id}/journey`. Each asks the policy first, passes an allow-listed query to
 gateway-v1 and rebuilds the answer from an allow-list of fields: customer identifiers masked for
 a masked view, `risk_band` only with `fraud_scores`. Unmasked views are audited (BR-10).
+A payment's detail also carries `recall_until`, `retry_until` and its recalls and refunds
+(ADR-0047), each object through its own allow-list; refund amounts stay decimal strings.
 `GET /api/exceptions` (RS-02, RS-03, ADR-0028) adds to each item the fixes its type allows
 that the user's roles may start (`allowed_actions`, asked of the policy); the fixes themselves
 are actions (`update_exception`, `match_reconciliation`, `adjust_fee`, `write_off_exception`).

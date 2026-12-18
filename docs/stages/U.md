@@ -229,8 +229,39 @@ reads; no gateway-v1 or cell change.
 - `/notifications` in the dashboard (the menu shows the open count, asked every 3 seconds) and
   the routes in Administration's Bank settings tab.
 
+Part 5g, the dashboard's money actions (RS-04, RS-06, RS-07, EX-02, BR-05, ADR-0047). The four
+gateway-v1 money operations, which answered 501 since part 4, are served by the transaction engine.
+
+- `sendStatusInquiry` (`POST /internal/gateway/v1/payments/{id}/inquiries`): a pacs.028 asked by a
+  person, bank key `inq-<id>-m-<Idempotency-Key>`; the answer moves the payment only from SENT
+  or UNKNOWN, as the engine's own inquiries do.
+- `createRefundForPayment` (`POST /internal/gateway/v1/refunds`): the same refunds as the merchant
+  API (ADR-0017), sent by the merchant's bank. Card payments are refused
+  (CARD_REFUND_NOT_SUPPORTED), and so is a refund while a recall is open (RECALL_OPEN).
+- `requestRecall` and `getRecall` (migration `V12`): a new instruction act `recall` to the payer's
+  bank connector (original end-to-end ID and a reason: DUPL, FRAD, TECH, CUST, AM09). The bank sends
+  camt.056 and FacePal asks again after 1, 5 and 15 minutes, then hourly, under the same key
+  `rcl-<id>`. ACCR moves the payment to REFUNDED; a refusal keeps the bank's reason; no answer in 7
+  days is EXPIRED. Only within 3 days of CREDITED, bank rail only, one open recall at a time, a
+  maker and a different checker.
+- `retryTechnicalReject` (migration `V13`, red zone): the state machine gains
+  REJECTED -> SUBMITTED, once, within 30 minutes, for technical reject codes only, with keys
+  `ins-<id>-r1`, `inq-<id>-r1-<n>`, `cxl-<id>-r1` and the same end-to-end ID. EX-02 is resolved
+  when the retry is sent and opened again if the bank rejects it again. To make this possible
+  the payer's account reference is now kept, encrypted, until the outcome is known (CREDITED,
+  DECLINED, a REJECTED that cannot be retried, or the end of the window); ADR-0047 records the
+  choice.
+- The connector and adapters: an optional `Recaller`; an adapter without one answers a recall
+  DECLINED/NARR. sim/bank and sim/iburaq carry camt.056 and camt.029, and re-send a rejected
+  payment once as a new message.
+- The payment's detail (`getPaymentDetail`, BFF and web): `recall_until`, `retry_until`, the
+  recalls and the refunds. The dashboard shows the days left to recall, suggests a refund once
+  the window has passed, shows until when a retry is possible, and lists the recalls and refunds.
+- e2e: the dashboard's refund now ends DONE and the payment REFUNDED, and a recall proposed and
+  approved through the dashboard is accepted by the bank and refunds the payment.
+
 Part 5, still to build and noted in [skipped.md](skipped.md) with where to start:
 
-- The cell services that will take dashboard refunds, recalls, inquiries and repairs.
+- What part 5g left out (recalls in iBURAQ's reconciliation file, retry from EX-10, card recalls).
 - The remaining reports.
 - The BRD acceptance run with a pilot bank's operations and fraud teams.

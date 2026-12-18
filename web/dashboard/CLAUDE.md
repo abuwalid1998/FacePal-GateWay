@@ -21,6 +21,11 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   blocked and unknown stay until a person acknowledges them (LM-04). Above 200 payments the
   stations show counts by state (AN-06); with reduced motion it is a table (AN-08). Filters
   never ask the server again (LM-02).
+- A payment's detail (`pages/Transactions.tsx`) shows `components/PaymentLinks.tsx` (RS-06,
+  RS-07, EX-02, ADR-0047): days left to recall (a part day counts as a day), the note that the
+  3-day window has passed with a refund suggested instead (not for card payments), until when
+  a retry is possible, and the recalls and refunds linked to the payment. The actions
+  themselves are the exception's fixes and the case actions, as before.
 - Exceptions (`src/exceptions.ts`, `pages/Exceptions.tsx`, RS-02 to RS-08): countdowns to the
   service level, red once past it; the buttons are only the `allowed_actions` the BFF sent, and
   every fix is an action (`POST /api/actions`, a fresh Idempotency-Key per proposal) with a

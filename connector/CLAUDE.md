@@ -15,6 +15,10 @@ guide: README.md, which ships in every release.
   file from `reconciliation.iburaq_dir` and the bank's records from `adapter.Records`, spooled
   into `data_dir/spool` and sent to payment-v1's reconciliation files in parts, daily at
   `reconciliation.daily_at` or now through `POST /local/v1/reconciliation-files`.
+- Acts (`internal/verify/instruction.go`): `instruct`, `inquire`, `cancel` and, since ADR-0047,
+  `recall` (original end-to-end ID, a reason DUPL, FRAD, TECH, CUST or AM09, no money or account
+  fields). A recall reaches only an adapter that implements the optional `Recaller`; others
+  answer DECLINED/NARR. Asking again with the same idempotency key returns the camt.029 answer.
 - `internal/hsm`: PKCS#11 via crypto11. Keys are made sensitive and not extractable. The PIN
   file must not be readable by group or world.
 - `internal/config`, `internal/install`: strict YAML with sandbox and live modes, and the

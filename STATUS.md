@@ -1,7 +1,7 @@
 # FacePal: where we stopped and where to start again
 
 Development paused on 2026-12-12 at the product owner's request and resumed on 2026-12-16 with
-stage U parts 5d (Merchants), 5e (Administration) and 5f (Notifications). Everything is committed and pushed to the
+stage U parts 5d (Merchants), 5e (Administration), 5f (Notifications) and 5g (the money actions). Everything is committed and pushed to the
 one branch **`claude/great-ritchie-7fjfbh`** (head at the time of writing: the commit that updates
 this file). No pull request has been opened. Nothing is
 merged into the default branch.
@@ -20,7 +20,7 @@ passes; milestone 2 needs people and devices (see section 3).
 | Stage | Name | State |
 |---|---|---|
 | A to T | Architecture, tooling, contracts, local stack, infrastructure, security, edge, service template, simulators, trust engine, FPID vault, transaction engine, merchant API, notifications, bank connector, phone SDK, POS and checkout, FaceReader, risk engine and ML, card tokens | Built, awaiting review |
-| U | Bank dashboard | Parts 1 to 4 and 5a to 5f built (every module); part 5 not finished (below) |
+| U | Bank dashboard | Parts 1 to 4 and 5a to 5g built (every module and its money actions); part 5 not finished (below) |
 | V | Reconciliation | Built, awaiting review; milestone 2 still to run |
 | W | Hardening | Not started |
 | X | Approvals | Not started |
@@ -28,9 +28,37 @@ passes; milestone 2 needs people and devices (see section 3).
 | Z | Pilot and scale | Not started |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
-`docs/adr/` (0001 to 0046).
+`docs/adr/` (0001 to 0047).
 
-### The last work done (stage U part 5f, Notifications, ADR-0046)
+### The last work done (stage U part 5g, the money actions, ADR-0047)
+
+Seven commits, `a188706` to the one that updates this file. Commits 1 to 5 touch red zones and
+start "SECURITY REVIEW:".
+
+1. Decision: the transaction engine serves `sendStatusInquiry`, `createRefundForPayment`,
+   `requestRecall`, `getRecall` and `retryTechnicalReject`.
+2. The engine's manual inquiry and dashboard refunds; owners in gateway-api.
+3. The connector's `recall` act and optional `Recaller`; camt.056 and camt.029 in sim/bank and
+   sim/iburaq.
+4. The engine's recalls (`V12`): sent, asked again on a timer, ACCR refunds the payment, EXPIRED
+   after 7 days.
+5. The retry of a technical reject: REJECTED -> SUBMITTED once within 30 minutes (state machine,
+   design 4.5, `V13`). The payer's account reference is now kept, encrypted, until the outcome is
+   known. ADR-0047 first said it was cleared on terminal states, while the engine cleared it at
+   SENT, which made a retry impossible. The ADR was amended (option A) together with design 4.5,
+   the engine's CLAUDE.md and its test.
+6. The payment detail in the BFF and the dashboard: days left to recall, the refund suggestion,
+   until when a retry is possible, the recalls and refunds; an e2e recall through the dashboard.
+7. These docs.
+
+Last test results: transaction engine 252/252, dashboard BFF 123/123, connector (`-race`, SoftHSM)
+and simulators passing, gateway-api passing, web dashboard unit 154/154 and browser 77/77 (axe in
+English and Arabic), e2e 16 passed. Two e2e risk tests (`TestRiskHighIsHeldForTheBank`,
+`TestRiskCriticalDeclinesAndBlocksTheDevice`) fail as they did before part 5g, with
+LIMIT_EXCEEDED from part 5c's customer limits (see skipped.md). Commits 3, 4 and 5 are over the
+400-line guide (456, 760 and 619 lines).
+
+### Before that (stage U part 5f, Notifications, ADR-0046)
 
 Six commits, `f0349bb` to the one that updates this file:
 
@@ -96,9 +124,9 @@ passed on the rerun.
 In this order, each step its own set of commits (keep each under about 400 lines, tests first,
 an ADR for every choice):
 
-1. **The rest of stage U**: the cell services that take dashboard refunds, recalls (`request_recall`
-   still has no owner), inquiries and repairs (then change `tests/e2e/dashboard_test.go` to expect DONE); 25 of the 32 reports;
-   the BRD acceptance run with a pilot bank.
+1. **The rest of stage U**: fix the two e2e risk tests (customer limits, see skipped.md); what
+   part 5g left out (retry offered on EX-10, recalls in iBURAQ's reconciliation file, card
+   recalls); 25 of the 32 reports; the BRD acceptance run with a pilot bank.
 2. **Milestone 2** (needs people, not only code): follow
    [docs/evidence/milestone-2.md](docs/evidence/milestone-2.md). It is blocked on choosing and
    signing the face models and on real devices.
@@ -113,7 +141,9 @@ merchant cannot refund), and in part 5e (holidays do not move service levels yet
 masking settings, no IP or before and after values in the audit log, no integration settings
 forms, clone groups are created by the bank), and in part 5f (escalation on the clock rather than
 working hours, no held-payment or certificate warnings, chat only through the bank's relay, no
-per-user mute, the first 100 open alerts and exceptions read each poll).
+per-user mute, the first 100 open alerts and exceptions read each poll), and in part 5g (retry
+offered on EX-10 where the engine refuses it, recall returns missing from iBURAQ's file, no card
+recalls or refunds, dashboard refunds to confirm against the merchant's terms).
 
 ## 3. Waiting on people, not code
 

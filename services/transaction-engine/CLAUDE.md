@@ -55,6 +55,19 @@ customer's payments are their devices' (CU-05, ADR-0043). Read-only: the journey
   `payment.fee_adjusted`). The engine does not start without fee plans and billing terms.
   Both events carry the whole bill (plan, rate, status, the bank's plan, share, merchant's
   bank; ADR-0038) for the statements in the lakehouse; other payment events leave it null.
+- The dashboard's money actions (ADR-0047, `api/GatewayController.kt`), each with the signed
+  maker (and checker) from gateway-api and an Idempotency-Key:
+  `sendStatusInquiry` (`Payments.manualInquiry`, key `inq-<id>-m-<idem>`),
+  `createRefundForPayment` (the merchant-API refunds of ADR-0017; RECALL_OPEN while a recall
+  is open), `requestRecall` and `getRecall` (`recalls/Recalls.kt`, table `recalls`: act
+  `recall`, key `rcl-<recall id>`, asked again after 1, 5, 15 minutes then hourly, EXPIRED after
+  7 days; ACCR refunds the payment through `Payments.refunded`; only within 3 days of CREDITED,
+  bank rail, one open at a time) and `retryTechnicalReject` (`Payments.retry`: REJECTED ->
+  SUBMITTED once, within 30 minutes, technical codes, bank rail; keys `ins-<id>-r1`,
+  `inq-<id>-r1-<n>`, `cxl-<id>-r1`; EX-02 resolved when sent, reopened on a second reject).
+  Recall and retry refuse a missing checker (CHECKER_REQUIRED) or one who is the maker
+  (SAME_PERSON). `getPaymentDetail` carries `recall_until`, `retry_until`, the recalls and the
+  refunds. Notes stay in the BFF's audit log.
 - `state/Transitions.kt` is the single source of truth for states, transitions and timeouts.
   `TransitionsTest` checks it against the table in docs/design/solution-design.md 4.5, so a
   change to one without the other fails. Red zone: solution architect and security lead.
