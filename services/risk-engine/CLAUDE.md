@@ -65,10 +65,14 @@ and the Fraud centre (ADR-0041): `getPaymentRisk`, `listFraudAlerts`, `updateFra
   (per device model, OS and SDK version), RP-13 (score spreads in tenths per month), RP-14
   (alerts by priority, type, status and age), RP-16 (confirmed fraud, value saved and lost per
   month and currency, each payment once), RP-17 (alerts closed genuine and face checks labelled
-  genuine, per reason) and RP-20 (rule proposals, never the justification), routed
-  here by gateway-api path by path. Aggregates only, every cell a string or null; never a device
-  ID, FPID or face data. Periods come from `ReportPeriod` (service-kit); face checks have no
-  merchant, so a `merchant_id` is refused.
+  genuine, per reason), RP-15 (the case register: parties counted, never named, never the title),
+  RP-18 (the watchlist with hits in the period; devices and FPIDs masked as the reads mask them,
+  merchants in full, never the reason), RP-20 (rule proposals, never the justification) and RP-28
+  (regulatory: limit declines and breaches per month and currency), routed here by gateway-api
+  path by path. Every cell a string or null; never a device ID or FPID in clear, nor face data.
+  An assessment keeps the limits it applied (the lower of the customer's and the bank's) and the
+  day's total (`limit_per_payment`, `limit_daily`, `daily_total`, V8) for RP-28. Periods come
+  from `ReportPeriod` (service-kit); none of these reports takes a `merchant_id`.
 - Never log the FPID, the device, the amount or the features.
 
 Commands: `./gradlew :services:risk-engine:test` (PostgreSQL and redis-server; set

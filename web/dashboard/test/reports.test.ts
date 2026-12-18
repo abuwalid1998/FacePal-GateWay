@@ -62,6 +62,16 @@ describe("reports", () => {
     expect(isNumeric("proposed_value") || isNumeric("age_band") || isNumeric("priority") || isNumeric("rule_id")).toBe(false);
   });
 
+  it("RP-15 RP-18 RP-28 case register, watchlist and limits: counts right-aligned, case value in its currency, entries as text (ADR-0050)", () => {
+    const cols = ["case_id", "case_status", "closure_reason", "payments", "currency", "payment_value"];
+    expect(cellText("payment_value", "350.25", ["fc_c1", "CONFIRMED_FRAUD", "ACCOUNT_TAKEOVER", "2", "ILS", "350.25"], cols, "en-GB")).toBe("350.25 ILS");
+    for (const c of ["fpids", "devices", "merchants", "hits", "payments_checked", "declined_customer_daily", "breaches", "limits_not_recorded"]) {
+      expect(isNumeric(c)).toBe(true);
+    }
+    expect(isNumeric("entry") || isNumeric("entry_kind") || isNumeric("case_id") || isNumeric("closure_reason")).toBe(false);
+    expect(cellText("entry", "dev_…456", ["device", "dev_…456"], ["entry_kind", "entry"], "en-GB")).toBe("dev_…456");
+  });
+
   it("RP-F1 a period is two real dates, in order, at most 400 days apart", () => {
     expect(validPeriod("2027-01-01", "2027-01-31")).toBe(true);
     expect(validPeriod("2027-01-31", "2027-01-01")).toBe(false);

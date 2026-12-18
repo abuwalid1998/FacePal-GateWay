@@ -32,9 +32,12 @@ getReportData:
     /v1/reports/RP-11: risk-engine
     /v1/reports/RP-13: risk-engine
     /v1/reports/RP-14: risk-engine
+    /v1/reports/RP-15: risk-engine
     /v1/reports/RP-16: risk-engine
     /v1/reports/RP-17: risk-engine
+    /v1/reports/RP-18: risk-engine
     /v1/reports/RP-20: risk-engine
+    /v1/reports/RP-28: risk-engine
 # Stage V part 4a (ADR-0037): runs and breaks, from the reconciliation service in the cell.
 listReconciliationRuns: { service: reconciliation, prefix: /internal/gateway }
 listReconciliationBreaks: { service: reconciliation, prefix: /internal/gateway }

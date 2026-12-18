@@ -121,6 +121,17 @@ const COUNT = new Set([
   "stepped_up",
   "held",
   "declined",
+  "fpids",
+  "devices",
+  "merchants",
+  "hits",
+  "payments_checked",
+  "declined_per_payment",
+  "declined_daily",
+  "declined_customer_per_payment",
+  "declined_customer_daily",
+  "breaches",
+  "limits_not_recorded",
 ]);
 
 /** Right-aligned on screen: counts, rates and amounts. */

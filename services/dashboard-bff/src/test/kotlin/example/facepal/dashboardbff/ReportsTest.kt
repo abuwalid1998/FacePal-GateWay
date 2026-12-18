@@ -31,15 +31,18 @@ class ReportsTest : BffTest() {
         assertTrue("RP-26" !in ids(ops) && "RP-31" !in ids(ops) && "RP-32" !in ids(ops))
         assertTrue(ops.contains(""""id":"RP-01","group":"payments","available":true"""))
         assertTrue(ops.contains(""""id":"RP-12","group":"face","available":false"""))
-        // ADR-0050: the transaction engine serves RP-02, 06, 07 and 25, the risk engine RP-09 to 11, 13, 14, 16, 17 and 20.
+        // ADR-0050: the transaction engine serves RP-02, 06, 07 and 25, the risk engine RP-09 to 11, 13 to 18, 20 and 28.
         val served = listOf("RP-02", "RP-06", "RP-07").map { it to "payments" } + ("RP-25" to "money") +
             listOf("RP-09", "RP-10", "RP-11").map { it to "face" } +
-            listOf("RP-13", "RP-14", "RP-16", "RP-17", "RP-20").map { it to "fraud" }
+            listOf("RP-13", "RP-14", "RP-15", "RP-16", "RP-17", "RP-18", "RP-20").map { it to "fraud" }
         for ((id, group) in served) {
             assertTrue(ops.contains(""""id":"$id","group":"$group","available":true"""), id)
         }
 
-        assertEquals(32, ids(signIn("u_aud_rpc", "AUD").get("/api/reports").andReturn().response.contentAsString).size)
+        val audit = signIn("u_aud_rpc", "AUD").get("/api/reports").andReturn().response.contentAsString
+        assertEquals(32, ids(audit).size)
+        assertTrue(audit.contains(""""id":"RP-28","group":"regulatory","available":true"""))
+        assertTrue(audit.contains(""""id":"RP-27","group":"regulatory","available":false"""))
         assertEquals(emptyList<String>(), ids(signIn("u_csa_rpc", "CSA").get("/api/reports").andReturn().response.contentAsString))
     }
 

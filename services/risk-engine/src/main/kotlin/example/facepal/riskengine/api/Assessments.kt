@@ -170,7 +170,14 @@ class Assessments(
             if (d.action != "STEP_UP") state.recordPayment(body.fpid, body.deviceId, body.merchantId, body.paymentId, amount, now)
             d.deviceBlockedUntil?.let { state.blockDevice(body.deviceId, it, now) }
 
-            val view = store(body, d, now)
+            val bank = policy.limits.getValue(body.currency)
+            val applied =
+                AppliedLimits(
+                    inputs.customer?.maxPayment?.min(bank.maxPayment) ?: bank.maxPayment,
+                    inputs.customer?.maxDaily?.min(bank.maxDaily) ?: bank.maxDaily,
+                    inputs.priorDaily + amount,
+                )
+            val view = store(body, d, now, applied)
             faceChecks.recordAssessed(body, d, now)
             events(body, d, features, now, modelAnswer?.latencyMs ?: (outcome as ModelOutcome.Unavailable).latencyMs)
             raiseAlert(body, d, now)
@@ -289,20 +296,25 @@ class Assessments(
     private fun priorDaily(payments: List<example.facepal.riskengine.features.PriorPayment>, now: Instant): BigDecimal =
         payments.filter { it.at.isAfter(now.minus(Duration.ofHours(24))) }.fold(BigDecimal.ZERO) { a, p -> a + p.amount }
 
-    private fun store(b: AssessmentRequest, d: Decision, now: Instant): Map<String, Any?> {
+    /** The limits an assessment applied in the payment's currency and the day's total with it (RP-28). */
+    private data class AppliedLimits(val perPayment: BigDecimal, val daily: BigDecimal, val dailyTotal: BigDecimal)
+
+    private fun store(b: AssessmentRequest, d: Decision, now: Instant, limits: AppliedLimits): Map<String, Any?> {
         val reasons = d.reasons.map { mapOf("code" to it.code, "text" to it.text, "points" to it.points) }
         jdbc.sql(
             """
             INSERT INTO risk_assessments (id, payment_id, tenant_id, score, band, action, decline_code, hold_until,
-              device_blocked_until, fraud_type, model_version, rules_version, reasons, assessed_at, amount, currency, merchant_id)
+              device_blocked_until, fraud_type, model_version, rules_version, reasons, assessed_at, amount, currency, merchant_id,
+              limit_per_payment, limit_daily, daily_total)
             VALUES (:id, :p, :t, :score, :band, :action, :decline, :hold, :blocked, :ff, :model, :rules, :reasons, :at, :amount,
-              :currency, :merchant)
+              :currency, :merchant, :lpp, :ld, :total)
             """.trimIndent(),
         ).param("id", Ids.new("ra")).param("p", b.paymentId).param("t", b.tenantId).param("score", d.score).param("band", d.band)
             .param("action", d.action).param("decline", d.declineCode).param("hold", d.holdUntil?.let(Timestamp::from))
             .param("blocked", d.deviceBlockedUntil?.let(Timestamp::from)).param("ff", d.fraudType).param("model", d.modelVersion)
             .param("rules", d.rulesVersion).param("reasons", mapper.writeValueAsString(reasons)).param("at", Timestamp.from(now))
             .param("amount", BigDecimal(b.amount)).param("currency", b.currency).param("merchant", b.merchantId)
+            .param("lpp", limits.perPayment).param("ld", limits.daily).param("total", limits.dailyTotal)
             .update()
         return view(
             b.paymentId, b.tenantId, d.score, d.band, d.action, d.declineCode, d.holdUntil, d.deviceBlockedUntil,

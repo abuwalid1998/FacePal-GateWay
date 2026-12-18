@@ -174,6 +174,46 @@ class ApplicationTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClie
     }
 
     @Test
+    fun `RP-28 an assessment keeps the limits it applied, the lower of the customer's and the bank's, and the day's total`() {
+        val fpid = "fp_t" + UUID.randomUUID().toString().replace("-", "").take(20)
+        val dev = device()
+        val first = payment()
+        val firstAction = assess(
+            request(paymentId = first, device = dev, fpid = fpid, amount = "100.00", tenant = "sbkb"),
+        )["action"].asText()
+        val second = payment()
+        val limits = ""","customer_limits":{"per_payment":"2000.00","per_day":"7000.00","currency":"ILS"}"""
+        assess(
+            request(paymentId = second, device = dev, fpid = fpid, amount = "250.00", tenant = "sbkb").replace(
+                ",\"step_up\":false",
+                limits + ",\"step_up\":false",
+            ),
+        )
+        val row = jdbc
+            .sql("SELECT limit_per_payment, limit_daily, daily_total FROM risk_assessments WHERE payment_id = :p")
+            .param("p", second)
+            .query { rs, _ ->
+                listOf(rs.getBigDecimal(1).toPlainString(), rs.getBigDecimal(2).toPlainString(), rs.getBigDecimal(3).toPlainString())
+            }
+            .single()
+        // Bank B allows 3000.00 a payment and 6000.00 a day; the customer 2000.00 and 7000.00.
+        // A step-up is not a payment yet, so only an answered first payment counts toward the day.
+        val total = if (firstAction == "STEP_UP") "250.00" else "350.00"
+        assertEquals(listOf("2000.00", "6000.00", total), row)
+        // Without the customer's limits, the bank's apply.
+        val third = payment()
+        assess(request(paymentId = third, amount = "10.00", tenant = "sbkb"))
+        assertEquals(
+            listOf("3000.00", "6000.00", "10.00"),
+            jdbc
+                .sql("SELECT limit_per_payment, limit_daily, daily_total FROM risk_assessments WHERE payment_id = :p")
+                .param("p", third)
+                .query { rs, _ -> (1..3).map { rs.getBigDecimal(it).toPlainString() } }
+                .single(),
+        )
+    }
+
+    @Test
     fun `three failed checks in an hour are FF-08 and weigh on the next payment`() {
         val dev = device()
         fun fail(code: String) = mapper.readTree(

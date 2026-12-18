@@ -409,7 +409,14 @@ class Reports(
                         "gateway",
                         gw("priority", "type", "alert_status", "age_band", "alerts", "past_resolution_due"),
                     ),
-                    ReportDef("RP-15", "fraud", "reports.run", null),
+                    ReportDef(
+                        "RP-15",
+                        "fraud",
+                        "reports.run",
+                        "gateway",
+                        gw("case_id", "case_status", "closure_reason", "payments", "currency", "payment_value", "fpids", "devices") +
+                            gw("merchants", "created_at", "closed_at", "referred_at"),
+                    ),
                     ReportDef(
                         "RP-16",
                         "fraud",
@@ -418,7 +425,13 @@ class Reports(
                         gw("month", "currency", "confirmed_payments", "confirmed_value", "saved_payments", "value_saved", "value_lost"),
                     ),
                     ReportDef("RP-17", "fraud", "reports.run", "gateway", gw("source", "reason_code", "stepped_up", "held", "declined")),
-                    ReportDef("RP-18", "fraud", "reports.run", null),
+                    ReportDef(
+                        "RP-18",
+                        "fraud",
+                        "reports.run",
+                        "gateway",
+                        gw("entry_kind", "entry", "hits", "added_at", "added_by", "expires_at"),
+                    ),
                     ReportDef("RP-19", "fraud", "reports.run", null),
                     ReportDef(
                         "RP-20",
@@ -485,7 +498,18 @@ class Reports(
                         ),
                     ),
                 ) +
-                listOf("RP-26", "RP-27", "RP-28").map { ReportDef(it, "regulatory", "reports.regulatory", null) } +
+                listOf("RP-26", "RP-27").map { ReportDef(it, "regulatory", "reports.regulatory", null) } +
+                // RP-28 from the risk engine, which keeps the limits each assessment applied (ADR-0050).
+                listOf(
+                    ReportDef(
+                        "RP-28",
+                        "regulatory",
+                        "reports.regulatory",
+                        "gateway",
+                        gw("month", "currency", "payments_checked", "declined_per_payment", "declined_daily") +
+                            gw("declined_customer_per_payment", "declined_customer_daily", "breaches", "limits_not_recorded"),
+                    ),
+                ) +
                 listOf(
                     ReportDef("RP-29", "regulatory", "reports.run", null),
                     ReportDef(

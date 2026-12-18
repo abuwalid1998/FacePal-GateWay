@@ -17,6 +17,7 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import java.math.BigDecimal
 import java.sql.Timestamp
 import java.time.Instant
 import java.util.UUID
@@ -83,7 +84,7 @@ class FraudReportsTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcCli
             .param("s", status)
             .param("pay", pay)
             .param("a", action)
-            .param("amount", java.math.BigDecimal(amount))
+            .param("amount", BigDecimal(amount))
             .param("c", ts(created))
             .param("due", Timestamp.from(due))
             .param("to", if (status == "ESCALATED") "FRM" else null)
@@ -125,6 +126,90 @@ class FraudReportsTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcCli
         .param("at", ts(at))
         .update()
 
+    private fun at(s: String) = Timestamp.from(Instant.parse(s))
+
+    private fun fraudCase(
+        id: String,
+        status: String,
+        reason: String?,
+        created: String,
+        closed: String?,
+        referred: String?,
+        tenant: String = "sbkb",
+    ) = jdbc
+        .sql(
+            "INSERT INTO fraud_cases (id, tenant_id, title, status, closure_reason, created_by, created_at, updated_at, closed_at, " +
+                "referred_at) VALUES (:id, :t, 'a title that may name someone', :s, :r, 'u_fra_1', :c, :c, :closed, :ref)",
+        ).param("id", id)
+        .param("t", tenant)
+        .param("s", status)
+        .param("r", reason)
+        .param("c", at(created))
+        .param("closed", closed?.let { at(it) })
+        .param("ref", referred?.let { at(it) })
+        .update()
+
+    private fun casePayment(case: String, pay: String) =
+        jdbc.sql("INSERT INTO fraud_case_payments (case_id, payment_id) VALUES (:c, :p)").param("c", case).param("p", pay).update()
+
+    private fun party(case: String, kind: String, value: String) = jdbc
+        .sql("INSERT INTO fraud_case_parties (case_id, kind, value) VALUES (:c, :k, :v)")
+        .param("c", case)
+        .param("k", kind)
+        .param("v", value)
+        .update()
+
+    /** An assessment as the engine now stores it: the amount, the limits it applied and the day's total (RP-28). */
+    private fun scored(
+        pay: String,
+        action: String,
+        amount: String,
+        currency: String,
+        at: String,
+        reasons: List<String> = emptyList(),
+        limits: Triple<String, String, String>? = Triple("3000.00", "6000.00", amount),
+    ) = jdbc
+        .sql(
+            "INSERT INTO risk_assessments (id, payment_id, tenant_id, score, band, action, model_version, rules_version, reasons, " +
+                "assessed_at, amount, currency, limit_per_payment, limit_daily, daily_total) " +
+                "VALUES (:id, :p, 'sbkb', 20, 'LOW', :a, 'm1', 'r1', :r, :at, :amount, :cur, :lpp, :ld, :total)",
+        ).param("id", "ra_" + UUID.randomUUID().toString().take(8))
+        .param("p", pay)
+        .param("a", action)
+        .param("r", mapper.writeValueAsString(reasons.map { mapOf("code" to it, "text" to it, "points" to 0) }))
+        .param("at", at(at))
+        .param("amount", BigDecimal(amount))
+        .param("cur", currency)
+        .param("lpp", limits?.first?.let(::BigDecimal))
+        .param("ld", limits?.second?.let(::BigDecimal))
+        .param("total", limits?.third?.let(::BigDecimal))
+        .update()
+
+    private fun watch(kind: String, value: String, added: String, expires: String?) = jdbc
+        .sql(
+            "INSERT INTO fraud_watchlist (tenant_id, kind, value, expires_at, reason, added_at, added_by) " +
+                "VALUES ('sbkb', :k, :v, :e, 'free text that never leaves', :a, 'u_frm_1')",
+        ).param("k", kind)
+        .param("v", value)
+        .param("e", expires?.let { at(it) })
+        .param("a", at(added))
+        .update()
+
+    private fun hit(kind: String, value: String, created: String, tenant: String = "sbkb") = jdbc
+        .sql(
+            "INSERT INTO fraud_alerts (id, tenant_id, type, priority, status, payment_id, device_id, fpid, merchant_id, action, " +
+                "watchlist_kind, created_at, ack_due_at, resolve_due_at, updated_at) " +
+                "VALUES (:id, :t, 'WATCHLIST_HIT', 'P2', 'NEW', :pay, :dev, :fpid, :mer, 'APPROVE', :k, :c, :c, :c, :c)",
+        ).param("id", "fa_" + UUID.randomUUID().toString().take(8))
+        .param("t", tenant)
+        .param("pay", "pay_h" + UUID.randomUUID().toString().take(8))
+        .param("dev", if (kind == "device") value else "dev_other")
+        .param("fpid", if (kind == "fpid") value else "fp_other")
+        .param("mer", if (kind == "merchant") value else "mer_other")
+        .param("k", kind)
+        .param("c", at(created))
+        .update()
+
     @BeforeAll
     fun alerts() {
         alert("P1", "RISK_CRITICAL", "CLOSED_FRAUD", "pay_a1", "DECLINE", "300.00", "10T08:00:00", "10T08:30:00")
@@ -140,6 +225,57 @@ class FraudReportsTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcCli
         proposal("limits.max_payment", "800.00", "APPROVED", "10T14:00:00")
         proposal("bands.high_from", "60", "AWAITING_FACEPAL", "10T15:00:00")
         proposal("limits.max_payment", "1.00", "APPROVED", "10T16:00:00", tenant = "sbka")
+
+        // RP-15: c1 confirmed and referred, two currencies; c2 open, its payment not assessed;
+        // c3 closed before the period and c4 opened after it are not in the register.
+        fraudCase("fc_c1", "CONFIRMED_FRAUD", "ACCOUNT_TAKEOVER", "2026-11-10T09:00:00Z", "2026-11-11T10:00:00Z", "2026-11-11T11:00:00Z")
+        fraudCase("fc_c2", "OPEN", null, "2026-11-10T12:00:00Z", null, null)
+        fraudCase("fc_c3", "CLOSED", "GENUINE", "2026-11-01T09:00:00Z", "2026-11-09T09:00:00Z", null)
+        fraudCase("fc_c4", "OPEN", null, "2026-11-11T00:00:00Z", null, null)
+        fraudCase("fc_x1", "OPEN", null, "2026-11-10T09:00:00Z", null, null, tenant = "sbka")
+        listOf("pay_c1", "pay_c2", "pay_c3").forEach { casePayment("fc_c1", it) }
+        casePayment("fc_c2", "pay_c4")
+        // The value is the latest assessment's: pay_c1 was first scored at another amount.
+        scored("pay_c1", "STEP_UP", "999.00", "ILS", "2026-11-10T08:00:00Z")
+        scored("pay_c1", "DECLINE", "300.00", "ILS", "2026-11-10T08:01:00Z")
+        scored("pay_c2", "HOLD", "50.25", "ILS", "2026-11-10T08:02:00Z")
+        scored("pay_c3", "APPROVE", "20.00", "USD", "2026-11-10T08:03:00Z")
+        party("fc_c1", "fpid", "fp_case_one_1")
+        party("fc_c1", "device", "dev_case_one_1")
+        party("fc_c1", "device", "dev_case_one_2")
+        party("fc_c1", "merchant", "mer_case1")
+
+        // RP-18: three entries in force and one expired; hits on the 12th count, the 13th's and sbka's do not.
+        watch("device", "dev_watch123456", "2026-11-01T10:00:00Z", null)
+        watch("fpid", "fp_abcdefgh789", "2026-11-02T10:00:00Z", "2026-12-31T00:00:00Z")
+        watch("merchant", "mer_bad1", "2026-11-03T10:00:00Z", null)
+        watch("device", "dev_old999", "2026-10-01T10:00:00Z", "2026-11-05T00:00:00Z")
+        hit("device", "dev_watch123456", "2026-11-12T08:00:00Z")
+        hit("device", "dev_watch123456", "2026-11-12T09:00:00Z")
+        hit("device", "dev_watch123456", "2026-11-13T09:00:00Z")
+        hit("fpid", "fp_abcdefgh789", "2026-11-12T10:00:00Z")
+        hit("device", "dev_watch123456", "2026-11-12T10:00:00Z", tenant = "sbka")
+
+        // RP-28, October: each payment by its latest assessment.
+        scored("pay_l1", "APPROVE", "100.00", "ILS", "2026-10-05T10:00:00Z")
+        scored("pay_l2", "DECLINE", "3500.00", "ILS", "2026-10-05T11:00:00Z", listOf("LIMIT_PER_PAYMENT"))
+        scored(
+            "pay_l3",
+            "DECLINE",
+            "900.00",
+            "ILS",
+            "2026-10-06T11:00:00Z",
+            listOf("LIMIT_CUSTOMER_DAILY"),
+            Triple("3000.00", "1000.00", "1400.00"),
+        )
+        // Held, not declined, though over the customer's limit it applied: a breach.
+        scored("pay_l4", "HOLD", "2500.00", "ILS", "2026-10-07T11:00:00Z", limits = Triple("2000.00", "6000.00", "2500.00"))
+        scored("pay_l5", "STEP_UP", "200.00", "ILS", "2026-10-08T10:00:00Z")
+        scored("pay_l5", "APPROVE", "200.00", "ILS", "2026-10-08T10:01:00Z")
+        // Assessed before the engine kept its limits: checked, never a breach.
+        scored("pay_l6", "APPROVE", "9000.00", "ILS", "2026-10-09T10:00:00Z", limits = null)
+        scored("pay_l7", "DECLINE", "2500.00", "USD", "2026-10-09T11:00:00Z", listOf("LIMIT_PER_PAYMENT", "LIMIT_DAILY"))
+        scored("pay_l8", "DECLINE", "3500.00", "ILS", "2026-11-01T11:00:00Z", listOf("LIMIT_PER_PAYMENT"))
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -227,6 +363,63 @@ class FraudReportsTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcCli
                     "u_frm_1",
                     "2026-11-10T15:00:00Z",
                 ),
+            ),
+            rows,
+        )
+    }
+
+    @Test
+    fun `RP-15 the case register, one row per case and currency, parties counted, no FPID or device`() {
+        val (columns, rows) = report("RP-15")
+        assertEquals(
+            listOf(
+                "case_id", "case_status", "closure_reason", "payments", "currency", "payment_value", "fpids", "devices", "merchants",
+                "created_at", "closed_at", "referred_at",
+            ),
+            columns,
+        )
+        val c1 = listOf("CONFIRMED_FRAUD", "ACCOUNT_TAKEOVER")
+        val c1Parties = listOf("1", "2", "1", "2026-11-10T09:00:00Z", "2026-11-11T10:00:00Z", "2026-11-11T11:00:00Z")
+        assertEquals(
+            listOf(
+                listOf("fc_c1") + c1 + listOf("2", "ILS", "350.25") + c1Parties,
+                listOf("fc_c1") + c1 + listOf("1", "USD", "20.00") + c1Parties,
+                listOf("fc_c2", "OPEN", null, "1", null, null, "0", "0", "0", "2026-11-10T12:00:00Z", null, null),
+            ),
+            rows,
+        )
+        assertEquals(false, rows.flatten().any { it != null && (it.startsWith("fp_") || it.startsWith("dev_") || "title" in it) })
+    }
+
+    @Test
+    fun `RP-18 watchlist entries, masked as the reads mask them, merchants in full, with their hits in the period`() {
+        val (columns, rows) = report("RP-18", "from=2026-11-12&to=2026-11-12&time_zone=UTC")
+        assertEquals(listOf("entry_kind", "entry", "hits", "added_at", "added_by", "expires_at"), columns)
+        assertEquals(
+            listOf(
+                listOf("device", "dev_…999", "0", "2026-10-01T10:00:00Z", "u_frm_1", "2026-11-05T00:00:00Z"),
+                listOf("device", "dev_…456", "2", "2026-11-01T10:00:00Z", "u_frm_1", null),
+                listOf("fpid", "fp_…789", "1", "2026-11-02T10:00:00Z", "u_frm_1", "2026-12-31T00:00:00Z"),
+                listOf("merchant", "mer_bad1", "0", "2026-11-03T10:00:00Z", "u_frm_1", null),
+            ),
+            rows,
+        )
+    }
+
+    @Test
+    fun `RP-28 payments checked against the limits per month and currency, declines by limit, and breaches`() {
+        val (columns, rows) = report("RP-28", "from=2026-10-01&to=2026-10-31&time_zone=UTC")
+        assertEquals(
+            listOf(
+                "month", "currency", "payments_checked", "declined_per_payment", "declined_daily", "declined_customer_per_payment",
+                "declined_customer_daily", "breaches", "limits_not_recorded",
+            ),
+            columns,
+        )
+        assertEquals(
+            listOf(
+                listOf("2026-10", "ILS", "6", "1", "0", "0", "1", "1", "1"),
+                listOf("2026-10", "USD", "1", "1", "1", "0", "0", "0", "0"),
             ),
             rows,
         )

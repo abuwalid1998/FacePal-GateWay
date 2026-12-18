@@ -36,9 +36,12 @@ class RiskReports(private val jdbc: JdbcClient, private val clock: Clock) {
                 "RP-11" -> deviceHealth(tenant, p, merchantId)
                 "RP-13" -> scoreDistributions(tenant, p, merchantId)
                 "RP-14" -> alertsSummary(tenant, p, merchantId)
+                "RP-15" -> caseRegister(tenant, p, merchantId)
                 "RP-16" -> fraudLosses(tenant, p, merchantId)
                 "RP-17" -> falsePositives(tenant, p, merchantId)
+                "RP-18" -> watchlistReport(tenant, p, merchantId)
                 "RP-20" -> ruleChanges(tenant, p, merchantId)
+                "RP-28" -> limitsCompliance(tenant, p, merchantId)
                 else -> throw ApiProblem(HttpStatus.NOT_FOUND, "NOT_FOUND", "no such report")
             }
         return mapOf(
@@ -353,6 +356,172 @@ class RiskReports(private val jdbc: JdbcClient, private val clock: Clock) {
             rows
     }
 
+    /**
+     * RP-15: the case register, every case open at some time in the period, one row per case and
+     * currency of its payments (their latest assessments' amounts; a payment never assessed has no
+     * currency). Parties are counted by kind, never named: no FPID or device here, and never the
+     * title, which may name the customer. The case view has them, masked by role.
+     */
+    private fun caseRegister(tenant: String, p: ReportPeriod, merchant: String?): Table {
+        ReportPeriod.noMerchant(merchant)
+        val rows =
+            jdbc
+                .sql(
+                    """
+                    WITH c AS (
+                        SELECT id, status, closure_reason, created_at, closed_at, referred_at
+                        FROM fraud_cases
+                        WHERE tenant_id = :tenant AND created_at < :end AND (closed_at IS NULL OR closed_at >= :start)
+                    ), last AS (
+                        SELECT DISTINCT ON (payment_id) payment_id, amount, currency
+                        FROM risk_assessments
+                        WHERE tenant_id = :tenant
+                          AND payment_id IN (SELECT cp.payment_id FROM fraud_case_payments cp JOIN c ON c.id = cp.case_id)
+                        ORDER BY payment_id, assessed_at DESC
+                    ), money AS (
+                        SELECT cp.case_id, l.currency, count(*) AS n, sum(l.amount) AS v
+                        FROM fraud_case_payments cp JOIN c ON c.id = cp.case_id LEFT JOIN last l ON l.payment_id = cp.payment_id
+                        GROUP BY cp.case_id, l.currency
+                    ), parties AS (
+                        SELECT case_id, count(*) FILTER (WHERE kind = 'fpid') AS fpids,
+                               count(*) FILTER (WHERE kind = 'device') AS devices,
+                               count(*) FILTER (WHERE kind = 'merchant') AS merchants
+                        FROM fraud_case_parties WHERE case_id IN (SELECT id FROM c) GROUP BY case_id
+                    )
+                    SELECT c.id, c.status, c.closure_reason, COALESCE(m.n, 0) AS n, m.currency, m.v,
+                           COALESCE(pa.fpids, 0) AS fpids, COALESCE(pa.devices, 0) AS devices, COALESCE(pa.merchants, 0) AS merchants,
+                           c.created_at, c.closed_at, c.referred_at
+                    FROM c LEFT JOIN money m ON m.case_id = c.id LEFT JOIN parties pa ON pa.case_id = c.id
+                    ORDER BY c.created_at, c.id COLLATE "C", m.currency COLLATE "C" NULLS LAST
+                    """.trimIndent(),
+                ).params(params(tenant, p))
+                .query { rs, _ ->
+                    listOf(
+                        rs.getString("id"),
+                        rs.getString("status"),
+                        rs.getString("closure_reason"),
+                        rs.getLong("n").toString(),
+                        rs.getString("currency"),
+                        rs.getBigDecimal("v")?.toPlainString(),
+                        rs.getLong("fpids").toString(),
+                        rs.getLong("devices").toString(),
+                        rs.getLong("merchants").toString(),
+                        iso(rs.getTimestamp("created_at")),
+                        iso(rs.getTimestamp("closed_at")),
+                        iso(rs.getTimestamp("referred_at")),
+                    )
+                }.list()
+        return listOf(
+            "case_id",
+            "case_status",
+            "closure_reason",
+            "payments",
+            "currency",
+            "payment_value",
+            "fpids",
+            "devices",
+            "merchants",
+            "created_at",
+            "closed_at",
+            "referred_at",
+        ) to
+            rows
+    }
+
+    /**
+     * RP-18: the bank's watchlist as it stands, expired entries included with their expiry, and
+     * the WATCHLIST_HIT alerts each raised in the period. Device and FPID values are masked as
+     * the dashboard's reads mask them (ADR-0027); merchant IDs are shown in full. Never the reason,
+     * which is free text.
+     */
+    private fun watchlistReport(tenant: String, p: ReportPeriod, merchant: String?): Table {
+        ReportPeriod.noMerchant(merchant)
+        val rows =
+            jdbc
+                .sql(
+                    """
+                    SELECT w.kind, w.value, w.added_at, w.added_by, w.expires_at,
+                           (SELECT count(*) FROM fraud_alerts a
+                            WHERE a.tenant_id = w.tenant_id AND a.type = 'WATCHLIST_HIT' AND a.watchlist_kind = w.kind
+                              AND a.created_at >= :start AND a.created_at < :end
+                              AND CASE w.kind WHEN 'device' THEN a.device_id WHEN 'fpid' THEN a.fpid ELSE a.merchant_id END = w.value
+                           ) AS hits
+                    FROM fraud_watchlist w
+                    WHERE w.tenant_id = :tenant
+                    ORDER BY w.kind, w.added_at, w.value COLLATE "C"
+                    """.trimIndent(),
+                ).params(params(tenant, p))
+                .query { rs, _ ->
+                    val kind = rs.getString("kind")
+                    val value = rs.getString("value")
+                    listOf(
+                        kind,
+                        if (kind == "merchant") value else mask(value),
+                        rs.getLong("hits").toString(),
+                        iso(rs.getTimestamp("added_at")),
+                        rs.getString("added_by"),
+                        iso(rs.getTimestamp("expires_at")),
+                    )
+                }.list()
+        return listOf("entry_kind", "entry", "hits", "added_at", "added_by", "expires_at") to rows
+    }
+
+    /**
+     * RP-28 (regulatory): payments checked against the limits, per month and currency, each by its
+     * latest assessment in the period; those declined by each limit reason; and breaches, a payment
+     * not declined whose amount or day's total was over the limit the assessment applied. An
+     * assessment from before the engine kept its limits (V8) is counted as not recorded, never as
+     * a breach.
+     */
+    private fun limitsCompliance(tenant: String, p: ReportPeriod, merchant: String?): Table {
+        ReportPeriod.noMerchant(merchant)
+        val rows =
+            jdbc
+                .sql(
+                    """
+                    WITH l AS (
+                        SELECT DISTINCT ON (payment_id) payment_id, assessed_at, action, amount, currency, reasons,
+                               limit_per_payment, limit_daily, daily_total
+                        FROM risk_assessments
+                        WHERE tenant_id = :tenant AND currency IS NOT NULL AND assessed_at >= :start AND assessed_at < :end
+                        ORDER BY payment_id, assessed_at DESC
+                    ), r AS (
+                        SELECT l.*, ARRAY(SELECT e ->> 'code' FROM jsonb_array_elements(CAST(l.reasons AS jsonb)) e) AS codes
+                        FROM l
+                    )
+                    SELECT to_char(assessed_at AT TIME ZONE :zone, 'YYYY-MM') AS month, currency, count(*) AS n,
+                           ${LIMIT_REASONS.joinToString(",\n") {
+                        "count(*) FILTER (WHERE action = 'DECLINE' AND '$it' = ANY(codes)) AS d_${it.lowercase()}"
+                    }},
+                           count(*) FILTER (WHERE action <> 'DECLINE' AND limit_per_payment IS NOT NULL
+                                              AND (amount > limit_per_payment OR daily_total > limit_daily)) AS breaches,
+                           count(*) FILTER (WHERE limit_per_payment IS NULL) AS unrecorded
+                    FROM r
+                    GROUP BY 1, 2
+                    ORDER BY month, currency COLLATE "C"
+                    """.trimIndent(),
+                ).params(params(tenant, p))
+                .query { rs, _ ->
+                    listOf(rs.getString("month"), rs.getString("currency"), rs.getLong("n").toString()) +
+                        LIMIT_REASONS.map { rs.getLong("d_" + it.lowercase()).toString() } +
+                        listOf(rs.getLong("breaches").toString(), rs.getLong("unrecorded").toString())
+                }.list()
+        return listOf(
+            "month",
+            "currency",
+            "payments_checked",
+            "declined_per_payment",
+            "declined_daily",
+            "declined_customer_per_payment",
+            "declined_customer_daily",
+            "breaches",
+            "limits_not_recorded",
+        ) to
+            rows
+    }
+
+    private fun iso(t: Timestamp?) = t?.toInstant()?.truncatedTo(ChronoUnit.SECONDS)?.toString()
+
     private fun tenth(b: Int) = if (b == 10) "1.0" else "0.$b"
 
     private fun params(tenant: String, p: ReportPeriod): Map<String, Any?> = mapOf(
@@ -368,6 +537,16 @@ class RiskReports(private val jdbc: JdbcClient, private val clock: Clock) {
 
         /** As RP-05's (ADR-0030), so the alert and exception reports read alike. */
         val AGE_BANDS = listOf("under_1h", "1h_to_4h", "4h_to_24h", "1d_to_3d", "over_3d")
+
+        /** The limit reasons the scorer gives (CU-04, ADR-0043), in RP-28's column order. */
+        val LIMIT_REASONS = listOf("LIMIT_PER_PAYMENT", "LIMIT_DAILY", "LIMIT_CUSTOMER_PER_PAYMENT", "LIMIT_CUSTOMER_DAILY")
+
+        /** As the dashboard's reads mask an ID (ADR-0027): its prefix and last three characters. */
+        fun mask(v: String): String {
+            if (v.length <= 6) return "…"
+            val prefix = v.substringBefore('_', "")
+            return (if (prefix.isEmpty()) "" else "${prefix}_") + "…" + v.takeLast(3)
+        }
     }
 }
 
