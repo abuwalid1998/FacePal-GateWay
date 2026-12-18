@@ -31,9 +31,10 @@ class ReportsTest : BffTest() {
         assertTrue("RP-26" !in ids(ops) && "RP-31" !in ids(ops) && "RP-32" !in ids(ops))
         assertTrue(ops.contains(""""id":"RP-01","group":"payments","available":true"""))
         assertTrue(ops.contains(""""id":"RP-12","group":"face","available":false"""))
-        // ADR-0050: the transaction engine serves RP-02, 06, 07 and 25, the risk engine RP-09 to 11 and 13.
+        // ADR-0050: the transaction engine serves RP-02, 06, 07 and 25, the risk engine RP-09 to 11, 13, 14, 16, 17 and 20.
         val served = listOf("RP-02", "RP-06", "RP-07").map { it to "payments" } + ("RP-25" to "money") +
-            listOf("RP-09", "RP-10", "RP-11").map { it to "face" } + ("RP-13" to "fraud")
+            listOf("RP-09", "RP-10", "RP-11").map { it to "face" } +
+            listOf("RP-13", "RP-14", "RP-16", "RP-17", "RP-20").map { it to "fraud" }
         for ((id, group) in served) {
             assertTrue(ops.contains(""""id":"$id","group":"$group","available":true"""), id)
         }

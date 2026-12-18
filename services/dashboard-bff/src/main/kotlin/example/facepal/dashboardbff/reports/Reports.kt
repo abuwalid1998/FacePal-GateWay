@@ -400,8 +400,43 @@ class Reports(
                     ),
                     ReportDef("RP-12", "face", "reports.run", null),
                 ) +
-                listOf(ReportDef("RP-13", "fraud", "reports.run", "gateway", gw("month", "score", "bucket_from", "bucket_to", "count"))) +
-                (14..20).map { ReportDef("RP-%02d".format(it), "fraud", "reports.run", null) } +
+                listOf(
+                    ReportDef("RP-13", "fraud", "reports.run", "gateway", gw("month", "score", "bucket_from", "bucket_to", "count")),
+                    ReportDef(
+                        "RP-14",
+                        "fraud",
+                        "reports.run",
+                        "gateway",
+                        gw("priority", "type", "alert_status", "age_band", "alerts", "past_resolution_due"),
+                    ),
+                    ReportDef("RP-15", "fraud", "reports.run", null),
+                    ReportDef(
+                        "RP-16",
+                        "fraud",
+                        "reports.run",
+                        "gateway",
+                        gw("month", "currency", "confirmed_payments", "confirmed_value", "saved_payments", "value_saved", "value_lost"),
+                    ),
+                    ReportDef("RP-17", "fraud", "reports.run", "gateway", gw("source", "reason_code", "stepped_up", "held", "declined")),
+                    ReportDef("RP-18", "fraud", "reports.run", null),
+                    ReportDef("RP-19", "fraud", "reports.run", null),
+                    ReportDef(
+                        "RP-20",
+                        "fraud",
+                        "reports.run",
+                        "gateway",
+                        gw(
+                            "proposal_id",
+                            "rule_id",
+                            "proposed_value",
+                            "currency",
+                            "proposal_status",
+                            "proposed_by",
+                            "approved_by",
+                            "created_at",
+                        ),
+                    ),
+                ) +
                 // RP-21 to RP-24 from the lakehouse, served by the reconciliation service (ADR-0039).
                 listOf(
                     ReportDef(

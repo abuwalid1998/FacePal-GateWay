@@ -509,6 +509,8 @@ func TestLakehouseReportsReachTheReconciliationService(t *testing.T) {
 		"/v1/reports/RP-23": "reconciliation", "/v1/reports/RP-24": "reconciliation",
 		"/v1/reports/RP-09": "risk-engine", "/v1/reports/RP-10": "risk-engine",
 		"/v1/reports/RP-11": "risk-engine", "/v1/reports/RP-13": "risk-engine",
+		"/v1/reports/RP-14": "risk-engine", "/v1/reports/RP-16": "risk-engine",
+		"/v1/reports/RP-17": "risk-engine", "/v1/reports/RP-20": "risk-engine",
 		"/v1/reports/RP-01": "transaction-engine", "/v1/reports/RP-30": "transaction-engine",
 		"/v1/reports/RP-12": "transaction-engine", "/v1/reports/RP-09/": "transaction-engine",
 		"/v1/reports/RP-21/": "transaction-engine", "/v1/reports/rp-21": "transaction-engine",

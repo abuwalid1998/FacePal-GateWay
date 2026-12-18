@@ -62,7 +62,10 @@ and the Fraud centre (ADR-0041): `getPaymentRisk`, `listFraudAlerts`, `updateFra
   20) so a customer's checks are their devices' (CU-02, CU-05).
 - Reports (ADR-0050, `api/Reports.kt`): gateway-v1 `getReportData` for RP-09 (face checks per
   day, rates and failures by step), RP-10 (FF attempts per day, type and device model), RP-11
-  (per device model, OS and SDK version) and RP-13 (score spreads in tenths per month), routed
+  (per device model, OS and SDK version), RP-13 (score spreads in tenths per month), RP-14
+  (alerts by priority, type, status and age), RP-16 (confirmed fraud, value saved and lost per
+  month and currency, each payment once), RP-17 (alerts closed genuine and face checks labelled
+  genuine, per reason) and RP-20 (rule proposals, never the justification), routed
   here by gateway-api path by path. Aggregates only, every cell a string or null; never a device
   ID, FPID or face data. Periods come from `ReportPeriod` (service-kit); face checks have no
   merchant, so a `merchant_id` is refused.

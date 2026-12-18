@@ -51,6 +51,17 @@ describe("reports", () => {
     expect(cellText("bucket_to", "1.0", r, cols, "en-GB")).toBe("1.0");
   });
 
+  it("RP-14 RP-16 RP-17 RP-20 fraud reports: values as amounts in their currency, counts right-aligned, rule values as text (ADR-0050)", () => {
+    const cols = ["month", "currency", "confirmed_payments", "confirmed_value", "saved_payments", "value_saved", "value_lost"];
+    const r = ["2026-11", "ILS", "3", "475.50", "2", "420.50", "55.00"];
+    expect(cellText("value_saved", "420.50", r, cols, "en-GB")).toBe("420.50 ILS");
+    expect(cellText("value_lost", "90071992547409.99", r, cols, "en-GB")).toBe("90,071,992,547,409.99 ILS");
+    for (const c of ["alerts", "past_resolution_due", "confirmed_payments", "saved_payments", "stepped_up", "held", "declined"]) {
+      expect(isNumeric(c)).toBe(true);
+    }
+    expect(isNumeric("proposed_value") || isNumeric("age_band") || isNumeric("priority") || isNumeric("rule_id")).toBe(false);
+  });
+
   it("RP-F1 a period is two real dates, in order, at most 400 days apart", () => {
     expect(validPeriod("2027-01-01", "2027-01-31")).toBe(true);
     expect(validPeriod("2027-01-31", "2027-01-01")).toBe(false);
