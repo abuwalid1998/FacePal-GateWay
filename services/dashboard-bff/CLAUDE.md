@@ -41,6 +41,15 @@ through the edge as an OAuth client. Roles and maker-checker are decided here, n
   `rollback_to` an earlier one) and `Maintenance` (`schedule_maintenance`, `cancel_maintenance`
   in `maintenance_windows`, migration `V5`). The policy gets the target user, so nobody acts
   on their own account. `AuditReads` serves the audit log and audits each read.
+- `notify/` (ADR-0046): notifications made here. `AuditNotifier` tails `audit_log` every second
+  (approvals, outcomes, finished reports); `CellNotifier` reads fraud alerts, exceptions and
+  integration status every 2 seconds and escalates unacknowledged chains (`PLANS`), skipping a
+  service inside a maintenance window. `Notifications` stores them (`notifications`, migration
+  `V6`; the ID is a hash, so raising twice keeps one row). `Routes` is the action
+  `change_notification_routes` (versions in `notification_routes`, `V7`); `BankRelay` posts
+  role notifications to the bank's relay (`RELAY_URL`, CA in `RELAY_CA_FILE`) from the
+  `notification_deliveries` outbox. Never keep an address or phone number: a route names the
+  bank's list or rota.
 - `web/` and deployment (ADR-0032): the BFF serves web/dashboard's built pages from its own
   origin (`DASHBOARD_STATIC_DIR`, set in the image): `/assets/**` cached for a year, any other
   page path answers `index.html`. `SecurityHeaders` sets the headers in
@@ -129,6 +138,11 @@ clones, each saying whether its `dashboard-<name>` group exists), `GET /api/admi
 `user`, `from`, `to`, `cursor`, 50 a page; anything else is INVALID_REQUEST) and `GET
 /api/integrations/maintenance` (IN-08: windows with their state). Inside an active window the
 status answer's item carries `maintenance: {id, ends_at}` beside the measured state.
+Notifications (`notify/`, ADR-0046): `GET /api/notifications` (`state=open|all`, `cursor`, 50 a
+page, the user's own and their roles'), `GET /api/notifications/summary` (`open`, `critical`,
+`latest`), `POST /api/notifications/{id}/acknowledge` (Idempotency-Key; audited; for a role it
+counts for everyone in it and stops the escalation) and `GET /api/admin/notification-routes`
+(the routes in force, the last 20 versions, the recipients).
 `GET /api/events` (LM-01) relays gateway-v1 `streamEvents` as unnamed SSE frames rebuilt from
 an allow-list (`reads/Events.kt`); it needs `journey.view`, and the browser reconnects with
 `Last-Event-ID` when the gateway ends a stream.

@@ -1,6 +1,6 @@
 # Stage U: Bank dashboard
 
-Status: In progress. Parts 1 to 4 are built and await review. Parts 5a (Face recognition), 5b (Fraud centre), 5c (Customers), 5d (Merchants) and 5e (Administration) are built. Notifications are still to build; see [skipped.md](skipped.md).
+Status: In progress. Parts 1 to 4 are built and await review. Parts 5a (Face recognition), 5b (Fraud centre), 5c (Customers), 5d (Merchants), 5e (Administration) and 5f (Notifications) are built. The cell owners of some actions, most reports and the BRD acceptance run are still to do; see [skipped.md](skipped.md).
 
 Goal: The console from the Bank Dashboard BRD, ready for bank staff
 
@@ -205,9 +205,32 @@ BFF: no gateway-v1 or cell change.
 - `/administration` in the dashboard: Users, Roles, Audit log and Bank settings tabs; the
   Integrations page lists the windows and plans and ends them.
 
+Part 5f, Notifications (NT-01 to NT-03, IN-08, ADR-0046). Made in the BFF from what it already
+reads; no gateway-v1 or cell change.
+
+- The store (`notifications`, migration `V6`): one row per notification for a user or a role,
+  each in a chain (`action:<id>`, `report_run:<id>`, `fraud_alert:<id>`,
+  `exception:<type>:<id>`, `integration:<service>:<since>`). The ID is a hash of what it says,
+  so raising twice keeps one row. One acknowledgement counts for the role and stops the chain.
+- From the BFF's own audit log, every second: an action waiting for its checkers, its
+  rejection, return, expiry, success or failure for the maker, a finished report run.
+- From the cell, every 2 seconds: new fraud alerts (P1 critical, P2 high, P3 normal) and their
+  escalation to FRM and the head of risk; exceptions EX-01, EX-04, EX-07, EX-08 and a service
+  DOWN, escalated on a clock when nobody acknowledges them (EX-01: OPS, after 5 minutes SUP, then
+  iBURAQ operations; a service down: engineers and the on-call engineer, after 5 minutes the
+  CIO). A service inside a maintenance window raises nothing, and fixed work closes the chain.
+- `GET /api/notifications`, `/summary` and `POST /api/notifications/{id}/acknowledge`
+  (Idempotency-Key, audited).
+- Routes (NT-02, migration `V7`): `change_notification_routes` (ADM, a second ADM approves) keeps
+  a whole table per version: for each role or contact, from which severity, which channels
+  (email, SMS, chat), the bank's list or rota name and the language. Messages go to the bank's
+  own relay over TLS with the bank's CA (`RELAY_URL`, Vault `relay`): an outbox row per message,
+  retried with backoff. No address or phone number is kept here.
+- `/notifications` in the dashboard (the menu shows the open count, asked every 3 seconds) and
+  the routes in Administration's Bank settings tab.
+
 Part 5, still to build and noted in [skipped.md](skipped.md) with where to start:
 
-- Modules: Notifications (including email alerts).
 - The cell services that will take dashboard refunds, recalls, inquiries and repairs.
 - The remaining reports.
 - The BRD acceptance run with a pilot bank's operations and fraud teams.

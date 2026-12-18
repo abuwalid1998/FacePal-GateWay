@@ -94,7 +94,15 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   not hold. Audit log (`/administration/audit`): filters, "Show more" and "Check the chain".
   Bank settings (`/administration/settings`): the version in force, the history with rollback, and
   the form (business days, holidays one date a line, currencies as ISO 4217 codes). Times typed in
-  forms are read in the device's time zone (`localToIso`).
+  forms are read in the device's time zone (`localToIso`). The Bank settings tab also shows the
+  notification routes (`components/NotificationRoutes.tsx`, NT-02) and the form to propose a
+  new table through `ActionForm`; a reference is a list or rota name, never an address.
+- Notification centre (`src/notifications.ts`, `pages/Notifications.tsx`, NT-01 to NT-03,
+  ADR-0046): the user's and their roles' notifications, severity as icon and word, the
+  escalation step and acknowledge-by time; "Open" follows only a same-origin path (`safeLink`);
+  "Acknowledge" sends a fresh Idempotency-Key. The shell asks `/api/notifications/summary` every
+  3 seconds (`POLL_MS`) when the roles open the module, and the menu shows the count, in words
+  for screen readers.
 - Test names start with the BRD requirement ID they prove.
 - Never store customer data in the browser. `localStorage` holds only the language and the
   user's saved filters (TX-02).

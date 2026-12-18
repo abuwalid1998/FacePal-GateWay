@@ -1,7 +1,7 @@
 # FacePal: where we stopped and where to start again
 
 Development paused on 2026-12-12 at the product owner's request and resumed on 2026-12-16 with
-stage U parts 5d (Merchants) and 5e (Administration). Everything is committed and pushed to the
+stage U parts 5d (Merchants), 5e (Administration) and 5f (Notifications). Everything is committed and pushed to the
 one branch **`claude/great-ritchie-7fjfbh`** (head at the time of writing: the commit that updates
 this file). No pull request has been opened. Nothing is
 merged into the default branch.
@@ -20,7 +20,7 @@ passes; milestone 2 needs people and devices (see section 3).
 | Stage | Name | State |
 |---|---|---|
 | A to T | Architecture, tooling, contracts, local stack, infrastructure, security, edge, service template, simulators, trust engine, FPID vault, transaction engine, merchant API, notifications, bank connector, phone SDK, POS and checkout, FaceReader, risk engine and ML, card tokens | Built, awaiting review |
-| U | Bank dashboard | Parts 1 to 4 and 5a to 5e built; part 5 not finished (below) |
+| U | Bank dashboard | Parts 1 to 4 and 5a to 5f built (every module); part 5 not finished (below) |
 | V | Reconciliation | Built, awaiting review; milestone 2 still to run |
 | W | Hardening | Not started |
 | X | Approvals | Not started |
@@ -28,11 +28,30 @@ passes; milestone 2 needs people and devices (see section 3).
 | Z | Pilot and scale | Not started |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
-`docs/adr/` (0001 to 0045).
+`docs/adr/` (0001 to 0046).
 
-### The last work done (stage U part 5e, Administration, ADR-0045)
+### The last work done (stage U part 5f, Notifications, ADR-0046)
 
-Six commits, `882a704` to the one that updates this file:
+Six commits, `f0349bb` to the one that updates this file:
+
+1. Decision and policy: notifications are made by the BFF from its audit log and the cell's
+   reads, and sent through the bank's own relay; the new action `change_notification_routes`.
+2. BFF store and API (`V6`): approvals, outcomes and finished reports; list, summary and
+   acknowledge.
+3. BFF alerts from the cell: fraud alerts, exceptions EX-01, EX-04, EX-07, EX-08 and services
+   down, with escalation on a clock; nothing inside a maintenance window.
+4. BFF routes and delivery (`V7`): the routes table with versions, an outbox to the bank's relay
+   over TLS; chart values, Vault CA and egress for the relay.
+5. The web page `/notifications`, the open count in the menu, and the routes in Bank settings.
+6. These docs.
+
+Last test results (all passing): dashboard BFF 122/122, OPA policies 28/28, gateway-api (no
+change, passing), chart checks and helm lint, kyverno 6 of 6, web dashboard unit 147/147 and
+browser 77/77 (axe in English and Arabic).
+
+### Before that (stage U part 5e, Administration, ADR-0045)
+
+Six commits, `882a704` to `a62c513`:
 
 1. Decision and policy: Administration runs in the BFF with no gateway-v1 change; six new
    dashboard actions; the policy now gets the target user, so nobody approves a change to their
@@ -77,15 +96,13 @@ passed on the rerun.
 In this order, each step its own set of commits (keep each under about 400 lines, tests first,
 an ADR for every choice):
 
-1. **Stage U part 5f: Notifications** (BRD "Notification centre (NT)"), including email alerts (`services/notifications` exists
-   from stage N).
-2. **The rest of stage U**: the cell services that take dashboard refunds, recalls (`request_recall`
+1. **The rest of stage U**: the cell services that take dashboard refunds, recalls (`request_recall`
    still has no owner), inquiries and repairs (then change `tests/e2e/dashboard_test.go` to expect DONE); 25 of the 32 reports;
    the BRD acceptance run with a pilot bank.
-3. **Milestone 2** (needs people, not only code): follow
+2. **Milestone 2** (needs people, not only code): follow
    [docs/evidence/milestone-2.md](docs/evidence/milestone-2.md). It is blocked on choosing and
    signing the face models and on real devices.
-4. **Stage W (Hardening)**, then X, Y and Z, from their cards.
+3. **Stage W (Hardening)**, then X, Y and Z, from their cards.
 
 Everything set aside on purpose, with where to start on each, is in
 [docs/stages/skipped.md](docs/stages/skipped.md). It includes the gaps left in part 5c (limits
@@ -94,7 +111,9 @@ used" comes from face checks, the iOS words for the two refusals were not run) a
 (no disputes yet, provisional risk bands, alerts from the bank's own cell only, a suspended
 merchant cannot refund), and in part 5e (holidays do not move service levels yet, no logo or
 masking settings, no IP or before and after values in the audit log, no integration settings
-forms, clone groups are created by the bank).
+forms, clone groups are created by the bank), and in part 5f (escalation on the clock rather than
+working hours, no held-payment or certificate warnings, chat only through the bank's relay, no
+per-user mute, the first 100 open alerts and exceptions read each poll).
 
 ## 3. Waiting on people, not code
 

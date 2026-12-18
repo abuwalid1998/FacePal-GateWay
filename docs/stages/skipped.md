@@ -16,14 +16,10 @@ Every gateway-v1 operation without an owner in `services/gateway-api/upstreams.y
 Face recognition checks (FC-01 to FC-06) were built on 2026-12-12 (ADR-0040), and the Fraud
 centre (FD-01 to FD-10) the same day (ADR-0041, ADR-0042). Customers (CU-01 to CU-06) followed
 on 2026-12-12 (ADR-0043), Merchants (ME-01 to ME-03) on 2026-12-16 (ADR-0044), and
-Administration (AD-02, AD-03, AD-05, AD-07, IN-08) the same day (ADR-0045).
+Administration (AD-02, AD-03, AD-05, AD-07, IN-08) the same day (ADR-0045), and Notifications
+(NT-01 to NT-03) on 2026-12-18 (ADR-0046). Every module is built.
 
-Still to build, in BRD order (docs/design/dashboard-brd.md):
-
-6. **Notifications**, including email alerts. Alerts must stay quiet for a service inside a
-   maintenance window (IN-08): read `Maintenance.active` in the BFF, or the windows table.
-
-Also left:
+Still left:
 
 - The cell services that take dashboard refunds, recalls, inquiries and repairs. When they
   exist, change `tests/e2e/dashboard_test.go` to expect the approved refund to end DONE
@@ -95,6 +91,19 @@ Also left:
     setting for both once the settings feed the page.
   - **`make e2e` was not extended** to the new actions; `tests/e2e/dashboard_test.go` still
     covers sign-in, reads and the refund flow only.
+
+- Notifications, left out of part 5f (ADR-0046):
+  - **Escalation clocks run on the clock**, not the bank's working hours; the same calendar work
+    as the P2 and holiday entries above.
+  - **Not raised yet:** held payments (the High band, FD-03) and certificate expiry warnings
+    (IN-07). Add them to `CellNotifier.poll` with a plan in `PLANS`.
+  - **Chat goes through the bank's relay only.** No direct chat tool (Teams, Slack) is wired.
+  - **No per-user mute or quiet hours.** Routes are per role or contact.
+  - **Only the first 100** open alerts and exceptions are read each poll. Chains are closed only
+    when the page is whole, so nothing is closed wrongly, but a 101st waits until others close.
+  - **The relay itself is the bank's.** The chart sends `RELAY_URL` and the CA from Vault; a
+    bank without a relay gets in-app notifications only.
+  - **`make e2e` was not extended** to notifications.
 
 How to add a served operation (rules from `services/gateway-api/CLAUDE.md`, red zone):
 serve it under `/internal/gateway` plus the gateway-v1 path in the owning service, then add
