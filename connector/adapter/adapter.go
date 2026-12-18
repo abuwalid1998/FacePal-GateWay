@@ -30,7 +30,9 @@ type Instruction struct {
 }
 
 // Answer is what the bank says. Instruction: SENT, DECLINED or STEP_UP_REQUIRED. Inquiry: SENT,
-// CREDITED or REJECTED. Cancellation: CANCELLED or the instruction's current status.
+// CREDITED or REJECTED. Cancellation: CANCELLED or the instruction's current status. Recall: SENT
+// (asked of the creditor's bank, no answer yet), ACCEPTED (the money is back), REJECTED or DECLINED,
+// with the reason.
 type Answer struct {
 	Status     string `json:"status"`
 	ReasonCode string `json:"reason_code,omitempty"`
@@ -50,6 +52,14 @@ type Adapter interface {
 	Instruct(ctx context.Context, in Instruction) (Answer, error)
 	Inquire(ctx context.Context, paymentID, idempotencyKey string) (Answer, error)
 	Cancel(ctx context.Context, paymentID, idempotencyKey string) (Answer, error)
+}
+
+// Recaller is optional (ADR-0047): an adapter whose orchestrator can ask the creditor's bank to
+// return a credited transfer (camt.056) implements it. FacePal asks again with the same key until
+// the answer is final; the bank must send one request per key. Without it the connector answers
+// DECLINED with reason NARR.
+type Recaller interface {
+	Recall(ctx context.Context, paymentID, originalEndToEndID, reasonCode, idempotencyKey string) (Answer, error)
 }
 
 // Records is optional (ADR-0035): an adapter whose orchestrator lists the FacePal transfers the

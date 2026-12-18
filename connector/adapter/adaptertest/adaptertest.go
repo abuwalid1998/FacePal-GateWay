@@ -176,4 +176,41 @@ func Run(t *testing.T, env Env) {
 			t.Fatalf("a second full refund: %+v %v", ans, err)
 		}
 	})
+
+	t.Run("a recall of a credited payment is answered once per key", func(t *testing.T) {
+		rc, ok := env.Adapter.(adapter.Recaller)
+		if !ok {
+			t.Skip("this adapter cannot recall (adapter.Recaller); the connector declines recalls with NARR")
+		}
+		p, e := NewIDs()
+		in := payment
+		in.IdempotencyKey, in.PaymentID, in.EndToEndID = "ins-"+p, p, e
+		if ans, err := env.Adapter.Instruct(ctx, in); err != nil || ans.Status != "SENT" {
+			t.Fatalf("instruct: %+v %v", ans, err)
+		}
+		if r := await(t, p); r.Status != "CREDITED" {
+			t.Fatalf("result %+v", r)
+		}
+		// FacePal asks again with the same key until the answer is final.
+		var ans adapter.Answer
+		var err error
+		for i := 0; i < 50; i++ {
+			if ans, err = rc.Recall(ctx, p, e, "DUPL", "rcl-"+p+"-1"); err != nil || ans.Status != "SENT" {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		if err != nil || ans.Status != "ACCEPTED" {
+			t.Fatalf("recall: %+v %v", ans, err)
+		}
+		if again, err := rc.Recall(ctx, p, e, "DUPL", "rcl-"+p+"-1"); err != nil || again != ans {
+			t.Fatalf("the same key again: %+v %v", again, err)
+		}
+		if other, err := rc.Recall(ctx, p, e, "DUPL", "rcl-"+p+"-2"); err != nil || other.Status != "DECLINED" {
+			t.Fatalf("a second recall of returned money: %+v %v", other, err)
+		}
+		if _, err := rc.Recall(ctx, p, e2e, "DUPL", "rcl-"+p+"-3"); !errors.Is(err, adapter.ErrRefused) {
+			t.Fatalf("a recall naming another transfer: %v", err)
+		}
+	})
 }

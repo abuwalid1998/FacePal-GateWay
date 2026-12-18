@@ -115,6 +115,12 @@ func (s *Server) instruction(w http.ResponseWriter, r *http.Request) {
 		ans, err = s.Adapter.Inquire(actx, claims.PaymentID, claims.IdempotencyKey)
 	case "cancel":
 		ans, err = s.Adapter.Cancel(actx, claims.PaymentID, claims.IdempotencyKey)
+	case "recall": // ADR-0047: an orchestrator that cannot recall says so; FacePal shows the reason
+		if rc, ok := s.Adapter.(adapter.Recaller); ok {
+			ans, err = rc.Recall(actx, claims.PaymentID, claims.OriginalEndToEndID, claims.ReasonCode, claims.IdempotencyKey)
+		} else {
+			ans = adapter.Answer{Status: "DECLINED", ReasonCode: "NARR"}
+		}
 	}
 	switch {
 	case errors.Is(err, adapter.ErrUnknownInstruction):

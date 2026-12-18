@@ -20,7 +20,7 @@ type Claims struct {
 	IssuedAt       int64  `json:"iat"`
 	Expires        int64  `json:"exp"`
 	ID             string `json:"jti"`
-	Action         string `json:"act"` // instruct, inquire or cancel
+	Action         string `json:"act"` // instruct, inquire, cancel or recall
 	IdempotencyKey string `json:"idempotency_key"`
 	PaymentID      string `json:"payment_id"`
 	// instruct only
@@ -32,7 +32,9 @@ type Claims struct {
 	MerchantBIC        string `json:"merchant_bic,omitempty"`
 	MerchantName       string `json:"merchant_name,omitempty"`
 	StepUpConfirmed    bool   `json:"step_up_confirmed,omitempty"`
-	OriginalEndToEndID string `json:"original_end_to_end_id,omitempty"`
+	OriginalEndToEndID string `json:"original_end_to_end_id,omitempty"` // a refund's or a recall's original transfer
+	// recall only (ADR-0047): the ISO 20022 cancellation reason
+	ReasonCode string `json:"reason_code,omitempty"`
 }
 
 // Instruction turns verified instruct claims into what the adapter takes.
@@ -66,6 +68,8 @@ var (
 	currencyForm = regexp.MustCompile(`^[A-Z]{3}$`)
 	ibanForm     = regexp.MustCompile(`^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$`)
 	bicForm      = regexp.MustCompile(`^[A-Z0-9]{8}([A-Z0-9]{3})?$`)
+	recallForm   = regexp.MustCompile(`^pay_[0-9A-HJKMNP-TV-Z]{26}$`)
+	recallReason = map[string]bool{"DUPL": true, "FRAD": true, "TECH": true, "CUST": true, "AM09": true}
 	refForm      = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,80}$`)
 )
 
@@ -122,11 +126,21 @@ func (v *Verifier) check(c Claims) error {
 		c.MerchantBIC != "" || c.MerchantName != "" || c.StepUpConfirmed || c.OriginalEndToEndID != ""
 	switch c.Action {
 	case "inquire", "cancel":
-		if instructOnly {
+		if instructOnly || c.ReasonCode != "" {
 			return errors.New("an inquiry or cancellation carries no transfer")
 		}
 		return nil
+	case "recall": // names only the original transfer and why; the bank finds the money
+		withoutOriginal := c.EndToEndID != "" || c.Amount != "" || c.Currency != "" || c.FpidBankRef != "" ||
+			c.MerchantIBAN != "" || c.MerchantBIC != "" || c.MerchantName != "" || c.StepUpConfirmed
+		if withoutOriginal || !e2eForm.MatchString(c.OriginalEndToEndID) || !recallReason[c.ReasonCode] || !recallForm.MatchString(c.PaymentID) {
+			return errors.New("a recall names only the original transfer and a reason")
+		}
+		return nil
 	case "instruct":
+		if c.ReasonCode != "" {
+			return errors.New("reason_code")
+		}
 	default:
 		return errors.New("act")
 	}

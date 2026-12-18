@@ -226,3 +226,39 @@ func TestTheContractExampleVerifies(t *testing.T) {
 		t.Fatalf("%+v", in)
 	}
 }
+
+// RS-06 (ADR-0047): a recall names only the original transfer and an ISO 20022 reason.
+func TestRS06ARecallNamesOnlyTheOriginalTransferAndAReason(t *testing.T) {
+	fp := newSigner(t, "instruction-key-1")
+	v := &Verifier{Keys: keys{fp.kid: &fp.key.PublicKey}, Issuer: "facepal", Audience: "sbkb",
+		Now: func() time.Time { return now }, MaxLifetime: 5 * time.Minute, Skew: 30 * time.Second}
+	ctx := context.Background()
+	recall := map[string]any{"iss": "facepal", "aud": "sbkb", "iat": now.Unix(), "exp": now.Add(time.Minute).Unix(),
+		"jti": "jti_01JF8Q2K9D4X7M5N3P2R6S8T0D", "act": "recall", "idempotency_key": "rcl-pay_01JF8Q2K9D4X7M5N3P2R6S8T0A-1",
+		"payment_id": "pay_01JF8Q2K9D4X7M5N3P2R6S8T0A", "original_end_to_end_id": "FPL20261209100000ABCDEFGHJKMNPQRS", "reason_code": "DUPL"}
+	c, err := v.Verify(ctx, fp.sign(recall))
+	if err != nil || c.ReasonCode != "DUPL" || c.OriginalEndToEndID != "FPL20261209100000ABCDEFGHJKMNPQRS" {
+		t.Fatalf("a recall: %+v %v", c, err)
+	}
+	for _, code := range []string{"FRAD", "TECH", "CUST", "AM09"} {
+		if _, err := v.Verify(ctx, fp.sign(with(recall, "reason_code", code))); err != nil {
+			t.Errorf("reason %s: %v", code, err)
+		}
+	}
+	bad := map[string]map[string]any{
+		"no reason":                   with(recall, "reason_code", nil),
+		"an unknown reason":           with(recall, "reason_code", "NOPE"),
+		"no original transfer":        with(recall, "original_end_to_end_id", nil),
+		"a recall carrying money":     with(recall, "amount", "1.00"),
+		"a recall naming an account":  with(recall, "fpid_bank_ref", "acct_tok_cus_002_1"),
+		"a recall of a refund":        with(recall, "payment_id", "rf_01JF8Q2K9D4X7M5N3P2R6S8T0C"),
+		"a recall naming a merchant":  with(recall, "merchant_iban", "PS92SBKA000000000000000000101"),
+		"a payment carrying a reason": with(instruct(), "reason_code", "DUPL"),
+		"an inquiry carrying reason":  {"iss": "facepal", "aud": "sbkb", "iat": now.Unix(), "exp": now.Add(time.Minute).Unix(), "jti": "jti_01JF8Q2K9D4X7M5N3P2R6S8T0E", "act": "inquire", "idempotency_key": "inq-1", "payment_id": "pay_01JF8Q2K9D4X7M5N3P2R6S8T0A", "reason_code": "DUPL"},
+	}
+	for name, claims := range bad {
+		if _, err := v.Verify(ctx, fp.sign(claims)); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: %v, want ErrInvalid", name, err)
+		}
+	}
+}

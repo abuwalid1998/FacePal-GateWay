@@ -256,6 +256,7 @@ type RecallAnswer struct {
 	RecallID   string
 	EndToEndID string
 	Status     string // ACCR or RJCR
+	Reason     string // RJCR only: CxlStsRsnInf/Rsn/Cd, e.g. CUST (the merchant refused) or NOAS
 }
 
 type camt029Doc struct {
@@ -268,6 +269,7 @@ type camt029Doc struct {
 			RecallID string `xml:"CxlStsId"`
 			E2E      string `xml:"OrgnlEndToEndId"`
 			Sts      string `xml:"TxCxlSts"`
+			Reason   string `xml:"CxlStsRsnInf>Rsn>Cd,omitempty"`
 		} `xml:"CxlDtls>TxInfAndSts"`
 	} `xml:"RsltnOfInvstgtn"`
 }
@@ -278,7 +280,7 @@ func ParseCamt029(b []byte) (RecallAnswer, error) {
 	if err := unmarshal(b, NSCamt029, &d, &d.Xmlns); err != nil {
 		return RecallAnswer{}, err
 	}
-	return RecallAnswer{ID: d.Msg.ID, RecallID: d.Msg.Tx.RecallID, EndToEndID: d.Msg.Tx.E2E, Status: d.Msg.Tx.Sts}, nil
+	return RecallAnswer{ID: d.Msg.ID, RecallID: d.Msg.Tx.RecallID, EndToEndID: d.Msg.Tx.E2E, Status: d.Msg.Tx.Sts, Reason: d.Msg.Tx.Reason}, nil
 }
 
 // MarshalCamt029 renders a camt.029.
@@ -286,7 +288,7 @@ func MarshalCamt029(a RecallAnswer, created time.Time) ([]byte, error) {
 	var d camt029Doc
 	d.Xmlns = NSCamt029
 	d.Msg.ID, d.Msg.CreDtTm = a.ID, created.UTC().Format(time.RFC3339)
-	d.Msg.Tx.RecallID, d.Msg.Tx.E2E, d.Msg.Tx.Sts = a.RecallID, a.EndToEndID, a.Status
+	d.Msg.Tx.RecallID, d.Msg.Tx.E2E, d.Msg.Tx.Sts, d.Msg.Tx.Reason = a.RecallID, a.EndToEndID, a.Status, a.Reason
 	return marshal(d)
 }
 

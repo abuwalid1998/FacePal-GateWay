@@ -32,7 +32,9 @@ import (
 //	drop-accept    settles (ACSC) but never sends pacs.002; only pacs.028 reveals it
 //	drop-reject    rejects (RJCT AC04) but never sends pacs.002
 //	drop-pending   stays PDNG for ever: pacs.028 always answers PDNG (leads to EX-01)
-var scenarios = []string{"accept", "reject", "limit", "delay:", "drop-accept", "drop-reject", "drop-pending"}
+//	recall-refuse  the merchant's bank refuses a camt.056: camt.029 RJCR CUST
+//	recall-pending the merchant's bank has not answered a camt.056 yet: 202, no camt.029
+var scenarios = []string{"accept", "reject", "limit", "delay:", "drop-accept", "drop-reject", "drop-pending", "recall-refuse", "recall-pending"}
 
 // Config of the simulator.
 type Config struct {
@@ -87,6 +89,7 @@ func (s *Sim) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/pacs.008", s.pacs008)
 	mux.HandleFunc("POST /v1/pacs.028", s.pacs028)
+	mux.HandleFunc("POST /v1/camt.056", s.camt056)
 	mux.HandleFunc("GET /v1/reconciliation/{date}", s.reconciliation)
 	mux.HandleFunc("POST /admin/scenarios", s.book.AdminHandler())
 	mux.HandleFunc("DELETE /admin/scenarios", s.book.AdminHandler())
@@ -216,6 +219,45 @@ func (s *Sim) pacs028(w http.ResponseWriter, r *http.Request) {
 			TxID: req.TxID, Status: iso20022.StatusRejected, Reason: "NARR"} // unknown to the scheme
 	}
 	out, err := iso20022.MarshalPacs002(rep)
+	if err != nil {
+		httpkit.Problem(w, 500, "INTERNAL", err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/xml")
+	_, _ = w.Write(out)
+}
+
+// camt056 passes a recall to the creditor's bank and answers with its camt.029 at once (ADR-0047):
+// accepted unless a scenario says otherwise; an unknown or unsettled transfer is refused (NARR).
+// The returned money is the debtor bank's to book; the reconciliation file is not changed.
+func (s *Sim) camt056(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	req, err := iso20022.ParseCamt056(body)
+	if err != nil {
+		httpkit.Problem(w, 400, "INVALID_MESSAGE", err.Error())
+		return
+	}
+	scenario, err := s.book.Pick(r, req.EndToEndID)
+	if err != nil {
+		httpkit.Problem(w, 400, "UNKNOWN_SCENARIO", err.Error())
+		return
+	}
+	if scenario == "recall-pending" {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	ans := iso20022.RecallAnswer{ID: s.msgID(), RecallID: req.ID, EndToEndID: req.EndToEndID, Status: "ACCR"}
+	s.mu.Lock()
+	t, ok := s.txs[req.EndToEndID]
+	settled := ok && t.status == iso20022.StatusAccepted
+	s.mu.Unlock()
+	switch {
+	case !settled:
+		ans.Status, ans.Reason = "RJCR", "NARR"
+	case scenario == "recall-refuse":
+		ans.Status, ans.Reason = "RJCR", "CUST"
+	}
+	out, err := iso20022.MarshalCamt029(ans, s.cfg.Now())
 	if err != nil {
 		httpkit.Problem(w, 500, "INTERNAL", err.Error())
 		return

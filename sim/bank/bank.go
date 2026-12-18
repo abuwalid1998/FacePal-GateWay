@@ -124,8 +124,18 @@ type Bank struct {
 	bics     map[string]string // bank code -> BIC
 	byPay    map[string]*record
 	byE2E    map[string]*record
+	recalls  map[string]*recallRec // by payment ID: the latest recall
 	wg       sync.WaitGroup
 }
+
+// recallRec is a camt.056 the bank sent for a credited payment (ADR-0047).
+type recallRec struct {
+	key    string
+	result Result // SENT until iBURAQ brings the camt.029; then ACCEPTED or REJECTED
+}
+
+// recallWindow: iBURAQ takes recalls within 3 days of the payment (BR-05).
+const recallWindow = 72 * time.Hour
 
 func NewBank(cfg Config) *Bank {
 	if cfg.Now == nil {
@@ -141,7 +151,8 @@ func NewBank(cfg Config) *Bank {
 		cfg.FacePalLimit = 50000
 	}
 	return &Bank{cfg: cfg, book: simkit.NewBook(scenarios...), accounts: map[string]*account{},
-		tokens: map[string]string{}, bics: map[string]string{}, byPay: map[string]*record{}, byE2E: map[string]*record{}}
+		tokens: map[string]string{}, bics: map[string]string{}, byPay: map[string]*record{}, byE2E: map[string]*record{},
+		recalls: map[string]*recallRec{}}
 }
 
 // Load replaces all accounts with the seed data (customers' and merchants' accounts).
@@ -184,6 +195,7 @@ func (b *Bank) Routes() http.Handler {
 	api.HandleFunc("GET /v1/instructions/{id}", b.getInstruction)
 	api.HandleFunc("POST /v1/instructions/{id}/status-requests", b.statusRequest)
 	api.HandleFunc("POST /v1/instructions/{id}/cancellations", b.cancel)
+	api.HandleFunc("POST /v1/instructions/{id}/recalls", b.recall)
 	api.HandleFunc("GET /v1/accounts/{iban}", b.getAccount)
 	api.HandleFunc("GET /v1/reconciliation/records/{date}", b.reconciliationRecords)
 	mux := http.NewServeMux()
@@ -537,6 +549,101 @@ func (b *Bank) statusRequest(w http.ResponseWriter, r *http.Request) {
 		res = final
 	}
 	httpkit.JSON(w, 200, res)
+}
+
+// recall sends a camt.056 for a credited payment through iBURAQ and books the camt.029 (RS-06,
+// ADR-0047). The same key asks iBURAQ again while no answer has come, then repeats the answer. An
+// accepted recall returns the whole payment to the payer; nothing is left to refund after it.
+func (b *Bank) recall(w http.ResponseWriter, r *http.Request) {
+	id, key := r.PathValue("id"), r.Header.Get("Idempotency-Key")
+	var body struct {
+		OriginalEndToEndID string `json:"original_end_to_end_id"`
+		ReasonCode         string `json:"reason_code"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil || body.ReasonCode == "" {
+		httpkit.Problem(w, 400, "INVALID_REQUEST", "original_end_to_end_id and reason_code")
+		return
+	}
+	b.mu.Lock()
+	rec, ok := b.byPay[id]
+	var prior recallRec
+	hasPrior := b.recalls[id] != nil
+	if hasPrior {
+		prior = *b.recalls[id]
+	}
+	var ins Instruction
+	var status string
+	var isRefund bool
+	var bookedAt time.Time
+	if ok {
+		ins, status, isRefund, bookedAt = rec.ins, rec.result.Status, rec.refundOf != nil, rec.bookedAt
+	}
+	b.mu.Unlock()
+	switch {
+	case !ok:
+		httpkit.Problem(w, 404, "UNKNOWN_INSTRUCTION", "")
+		return
+	case ins.EndToEndID != body.OriginalEndToEndID:
+		httpkit.Problem(w, 400, "INVALID_REQUEST", "the recall names another transfer")
+		return
+	case hasPrior && prior.key == key && prior.result.Status != Sent:
+		httpkit.JSON(w, 200, prior.result)
+		return
+	case hasPrior && prior.key != key && prior.result.Status != Rejected:
+		httpkit.JSON(w, 200, Result{PaymentID: id, Status: Declined, ReasonCode: "RECALL_EXISTS"})
+		return
+	case status != Credited || isRefund:
+		httpkit.JSON(w, 200, Result{PaymentID: id, Status: Declined, ReasonCode: "NOT_RECALLABLE"})
+		return
+	case b.cfg.Now().Sub(bookedAt) > recallWindow:
+		httpkit.JSON(w, 200, Result{PaymentID: id, Status: Declined, ReasonCode: "RECALL_WINDOW_PASSED"})
+		return
+	}
+	q, _ := iso20022.MarshalCamt056(iso20022.RecallRequest{ID: "R" + id, EndToEndID: ins.EndToEndID, TxID: id,
+		Amount: iso20022.Amount{Ccy: ins.Currency, Value: ins.Amount}, Reason: body.ReasonCode}, b.cfg.Now())
+	req, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, b.cfg.IburaqURL+"/v1/camt.056", bytes.NewReader(q))
+	req.Header.Set("Content-Type", "application/xml")
+	if s := r.Header.Get("X-Sim-Scenario"); s != "" {
+		req.Header.Set("X-Sim-Scenario", s) // for iBURAQ's side: recall-refuse, recall-pending
+	}
+	resp, err := b.cfg.Client.Do(req)
+	if err != nil {
+		httpkit.Problem(w, 502, "IBURAQ_UNAVAILABLE", "")
+		return
+	}
+	defer resp.Body.Close()
+	res := Result{PaymentID: id, Status: Sent}
+	if resp.StatusCode != http.StatusAccepted {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		ans, err := iso20022.ParseCamt029(raw)
+		if err != nil {
+			httpkit.Problem(w, 502, "IBURAQ_UNAVAILABLE", "")
+			return
+		}
+		res = b.bookRecall(rec, ans)
+	}
+	b.mu.Lock()
+	b.recalls[id] = &recallRec{key: key, result: res}
+	b.mu.Unlock()
+	httpkit.JSON(w, 200, res)
+}
+
+// bookRecall applies a camt.029: ACCR returns what is left of the payment to the payer.
+func (b *Bank) bookRecall(rec *record, ans iso20022.RecallAnswer) Result {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if ans.Status != "ACCR" {
+		return Result{PaymentID: rec.ins.PaymentID, Status: Rejected, ReasonCode: ans.Reason}
+	}
+	back := rec.amount - rec.refunded
+	if cr := b.accounts[rec.ins.CreditorIBAN]; cr != nil {
+		cr.balance -= back
+	}
+	if db := b.accounts[rec.ins.DebtorIBAN]; db != nil {
+		db.balance += back
+	}
+	rec.refunded = rec.amount
+	return Result{PaymentID: rec.ins.PaymentID, Status: "ACCEPTED"}
 }
 
 // cancel is FacePal's compensation when an instruction got no answer: if the bank never saw

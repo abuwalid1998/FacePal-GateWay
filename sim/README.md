@@ -4,7 +4,7 @@ Synthetic partners for tests, `make dev` and the sandbox. No real bank, account 
 
 | Simulator | Package | Port | Plays |
 |-----------|---------|------|-------|
-| iBURAQ | `sim/iburaq` | 8092 | the instant payment system: pacs.008 in, pacs.002 out, pacs.028, reconciliation file |
+| iBURAQ | `sim/iburaq` | 8092 | the instant payment system: pacs.008 in, pacs.002 out, pacs.028, camt.056 recalls answered by camt.029, reconciliation file |
 | Bank | `sim/bank` | 8091 | every sandbox bank: accounts, holds, limits, sends pacs.008, reports results to FacePal |
 | iDplus | `sim/idplus` | 8093 | digital identity checks at enrolment |
 | Push | `sim/push` | 8089 (FCM, admin), 8443 (APNs, TLS) | Firebase Cloud Messaging and Apple Push, for the notification service (stage N) |
@@ -36,6 +36,7 @@ curl -X POST localhost:8091/admin/scenarios -d '{"key":"<debtor IBAN or payment 
 | Merchant's bank rejects the credit | iBURAQ | `reject` (RJCT AC04) | `TestMerchantsBankRejects…` |
 | Bank or iBURAQ outage | bank | `unavailable`; iBURAQ unreachable | `TestBankOrIburaqUnavailable` |
 | Identity not confirmed at enrolment | iDplus | `no-match`, `suspended`, `unavailable` | `TestVerifications` |
+| The merchant's bank refuses a recall, or has not answered yet (ADR-0047) | iBURAQ, armed by end-to-end ID | `recall-refuse` (RJCR CUST), `recall-pending` (no camt.029 yet) | `TestRS06RecallIsAnsweredWithCamt029`, `TestRS06RecallRefusalsAndTheWindow` |
 
 Failures detected on the phone or by the trust and risk engines (face mismatch, liveness,
 replay, fake link, rooted phone, risk bands) are not simulator scenarios: they are tested in
@@ -97,6 +98,12 @@ iBURAQ writes `iburaq-recon-<date>.csv` to `RECON_DIR` every day at `RECON_AT` (
   current status (`SENT`, `CREDITED`, ...), which FacePal then follows.
 - `POST /v1/instructions/{payment_id}/status-requests` (Idempotency-Key): pacs.028 to iBURAQ;
   → `{status: SENT | CREDITED | REJECTED, reason_code}`.
+- `POST /v1/instructions/{payment_id}/recalls` (Idempotency-Key, ADR-0047) with
+  `{original_end_to_end_id, reason_code}`: camt.056 to iBURAQ, answered by camt.029. → `{status:
+  SENT | ACCEPTED | REJECTED | DECLINED, reason_code}`. ACCEPTED returns what is left of the
+  payment after refunds, from the merchant to the payer, once. Declined with `RECALL_EXISTS` while
+  another key's recall is open, `NOT_RECALLABLE` for a payment not credited or a refund, and
+  `RECALL_WINDOW_PASSED` 72 hours after crediting. The same key repeats the final answer.
 - Result callback to `callback_url`: `{payment_id, end_to_end_id, status: CREDITED | REJECTED,
   reason_code}`, retried; FacePal must treat repeats as no-ops.
 

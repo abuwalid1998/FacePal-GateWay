@@ -562,3 +562,91 @@ func TestReconciliationRecordsListWhatTheBankDebited(t *testing.T) {
 		t.Fatalf("bad date: %d", code)
 	}
 }
+
+func (w *world) recall(paymentID, e2e, key, scenario string) (int, Result) {
+	body, _ := json.Marshal(map[string]string{"original_end_to_end_id": e2e, "reason_code": "DUPL"})
+	req, _ := http.NewRequest("POST", w.bankURL+"/v1/instructions/"+paymentID+"/recalls", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", key)
+	if scenario != "" {
+		req.Header.Set("X-Sim-Scenario", scenario)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var res Result
+	_ = json.NewDecoder(resp.Body).Decode(&res)
+	return resp.StatusCode, res
+}
+
+// RS-06 (ADR-0047): the payer's bank sends camt.056 through iBURAQ; when the merchant's bank
+// accepts, the money comes back. Asking again with the same key gives the same answer and moves
+// nothing twice.
+func TestRS06AnAcceptedRecallReturnsTheMoneyOnce(t *testing.T) {
+	w := newWorld(t)
+	debtor := w.customer(rich)
+	merchant := w.data.Merchants[0].IBAN
+	ins := w.instruction(debtor, "87.50")
+	if code, _, err := w.send(ins, "pay", "", 2*time.Second); err != nil || code != 202 {
+		t.Fatalf("payment %d %v", code, err)
+	}
+	w.settle()
+	if code, res := w.recall(ins.PaymentID, ins.EndToEndID, "rcl-1", ""); code != 200 || res.Status != "ACCEPTED" {
+		t.Fatalf("recall %d %+v", code, res)
+	}
+	if _, res := w.recall(ins.PaymentID, ins.EndToEndID, "rcl-1", ""); res.Status != "ACCEPTED" {
+		t.Fatalf("repeat %+v", res)
+	}
+	if bal, _ := w.account(debtor.IBAN); bal != "5000.00" {
+		t.Fatalf("payer after recall %s", bal)
+	}
+	if bal, _ := w.account(merchant); bal != "0.00" {
+		t.Fatalf("merchant after recall %s", bal)
+	}
+	// Nothing is left to refund or recall.
+	if _, res, _ := w.send(w.refund(ins, "rf_01JF8Q2K9D4X7M5N3P2R6S8TAD", "0.01"), "rf-after", "", 2*time.Second); res.Status != Declined {
+		t.Fatalf("refund after recall %+v", res)
+	}
+	if _, res := w.recall(ins.PaymentID, ins.EndToEndID, "rcl-2", ""); res.Status != Declined || res.ReasonCode != "RECALL_EXISTS" {
+		t.Fatalf("second recall %+v", res)
+	}
+}
+
+// RS-06: a refused recall moves nothing and may be followed by another; an unanswered one stays
+// SENT until iBURAQ has the answer; a recall needs a credited payment within 3 days and must name
+// the payment's own transfer.
+func TestRS06RecallRefusalsAndTheWindow(t *testing.T) {
+	w := newWorld(t)
+	debtor := w.customer(rich)
+	ins := w.instruction(debtor, "10.00")
+	w.send(ins, "pay", "", 2*time.Second)
+	w.settle()
+	if _, res := w.recall(ins.PaymentID, ins.EndToEndID, "rcl-1", "recall-refuse"); res.Status != Rejected || res.ReasonCode != "CUST" {
+		t.Fatalf("refused %+v", res)
+	}
+	if bal, _ := w.account(debtor.IBAN); bal != "4990.00" {
+		t.Fatalf("payer after refusal %s", bal)
+	}
+	if _, res := w.recall(ins.PaymentID, ins.EndToEndID, "rcl-2", "recall-pending"); res.Status != Sent {
+		t.Fatalf("pending %+v", res)
+	}
+	if _, res := w.recall(ins.PaymentID, ins.EndToEndID, "rcl-2", ""); res.Status != "ACCEPTED" {
+		t.Fatalf("answered later %+v", res)
+	}
+	if code, _ := w.recall(ins.PaymentID, "FPLOTHER", "rcl-3", ""); code != 400 {
+		t.Fatalf("another transfer: %d", code)
+	}
+	if code, _ := w.recall("pay_01JF8Q2K9D4X7M5N3P2R6S8TZZ", "FPLOTHER", "rcl-4", ""); code != 404 {
+		t.Fatalf("unknown payment: %d", code)
+	}
+
+	late := w.instruction(debtor, "5.00")
+	w.send(late, "pay-late", "", 2*time.Second)
+	w.settle()
+	w.bank.cfg.Now = func() time.Time { return time.Now().Add(73 * time.Hour) }
+	if _, res := w.recall(late.PaymentID, late.EndToEndID, "rcl-5", ""); res.Status != Declined || res.ReasonCode != "RECALL_WINDOW_PASSED" {
+		t.Fatalf("late %+v", res)
+	}
+}

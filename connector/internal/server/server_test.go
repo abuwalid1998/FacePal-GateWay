@@ -47,6 +47,13 @@ func (f *fakeAdapter) Cancel(_ context.Context, id, key string) (adapter.Answer,
 	return f.record("cancel " + key)
 }
 
+// recallingAdapter also implements adapter.Recaller.
+type recallingAdapter struct{ fakeAdapter }
+
+func (f *recallingAdapter) Recall(_ context.Context, id, e2e, reason, key string) (adapter.Answer, error) {
+	return f.record("recall " + key + " " + e2e + " " + reason)
+}
+
 type gateway struct {
 	mu     sync.Mutex
 	got    []string
@@ -322,5 +329,31 @@ func TestCardLinksAreForwardedButCardNumbersNeverLeaveTheBank(t *testing.T) {
 	}
 	if len(w.gw.got) != 2 {
 		t.Fatalf("gateway saw %v", w.gw.got)
+	}
+}
+
+// RS-06 (ADR-0047): a recall reaches an adapter that can recall; any other answers DECLINED NARR
+// without asking the bank.
+func TestRS06RecallsReachOnlyAnAdapterThatCanRecall(t *testing.T) {
+	recall := map[string]any{"act": "recall", "idempotency_key": "rcl-pay_01JF8Q2K9D4X7M5N3P2R6S8T0A-1",
+		"original_end_to_end_id": "FPL20261209100000ABCDEFGHJKMNPQRS", "reason_code": "DUPL"}
+	w := newWorld(t)
+	rec := post(w.s.InstructionRoutes(), "/v1/instructions", w.token("recall", recall))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"status":"DECLINED"`) || !strings.Contains(rec.Body.String(), `"reason_code":"NARR"`) {
+		t.Fatalf("an adapter without recalls: %d %s", rec.Code, rec.Body)
+	}
+	if len(w.ad.calls) != 0 {
+		t.Fatalf("the bank was asked: %v", w.ad.calls)
+	}
+
+	w = newWorld(t)
+	ra := &recallingAdapter{}
+	w.s.Adapter = ra
+	rec = post(w.s.InstructionRoutes(), "/v1/instructions", w.token("recall", recall))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"status":"SENT"`) {
+		t.Fatalf("a recall: %d %s", rec.Code, rec.Body)
+	}
+	if len(ra.calls) != 1 || ra.calls[0] != "recall rcl-pay_01JF8Q2K9D4X7M5N3P2R6S8T0A-1 FPL20261209100000ABCDEFGHJKMNPQRS DUPL" {
+		t.Fatalf("adapter calls %v", ra.calls)
 	}
 }

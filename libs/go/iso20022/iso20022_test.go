@@ -74,3 +74,15 @@ func sampleBytes(name string) []byte {
 	b, _ := os.ReadFile(filepath.Join("..", "..", "..", "contracts", "iso20022", "samples", name))
 	return b
 }
+
+func TestRS06Camt029CarriesTheRefusalReason(t *testing.T) {
+	in := RecallAnswer{ID: "A1", RecallID: "RCL1", EndToEndID: "FPL1", Status: "RJCR", Reason: "CUST"}
+	b, err := MarshalCamt029(in, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := ParseCamt029(b)
+	if err != nil || out != in {
+		t.Fatalf("round trip: %+v %v", out, err)
+	}
+}

@@ -232,3 +232,43 @@ func TestReconciliationScheduleRunsAtTheConfiguredTime(t *testing.T) {
 	}
 	t.Fatal("no reconciliation file at 00:00")
 }
+
+// recall sends a camt.056 for a transfer and reads the camt.029, or nil when none came yet.
+func recall(t *testing.T, srv *httptest.Server, e2e, scenario string) *iso20022.RecallAnswer {
+	t.Helper()
+	q, _ := iso20022.MarshalCamt056(iso20022.RecallRequest{ID: "RCL1", EndToEndID: e2e, TxID: "TX1",
+		Amount: iso20022.Amount{Ccy: "ILS", Value: "87.50"}, Reason: "DUPL"}, time.Now())
+	resp := post(t, srv.URL+"/v1/camt.056", q, scenario)
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusAccepted {
+		return nil
+	}
+	body, _ := io.ReadAll(resp.Body)
+	a, err := iso20022.ParseCamt029(body)
+	if err != nil {
+		t.Fatalf("camt.029 %d: %v", resp.StatusCode, err)
+	}
+	return &a
+}
+
+// RS-06: the creditor's bank answers a recall of a settled transfer with a camt.029 through
+// iBURAQ: accepted by default, refused (CUST) or no answer yet as armed; an unknown or unsettled
+// transfer is refused (NARR).
+func TestRS06RecallIsAnsweredWithCamt029(t *testing.T) {
+	sim, srv, _ := setup(t)
+	ct, b := transfer(t)
+	post(t, srv.URL+"/v1/pacs.008", b, "").Body.Close()
+	sim.Wait()
+	if a := recall(t, srv, ct.EndToEndID, ""); a == nil || a.Status != "ACCR" || a.RecallID != "RCL1" || a.EndToEndID != ct.EndToEndID {
+		t.Fatalf("accepted recall: %+v", a)
+	}
+	if a := recall(t, srv, ct.EndToEndID, "recall-refuse"); a == nil || a.Status != "RJCR" || a.Reason != "CUST" {
+		t.Fatalf("refused recall: %+v", a)
+	}
+	if a := recall(t, srv, ct.EndToEndID, "recall-pending"); a != nil {
+		t.Fatalf("pending recall answered: %+v", a)
+	}
+	if a := recall(t, srv, "FPLUNKNOWN", ""); a == nil || a.Status != "RJCR" || a.Reason != "NARR" {
+		t.Fatalf("unknown transfer: %+v", a)
+	}
+}

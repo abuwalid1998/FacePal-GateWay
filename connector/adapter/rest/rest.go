@@ -59,6 +59,14 @@ func (a *Adapter) Cancel(ctx context.Context, paymentID, key string) (adapter.An
 	return a.post(ctx, "/v1/instructions/"+url.PathEscape(paymentID)+"/cancellations", key, struct{}{})
 }
 
+// Recall asks the orchestrator to recall a credited transfer (adapter.Recaller, ADR-0047).
+func (a *Adapter) Recall(ctx context.Context, paymentID, originalE2E, reasonCode, key string) (adapter.Answer, error) {
+	return a.post(ctx, "/v1/instructions/"+url.PathEscape(paymentID)+"/recalls", key, struct {
+		OriginalEndToEndID string `json:"original_end_to_end_id"`
+		ReasonCode         string `json:"reason_code"`
+	}{originalE2E, reasonCode})
+}
+
 func (a *Adapter) post(ctx context.Context, path, key string, body any) (adapter.Answer, error) {
 	raw, err := json.Marshal(body)
 	if err != nil {
