@@ -495,7 +495,8 @@ func TestMerchantsReachTheMerchantAPI(t *testing.T) {
 	}
 }
 
-// ADR-0039: RP-21 to RP-24 go to the reconciliation service, every other report to the engine.
+// ADR-0039: RP-21 to RP-24 go to the reconciliation service; ADR-0050: the face reports to the
+// risk engine; every other report to the transaction engine.
 // Only exact paths move: a look-alike stays with the engine, which knows no such report.
 func TestLakehouseReportsReachTheReconciliationService(t *testing.T) {
 	ups, err := loadUpstreams()
@@ -506,7 +507,10 @@ func TestLakehouseReportsReachTheReconciliationService(t *testing.T) {
 	for path, want := range map[string]string{
 		"/v1/reports/RP-21": "reconciliation", "/v1/reports/RP-22": "reconciliation",
 		"/v1/reports/RP-23": "reconciliation", "/v1/reports/RP-24": "reconciliation",
+		"/v1/reports/RP-09": "risk-engine", "/v1/reports/RP-10": "risk-engine",
+		"/v1/reports/RP-11": "risk-engine", "/v1/reports/RP-13": "risk-engine",
 		"/v1/reports/RP-01": "transaction-engine", "/v1/reports/RP-30": "transaction-engine",
+		"/v1/reports/RP-12": "transaction-engine", "/v1/reports/RP-09/": "transaction-engine",
 		"/v1/reports/RP-21/": "transaction-engine", "/v1/reports/rp-21": "transaction-engine",
 	} {
 		if got := up.For(path); got.Service != want || got.Prefix != "/internal/gateway" {

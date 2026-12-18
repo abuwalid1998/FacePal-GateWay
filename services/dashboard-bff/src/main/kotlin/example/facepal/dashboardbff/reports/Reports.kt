@@ -380,8 +380,28 @@ class Reports(
                     ),
                     ReportDef("RP-08", "payments", "reports.run", null),
                 ) +
-                listOf("RP-09", "RP-10", "RP-11", "RP-12").map { ReportDef(it, "face", "reports.run", null) } +
-                (13..20).map { ReportDef("RP-%02d".format(it), "fraud", "reports.run", null) } +
+                // RP-09 to RP-11 and RP-13 from the risk engine (ADR-0050).
+                listOf(
+                    ReportDef(
+                        "RP-09",
+                        "face",
+                        "reports.run",
+                        "gateway",
+                        gw("date", "checks", "passed", "step_up", "failed", "blocked", "pass_rate", "step_up_rate", "fail_rate") +
+                            gw("failed_capture", "failed_geometry", "failed_rppg", "failed_deepfake", "failed_match", "failed_signing"),
+                    ),
+                    ReportDef("RP-10", "face", "reports.run", "gateway", gw("date", "fraud_type", "device_model", "attempts")),
+                    ReportDef(
+                        "RP-11",
+                        "face",
+                        "reports.run",
+                        "gateway",
+                        gw("device_model", "os_version", "sdk_version", "checks", "failed", "fail_rate", "fraud_attempts"),
+                    ),
+                    ReportDef("RP-12", "face", "reports.run", null),
+                ) +
+                listOf(ReportDef("RP-13", "fraud", "reports.run", "gateway", gw("month", "score", "bucket_from", "bucket_to", "count"))) +
+                (14..20).map { ReportDef("RP-%02d".format(it), "fraud", "reports.run", null) } +
                 // RP-21 to RP-24 from the lakehouse, served by the reconciliation service (ADR-0039).
                 listOf(
                     ReportDef(

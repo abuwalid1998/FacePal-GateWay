@@ -60,6 +60,12 @@ and the Fraud centre (ADR-0041): `getPaymentRisk`, `listFraudAlerts`, `updateFra
   lower of the customer's and the bank's limits applies, LIMIT_EXCEEDED with reason
   LIMIT_CUSTOMER_PER_PAYMENT or LIMIT_CUSTOMER_DAILY. `listFaceChecks` takes `device_id` (up to
   20) so a customer's checks are their devices' (CU-02, CU-05).
+- Reports (ADR-0050, `api/Reports.kt`): gateway-v1 `getReportData` for RP-09 (face checks per
+  day, rates and failures by step), RP-10 (FF attempts per day, type and device model), RP-11
+  (per device model, OS and SDK version) and RP-13 (score spreads in tenths per month), routed
+  here by gateway-api path by path. Aggregates only, every cell a string or null; never a device
+  ID, FPID or face data. Periods come from `ReportPeriod` (service-kit); face checks have no
+  merchant, so a `merchant_id` is refused.
 - Never log the FPID, the device, the amount or the features.
 
 Commands: `./gradlew :services:risk-engine:test` (PostgreSQL and redis-server; set

@@ -2,6 +2,8 @@ package example.facepal.transactionengine.reports
 
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper
 import example.facepal.kit.ApiProblem
+import example.facepal.kit.ReportPeriod
+import example.facepal.kit.ReportPeriod.Companion.rate
 import example.facepal.transactionengine.EngineProperties
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -11,12 +13,8 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.sql.Timestamp
 import java.time.Clock
-import java.time.DateTimeException
 import java.time.Duration
 import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 
 /**
@@ -30,14 +28,9 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock, props: Eng
     /** Each bank's `rate_limits.per_second` from its tenant file (RP-02's capacity). */
     private val perSecond: Map<String, Long> = ratesPerSecond(props.tenantsDir)
 
-    data class Period(val from: LocalDate, val to: LocalDate, val zone: ZoneId) {
-        val start: Instant get() = from.atStartOfDay(zone).toInstant()
-        val end: Instant get() = to.plusDays(1).atStartOfDay(zone).toInstant()
-    }
-
     fun run(tenant: String, reportId: String, from: String?, to: String?, timeZone: String, merchantId: String?): Map<String, Any?> {
-        val period = period(from, to, timeZone)
-        if (merchantId != null && !MERCHANT.matches(merchantId)) bad("merchant_id is mer_ and letters or digits")
+        val period = ReportPeriod.parse(from, to, timeZone)
+        ReportPeriod.merchant(merchantId)
         val now = clock.instant()
         val (columns, rows) =
             when (reportId) {
@@ -64,7 +57,7 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock, props: Eng
     }
 
     /** RP-01: payments per day, funding source and currency; credited value as a decimal string. */
-    private fun dailySummary(tenant: String, p: Period, merchant: String?): Pair<List<String>, List<List<String?>>> {
+    private fun dailySummary(tenant: String, p: ReportPeriod, merchant: String?): Pair<List<String>, List<List<String?>>> {
         data class Cell(val status: String, val n: Long, val value: BigDecimal)
         val groups =
             jdbc
@@ -114,7 +107,7 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock, props: Eng
     }
 
     /** RP-03: failed payments by end state, reason code and the station that stopped them. */
-    private fun failures(tenant: String, p: Period, merchant: String?): Pair<List<String>, List<List<String?>>> {
+    private fun failures(tenant: String, p: ReportPeriod, merchant: String?): Pair<List<String>, List<List<String?>>> {
         val params = params(tenant, p, merchant)
         val total =
             jdbc
@@ -155,7 +148,7 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock, props: Eng
      * payments only (card payments answer through the acquirer, ADR-0025). Nearest-rank
      * percentiles (`percentile_disc`), like the integration monitor's.
      */
-    private fun timeToCredit(tenant: String, p: Period, merchant: String?): Pair<List<String>, List<List<String?>>> {
+    private fun timeToCredit(tenant: String, p: ReportPeriod, merchant: String?): Pair<List<String>, List<List<String?>>> {
         val rows =
             jdbc
                 .sql(
@@ -204,7 +197,7 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock, props: Eng
      * the hour and its count, and that count as a share of what the bank may send in a minute
      * (`rate_limits.per_second` × 60). Null when the tenant file names no limit.
      */
-    private fun hourlyLoad(tenant: String, p: Period, merchant: String?): Pair<List<String>, List<List<String?>>> {
+    private fun hourlyLoad(tenant: String, p: ReportPeriod, merchant: String?): Pair<List<String>, List<List<String?>>> {
         val perMinute = perSecond[tenant]?.let { it * 60 }
         val rows =
             jdbc
@@ -244,7 +237,7 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock, props: Eng
      * `facepal` when the engine closed it, as a retry that went through) and type: resolved or
      * written off, and whether that was by the service level the exception carried.
      */
-    private fun resolutions(tenant: String, p: Period): Pair<List<String>, List<List<String?>>> {
+    private fun resolutions(tenant: String, p: ReportPeriod): Pair<List<String>, List<List<String?>>> {
         val rows =
             jdbc
                 .sql(
@@ -280,7 +273,7 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock, props: Eng
      * with their share of the month and the credited value. The channel arrives at hand-over;
      * payments without one are `unknown`. There is no wallet funding yet.
      */
-    private fun channelMix(tenant: String, p: Period, merchant: String?): Pair<List<String>, List<List<String?>>> {
+    private fun channelMix(tenant: String, p: ReportPeriod, merchant: String?): Pair<List<String>, List<List<String?>>> {
         data class Line(
             val month: String,
             val channel: String,
@@ -333,7 +326,7 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock, props: Eng
      * for (a recall asks for the whole payment) and the amount that came back (an accepted
      * recall, a completed refund).
      */
-    private fun recallsAndRefunds(tenant: String, p: Period, merchant: String?): Pair<List<String>, List<List<String?>>> {
+    private fun recallsAndRefunds(tenant: String, p: ReportPeriod, merchant: String?): Pair<List<String>, List<List<String?>>> {
         val rows =
             jdbc
                 .sql(
@@ -412,7 +405,7 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock, props: Eng
      * RP-30 (ADR-0029): per service, the incidents that overlap the period, the minutes not
      * Operational within it, and the share of the period (up to now) that was Operational.
      */
-    private fun integrationHealth(tenant: String, p: Period, now: Instant): Pair<List<String>, List<List<String?>>> {
+    private fun integrationHealth(tenant: String, p: ReportPeriod, now: Instant): Pair<List<String>, List<List<String?>>> {
         val end = if (p.end.isAfter(now)) now else p.end
         val span = Duration.between(p.start, end).seconds.coerceAtLeast(0)
         val rows =
@@ -450,7 +443,7 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock, props: Eng
         return listOf("service", "incidents", "open_now", "minutes_affected", "availability") to rows
     }
 
-    private fun params(tenant: String, p: Period, merchant: String?): Map<String, Any?> = mapOf(
+    private fun params(tenant: String, p: ReportPeriod, merchant: String?): Map<String, Any?> = mapOf(
         "tenant" to tenant,
         "zone" to p.zone.id,
         "start" to Timestamp.from(p.start),
@@ -463,8 +456,6 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock, props: Eng
         private val CREDITED = setOf("CREDITED", "FINAL", "REFUNDED")
         private val FAILED = setOf("DECLINED", "REJECTED", "EXPIRED", "CANCELLED")
         private val BANDS = listOf("under_1h", "1h_to_4h", "4h_to_24h", "1d_to_3d", "over_3d")
-        private val MERCHANT = Regex("^mer_[0-9A-Za-z]{1,40}$")
-        private const val MAX_DAYS = 400L
 
         /** `rate_limits.per_second` per bank ID from the tenant files; banks without one are left out. */
         fun ratesPerSecond(tenantsDir: String): Map<String, Long> {
@@ -484,31 +475,5 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock, props: Eng
             from == "SENT" || from == "UNKNOWN" -> "iburaq"
             else -> "gateway"
         }
-
-        /** [n] of [of] as a 4-decimal string, by integer arithmetic; null when there is nothing to divide. */
-        fun rate(n: Long, of: Long): String? {
-            if (of <= 0) return null
-            return BigDecimal(n).divide(BigDecimal(of), 4, RoundingMode.HALF_UP).toPlainString()
-        }
-
-        fun period(from: String?, to: String?, timeZone: String): Period {
-            val zone =
-                try {
-                    ZoneId.of(timeZone)
-                } catch (e: DateTimeException) {
-                    bad("unknown time zone")
-                }
-            if (from == null || to == null) bad("from and to are dates like 2026-12-01")
-            val (f, t) =
-                try {
-                    LocalDate.parse(from) to LocalDate.parse(to)
-                } catch (e: DateTimeParseException) {
-                    bad("from and to are dates like 2026-12-01")
-                }
-            if (t.isBefore(f) || ChronoUnit.DAYS.between(f, t) > MAX_DAYS) bad("to is on or after from, and at most 400 days later")
-            return Period(f, t, zone)
-        }
-
-        private fun bad(detail: String): Nothing = throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", detail)
     }
 }

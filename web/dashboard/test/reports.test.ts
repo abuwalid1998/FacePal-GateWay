@@ -39,6 +39,18 @@ describe("reports", () => {
     expect(isNumeric("peak_minute") || isNumeric("hour") || isNumeric("channel")).toBe(false);
   });
 
+  it("RP-09 RP-10 RP-11 RP-13 face reports: rates as percentages, counts right-aligned, score buckets and versions as text (ADR-0050)", () => {
+    const cols = ["date", "checks", "passed", "step_up", "failed", "blocked", "pass_rate", "step_up_rate", "fail_rate"];
+    const r = ["2027-03-10", "5", "2", "1", "1", "1", "0.4000", "0.2000", "0.4000"];
+    expect(cellText("pass_rate", "0.4000", r, cols, "en-GB")).toBe("40.00%");
+    expect(cellText("fail_rate", "1.0000", r, cols, "en-GB")).toBe("100.00%");
+    for (const c of ["checks", "passed", "step_up", "blocked", "failed_capture", "failed_signing", "attempts", "fraud_attempts", "count"]) {
+      expect(isNumeric(c)).toBe(true);
+    }
+    expect(isNumeric("bucket_from") || isNumeric("os_version") || isNumeric("sdk_version") || isNumeric("score")).toBe(false);
+    expect(cellText("bucket_to", "1.0", r, cols, "en-GB")).toBe("1.0");
+  });
+
   it("RP-F1 a period is two real dates, in order, at most 400 days apart", () => {
     expect(validPeriod("2027-01-01", "2027-01-31")).toBe(true);
     expect(validPeriod("2027-01-31", "2027-01-01")).toBe(false);

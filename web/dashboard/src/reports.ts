@@ -52,7 +52,7 @@ export const SNAPSHOT = new Set(["RP-05"]);
 
 export const ZONES = ["Asia/Hebron", "UTC"] as const;
 
-const RATE = new Set(["success_rate", "share_of_all", "availability", "capacity_used", "share_of_month"]);
+const RATE = new Set(["success_rate", "share_of_all", "availability", "capacity_used", "share_of_month", "pass_rate", "step_up_rate", "fail_rate"]);
 const MONEY = new Set(["credited_value", "amount", "payment_value", "fees", "revenue_share", "facepal_net", "amount_requested", "amount_returned"]);
 const COUNT = new Set([
   "payments",
@@ -89,6 +89,19 @@ const COUNT = new Set([
   "outside_service_level",
   "requests",
   "approved_by_checker",
+  "checks",
+  "passed",
+  "step_up",
+  "blocked",
+  "failed_capture",
+  "failed_geometry",
+  "failed_rppg",
+  "failed_deepfake",
+  "failed_match",
+  "failed_signing",
+  "attempts",
+  "fraud_attempts",
+  "count",
 ]);
 
 /** Right-aligned on screen: counts, rates and amounts. */
