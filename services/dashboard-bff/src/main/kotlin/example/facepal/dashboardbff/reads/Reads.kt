@@ -49,8 +49,17 @@ class Reads(
         val d = allowed(s, "transactions.view")
         val body = ask("/payments/$id", emptyList())
         audit.append(s.tenant, s.userId, s.roles, "payment.view", id, "OK", unmasked = !d.masked)
-        return shape(body, DETAIL, d) + ("masked" to d.masked)
+        // RS-06, RS-07 (ADR-0047): the linked recalls and refunds, rebuilt member by member.
+        return shape(body, DETAIL, d) +
+            mapOf(
+                "recalls" to objects(body["recalls"]).map { keep(it, RECALL) },
+                "refunds" to objects(body["refunds"]).map { r -> keep(r, REFUND).filterValues { it !is Number } },
+                "masked" to d.masked,
+            )
     }
+
+    private fun objects(v: Any?): List<Map<String, Any?>> =
+        (v as? List<*>).orEmpty().filterIsInstance<Map<*, *>>().map { m -> m.entries.associate { it.key.toString() to it.value } }
 
     fun journey(s: Session, id: String, query: Map<String, String?>): Map<String, Any?> {
         checkId(id)
@@ -246,7 +255,12 @@ class Reads(
             )
         private val DETAIL =
             SUMMARY +
-                setOf("fee", "funding_source_type", "iburaq_reference", "terminal_id", "reason_code", "station", "risk_band", "updated_at")
+                setOf(
+                    "fee", "funding_source_type", "iburaq_reference", "terminal_id", "reason_code", "station", "risk_band", "updated_at",
+                    "recall_until", "retry_until",
+                )
+        private val RECALL = setOf("id", "payment_id", "status", "reason_code", "answer_code", "requested_at", "answered_at")
+        private val REFUND = setOf("id", "payment_id", "status", "amount", "currency")
         private val JOURNEY = setOf("id", "type", "occurred_at", "station", "duration_ms", "status")
         private val EXCEPTION_QUERY = listOf("status", "type", "payment_id") + PAGE_QUERY
         private val EXCEPTION =

@@ -40,6 +40,36 @@ class ReadsTest : BffTest() {
     }
 
     @Test
+    fun `RS-06 RS-07 EX-02 the detail carries the recall and retry windows, the recalls and the refunds, member by member`() {
+        val extra =
+            ""","recall_until":"2027-01-14T08:00:00Z","retry_until":"2027-01-11T08:30:00Z",
+               "recalls":[{"id":"rc_1","payment_id":"pay_4","status":"REJECTED","reason_code":"DUPL","answer_code":"CUST",
+                           "requested_at":"2027-01-11T09:00:00Z","answered_at":"2027-01-11T10:00:00Z","maker_sub":"u_ops_1"}],
+               "refunds":[{"id":"rf_1","payment_id":"pay_4","status":"PENDING","amount":"5.00","currency":"ILS","end_to_end_id":"x"}]}"""
+        gateway.answer("/payments/pay_4", 200, detail("pay_4", extra))
+        val body = signIn("u_vwr_rs06", "VWR").get("/api/payments/pay_4").andExpect {
+            status { isOk() }
+            jsonPath("$.recall_until") { value("2027-01-14T08:00:00Z") }
+            jsonPath("$.retry_until") { value("2027-01-11T08:30:00Z") }
+            jsonPath("$.recalls[0].id") { value("rc_1") }
+            jsonPath("$.recalls[0].answer_code") { value("CUST") }
+            jsonPath("$.recalls[0].maker_sub") { doesNotExist() }
+            jsonPath("$.refunds[0].amount") { value("5.00") }
+            jsonPath("$.refunds[0].status") { value("PENDING") }
+            jsonPath("$.refunds[0].end_to_end_id") { doesNotExist() }
+        }.andReturn().response.contentAsString
+        assertFalse(body.contains("u_ops_1"))
+
+        // Anything but a list of objects is dropped, never passed through.
+        gateway.answer("/payments/pay_5", 200, detail("pay_5", ""","recalls":"rc_1","refunds":[1,{"id":"rf_2","amount":5.0}]}"""))
+        signIn("u_vwr_rs06b", "VWR").get("/api/payments/pay_5").andExpect {
+            jsonPath("$.recalls") { isEmpty() }
+            jsonPath("$.refunds.length()") { value(1) }
+            jsonPath("$.refunds[0].amount") { doesNotExist() }
+        }
+    }
+
+    @Test
     fun `TX-03 an operator sees the payment unmasked, and the view is audited, but no fraud score`() {
         gateway.answer("/payments/pay_2", 200, detail("pay_2", ""","station":"settled","risk_band":"HIGH"}"""))
         val ops = signIn("u_ops_tx03", "OPS")

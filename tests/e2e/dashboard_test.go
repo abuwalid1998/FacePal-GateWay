@@ -256,3 +256,56 @@ func TestDashboardSignInReadsAndSignedActions(t *testing.T) {
 	t.Logf("dashboard: %s found, journey of %d steps, refund %s verified by gateway-api, audit chain of %v entries",
 		paymentID, len(journey), id, check["entries"])
 }
+
+// RS-06 (ADR-0047): a recall proposed by one person and approved by another reaches the bank as a
+// camt.056 through the connector; the bank's ACCR answer moves the payment to REFUNDED. The
+// payment's detail shows the window before and the accepted recall after.
+func TestDashboardRecallIsProposedApprovedAndAnswered(t *testing.T) {
+	bff, signinURL := os.Getenv("E2E_BFF_URL"), os.Getenv("E2E_SIGNIN_URL")
+	if bff == "" || signinURL == "" {
+		t.Skip("the dashboard is not running (E2E_BFF_URL, E2E_SIGNIN_URL)")
+	}
+	mfa := []string{"pwd", "otp"}
+	addUser(t, signinURL, "ops.recall", []string{"OPS"}, mfa)
+	addUser(t, signinURL, "sup.recall", []string{"SUP"}, mfa)
+
+	ph := newPhone(t)
+	ph.enrol()
+	requestID, paymentID := posRequest(t, "17.25")
+	ph.approve(requestID, 202)
+	waitFor(t, paymentID, "CREDITED", 30*time.Second)
+
+	ops, _, _ := signIn(t, bff, "ops.recall")
+	before := ops.json("GET", "/api/payments/"+paymentID, nil, http.StatusOK)
+	if until, _ := before["recall_until"].(string); until == "" {
+		t.Fatalf("a credited payment shows no recall window: %v", before)
+	}
+	proposed := ops.json("POST", "/api/actions", map[string]any{
+		"action": "request_recall", "target": paymentID, "reason": "e2e: paid twice for one basket",
+		"params": map[string]any{"reason_code": "DUPL"},
+	}, http.StatusCreated)
+	id, _ := proposed["id"].(string)
+	if proposed["status"] != "PENDING" || id == "" {
+		t.Fatalf("proposed: %v", proposed)
+	}
+	sup, _, _ := signIn(t, bff, "sup.recall")
+	if done := sup.json("POST", "/api/actions/"+id+"/approve", nil, http.StatusOK); done["status"] != "DONE" {
+		t.Fatalf("approved: %v", done)
+	}
+	waitFor(t, paymentID, "REFUNDED", 60*time.Second)
+
+	after := ops.json("GET", "/api/payments/"+paymentID, nil, http.StatusOK)
+	recalls, _ := after["recalls"].([]any)
+	if len(recalls) != 1 {
+		t.Fatalf("recalls on the detail: %v", after)
+	}
+	r := recalls[0].(map[string]any)
+	// answer_code is the bank's reason for a refusal; an accepted recall has none.
+	if r["status"] != "ACCEPTED" || r["reason_code"] != "DUPL" || r["answer_code"] != nil {
+		t.Fatalf("recall: %v", r)
+	}
+	if v := after["recall_until"]; v != nil {
+		t.Fatalf("a refunded payment still offers a recall: %v", after)
+	}
+	t.Logf("recall %s of %s accepted by the bank", r["id"], paymentID)
+}

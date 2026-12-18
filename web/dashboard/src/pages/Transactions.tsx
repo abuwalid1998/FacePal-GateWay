@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ApiError, getJson, withQuery, type Page, type PaymentDetail, type PaymentSummary } from "../api";
 import { JourneyReplay } from "../components/JourneyReplay";
+import { PaymentLinks } from "../components/PaymentLinks";
 import { compareAmounts, dateTime, shortTime } from "../format";
 import { useI18n, type Key } from "../i18n";
 import type { JourneyEvent } from "../journey";
@@ -324,6 +325,7 @@ function Detail({ id, back, customers }: { id: string; back: string; customers: 
           </a>
         </p>
       )}
+      <PaymentLinks payment={p} />
       <RiskPanel paymentId={p.id} />
       <JourneyReplay paymentId={p.id} amountLabel={amount} events={events} reasonCode={p.reason_code} />
       <h3>{t("history")}</h3>

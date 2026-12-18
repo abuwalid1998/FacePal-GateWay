@@ -56,7 +56,31 @@ export interface PaymentDetail extends PaymentSummary {
   station?: string;
   risk_band?: string;
   updated_at?: string;
+  /** Last moment a recall may be asked for (RS-06, ADR-0047); absent once it has passed or never possible. */
+  recall_until?: string;
+  /** Last moment a technical reject may be retried (EX-02, ADR-0047). */
+  retry_until?: string;
+  recalls?: PaymentRecall[];
+  refunds?: PaymentRefund[];
   masked: boolean;
+}
+
+export interface PaymentRecall {
+  id: string;
+  payment_id?: string;
+  status: "REQUESTED" | "ACCEPTED" | "REJECTED" | "EXPIRED";
+  reason_code?: string;
+  answer_code?: string;
+  requested_at?: string;
+  answered_at?: string;
+}
+
+export interface PaymentRefund {
+  id: string;
+  payment_id?: string;
+  status: "PENDING" | "COMPLETED" | "FAILED";
+  amount: string;
+  currency: string;
 }
 
 export interface Page<T> {
