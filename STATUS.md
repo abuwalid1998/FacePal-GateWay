@@ -28,9 +28,17 @@ passes; milestone 2 needs people and devices (see section 3).
 | Z | Pilot and scale | Not started |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
-`docs/adr/` (0001 to 0048).
+`docs/adr/` (0001 to 0049).
 
-### The last work done (the e2e risk tests, ADR-0048)
+### The last work done (EX-10 offers no retry, ADR-0049)
+
+The dashboard offered "Retry technical reject" on EX-10, which could only fail: EX-10 is raised
+after the bank confirmed the cancellation, the payment is DECLINED and the till was told so. The
+BFF now offers only assign, resolve and write off on EX-10; the engine's automatic retries with
+the same key are unchanged. ADR-0049 also flags that EX-02's retry, which the BRD asks for,
+re-sends a payment the till shows as declined. Dashboard BFF 124/124.
+
+### Before that (the e2e risk tests, ADR-0048)
 
 The two e2e risk tests that failed since part 5c pass again. Their customers had been enrolled at
 500.00 a payment and paid 2500.00 and 1000.00, so the risk engine declined them on the customer's
@@ -133,8 +141,8 @@ passed on the rerun.
 In this order, each step its own set of commits (keep each under about 400 lines, tests first,
 an ADR for every choice):
 
-1. **The rest of stage U**: what part 5g left out (retry offered on EX-10, recalls in iBURAQ's reconciliation file, card
-   recalls); 25 of the 32 reports; the BRD acceptance run with a pilot bank.
+1. **The rest of stage U**: what part 5g left out (recalls in iBURAQ's reconciliation file, card
+   recalls; EX-02's retry to confirm with the pilot bank, ADR-0049); 25 of the 32 reports; the BRD acceptance run with a pilot bank.
 2. **Milestone 2** (needs people, not only code): follow
    [docs/evidence/milestone-2.md](docs/evidence/milestone-2.md). It is blocked on choosing and
    signing the face models and on real devices.
@@ -149,8 +157,8 @@ merchant cannot refund), and in part 5e (holidays do not move service levels yet
 masking settings, no IP or before and after values in the audit log, no integration settings
 forms, clone groups are created by the bank), and in part 5f (escalation on the clock rather than
 working hours, no held-payment or certificate warnings, chat only through the bank's relay, no
-per-user mute, the first 100 open alerts and exceptions read each poll), and in part 5g (retry
-offered on EX-10 where the engine refuses it, recall returns missing from iBURAQ's file, no card
+per-user mute, the first 100 open alerts and exceptions read each poll), and in part 5g (no
+retry on EX-10 since ADR-0049, recall returns missing from iBURAQ's file, no card
 recalls or refunds, dashboard refunds to confirm against the merchant's terms).
 
 ## 3. Waiting on people, not code

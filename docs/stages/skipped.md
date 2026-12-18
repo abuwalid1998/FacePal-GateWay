@@ -111,11 +111,10 @@ the owner to `upstreams.yaml`, the service to `allowEgressToServices` in
 choice in an ADR. Test names start with the BRD requirement ID.
 
 - The money actions, left out of part 5g (ADR-0047):
-  - **Retry offered on EX-10.** The BFF's exception fixes (`reads/Reads.kt`) offer
-    `retry_technical_reject` on EX-10 as well as EX-02, but an EX-10 payment is DECLINED (the
-    bank never answered and confirmed the cancellation), so the engine answers 409
-    PAYMENT_NOT_RETRIABLE. Decide with payments operations whether EX-10 needs a fix of its own
-    (a new payment) and drop the retry from EX-10's list.
+  - **Retrying a payment the till was told was declined** (ADR-0049). EX-10 offers no retry
+    any more; EX-02's retry (BRD) re-sends a REJECTED payment that the till shows as DECLINED.
+    The head of payments operations confirms with the pilot bank that this is wanted, and
+    whether the merchant and customer are told first (RS-09).
   - **Recalls in reconciliation.** sim/iburaq's daily file does not show the money a recall
     returned, so reconciliation sees a REFUNDED payment without its return. Add the camt.029
     returns to the file and to the three-way match (`services/reconciliation`).

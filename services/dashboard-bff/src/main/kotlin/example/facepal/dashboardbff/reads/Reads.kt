@@ -299,7 +299,10 @@ class Reads(
                 "EX-07" to listOf("match_reconciliation"),
                 "EX-08" to listOf("request_recall", "request_refund"),
                 "EX-09" to listOf("adjust_fee"),
-                "EX-10" to listOf("retry_technical_reject"),
+                // EX-10 is raised once the bank has confirmed the cancellation and the till has been
+                // told DECLINED: its retries are the engine's own, with the same key; after that the
+                // customer pays again (ADR-0049). Assign, resolve or write off only.
+                "EX-10" to emptyList(),
             )
 
         /** Any exception may be assigned, resolved with a reason, or written off. */

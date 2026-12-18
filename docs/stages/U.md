@@ -262,6 +262,7 @@ gateway-v1 money operations, which answered 501 since part 4, are served by the 
 
 Part 5, still to build and noted in [skipped.md](skipped.md) with where to start:
 
-- What part 5g left out (recalls in iBURAQ's reconciliation file, retry from EX-10, card recalls).
+- What part 5g left out (recalls in iBURAQ's reconciliation file, card recalls). EX-10 offers no
+  retry since ADR-0049; EX-02's retry is to be confirmed with the pilot bank.
 - The remaining reports.
 - The BRD acceptance run with a pilot bank's operations and fraud teams.

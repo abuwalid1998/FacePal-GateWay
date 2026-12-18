@@ -51,6 +51,19 @@ class ExceptionsReadTest : BffTest() {
     }
 
     @Test
+    fun `EX-10 offers no retry, because the bank confirmed the cancellation and the till was told it was declined`() {
+        gateway.answer(
+            "/exceptions",
+            200,
+            """{"items":[{"id":"ex_10","type":"EX-10","payment_id":"pay_10","status":"OPEN","payment_status":"DECLINED"},
+                         {"id":"ex_2","type":"EX-02","payment_id":"pay_2","status":"OPEN","payment_status":"REJECTED"}]}""",
+        )
+        val ops = signIn("u_ops_ex10", "OPS").get("/api/exceptions").andReturn().response.contentAsString
+        assertEquals(listOf("update_exception"), allowed(ops, 0), "ADR-0049: the customer pays again at the till")
+        assertEquals(listOf("retry_technical_reject", "update_exception"), allowed(ops, 1), "EX-02 keeps its retry")
+    }
+
+    @Test
     fun `CM-03 roles without the Exceptions module are refused before the gateway is asked`() {
         for ((user, role) in listOf("u_csa_ex" to "CSA", "u_eng_ex" to "ENG", "u_exe_ex" to "EXE")) {
             signIn(user, role).get("/api/exceptions").andExpect {

@@ -56,7 +56,8 @@ EX-03 happen, but only published an event; nothing kept the exception.
   without a second change.
 
 - The BFF shows each exception with the fixes its type allows (BRD table) that the user's roles
-  may start, asked of the policy (RS-03): EX-01 and EX-04 inquiry; EX-02 and EX-10 retry;
+  may start, asked of the policy (RS-03): EX-01 and EX-04 inquiry; EX-02 and EX-10 retry (EX-10: none
+  since ADR-0049);
   EX-05 resend the webhook; EX-06 and EX-08 recall or refund; EX-07 match; EX-09 adjust the
   fee; any type: assign, resolve with a reason, write off.
 
