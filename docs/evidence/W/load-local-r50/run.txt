@@ -1,0 +1,3 @@
+rate=50 duration=2m mix=70,25,5 started=2026-12-18T21:55:14Z
+cpus=4 memory_gb=15
+k6_exit=137 ledger_exit=1

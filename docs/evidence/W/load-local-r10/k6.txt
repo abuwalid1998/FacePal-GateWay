@@ -1,0 +1,55 @@
+time="2026-12-18T21:46:40Z" level=info msg="enrolled 600 phones in 6 s" source=console
+
+
+  █ THRESHOLDS 
+
+    gateway_work
+    ✓ 'p(95)<300' p(95)=111.52ms
+
+    http_req_failed
+    ✓ 'rate<0.001' rate=0.00%
+
+    payment_ok
+    ✓ 'rate>0.999' rate=100.00%
+
+    tap_to_approved
+    ✓ 'med<6000' med=1.07s
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 2467    19.298133/s
+    checks_succeeded...: 100.00% 2467 out of 2467
+    checks_failed......: 0.00%   0 out of 2467
+
+    ✓ POS request created
+    ✓ merchant request created
+    ✓ phone reads the request
+    ✓ refund accepted
+
+    CUSTOM
+    gateway_work...................: avg=65.36ms min=34.45ms  med=59.15ms p(90)=96.08ms p(95)=111.52ms p(99)=149.39ms max=238ms  
+    payment_ok.....................: 100.00% 1203 out of 1203
+    payments_approved..............: 1203    9.41048/s
+    refund_accept..................: avg=14.07ms min=5.86ms   med=11.85ms p(90)=22.43ms p(95)=31.95ms  p(99)=36.06ms  max=39.73ms
+    refunds_accepted...............: 61      0.477173/s
+    tap_to_approved................: avg=1.04s   min=442.22ms med=1.07s   p(90)=1.45s   p(95)=1.49s    p(99)=1.62s    max=1.91s  
+
+    HTTP
+    http_req_duration..............: avg=43.42ms min=483.69µs med=3.74ms  p(90)=48.66ms p(95)=67.42ms  p(99)=1.2s     max=1.81s  
+      { expected_response:true }...: avg=43.42ms min=483.69µs med=3.74ms  p(90)=48.66ms p(95)=67.42ms  p(99)=1.2s     max=1.81s  
+    http_req_failed................: 0.00%   0 out of 9736
+    http_reqs......................: 9736    76.15996/s
+
+    EXECUTION
+    iteration_duration.............: avg=1.05s   min=448.03ms med=1.08s   p(90)=1.46s   p(95)=1.5s     p(99)=1.65s    max=1.94s  
+    iterations.....................: 1203    9.41048/s
+    vus............................: 4       min=0            max=13
+    vus_max........................: 48      min=48           max=48
+
+    NETWORK
+    data_received..................: 7.4 MB  58 kB/s
+    data_sent......................: 4.9 MB  38 kB/s
+
+
+

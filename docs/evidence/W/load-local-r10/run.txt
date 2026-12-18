@@ -1,0 +1,4 @@
+rate=10 duration=2m mix=70,25,5 started=2026-12-18T21:46:33Z
+cpus=4 memory_gb=15
+k6_exit=0 ledger_exit=0
+worker=sequential (before ADR-0051 As built)

@@ -17,6 +17,8 @@
 #
 #   ./tests/e2e/run.sh            build, start, test, stop
 #   KEEP=1 ./tests/e2e/run.sh     leave everything running afterwards (logs in $WORK/log)
+#   E2E_STACK_CMD=<cmd> ./tests/e2e/run.sh   start the stack, run <cmd> against it instead of the
+#                                 tests (stage W load and chaos, tests/load/run-payments.sh), stop
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -89,17 +91,22 @@ PYTHONPATH="$ROOT/ml/risk" "$RISK_PYTHON" "$ROOT/tests/e2e/risk_model.py" --out 
   && go build -o "$WORK/bin/signin" ./sim/signin/cmd/signin && go build -o "$WORK/bin/gateway-api" ./services/gateway-api \
   && go build -o "$WORK/bin/actor-keys" ./libs/go/actor/cmd/actor-keys)
 # Stage Q: the POS test terminal (plain JVM, no Android SDK) and checkout.js, checked against dist/.
-(cd "$ROOT/pos" && ./gradlew -q -Ppos.jvmOnly=true :test-terminal:installDist)
-E2E_TEST_TERMINAL=$ROOT/pos/test-terminal/build/install/facepal-test-terminal/bin/facepal-test-terminal
-E2E_CHECKOUT_DIR=""
-if command -v npm >/dev/null 2>&1; then
+# A stack command (stage W) needs neither, nor the dashboard's pages.
+E2E_TEST_TERMINAL="" E2E_CHECKOUT_DIR=""
+if [[ -z "${E2E_STACK_CMD:-}" ]]; then
+  (cd "$ROOT/pos" && ./gradlew -q -Ppos.jvmOnly=true :test-terminal:installDist)
+  E2E_TEST_TERMINAL=$ROOT/pos/test-terminal/build/install/facepal-test-terminal/bin/facepal-test-terminal
+fi
+if [[ -n "${E2E_STACK_CMD:-}" ]]; then
+  :
+elif command -v npm >/dev/null 2>&1; then
   (cd "$ROOT/web/checkout" && npm ci --no-audit --no-fund --silent && npm run --silent check) && E2E_CHECKOUT_DIR=$ROOT/web/checkout
 else
   echo "npm not found: the test website (checkout.js) is skipped"
 fi
 # Stage U: the dashboard's pages, served by the BFF with its security headers (ADR-0032).
 E2E_DASHBOARD_PAGES=""
-if command -v npm >/dev/null 2>&1; then
+if [[ -z "${E2E_STACK_CMD:-}" ]] && command -v npm >/dev/null 2>&1; then
   (cd "$ROOT/web/dashboard" && npm ci --no-audit --no-fund --silent && npm run --silent build) && E2E_DASHBOARD_PAGES=$ROOT/web/dashboard/dist
 fi
 
@@ -218,6 +225,11 @@ echo $! >"$WORK/run/cards.pid"
 # bank) takes cards through the simulator's acquirer, in a copy of tenants/ made for this run.
 cp -r "$ROOT/tenants" "$WORK/tenants"
 printf '\ncards:\n  acquirer_url: http://127.0.0.1:%s/acquirer\n' $CARDS_PORT >>"$WORK/tenants/sbka.yaml"
+# Stage W (ADR-0051): a load run raises the sandbox banks' request rate at the cell router, which
+# otherwise caps one bank at 50 requests a second (about 25 payments).
+if [[ -n "${E2E_TENANT_RATE:-}" ]]; then
+  sed -i "s/^  per_second: .*/  per_second: $E2E_TENANT_RATE/; s/^  burst: .*/  burst: $((E2E_TENANT_RATE * 2))/" "$WORK"/tenants/*.yaml
+fi
 
 # Shared settings for the Kotlin services; each gets its own ports and database below.
 common_env() {
@@ -254,7 +266,7 @@ start() {
     common_env | sed 's/^/export /'
     for kv in "$@"; do echo "export $kv"; done
     echo "export PORT=$port MANAGEMENT_PORT=$mport SOFTHSM2_CONF='$SOFTHSM2_CONF'"
-    echo "exec java -XX:TieredStopAtLevel=1 -jar '$ROOT/services/$name/build/libs/app.jar' >>'$WORK/log/$name.log' 2>&1"
+    echo "exec java ${E2E_JAVA_FLAGS--XX:TieredStopAtLevel=1} -jar '$ROOT/services/$name/build/libs/app.jar' >>'$WORK/log/$name.log' 2>&1"
   } >"$WORK/run/$name.sh"
   chmod +x "$WORK/run/$name.sh"
   "$WORK/run/$name.sh" &
@@ -324,7 +336,7 @@ echo "== edge and bank connectors"
 # The real cell router behind the edge stand-in; the cell side routes by operation (owners.yaml).
 OAUTH_JWKS_URL=http://127.0.0.1:$SIGNIN_PORT/realms/facepal-clients/protocol/openid-connect/certs \
   OAUTH_ISSUER=http://127.0.0.1:$SIGNIN_PORT/realms/facepal-clients \
-  TENANTS_DIR="$ROOT/tenants" CONTRACTS_DIR="$ROOT/contracts/openapi" CELL_URLS="cell-01=http://127.0.0.1:$CELL_PORT,cell-02=http://127.0.0.1:$CELL_PORT" \
+  TENANTS_DIR="$WORK/tenants" CONTRACTS_DIR="$ROOT/contracts/openapi" CELL_URLS="cell-01=http://127.0.0.1:$CELL_PORT,cell-02=http://127.0.0.1:$CELL_PORT" \
   ATTESTATION_MODE=device DEVICE_DIRECTORY_URLS="cell-01=http://127.0.0.1:$VAULT_SVC_PORT,cell-02=http://127.0.0.1:$VAULT_SVC_PORT" \
   PORT=$ROUTER_PORT MANAGEMENT_PORT=9447 "$WORK/bin/cell-router" >"$WORK/log/cell-router.log" 2>&1 &
 echo $! >"$WORK/run/cell-router.pid"
@@ -406,6 +418,18 @@ wait_http http://127.0.0.1:9105/readyz signin-sim
 wait_http http://127.0.0.1:9106/readyz gateway-api
 wait_http http://127.0.0.1:$OPA_PORT/health opa
 wait_http http://127.0.0.1:9104/actuator/health/readiness dashboard-bff
+
+# Stage W (ADR-0051): run a command against the stack instead of the tests, with its addresses.
+if [[ -n "${E2E_STACK_CMD:-}" ]]; then
+  echo "== $E2E_STACK_CMD"
+  cd "$ROOT"
+  STACK_WORK="$WORK" STACK_PG="postgres://facepal@127.0.0.1:$PG_PORT" STACK_PKI="$PKI" \
+    STACK_BANK_URL=http://127.0.0.1:$BANK_PORT STACK_POS_URL=http://127.0.0.1:$PR_PORT STACK_ENGINE_URL=http://127.0.0.1:$ENGINE_PORT \
+    STACK_MERCHANT_URL=http://127.0.0.1:$MERCHANT_PORT STACK_PHONE_URL=https://127.0.0.1:$EDGE_PORT \
+    STACK_ENROL_URL=http://127.0.0.1:$CONN_B_LOCAL/local STACK_RISK_MANAGEMENT_URL=http://127.0.0.1:9100 \
+    bash -c "$E2E_STACK_CMD"
+  exit $?
+fi
 
 echo "== milestone 1, the merchant checkout, notifications, the test terminal, the test website, the dashboard and the end of day"
 cd "$ROOT"

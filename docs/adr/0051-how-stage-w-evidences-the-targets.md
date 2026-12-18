@@ -76,3 +76,25 @@ Option C.
 - The phone library repeats the e2e phone in JavaScript; a change to the approval or device proof
   format changes both (the unit tests check the signatures as the server does).
 - Revisit when staging exists: run the staging column, then record ADR-0003's replication decision.
+
+## As built
+- **Engine worker drives due rows side by side (W.1).** At 25 a second locally, gateway work met
+  its target and no payment was lost, but tap to Approved had a median of 6.1 s (p90 34 s): the
+  engine's worker moved every approved payment on one at a time, each waiting for its bank call.
+  Options: (a) more worker replicas only, (b) drive the bank call straight from the hand-over
+  request, (c) drive each tick's due rows on virtual threads, at most `WORKER_PARALLELISM`
+  (default 8) at once. Chosen: (c). Rows are already claimed with `FOR UPDATE SKIP LOCKED` and a
+  transaction is held only around plan and apply, never across the bank call, so parallel drives
+  are as safe as parallel replicas (the engine's chaos test still passes); (a) needs pods to buy
+  what threads give, and (b) puts the bank call on the request path that the hand-over answers
+  quickly. The default stays under the 10-connection pool so API requests still get connections.
+  After the change the same 25 a second had a median of 1.15 s.
+- **Local results (4 CPUs, 15 GB, every service and k6 on one machine).** 20 a second passes
+  every threshold (`load-local-r20/`: gateway work p95 196 ms, tap to Approved median 1.04 s,
+  2,402 of 2,402 credited, ledger balanced). At 25 a second the money is still right but gateway
+  work p95 is 760–870 ms with the worker at 8 or 4 rows (`load-local-r25/`,
+  `load-local-r25-worker4/`): the machine is out of CPU, and the worker's setting does not change
+  it. At 50 a second the dev Vault's transit calls timed out (FPID vault 500s) and k6 was killed
+  for memory, since each virtual user holds a copy of every phone (`load-local-r50/NOTE.md`).
+  k6 now starts 8 virtual users per payment a second, allows at most 15 (`VUS_PER_RATE`), and
+  fails a run that drops iterations. Rates above 20 a second are for staging.

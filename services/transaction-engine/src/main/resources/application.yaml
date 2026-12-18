@@ -49,6 +49,8 @@ transaction-engine:
     token-file: ${VAULT_TOKEN_FILE:/vault/secrets/token}
   worker:
     enabled: ${WORKER_ENABLED:true}
+    # Rows driven at once per replica; below the connection pool, so API requests still get connections (ADR-0051).
+    parallelism: ${WORKER_PARALLELISM:8}
 server:
   port: ${PORT:8080}
   shutdown: graceful

@@ -1,0 +1,61 @@
+time="2026-12-18T22:11:25Z" level=info msg="enrolled 1500 phones in 13 s" source=console
+
+
+  █ THRESHOLDS 
+
+    dropped_iterations
+    ✗ 'count==0' count=6
+
+    gateway_work
+    ✗ 'p(95)<300' p(95)=759.6ms
+
+    http_req_failed
+    ✓ 'rate<0.001' rate=0.00%
+
+    payment_ok
+    ✓ 'rate>0.999' rate=100.00%
+
+    tap_to_approved
+    ✓ 'med<6000' med=1.26s
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 6147    45.897931/s
+    checks_succeeded...: 100.00% 6147 out of 6147
+    checks_failed......: 0.00%   0 out of 6147
+
+    ✓ POS request created
+    ✓ merchant request created
+    ✓ phone reads the request
+    ✓ refund accepted
+
+    CUSTOM
+    gateway_work...................: avg=177.2ms min=26.9ms   med=71.13ms p(90)=525.93ms p(95)=759.6ms  p(99)=1.13s    max=2.08s   
+    payment_ok.....................: 100.00% 2996 out of 2996
+    payments_approved..............: 2996    22.370295/s
+    refund_accept..................: avg=31.21ms min=5.52ms   med=14.81ms p(90)=61.58ms  p(95)=125.32ms p(99)=225.38ms max=319.97ms
+    refunds_accepted...............: 151     1.127475/s
+    step_ups.......................: 4       0.029867/s
+    tap_to_approved................: avg=1.73s   min=407.16ms med=1.26s   p(90)=3.34s    p(95)=4.72s    p(99)=8.22s    max=9.29s   
+
+    HTTP
+    http_req_duration..............: avg=95.91ms min=365.12µs med=6.49ms  p(90)=114.3ms  p(95)=253.98ms p(99)=1.48s    max=8.6s    
+      { expected_response:true }...: avg=95.91ms min=365.12µs med=6.49ms  p(90)=114.3ms  p(95)=253.98ms p(99)=1.48s    max=8.6s    
+    http_req_failed................: 0.00%   0 out of 26098
+    http_reqs......................: 26098   194.866472/s
+
+    EXECUTION
+    dropped_iterations.............: 6       0.0448/s
+    iteration_duration.............: avg=1.79s   min=418.36ms med=1.27s   p(90)=3.64s    p(95)=5.01s    p(99)=8.46s    max=9.53s   
+    iterations.....................: 2996    22.370295/s
+    vus............................: 16      min=0            max=131
+    vus_max........................: 206     min=200          max=206
+
+    NETWORK
+    data_received..................: 20 MB   148 kB/s
+    data_sent......................: 13 MB   94 kB/s
+
+
+
+time="2026-12-18T22:13:26Z" level=error msg="thresholds on metrics 'dropped_iterations, gateway_work' have been crossed"

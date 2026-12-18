@@ -1,0 +1,4 @@
+rate=25 duration=2m mix=70,25,5 started=2026-12-18T22:05:37Z
+cpus=4 memory_gb=15
+k6_exit=99 ledger_exit=0
+worker_parallelism=8 vus_per_rate=15 (no cpu.txt: sampling was added after this run)

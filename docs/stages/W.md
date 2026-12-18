@@ -1,6 +1,6 @@
 # Stage W: Hardening: load, failure and security tests
 
-Status: In progress (part 1 of 7: ADR-0051, the k6 phone library, the load population)
+Status: In progress (parts 1–2 of 7: ADR-0051, the k6 phone library and load population; the k6 scenarios, local harness, ledger check and a parallel engine worker)
 
 Goal: Evidence that the targets hold under load and when things break
 

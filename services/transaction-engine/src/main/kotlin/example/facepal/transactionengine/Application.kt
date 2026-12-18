@@ -31,6 +31,7 @@ import example.facepal.transactionengine.payments.Payments
 import example.facepal.transactionengine.payments.Worker
 import example.facepal.transactionengine.recalls.Recalls
 import example.facepal.transactionengine.refunds.Refunds
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -268,8 +269,13 @@ class Application {
 
     @Bean
     @ConditionalOnProperty("transaction-engine.worker.enabled", havingValue = "true", matchIfMissing = true)
-    fun worker(payments: Payments, refunds: Refunds, recalls: Recalls, notifications: MerchantNotifications) =
-        Worker(payments, refunds, recalls, notifications)
+    fun worker(
+        payments: Payments,
+        refunds: Refunds,
+        recalls: Recalls,
+        notifications: MerchantNotifications,
+        @Value("\${transaction-engine.worker.parallelism:8}") parallelism: Int,
+    ) = Worker(payments, refunds, recalls, notifications, parallelism)
 
     @Bean
     fun recalls(

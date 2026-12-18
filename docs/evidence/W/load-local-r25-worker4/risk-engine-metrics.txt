@@ -1,0 +1,6 @@
+facepal_risk_assessment_seconds{quantile="0.5"} 0.00720896
+facepal_risk_assessment_seconds{quantile="0.95"} 0.019791872
+facepal_risk_assessment_seconds{quantile="0.99"} 0.02818048
+facepal_risk_assessment_seconds_count 3121
+facepal_risk_assessment_seconds_sum 84.56149421
+facepal_risk_assessment_seconds_max 0.269030366

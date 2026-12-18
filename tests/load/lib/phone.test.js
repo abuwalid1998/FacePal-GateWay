@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import {
   utf8, b64url, fromB64url, newPhone, enrolmentBody, evidence, approvalBody,
-  fleetSize, phoneFor, amountFor, addAmounts, idempotencyKey, deviceProof,
+  fleetSize, phoneFor, amountFor, addAmounts, idempotencyKey, deviceProof, exportPhone, importPhone, pad32,
 } from './phone.js';
 
 test('enrolment: the key ID is the RFC 7638 thumbprint of the public key', async () => {
@@ -112,4 +112,27 @@ test('edge: the device proof binds the tenant, method, path and time, signed by 
   assert.notEqual(claims.jti, JSON.parse(Buffer.from(b.split('.')[1], 'base64url')).jti, 'a proof is used once');
   const key = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: p.jwk.x, y: p.jwk.y }, format: 'jwk' });
   assert.ok(verify('sha256', Buffer.from(h + '.' + pl), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url')));
+});
+
+test('setup: a phone passed to the VUs as JSON signs as the original did', async () => {
+  const p = await newPhone('cus_load_00006');
+  p.deviceId = 'dev_X';
+  p.fpid = 'fpid_X';
+  const copy = await importPhone(JSON.parse(JSON.stringify(await exportPhone(p))));
+  assert.equal(copy.keyId, p.keyId);
+  assert.equal(copy.deviceId, 'dev_X');
+  assert.equal(copy.token, p.token);
+  const proof = await deviceProof(copy, 'sbkb', 'GET', '/x', 1);
+  const [h, pl, sig] = proof.split('.');
+  const key = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: p.jwk.x, y: p.jwk.y }, format: 'jwk' });
+  assert.ok(verify('sha256', Buffer.from(h + '.' + pl), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url')));
+});
+
+test('enrolment: a coordinate with a leading zero byte is sent as 32 bytes (k6 exports it short)', () => {
+  const short = b64url(new Uint8Array(31).fill(7));
+  const padded = pad32(short);
+  assert.equal(padded.length, 43);
+  assert.deepEqual([...fromB64url(padded)], [0, ...new Array(31).fill(7)]);
+  const full = b64url(new Uint8Array(32).fill(9));
+  assert.equal(pad32(full), full);
 });

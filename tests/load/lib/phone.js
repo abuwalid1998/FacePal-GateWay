@@ -45,6 +45,18 @@ export function fromB64url(s) {
   return new Uint8Array(out);
 }
 
+/**
+ * A P-256 JWK member as RFC 7518 wants it: exactly 32 bytes. k6's WebCrypto drops leading zero
+ * bytes (about one key in 256), which the FPID vault rightly refuses.
+ */
+export function pad32(member) {
+  const b = fromB64url(member);
+  if (b.length >= 32) return member;
+  const out = new Uint8Array(32);
+  out.set(b, 32 - b.length);
+  return b64url(out);
+}
+
 const json64 = (v) => b64url(utf8(JSON.stringify(v)));
 const sha256 = async (bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
 
@@ -52,10 +64,25 @@ const sha256 = async (bytes) => new Uint8Array(await crypto.subtle.digest('SHA-2
 export async function newPhone(customer) {
   const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const pub = await crypto.subtle.exportKey('jwk', keys.publicKey);
-  const jwk = { x: pub.x, y: pub.y };
+  const jwk = { x: pad32(pub.x), y: pad32(pub.y) };
   // RFC 7638: the members in lexicographic order, no spaces.
   const keyId = b64url(await sha256(utf8(`{"crv":"P-256","kty":"EC","x":"${jwk.x}","y":"${jwk.y}"}`)));
   return { customer, token: `acct_tok_${customer}_1`, privateKey: keys.privateKey, jwk, keyId, deviceId: '', fpid: '' };
+}
+
+/**
+ * A phone as JSON, to pass from k6's setup() to the VUs (setup data is copied as JSON). The
+ * private key is made at test time and lives only in the k6 process.
+ */
+export async function exportPhone(p) {
+  const priv = await crypto.subtle.exportKey('jwk', p.privateKey);
+  for (const k of ['x', 'y', 'd']) priv[k] = pad32(priv[k]);
+  return { customer: p.customer, token: p.token, jwk: p.jwk, keyId: p.keyId, deviceId: p.deviceId, fpid: p.fpid, priv };
+}
+
+export async function importPhone(o) {
+  const privateKey = await crypto.subtle.importKey('jwk', o.priv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  return { customer: o.customer, token: o.token, jwk: o.jwk, keyId: o.keyId, deviceId: o.deviceId, fpid: o.fpid, privateKey };
 }
 
 /** The liveness evidence record of one face scan: scores only (base64url JSON). */

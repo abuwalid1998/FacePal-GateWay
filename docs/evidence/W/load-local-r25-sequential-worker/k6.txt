@@ -1,0 +1,57 @@
+time="2026-12-18T21:51:05Z" level=info msg="enrolled 1500 phones in 15 s" source=console
+
+
+  █ THRESHOLDS 
+
+    gateway_work
+    ✓ 'p(95)<300' p(95)=294.48ms
+
+    http_req_failed
+    ✓ 'rate<0.001' rate=0.00%
+
+    payment_ok
+    ✓ 'rate>0.999' rate=100.00%
+
+    tap_to_approved
+    ✗ 'med<6000' med=6.14s
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 5631    36.525014/s
+    checks_succeeded...: 100.00% 5631 out of 5631
+    checks_failed......: 0.00%   0 out of 5631
+
+    ✓ POS request created
+    ✓ phone reads the request
+    ✓ merchant request created
+    ✓ refund accepted
+
+    CUSTOM
+    gateway_work...................: avg=119.93ms min=30.62ms  med=91.22ms p(90)=224.35ms p(95)=294.48ms p(99)=509.9ms max=732.27ms
+    payment_ok.....................: 100.00% 2741 out of 2741
+    payments_approved..............: 2741    17.779269/s
+    refund_accept..................: avg=21.95ms  min=6.68ms   med=17.33ms p(90)=36.94ms  p(95)=49.04ms  p(99)=82.32ms max=119.85ms
+    refunds_accepted...............: 149     0.966476/s
+    tap_to_approved................: avg=9.91s    min=619.98ms med=6.14s   p(90)=33.88s   p(95)=36.22s   p(99)=39.02s  max=40.06s  
+
+    HTTP
+    http_req_duration..............: avg=319.25ms min=352.04µs med=3.83ms  p(90)=34.69ms  p(95)=64.36ms  p(99)=9.47s   max=30.02s  
+      { expected_response:true }...: avg=319.25ms min=352.04µs med=3.83ms  p(90)=34.69ms  p(95)=64.36ms  p(99)=9.47s   max=30.02s  
+    http_req_failed................: 0.00%   0 out of 57053
+    http_reqs......................: 57053   370.069545/s
+
+    EXECUTION
+    dropped_iterations.............: 261     1.692955/s
+    iteration_duration.............: avg=9.94s    min=636.1ms  med=6.22s   p(90)=33.93s   p(95)=36.24s   p(99)=39.05s  max=40.1s   
+    iterations.....................: 2741    17.779269/s
+    vus............................: 2       min=0            max=277
+    vus_max........................: 366     min=105          max=366
+
+    NETWORK
+    data_received..................: 37 MB   242 kB/s
+    data_sent......................: 17 MB   107 kB/s
+
+
+
+time="2026-12-18T21:53:24Z" level=error msg="thresholds on metrics 'tap_to_approved' have been crossed"

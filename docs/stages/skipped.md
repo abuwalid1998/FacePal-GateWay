@@ -180,6 +180,23 @@ Stage V is built (docs/stages/V.md); these were left out on purpose and are reco
 3. **Milestone 2**: a session with real devices, after the face models are chosen and the
    sample app can select `NativeFaceReader` (docs/evidence/milestone-2.md).
 
+## Stage W: what is left (in progress)
+
+Kept up to date part by part while stage W is built (docs/stages/W.md, ADR-0051).
+
+1. **The staging load column.** 2,000 payments a second across four cells and 1,000 a second on
+   one cell need staging (four cells, a load generator next to the edge). `tests/load/README.md`
+   has the commands; one k6 cannot hold every phone at those rates, so split the run over load
+   generators by `CUSTOMER_OFFSET`. Locally, 20 a second passes and 25 runs out of CPU
+   (ADR-0051, As built).
+2. **The scenario mix.** `MIX=70,25,5` (in store, online, refunds) is an assumption; replace it
+   with the launch banks' forecast.
+3. **The engine's worker parallelism in a cell.** `WORKER_PARALLELISM` defaults to 8, under the
+   10-connection pool. Size the two together in staging at 1,000 a second per cell.
+4. **Part 2 is above 400 lines** (about 1,260 without the evidence files): the k6 script, its
+   local harness and the ledger check only prove anything together. Review in this order:
+   `tests/load/lib/plan.js`, `payments.js`, `ledger/`, the two scripts, then the engine worker.
+
 ## Housekeeping
 
 - An empty `/policy` directory was left on the build machine by a failed script during part
