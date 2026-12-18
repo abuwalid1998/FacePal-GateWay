@@ -49,6 +49,7 @@ class Notifications(
     private val policy: Policy,
     private val audit: AuditLog,
     private val clock: Clock,
+    private val relay: BankRelay,
 ) {
     /** Stores [n] unless it was raised before; true when it is new. */
     fun raise(tenant: String, n: NewNotification): Boolean {
@@ -58,7 +59,7 @@ class Notifications(
                 is Recipient.Role -> null to to.name
             }
         val id = "ntf_" + sha256("$tenant\u0000${n.chain}\u0000${n.code}\u0000${n.step}\u0000${user ?: ""}\u0000${role ?: ""}").take(24)
-        return jdbc.sql(
+        val added = jdbc.sql(
             """
             INSERT INTO notifications (tenant_id, id, code, severity, user_id, role, object_id, link, chain, step, ack_due_at, created_at)
             VALUES (:t, :id, :code, :sev, :u, :r, :obj, :link, :chain, :step, :due, :now)
@@ -77,6 +78,9 @@ class Notifications(
             .param("due", n.ackDueAt?.let(Timestamp::from))
             .param("now", Timestamp.from(clock.instant()))
             .update() == 1
+        // NT-02: a role's or contact's notification also goes to the bank's channels its routes name.
+        if (added && role != null) relay.enqueue(tenant, id, role, n.severity)
+        return added
     }
 
     /** The work started or the thing ended: [chain]'s open notifications (of [code], if given) need nobody any more. */

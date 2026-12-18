@@ -58,6 +58,7 @@ abstract class BffTest {
         val gateway = FakeGateway()
         val keycloak = FakeKeycloakAdmin()
         val siem = FakeSiem()
+        val relay = FakeRelay()
         private val secrets: File = Files.createTempDirectory("bff-secrets").toFile()
 
         /** A stand-in for web/dashboard/dist. */
@@ -99,6 +100,8 @@ abstract class BffTest {
             r.add("dashboard-bff.siem.ca-file") { siem.caFile.path }
             // The cell is read only when a test asks (CellNotifier.poll): the fake gateway's answers are queued per path.
             r.add("dashboard-bff.notify.cell-enabled") { "false" }
+            r.add("dashboard-bff.relay.url") { relay.url }
+            r.add("dashboard-bff.relay.ca-file") { relay.caFile.path }
         }
     }
 

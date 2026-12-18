@@ -34,5 +34,11 @@ siem:
   cidr: ""                # e.g. 10.50.0.0/24 over the bank's private link
   port: 6514
 
+# NT-02 (ADR-0046): the bank's notification relay for email, SMS and chat, and its network.
+relay:
+  url: ""                 # e.g. https://notify.sbka.bank.example/messages
+  cidr: ""
+  port: 443
+
 otel:
   endpoint: http://otel-collector.observability:4317

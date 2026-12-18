@@ -5,6 +5,7 @@ import example.facepal.dashboardbff.admin.Maintenance
 import example.facepal.dashboardbff.admin.Roles
 import example.facepal.dashboardbff.admin.Settings
 import example.facepal.dashboardbff.admin.Users
+import example.facepal.dashboardbff.notify.Routes
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestParam
@@ -18,6 +19,7 @@ class AdminController(
     private val settings: Settings,
     private val auditReads: AuditReads,
     private val maintenance: Maintenance,
+    private val routes: Routes,
 ) {
     @GetMapping("/api/admin/users")
     fun users(
@@ -38,6 +40,10 @@ class AdminController(
 
     @GetMapping("/api/integrations/maintenance")
     fun maintenance(request: HttpServletRequest): Map<String, Any?> = maintenance.list(SessionInterceptor.session(request))
+
+    /** NT-02 (ADR-0046): the routes to the bank's email, SMS and chat; changed by `change_notification_routes`. */
+    @GetMapping("/api/admin/notification-routes")
+    fun routes(request: HttpServletRequest): Map<String, Any?> = routes.read(SessionInterceptor.session(request))
 
     companion object {
         private val QUERY = listOf("event", "user", "from", "to", "cursor")

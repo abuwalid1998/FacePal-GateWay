@@ -85,3 +85,6 @@ dashboard-bff:
   siem:
     address: ${SIEM_ADDRESS:}
     ca-file: ${SIEM_CA_FILE:}
+  relay:
+    url: ${RELAY_URL:}
+    ca-file: ${RELAY_CA_FILE:}

@@ -38,6 +38,7 @@ data class DashboardProperties(
     val gateway: Gateway = Gateway(),
     val keycloakAdmin: KeycloakAdmin = KeycloakAdmin(),
     val siem: Siem = Siem(),
+    val relay: Relay = Relay(),
 ) {
     /** AD-04: 15 minutes idle, 8 hours at most; a sign-in must finish within [loginTimeout]. */
     data class Session(
@@ -98,6 +99,15 @@ data class DashboardProperties(
      * AD-06: audit entries forwarded to the bank's SIEM as RFC 5424 syslog over TLS (RFC 5425).
      * Off while [address] is empty. `tcp` without TLS is for local tests only.
      */
+    /** NT-02 (ADR-0046): the bank's notification relay for email, SMS and chat; empty sends nothing. */
+    data class Relay(
+        /** e.g. https://notify.sbka.bank.example/messages */
+        val url: String = "",
+        /** PEM file with the CA that signed the relay's certificate; the JDK's trust store when empty. */
+        val caFile: String = "",
+        val timeout: Duration = Duration.ofSeconds(5),
+    )
+
     data class Siem(
         /** host:port, e.g. siem.sbka.bank.example:6514. */
         val address: String = "",

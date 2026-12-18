@@ -178,8 +178,11 @@ class SiemForwarder(
 
         private fun escape(v: String) = v.replace("\\", "\\\\").replace("\"", "\\\"").replace("]", "\\]")
 
-        fun tlsFactory(caFile: String): SSLSocketFactory {
-            if (caFile.isBlank()) return SSLContext.getDefault().socketFactory
+        fun tlsFactory(caFile: String): SSLSocketFactory = tlsContext(caFile).socketFactory
+
+        /** TLS trusting only the CA in [caFile] (the JDK's trust store when empty); also the notification relay's. */
+        fun tlsContext(caFile: String): SSLContext {
+            if (caFile.isBlank()) return SSLContext.getDefault()
             val store = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null, null) }
             File(caFile).inputStream().use { input ->
                 CertificateFactory.getInstance("X.509").generateCertificates(input).forEachIndexed { i, c ->
@@ -187,7 +190,7 @@ class SiemForwarder(
                 }
             }
             val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(store) }
-            return SSLContext.getInstance("TLS").apply { init(null, tmf.trustManagers, null) }.socketFactory
+            return SSLContext.getInstance("TLS").apply { init(null, tmf.trustManagers, null) }
         }
     }
 }

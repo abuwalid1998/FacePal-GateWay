@@ -17,6 +17,8 @@ grep -q 'vault.hashicorp.com/role: dashboard-bff-sbka-migrate$' <<<"$job" || fai
 grep -q 'argocd.argoproj.io/hook: PreSync' <<<"$job" || fail "the job must run before every sync"
 grep -q 'FACEPAL_MIGRATE_ONLY, value: "true"' <<<"$job" || fail "the job must run in migration-only mode"
 render --show-only templates/networkpolicy.yaml | grep -q 'cidr: "10.50.0.0/24"' || fail "SIEM egress missing"
+render --show-only templates/networkpolicy.yaml | grep -q 'cidr: "10.50.1.0/24"' || fail "notification relay egress missing"
+grep -q 'RELAY_CA_FILE, value: /vault/secrets/relay-ca.pem' <<<"$dep" || fail "the relay's CA comes from Vault"
 
 refuses() { local why=$1; shift; if render "$@" >/dev/null 2>&1; then fail "rendered without $why"; fi; }
 refuses "a tenant" --set tenant=

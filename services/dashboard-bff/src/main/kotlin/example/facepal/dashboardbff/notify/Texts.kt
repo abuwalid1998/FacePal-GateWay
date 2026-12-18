@@ -1,0 +1,42 @@
+package example.facepal.dashboardbff.notify
+
+/**
+ * The fixed words of a message to the bank's relay (NT-02, CM-01: English and Arabic). Only the
+ * object's ID is filled in: never an amount, a customer identifier or text a person wrote.
+ */
+object Texts {
+    private val TEXTS: Map<String, Pair<String, String>> =
+        mapOf(
+            "action.pending" to ("Action {id} waits for your approval." to "الإجراء {id} بانتظار موافقتك."),
+            "action.returned" to ("Your action {id} was sent back to you." to "أُعيد إليك الإجراء {id}."),
+            "action.rejected" to ("Your action {id} was rejected." to "رُفض الإجراء {id}."),
+            "action.expired" to ("Your action {id} expired before anyone approved it." to "انتهت مهلة الإجراء {id} قبل الموافقة عليه."),
+            "action.done" to ("Your action {id} is done." to "اكتمل الإجراء {id}."),
+            "action.failed" to ("Your action {id} failed." to "فشل الإجراء {id}."),
+            "report.ready" to ("Your report run {id} is ready." to "التقرير {id} جاهز."),
+            "fraud_alert.new" to ("New fraud alert {id}." to "تنبيه احتيال جديد {id}."),
+            "fraud_alert.escalated" to
+                (
+                    "Fraud alert {id} was escalated to you: nobody acknowledged it in time." to
+                        "صُعّد إليك تنبيه الاحتيال {id}: لم يستلمه أحد في الوقت المحدد."
+                    ),
+            "exception.raised" to ("Exception {id} needs attention." to "الاستثناء {id} يحتاج إلى معالجة."),
+            "exception.escalated" to
+                (
+                    "Exception {id} was escalated to you: nobody acknowledged it in time." to
+                        "صُعّد إليك الاستثناء {id}: لم يستلمه أحد في الوقت المحدد."
+                    ),
+            "integration.down" to ("{id} is down." to "الخدمة {id} متوقفة."),
+            "integration.escalated" to
+                ("{id} is still down and nobody has acknowledged it." to "الخدمة {id} ما زالت متوقفة ولم يستلمها أحد."),
+        )
+
+    fun subject(language: String): String = if (language == "ar") "لوحة FacePal" else "FacePal dashboard"
+
+    fun text(code: String, language: String, objectId: String): String {
+        val (en, ar) = TEXTS[code] ?: ("{id}" to "{id}")
+        return (if (language == "ar") ar else en).replace("{id}", objectId)
+    }
+
+    val codes: Set<String> get() = TEXTS.keys
+}

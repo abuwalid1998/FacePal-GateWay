@@ -45,6 +45,12 @@ spec:
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16, 100.64.0.0/10, 0.0.0.0/8]
       ports:
         - { port: 443 }
+    {{- if .Values.relay.cidr }}
+    - to:
+        - ipBlock: { cidr: {{ .Values.relay.cidr | quote }} }
+      ports:
+        - { port: {{ .Values.relay.port }} }
+    {{- end }}
     {{- if .Values.siem.cidr }}
     - to:
         - ipBlock: { cidr: {{ .Values.siem.cidr | quote }} }
