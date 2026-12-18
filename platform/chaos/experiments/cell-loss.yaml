@@ -1,0 +1,46 @@
+# Cell loss (W.2): cut every pod of cell-01 off the network for 5 minutes. A cell is the blast
+# radius: cell-02's banks must not notice (their approvals keep their targets throughout), and
+# once cell-01 is back every payment it held ends once: the unknown statuses are resolved within
+# 60 s of its return (design 4.12) and the ledger check finds nothing lost or doubled.
+apiVersion: litmuschaos.io/v1alpha1
+kind: ChaosEngine
+metadata:
+  name: cell-loss-cell-01
+  namespace: litmus
+  labels: { facepal.io/failure: cell, facepal.io/cell: cell-01 }
+spec:
+  engineState: active
+  chaosServiceAccount: litmus-admin
+  jobCleanUpPolicy: retain
+  appinfo:
+    appns: cell-01
+    applabel: facepal.io/cell=cell-01
+    appkind: deployment
+  experiments:
+    - name: pod-network-loss
+      spec:
+        components:
+          env:
+            - { name: TOTAL_CHAOS_DURATION, value: "300" }
+            - { name: NETWORK_PACKET_LOSS_PERCENTAGE, value: "100" }
+            - { name: PODS_AFFECTED_PERC, value: "100" }
+            - { name: SEQUENCE, value: parallel }
+        probe:
+          - name: other-cell-unaffected
+            type: promProbe
+            mode: Continuous
+            runProperties: { probeTimeout: 10s, interval: 15s, attempt: 2, initialDelay: 30s }
+            promProbe/inputs:
+              endpoint: http://kube-prometheus-stack-prometheus.observability:9090
+              query: >-
+                sum(rate(http_server_requests_seconds_count{namespace="cell-02",application="payment-request",uri="/v1/payment-requests/{requestId}/approval",status=~"2.."}[1m]))
+                / sum(rate(http_server_requests_seconds_count{namespace="cell-02",application="payment-request",uri="/v1/payment-requests/{requestId}/approval"}[1m]))
+              comparator: { type: float, criteria: ">=", value: "0.999" }
+          - name: no-payment-left-unknown
+            type: promProbe
+            mode: EOT
+            runProperties: { probeTimeout: 10s, interval: 15s, attempt: 4, initialDelay: 60s }
+            promProbe/inputs:
+              endpoint: http://kube-prometheus-stack-prometheus.observability:9090
+              query: sum(facepal_payments_in_state{namespace="cell-01",state="UNKNOWN"})
+              comparator: { type: float, criteria: "==", value: "0" }

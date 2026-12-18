@@ -1,0 +1,47 @@
+# Site loss (W.2): applied on Site B's cluster, it cuts every FacePal pod there off the network for
+# 10 minutes, as a lost site would be. Global DNS health checks must send phones, terminals and
+# connectors to Site A, which keeps every cell; payments must recover within 5 minutes (RTO) with
+# none lost (RPO 0, ADR-0003: the database keeps a quorum with Site A and the tie-breaker). The
+# probes read Site A's Prometheus, which is still there.
+apiVersion: litmuschaos.io/v1alpha1
+kind: ChaosEngine
+metadata:
+  name: site-loss-site-b
+  namespace: litmus
+  labels: { facepal.io/failure: site, facepal.io/site: site-b }
+spec:
+  engineState: active
+  chaosServiceAccount: litmus-admin
+  jobCleanUpPolicy: retain
+  appinfo:
+    appns: ""
+    applabel: app.kubernetes.io/part-of=facepal
+    appkind: deployment
+  experiments:
+    - name: pod-network-loss
+      spec:
+        components:
+          env:
+            - { name: TOTAL_CHAOS_DURATION, value: "600" }
+            - { name: NETWORK_PACKET_LOSS_PERCENTAGE, value: "100" }
+            - { name: PODS_AFFECTED_PERC, value: "100" }
+            - { name: SEQUENCE, value: parallel }
+        probe:
+          - name: recovered-within-5-minutes
+            type: promProbe
+            mode: OnChaos
+            runProperties: { probeTimeout: 10s, interval: 15s, attempt: 2, initialDelay: 300s }
+            promProbe/inputs:
+              endpoint: http://prometheus.site-a.observability:9090
+              query: >-
+                sum(rate(http_server_requests_seconds_count{site="site-a",application="payment-request",uri="/v1/payment-requests/{requestId}/approval",status=~"2.."}[1m]))
+                / sum(rate(http_server_requests_seconds_count{site="site-a",application="payment-request",uri="/v1/payment-requests/{requestId}/approval"}[1m]))
+              comparator: { type: float, criteria: ">=", value: "0.999" }
+          - name: no-payment-left-unknown
+            type: promProbe
+            mode: EOT
+            runProperties: { probeTimeout: 10s, interval: 15s, attempt: 4, initialDelay: 60s }
+            promProbe/inputs:
+              endpoint: http://prometheus.site-a.observability:9090
+              query: sum(facepal_payments_in_state{state="UNKNOWN"})
+              comparator: { type: float, criteria: "==", value: "0" }

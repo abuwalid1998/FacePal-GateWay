@@ -1,0 +1,47 @@
+# Pod loss (W.2): every 30 s for 10 minutes, force-delete a third of cell-01's FacePal pods, any
+# service. Holds if the payment path keeps its targets (design 4.12) while Kubernetes replaces
+# them, and the ledger check after the run finds no payment lost or doubled (ADR-0051).
+apiVersion: litmuschaos.io/v1alpha1
+kind: ChaosEngine
+metadata:
+  name: pod-loss-cell-01
+  namespace: litmus
+  labels: { facepal.io/failure: pod, facepal.io/cell: cell-01 }
+spec:
+  engineState: active
+  chaosServiceAccount: litmus-admin
+  jobCleanUpPolicy: retain
+  appinfo:
+    appns: cell-01
+    applabel: app.kubernetes.io/part-of=facepal
+    appkind: deployment
+  experiments:
+    - name: pod-delete
+      spec:
+        components:
+          env:
+            - { name: TOTAL_CHAOS_DURATION, value: "600" }
+            - { name: CHAOS_INTERVAL, value: "30" }
+            - { name: PODS_AFFECTED_PERC, value: "34" }
+            - { name: FORCE, value: "true" }
+            - { name: SEQUENCE, value: parallel }
+        probe:
+          - name: approvals-succeed
+            type: promProbe
+            mode: Continuous
+            runProperties: { probeTimeout: 10s, interval: 15s, attempt: 2, initialDelay: 60s }
+            promProbe/inputs:
+              endpoint: http://kube-prometheus-stack-prometheus.observability:9090
+              query: >-
+                sum(rate(http_server_requests_seconds_count{namespace="cell-01",application="payment-request",uri="/v1/payment-requests/{requestId}/approval",status=~"2.."}[1m]))
+                / sum(rate(http_server_requests_seconds_count{namespace="cell-01",application="payment-request",uri="/v1/payment-requests/{requestId}/approval"}[1m]))
+              comparator: { type: float, criteria: ">=", value: "0.999" }
+          - name: approval-p95-under-300ms
+            type: promProbe
+            mode: Continuous
+            runProperties: { probeTimeout: 10s, interval: 15s, attempt: 2, initialDelay: 60s }
+            promProbe/inputs:
+              endpoint: http://kube-prometheus-stack-prometheus.observability:9090
+              query: >-
+                histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{namespace="cell-01",application="payment-request",uri="/v1/payment-requests/{requestId}/approval"}[1m])))
+              comparator: { type: float, criteria: "<", value: "0.3" }
