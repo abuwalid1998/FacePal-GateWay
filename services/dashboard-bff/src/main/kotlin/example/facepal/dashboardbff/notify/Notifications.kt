@@ -92,6 +92,17 @@ class Notifications(
         .param("code", code)
         .update()
 
+    /** Chains starting with [prefix] that still have an open notification (to resolve what the cell no longer lists). */
+    fun openChains(tenant: String, prefix: String): List<String> = jdbc.sql(
+        """
+        SELECT DISTINCT chain FROM notifications
+        WHERE tenant_id = :t AND chain LIKE :p ESCAPE '!' AND acknowledged_at IS NULL AND resolved_at IS NULL
+        """.trimIndent(),
+    ).param("t", tenant)
+        .param("p", prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%")
+        .query(String::class.java)
+        .list()
+
     /** The signed-in user's notifications, newest first, 50 a page (`state` open or all; `cursor` from the last page). */
     fun list(s: Session, state: String?, cursor: String?): Map<String, Any?> {
         val families = check(s)

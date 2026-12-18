@@ -97,6 +97,8 @@ abstract class BffTest {
             r.add("dashboard-bff.siem.address") { siem.address }
             r.add("dashboard-bff.static-dir") { site.path }
             r.add("dashboard-bff.siem.ca-file") { siem.caFile.path }
+            // The cell is read only when a test asks (CellNotifier.poll): the fake gateway's answers are queued per path.
+            r.add("dashboard-bff.notify.cell-enabled") { "false" }
         }
     }
 
