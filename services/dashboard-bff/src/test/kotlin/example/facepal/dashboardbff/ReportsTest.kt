@@ -30,11 +30,12 @@ class ReportsTest : BffTest() {
         assertEquals(27, ids(ops).size, "every report but the regulatory three and the two access reports")
         assertTrue("RP-26" !in ids(ops) && "RP-31" !in ids(ops) && "RP-32" !in ids(ops))
         assertTrue(ops.contains(""""id":"RP-01","group":"payments","available":true"""))
-        assertTrue(ops.contains(""""id":"RP-12","group":"face","available":false"""))
-        // ADR-0050: the transaction engine serves RP-02, 06, 07 and 25, the risk engine RP-09 to 11, 13 to 18, 20 and 28.
-        val served = listOf("RP-02", "RP-06", "RP-07").map { it to "payments" } + ("RP-25" to "money") +
-            listOf("RP-09", "RP-10", "RP-11").map { it to "face" } +
-            listOf("RP-13", "RP-14", "RP-15", "RP-16", "RP-17", "RP-18", "RP-20").map { it to "fraud" }
+        assertTrue(ops.contains(""""id":"RP-29","group":"regulatory","available":false"""))
+        // ADR-0050: the transaction engine serves RP-02, 06, 07 and 25, the risk engine RP-09 to 11, 13 to 18, 20 and 28,
+        // the FPID vault RP-12, and the lakehouse RP-08 and RP-19.
+        val served = listOf("RP-02", "RP-06", "RP-07", "RP-08").map { it to "payments" } + ("RP-25" to "money") +
+            listOf("RP-09", "RP-10", "RP-11", "RP-12").map { it to "face" } +
+            listOf("RP-13", "RP-14", "RP-15", "RP-16", "RP-17", "RP-18", "RP-19", "RP-20").map { it to "fraud" }
         for ((id, group) in served) {
             assertTrue(ops.contains(""""id":"$id","group":"$group","available":true"""), id)
         }
@@ -157,7 +158,7 @@ class ReportsTest : BffTest() {
     @Test
     fun `RP-F1 refusals - a planned report, a regulatory one without the role, a bad period`() {
         val ops = signIn("u_ops_rpno", "OPS")
-        ops.post("/api/reports/runs", body("RP-12")).andExpect {
+        ops.post("/api/reports/runs", body("RP-29")).andExpect {
             status { isConflict() }
             jsonPath("$.code") { value("REPORT_NOT_AVAILABLE") }
         }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellText, defaultPeriod, isNumeric, validPeriod } from "../src/reports";
+import { BY_MERCHANT, LAKEHOUSE, MONTHLY, cellText, defaultPeriod, isNumeric, validPeriod } from "../src/reports";
 
 const columns = ["date", "funding_source", "currency", "payments", "credited", "failed", "in_progress", "success_rate", "credited_value"];
 const row = ["2027-01-12", "account", "ILS", "1203", "1180", "20", "3", "0.9809", "1234567.50"];
@@ -70,6 +70,21 @@ describe("reports", () => {
     }
     expect(isNumeric("entry") || isNumeric("entry_kind") || isNumeric("case_id") || isNumeric("closure_reason")).toBe(false);
     expect(cellText("entry", "dev_…456", ["device", "dev_…456"], ["entry_kind", "entry"], "en-GB")).toBe("dev_…456");
+  });
+
+  it("RP-08 RP-12 RP-19 merchant activity and risk by billing month, enrolments per week (ADR-0050)", () => {
+    for (const id of ["RP-08", "RP-19"]) expect(LAKEHOUSE.has(id) && MONTHLY.has(id) && BY_MERCHANT.has(id)).toBe(true);
+    expect(LAKEHOUSE.has("RP-12") || BY_MERCHANT.has("RP-12")).toBe(false);
+    const cols = ["statement_month", "merchant_id", "currency", "payments", "payment_value", "refunds", "refund_value", "fees", "net"];
+    const r = ["2026-11-01", "mer_002", "ILS", "0", "0.00", "1", "10.00", "0.00", "-10.00"];
+    expect(cellText("net", "-10.00", r, cols, "en-GB")).toBe("-10.00 ILS");
+    expect(cellText("statement_month", "2026-11-01", r, cols, "en-GB")).toBe("2026-11");
+    expect(cellText("refund_value", "10.00", r, cols, "en-GB")).toBe("10.00 ILS");
+    expect(cellText("refund_rate", "0.3333", ["2026-11-01", "mer_001", "ILS", "3", "1", "0.3333", "high"], cols, "en-GB")).toBe("33.33%");
+    for (const c of ["refunds", "new_fpids", "idplus_linked", "idplus_not_linked", "devices_added", "reenrolments_requested", "devices_reenrolled"]) {
+      expect(isNumeric(c)).toBe(true);
+    }
+    expect(isNumeric("risk_level") || isNumeric("week_starting") || isNumeric("statement_month")).toBe(false);
   });
 
   it("RP-F1 a period is two real dates, in order, at most 400 days apart", () => {

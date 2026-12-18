@@ -39,20 +39,20 @@ export interface Run extends RunSummary {
 export const GROUPS = ["payments", "face", "fraud", "money", "regulatory", "platform", "access"] as const;
 
 /** Reports whose figures can be cut to one merchant (gateway-v1 `merchant_id`). */
-export const BY_MERCHANT = new Set(["RP-01", "RP-02", "RP-03", "RP-04", "RP-07", "RP-23", "RP-25"]);
+export const BY_MERCHANT = new Set(["RP-01", "RP-02", "RP-03", "RP-04", "RP-07", "RP-08", "RP-19", "RP-23", "RP-25"]);
 
 /** Built in the lakehouse each morning (ADR-0039): days are the business date, not a time zone. */
-export const LAKEHOUSE = new Set(["RP-21", "RP-22", "RP-23", "RP-24"]);
+export const LAKEHOUSE = new Set(["RP-08", "RP-19", "RP-21", "RP-22", "RP-23", "RP-24"]);
 
 /** Statements by billing month: the months from the month of `from` to that of `to`. */
-export const MONTHLY = new Set(["RP-23", "RP-24"]);
+export const MONTHLY = new Set(["RP-08", "RP-19", "RP-23", "RP-24"]);
 
 /** Reports that are a snapshot now; the period does not change them. */
 export const SNAPSHOT = new Set(["RP-05"]);
 
 export const ZONES = ["Asia/Hebron", "UTC"] as const;
 
-const RATE = new Set(["success_rate", "share_of_all", "availability", "capacity_used", "share_of_month", "pass_rate", "step_up_rate", "fail_rate"]);
+const RATE = new Set(["refund_rate", "success_rate", "share_of_all", "availability", "capacity_used", "share_of_month", "pass_rate", "step_up_rate", "fail_rate"]);
 const MONEY = new Set([
   "credited_value",
   "amount",
@@ -65,6 +65,8 @@ const MONEY = new Set([
   "confirmed_value",
   "value_saved",
   "value_lost",
+  "refund_value",
+  "net",
 ]);
 const COUNT = new Set([
   "payments",
@@ -132,6 +134,13 @@ const COUNT = new Set([
   "declined_customer_daily",
   "breaches",
   "limits_not_recorded",
+  "refunds",
+  "new_fpids",
+  "idplus_linked",
+  "idplus_not_linked",
+  "devices_added",
+  "reenrolments_requested",
+  "devices_reenrolled",
 ]);
 
 /** Right-aligned on screen: counts, rates and amounts. */
@@ -142,7 +151,7 @@ export function cellText(column: string, value: string | null, row: (string | nu
   if (value === null || value === "") return "–";
   if (RATE.has(column)) return percent(value) || value;
   if (MONEY.has(column)) return formatAmount(value, row[columns.indexOf("currency")] ?? "", locale);
-  if (column === "billing_month" && /^\d{4}-\d{2}-01$/.test(value)) return value.slice(0, 7);
+  if ((column === "billing_month" || column === "statement_month") && /^\d{4}-\d{2}-01$/.test(value)) return value.slice(0, 7);
   return value;
 }
 

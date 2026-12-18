@@ -378,7 +378,15 @@ class Reports(
                         "gateway",
                         gw("month", "channel", "funding_source", "currency", "payments", "share_of_month", "credited_value"),
                     ),
-                    ReportDef("RP-08", "payments", "reports.run", null),
+                    // RP-08 and RP-19 from the lakehouse, served by the reconciliation service (ADR-0050).
+                    ReportDef(
+                        "RP-08",
+                        "payments",
+                        "reports.run",
+                        "gateway",
+                        gw("statement_month", "merchant_id", "currency", "payments", "payment_value") +
+                            gw("refunds", "refund_value", "fees", "net"),
+                    ),
                 ) +
                 // RP-09 to RP-11 and RP-13 from the risk engine (ADR-0050).
                 listOf(
@@ -398,7 +406,15 @@ class Reports(
                         "gateway",
                         gw("device_model", "os_version", "sdk_version", "checks", "failed", "fail_rate", "fraud_attempts"),
                     ),
-                    ReportDef("RP-12", "face", "reports.run", null),
+                    // RP-12 from the FPID vault (ADR-0050).
+                    ReportDef(
+                        "RP-12",
+                        "face",
+                        "reports.run",
+                        "gateway",
+                        gw("week_starting", "new_fpids", "idplus_linked", "idplus_not_linked", "devices_added") +
+                            gw("reenrolments_requested", "devices_reenrolled"),
+                    ),
                 ) +
                 listOf(
                     ReportDef("RP-13", "fraud", "reports.run", "gateway", gw("month", "score", "bucket_from", "bucket_to", "count")),
@@ -432,7 +448,13 @@ class Reports(
                         "gateway",
                         gw("entry_kind", "entry", "hits", "added_at", "added_by", "expires_at"),
                     ),
-                    ReportDef("RP-19", "fraud", "reports.run", null),
+                    ReportDef(
+                        "RP-19",
+                        "fraud",
+                        "reports.run",
+                        "gateway",
+                        gw("statement_month", "merchant_id", "currency", "payments", "refunds", "refund_rate", "risk_level"),
+                    ),
                     ReportDef(
                         "RP-20",
                         "fraud",

@@ -514,7 +514,9 @@ func TestLakehouseReportsReachTheReconciliationService(t *testing.T) {
 		"/v1/reports/RP-15": "risk-engine", "/v1/reports/RP-18": "risk-engine",
 		"/v1/reports/RP-28": "risk-engine", "/v1/reports/RP-27": "transaction-engine",
 		"/v1/reports/RP-01": "transaction-engine", "/v1/reports/RP-30": "transaction-engine",
-		"/v1/reports/RP-12": "transaction-engine", "/v1/reports/RP-09/": "transaction-engine",
+		"/v1/reports/RP-12": "fpid-vault", "/v1/reports/RP-09/": "transaction-engine",
+		"/v1/reports/RP-08": "reconciliation", "/v1/reports/RP-19": "reconciliation",
+		"/v1/reports/RP-29": "transaction-engine", "/v1/reports/RP-12/": "transaction-engine",
 		"/v1/reports/RP-21/": "transaction-engine", "/v1/reports/rp-21": "transaction-engine",
 	} {
 		if got := up.For(path); got.Service != want || got.Prefix != "/internal/gateway" {

@@ -10,7 +10,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource
 import java.sql.DriverManager
 
 /**
- * RP-21 to RP-24 (ADR-0039) on DuckDB tables shaped like the dbt models: each report is cut to
+ * RP-08, RP-19 (ADR-0050) and RP-21 to RP-24 (ADR-0039) on DuckDB tables shaped like the dbt models: each report is cut to
  * the asking bank, money stays a decimal string, and the build time is `generated_at`.
  * dbt/test.sh runs the same queries on the real models against hand-worked results.
  */
@@ -53,6 +53,14 @@ class LakehouseReportsTest {
             insert into reports.rpt_revenue_share_statement values
               ('sbkb', date '2026-11-01', 'ILS', 3, 160.00, 1.45, 0.36, 1.09),
               ('sbka', date '2026-11-01', 'ILS', 1, 5.00, 0.05, 0.01, 0.04);
+            create table reports.rpt_merchant_activity (merchant_id varchar, merchant_tenant_id varchar, statement_month date,
+              currency varchar, payments integer, payment_value decimal(18, 2), refunds integer, refund_value decimal(18, 2),
+              fees decimal(18, 2), net decimal(18, 2), refund_rate_e4 bigint, risk_level varchar);
+            insert into reports.rpt_merchant_activity values
+              ('mer_001', 'sbka', date '2026-11-01', 'ILS', 3, 300.00, 1, 50.00, 2.70, 247.30, 3333, 'high'),
+              ('mer_001', 'sbka', date '2026-12-01', 'ILS', 4, 80.00, 0, 0.00, 0.72, 79.28, 0, 'low'),
+              ('mer_002', 'sbka', date '2026-11-01', 'ILS', 0, 0.00, 1, 10.00, 0.00, -10.00, null, null),
+              ('mer_777', 'sbkb', date '2026-11-01', 'ILS', 1, 5.00, 0, 0.00, 0.05, 4.95, 0, 'low');
             """.trimIndent().split(";").filter {
                 it.isNotBlank()
             }.forEach { s.execute(it) }
@@ -115,6 +123,38 @@ class LakehouseReportsTest {
     }
 
     @Test
+    fun `RP-08 merchant activity per month, from the month of from, net as written, cut to one merchant`() {
+        val r = run("sbka", "RP-08", "2026-11-20", "2026-12-31")
+        assertEquals(
+            listOf("statement_month", "merchant_id", "currency", "payments", "payment_value", "refunds", "refund_value", "fees", "net"),
+            r["columns"],
+        )
+        assertEquals(
+            listOf(
+                listOf("2026-11-01", "mer_001", "ILS", "3", "300.00", "1", "50.00", "2.70", "247.30"),
+                listOf("2026-11-01", "mer_002", "ILS", "0", "0.00", "1", "10.00", "0.00", "-10.00"),
+                listOf("2026-12-01", "mer_001", "ILS", "4", "80.00", "0", "0.00", "0.72", "79.28"),
+            ),
+            rows(r),
+        )
+        assertEquals(listOf("2026-11-01", "2026-12-01"), rows(run("sbka", "RP-08", "2026-11-01", "2026-12-31", "mer_001")).map { it[0] })
+        assertEquals(emptyList<Any>(), rows(run("sbka", "RP-08", "2026-11-01", "2026-12-31", "mer_777")))
+    }
+
+    @Test
+    fun `RP-19 merchant risk, the refund rate as a four-digit decimal and none for a month without payments`() {
+        val r = run("sbka", "RP-19", "2026-11-01", "2026-11-30")
+        assertEquals(listOf("statement_month", "merchant_id", "currency", "payments", "refunds", "refund_rate", "risk_level"), r["columns"])
+        assertEquals(
+            listOf(
+                listOf("2026-11-01", "mer_001", "ILS", "3", "1", "0.3333", "high"),
+                listOf("2026-11-01", "mer_002", "ILS", "0", "1", null, null),
+            ),
+            rows(r),
+        )
+    }
+
+    @Test
     fun `wrong requests are refused with their codes`() {
         fun code(block: () -> Unit) = assertThrows<ApiProblem> { block() }.code
         assertEquals("NOT_FOUND", code { run("sbkb", "RP-01", "2026-12-01", "2026-12-02") })
@@ -122,6 +162,8 @@ class LakehouseReportsTest {
         assertEquals("INVALID_REQUEST", code { run("sbkb", "RP-21", "2026-12-02", "2026-12-01") })
         assertEquals("INVALID_REQUEST", code { run("sbkb", "RP-21", "2026-12-01", "2026-12-02", "mer_001") })
         assertEquals("INVALID_REQUEST", code { run("sbka", "RP-23", "2026-12-01", "2026-12-02", "mer_0'1") })
+        assertEquals("INVALID_REQUEST", code { run("sbka", "RP-19", "2026-12-01", "2026-12-02", "mer_0'1") })
+        assertEquals("INVALID_REQUEST", code { run("sbkb", "RP-22", "2026-12-01", "2026-12-02", "mer_001") })
         assertEquals("INVALID_REQUEST", code { reports.run("sbkb", "RP-21", "2026-12-01", "2026-12-02", "Mars/Base", null) })
         val none = LakehouseReports({ null }) { true }
         assertEquals("LAKEHOUSE_NOT_CONFIGURED", code { none.run("sbkb", "RP-21", "2026-12-01", "2026-12-02", "UTC", null) })

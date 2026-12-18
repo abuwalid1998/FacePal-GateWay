@@ -28,6 +28,10 @@ for the trust engine (with the customer's limits and any `refusal`) and `GET /in
   is not the maker. Limits stay within the lower of the bank's `risk.limits` and the iBURAQ caps
   (`fpid-vault.iburaq.caps`, 422 LIMIT_ABOVE_IBURAQ_CAP / LIMIT_ABOVE_BANK_LIMIT). The profile
   never decrypts a reference: payment methods are ID, type and label.
+- Reports (ADR-0050, `api/ReportsController.kt`): gateway-v1 `getReportData` for RP-12 only
+  (enrolments per week: new FPIDs and their iDplus link, devices added to an FPID that had one,
+  re-enrolments requested and answered), through gateway-api. Counts only; the vault keeps the
+  latest re-enrolment request of an FPID, so only that one is counted.
 - No face images or templates, no card numbers, no references in events or logs.
 
 Commands: `./gradlew :services:fpid-vault:test` (PostgreSQL and a dev Vault; set `VAULT_BIN`

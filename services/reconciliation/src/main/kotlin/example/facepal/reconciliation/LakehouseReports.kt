@@ -24,8 +24,8 @@ import java.time.temporal.ChronoUnit
 import javax.sql.DataSource
 
 /**
- * RP-21 to RP-24 (ADR-0039): gateway-v1 `getReportData` for the reports dbt builds in the
- * lakehouse (ADR-0038). Each query is a file in `resources/lakehouse`, run as written on Trino
+ * RP-21 to RP-24 (ADR-0039), RP-08 and RP-19 (ADR-0050): gateway-v1 `getReportData` for the
+ * reports dbt builds in the lakehouse (ADR-0038). Each query is a file in `resources/lakehouse`, run as written on Trino
  * (and on DuckDB by dbt/test.sh), always cut to the bank in X-FacePal-Tenant. Read only; the
  * figures are as fresh as the last build, which the answer gives as `generated_at`.
  */
@@ -34,8 +34,8 @@ class LakehouseReports(private val source: () -> DataSource?, private val tenant
         val sql = QUERIES[reportId] ?: throw ApiProblem(HttpStatus.NOT_FOUND, "NOT_FOUND", "no such report")
         if (!tenants(tenant)) throw ApiProblem(HttpStatus.NOT_FOUND, "TENANT_NOT_FOUND", "no such bank in this cell")
         val (f, t) = period(from, to, timeZone)
-        if (merchantId != null && (reportId != "RP-23" || !MERCHANT.matches(merchantId))) {
-            bad("merchant_id is mer_ and letters or digits, for RP-23 only")
+        if (merchantId != null && (reportId !in BY_MERCHANT || !MERCHANT.matches(merchantId))) {
+            bad("merchant_id is mer_ and letters or digits, for ${BY_MERCHANT.joinToString()} only")
         }
         val monthly = reportId in MONTHLY
         val values =
@@ -53,11 +53,16 @@ class LakehouseReports(private val source: () -> DataSource?, private val tenant
                 names.forEachIndexed { i, n -> ps.setString(i + 1, values.getValue(n)) }
                 ps.executeQuery().use { rs ->
                     val md = rs.metaData
-                    val columns = (1..md.columnCount).map { md.getColumnLabel(it).lowercase() }
+                    val labels = (1..md.columnCount).map { md.getColumnLabel(it).lowercase() }
+                    // A rate kept in ten-thousandths (`_e4`) is served as a four-digit decimal string.
+                    val columns = labels.map { it.removeSuffix(E4) }
                     val rows = mutableListOf<List<String?>>()
                     while (rs.next()) {
                         if (rows.size == MAX_ROWS) break
-                        rows += columns.indices.map { cell(rs.getObject(it + 1)) }
+                        rows += labels.indices.map { i ->
+                            val v = rs.getObject(i + 1)
+                            if (labels[i].endsWith(E4) && v != null) e4(v) else cell(v)
+                        }
                     }
                     return mapOf(
                         "report_id" to reportId,
@@ -102,9 +107,7 @@ class LakehouseReports(private val source: () -> DataSource?, private val tenant
                                 "refund_value" to cell(rs.getObject("refund_value")),
                                 "fees" to cell(rs.getObject("fees")),
                                 "net" to cell(rs.getObject("net")),
-                                "refund_rate" to (rs.getObject("refund_rate_e4") as Number?)?.let {
-                                    BigDecimal.valueOf(it.toLong(), 4).toPlainString()
-                                },
+                                "refund_rate" to rs.getObject("refund_rate_e4")?.let(::e4),
                                 "risk_level" to rs.getString("risk_level"),
                             ).filterValues { it != null }
                     }
@@ -126,8 +129,12 @@ class LakehouseReports(private val source: () -> DataSource?, private val tenant
 
         /** A bank's merchants in one month; more than this is a sign of a wrong query, not a page. */
         private const val MAX_MERCHANTS = 50_000
-        val REPORTS = listOf("RP-21", "RP-22", "RP-23", "RP-24")
-        private val MONTHLY = setOf("RP-23", "RP-24")
+        val REPORTS = listOf("RP-08", "RP-19", "RP-21", "RP-22", "RP-23", "RP-24")
+        private val MONTHLY = setOf("RP-08", "RP-19", "RP-23", "RP-24")
+
+        /** The reports a `merchant_id` may cut to one merchant. */
+        private val BY_MERCHANT = setOf("RP-08", "RP-19", "RP-23")
+        private const val E4 = "_e4"
         private val QUERIES = REPORTS.associateWith { LakehouseReports::class.java.getResource("/lakehouse/$it.sql")!!.readText() }
         private val MERCHANT = Regex("^mer_[0-9A-Za-z]{1,40}$")
         private val NAME = Regex(":([a-z]+)\\b")
@@ -148,6 +155,9 @@ class LakehouseReports(private val source: () -> DataSource?, private val tenant
             is Float, is Double -> error("a floating point column in a report")
             else -> v.toString()
         }
+
+        /** Ten-thousandths, an integer column, as a four-digit decimal string: 3333 is "0.3333". */
+        fun e4(v: Any): String = BigDecimal.valueOf((v as Number).toLong(), 4).toPlainString()
 
         private fun instant(v: Any?): Instant? = when (v) {
             is Timestamp -> v.toInstant()

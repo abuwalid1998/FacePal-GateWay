@@ -17,16 +17,19 @@ applyExceptionFix: { service: transaction-engine, prefix: /internal/gateway }
 # Stage U part 4 (ADR-0029): iBURAQ and the bank connector, measured by the transaction engine.
 getIntegrationStatus: { service: transaction-engine, prefix: /internal/gateway }
 # Stage V part 5 (ADR-0039): RP-21 to RP-24 are built in the lakehouse and served by the
-# reconciliation service; the face and fraud reports by the risk engine (ADR-0050); every other
-# report by the transaction engine.
+# reconciliation service, as are RP-08 and RP-19 (ADR-0050); the face and fraud reports by the
+# risk engine and RP-12 by the FPID vault (ADR-0050); every other report by the transaction engine.
 getReportData:
   service: transaction-engine
   prefix: /internal/gateway
   paths:
+    /v1/reports/RP-08: reconciliation
+    /v1/reports/RP-19: reconciliation
     /v1/reports/RP-21: reconciliation
     /v1/reports/RP-22: reconciliation
     /v1/reports/RP-23: reconciliation
     /v1/reports/RP-24: reconciliation
+    /v1/reports/RP-12: fpid-vault
     /v1/reports/RP-09: risk-engine
     /v1/reports/RP-10: risk-engine
     /v1/reports/RP-11: risk-engine

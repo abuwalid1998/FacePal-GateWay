@@ -35,13 +35,16 @@ records, the bank's records and iBURAQ's file by end-to-end ID, amount and curre
   for the bank in X-FacePal-Tenant only. gateway-api is the only caller there besides the edge
   (network policy `allowFromServices`). IDs, dates, counts and break kinds; never an amount
   row or account.
-- `LakehouseReports.kt` (ADR-0039): gateway-v1 `getReportData` for RP-21 to RP-24 under
+- `LakehouseReports.kt` (ADR-0039): gateway-v1 `getReportData` for RP-08, RP-19 and RP-21 to RP-24 under
   `/internal/gateway/v1/reports/`, read from the report tables dbt builds, through Trino
   (`reconciliation.lakehouse.*`, password file from Vault; none locally, where it answers 503).
   One SQL file per report in `src/main/resources/lakehouse`, always cut to the bank;
   `dbt/check_served.py` runs the same files on the built models against the expected results,
   so change a query, its model and the BFF's column list together. `generated_at` is the build
-  time (`report_built`).
+  time (`report_built`). RP-08 (merchant activity) and RP-19 (merchant risk) read
+  `rpt_merchant_activity` by billing month (ADR-0050); RP-08, RP-19 and RP-23 take a
+  `merchant_id`. A column named `*_e4` (a rate in ten-thousandths) is served without the suffix
+  as a four-digit decimal string.
 - `MerchantActivityController` (same file, ADR-0044): gateway-v1 `listMerchantActivity`
   (`/internal/gateway/v1/merchant-activity?month=YYYY-MM`, ME-01) from `rpt_merchant_activity`,
   which is the merchant statement's own lines, so the totals match it (a dbt test says so), with

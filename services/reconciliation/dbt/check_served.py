@@ -1,6 +1,6 @@
 """The dashboard's queries (ADR-0039, ADR-0044), run on the models test.sh just built.
 
-The reconciliation service serves RP-21 to RP-24 with the SQL files in
+The reconciliation service serves RP-08, RP-19 and RP-21 to RP-24 with the SQL files in
 src/main/resources/lakehouse, exactly as written, against Trino. Here each runs on DuckDB for one
 fixture bank and must give, row for row and in order, the hand-worked results in seeds/expected
 cut to that bank: the queries and the models cannot drift apart. Usage: check_served.py DB_PATH
@@ -19,6 +19,9 @@ CASES = {
     "RP-22": ("sbkb", "expected_reconciliation_breaks", "tenant_id", "is_open = 'true'", "business_date, break_id"),
     "RP-23": ("sbka", "expected_fee_statement_by_merchant", "merchant_tenant_id", "true", "billing_month, merchant_id, currency"),
     "RP-24": ("sbkb", "expected_revenue_share_statement", "payer_tenant_id", "true", "billing_month, currency"),
+    # RP-08 and RP-19 (ADR-0050): every month of the bank's merchants.
+    "RP-08": ("sbka", "expected_merchant_activity", "merchant_tenant_id", "true", "statement_month, merchant_id, currency"),
+    "RP-19": ("sbkb", "expected_merchant_activity", "merchant_tenant_id", "true", "statement_month, merchant_id, currency"),
     # ME-01 (ADR-0044): the Merchants page's month, served by listMerchantActivity.
     "merchant-activity": ("sbka", "expected_merchant_activity", "merchant_tenant_id", "statement_month = '2026-12-01'", "merchant_id, currency"),
 }
