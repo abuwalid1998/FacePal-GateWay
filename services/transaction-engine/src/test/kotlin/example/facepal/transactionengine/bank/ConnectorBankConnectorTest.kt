@@ -137,6 +137,30 @@ class ConnectorBankConnectorTest {
     }
 
     @Test
+    fun `RS-06 a recall names only the original transfer and the camt_056 reason`() {
+        val c = connector()
+        answer = 200 to """{"status":"ACCEPTED"}"""
+        val ans = c.recall(
+            "sbkb",
+            "pay_01JF8Q2K9D4X7M5N3P2R6S8T0A",
+            "FPL20261209100000ABCDEFGHJKMNPQRS",
+            "FRAD",
+            "rcl-rc_01JF8Q2K9D4X7M5N3P2R6S8T0A",
+        )
+        assertEquals(BankAnswer("ACCEPTED"), ans)
+        val req = seen.last()
+        assertEquals("rcl-rc_01JF8Q2K9D4X7M5N3P2R6S8T0A", req.key)
+        val cl = claims(req.body)
+        assertEquals("recall", cl["act"])
+        assertEquals("FPL20261209100000ABCDEFGHJKMNPQRS", cl["original_end_to_end_id"])
+        assertEquals("FRAD", cl["reason_code"])
+        assertEquals(
+            setOf("iss", "aud", "iat", "exp", "jti", "act", "idempotency_key", "payment_id", "original_end_to_end_id", "reason_code"),
+            cl.keys,
+        )
+    }
+
+    @Test
     fun `only a 2xx or a 404 says anything about the money`() {
         val c = connector()
         answer = 404 to """{"code":"UNKNOWN_INSTRUCTION"}"""

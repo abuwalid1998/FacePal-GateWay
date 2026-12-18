@@ -29,7 +29,8 @@ data class BankInstruction(
 /**
  * What the bank says. Instruction: SENT, DECLINED or STEP_UP_REQUIRED. Status inquiry (pacs.028):
  * SENT (still no pacs.002), CREDITED or REJECTED. Cancellation: CANCELLED (nothing held, and
- * the instruction can no longer be executed) or the instruction's current status.
+ * the instruction can no longer be executed) or the instruction's current status. Recall
+ * (camt.056, ADR-0047): SENT (no camt.029 yet), ACCEPTED, REJECTED or DECLINED, with the reason.
  */
 data class BankAnswer(@JsonProperty("status") val status: String, @JsonProperty("reason_code") val reasonCode: String? = null)
 
@@ -42,6 +43,13 @@ interface BankConnector {
     fun inquire(tenantId: String, paymentId: String, idempotencyKey: String): BankAnswer
 
     fun cancel(tenantId: String, paymentId: String, idempotencyKey: String): BankAnswer
+
+    /**
+     * Asks the payer's bank to recall a credited transfer (ADR-0047). Asked again with the same key
+     * until the answer is final. A rail that cannot recall declines it, as a connector does.
+     */
+    fun recall(tenantId: String, paymentId: String, originalEndToEndId: String, reasonCode: String, idempotencyKey: String): BankAnswer =
+        BankAnswer("DECLINED", "NARR")
 }
 
 /**
@@ -58,6 +66,12 @@ class SimBankConnector(private val client: RestClient) : BankConnector {
 
     override fun cancel(tenantId: String, paymentId: String, idempotencyKey: String): BankAnswer =
         post("/v1/instructions/$paymentId/cancellations", emptyMap<String, String>(), idempotencyKey)
+
+    override fun recall(tenantId: String, paymentId: String, originalEndToEndId: String, reasonCode: String, idempotencyKey: String) = post(
+        "/v1/instructions/$paymentId/recalls",
+        mapOf("original_end_to_end_id" to originalEndToEndId, "reason_code" to reasonCode),
+        idempotencyKey,
+    )
 
     private fun post(path: String, body: Any, key: String): BankAnswer = try {
         client

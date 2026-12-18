@@ -100,6 +100,15 @@ class ConnectorBankConnector(
     override fun cancel(tenantId: String, paymentId: String, idempotencyKey: String): BankAnswer =
         send(tenantId, "cancel", paymentId, idempotencyKey, emptyMap())
 
+    /** A recall (ADR-0047) names only the original transfer and the camt.056 reason. */
+    override fun recall(tenantId: String, paymentId: String, originalEndToEndId: String, reasonCode: String, idempotencyKey: String) = send(
+        tenantId,
+        "recall",
+        paymentId,
+        idempotencyKey,
+        linkedMapOf("original_end_to_end_id" to originalEndToEndId, "reason_code" to reasonCode),
+    )
+
     private fun send(tenantId: String, act: String, paymentId: String, key: String, extra: Map<String, Any>): BankAnswer {
         val url = connectors.url(tenantId).resolve("/v1/instructions")
         val now = clock.instant().epochSecond

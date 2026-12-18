@@ -51,12 +51,20 @@ class TestClock(var now: Instant) : Clock() {
 
 /** A bank whose answers each test scripts; it records every call with its idempotency key. */
 class ScriptedBank : BankConnector {
-    data class Call(val kind: String, val paymentId: String, val key: String, val instruction: BankInstruction? = null)
+    data class Call(
+        val kind: String,
+        val paymentId: String,
+        val key: String,
+        val instruction: BankInstruction? = null,
+        val originalEndToEndId: String? = null,
+        val reasonCode: String? = null,
+    )
 
     val calls = CopyOnWriteArrayList<Call>()
     var onInstruct: (BankInstruction) -> BankAnswer = { BankAnswer("SENT") }
     var onInquire: (String) -> BankAnswer = { BankAnswer("SENT") }
     var onCancel: (String) -> BankAnswer = { BankAnswer("CANCELLED") }
+    var onRecall: (String) -> BankAnswer = { BankAnswer("SENT") }
 
     override fun instruct(tenantId: String, instruction: BankInstruction, idempotencyKey: String): BankAnswer {
         calls += Call("instruct", instruction.paymentId, idempotencyKey, instruction)
@@ -73,11 +81,23 @@ class ScriptedBank : BankConnector {
         return onCancel(paymentId)
     }
 
+    override fun recall(
+        tenantId: String,
+        paymentId: String,
+        originalEndToEndId: String,
+        reasonCode: String,
+        idempotencyKey: String,
+    ): BankAnswer {
+        calls += Call("recall", paymentId, idempotencyKey, originalEndToEndId = originalEndToEndId, reasonCode = reasonCode)
+        return onRecall(paymentId)
+    }
+
     fun reset() {
         calls.clear()
         onInstruct = { BankAnswer("SENT") }
         onInquire = { BankAnswer("SENT") }
         onCancel = { BankAnswer("CANCELLED") }
+        onRecall = { BankAnswer("SENT") }
     }
 }
 

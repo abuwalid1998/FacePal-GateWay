@@ -29,6 +29,7 @@ import example.facepal.transactionengine.payments.EngineTimings
 import example.facepal.transactionengine.payments.FileCreditorDirectory
 import example.facepal.transactionengine.payments.Payments
 import example.facepal.transactionengine.payments.Worker
+import example.facepal.transactionengine.recalls.Recalls
 import example.facepal.transactionengine.refunds.Refunds
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -267,7 +268,20 @@ class Application {
 
     @Bean
     @ConditionalOnProperty("transaction-engine.worker.enabled", havingValue = "true", matchIfMissing = true)
-    fun worker(payments: Payments, refunds: Refunds, notifications: MerchantNotifications) = Worker(payments, refunds, notifications)
+    fun worker(payments: Payments, refunds: Refunds, recalls: Recalls, notifications: MerchantNotifications) =
+        Worker(payments, refunds, recalls, notifications)
+
+    @Bean
+    fun recalls(
+        jdbc: JdbcClient,
+        tx: TransactionTemplate,
+        outbox: Outbox,
+        idempotency: IdempotentResponses,
+        bank: BankConnector,
+        payments: Payments,
+        mapper: ObjectMapper,
+        clock: Clock,
+    ) = Recalls(jdbc, tx, outbox, idempotency, bank, payments, mapper, clock)
 }
 
 fun main(args: Array<String>) {

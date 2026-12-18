@@ -16,6 +16,7 @@ import example.facepal.transactionengine.gateway.GatewayReads
 import example.facepal.transactionengine.integrations.IntegrationMonitor
 import example.facepal.transactionengine.payments.HoldDecision
 import example.facepal.transactionengine.payments.Payments
+import example.facepal.transactionengine.recalls.Recalls
 import example.facepal.transactionengine.refunds.RefundRequest
 import example.facepal.transactionengine.refunds.Refunds
 import example.facepal.transactionengine.reports.Reports
@@ -46,6 +47,7 @@ class GatewayController(
     private val reports: Reports,
     private val payments: Payments,
     private val refunds: Refunds,
+    private val recalls: Recalls,
     mapper: ObjectMapper,
 ) {
     private val strict = mapper.copy().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -127,6 +129,37 @@ class GatewayController(
         // Its own key space: a merchant's Idempotency-Key never meets the dashboard's.
         return stored(refunds.create(request, "dashboard:$tenant:$idem", IdempotentResponses.fingerprint("dashboard-refund", raw)))
     }
+
+    /**
+     * gateway-v1 `requestRecall` (RS-06, ADR-0047): a camt.056 through the payer's bank, within 3
+     * days of crediting. The note stays in the BFF's audit log; maker and checker are kept.
+     */
+    @PostMapping("/payments/{id}/recalls")
+    fun requestRecall(
+        @RequestHeader(TENANT) tenant: String,
+        @PathVariable id: String,
+        @RequestHeader(name = "Idempotency-Key", required = false) key: String?,
+        @RequestHeader(name = ACTOR_SUB, required = false) actorSub: String?,
+        @RequestHeader(name = ACTOR_BASE, required = false) actorBase: String?,
+        @RequestHeader(name = CHECKER_SUB, required = false) checkerSub: String?,
+        @RequestBody raw: String,
+    ): ResponseEntity<String> {
+        val maker = actor(actorSub, actorBase)
+        checkerSub ?: throw ApiProblem(HttpStatus.FORBIDDEN, "CHECKER_REQUIRED", "a recall needs a second person")
+        val idem = key(key)
+        val body = try {
+            strict.readValue<DashboardRecall>(raw)
+        } catch (e: Exception) {
+            throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "request body does not follow the contract")
+        }
+        if ((body.note?.length ?: 0) > 500) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "note is at most 500 characters")
+        val fingerprint = IdempotentResponses.fingerprint("recall", id, raw)
+        return stored(recalls.request(id, tenant, body.reasonCode, maker.sub, checkerSub, idem, fingerprint))
+    }
+
+    /** gateway-v1 `getRecall`: the recall and its camt.029 answer. */
+    @GetMapping("/recalls/{id}")
+    fun getRecall(@RequestHeader(TENANT) tenant: String, @PathVariable id: String): Map<String, Any?> = recalls.get(id, tenant)
 
     private fun stored(answer: StoredResponse): ResponseEntity<String> = ResponseEntity
         .status(answer.status)
@@ -254,6 +287,9 @@ class GatewayController(
         private const val CHECKER_SUB = "X-FacePal-Checker-Sub"
     }
 }
+
+/** gateway-v1 `RecallRequest`; the reason is checked by `Recalls`. */
+data class DashboardRecall(@JsonProperty("reason_code") val reasonCode: String, val note: String? = null)
 
 /** gateway-v1 `RefundRequest`; amounts are decimal strings, checked by `Refunds`. */
 data class DashboardRefund(

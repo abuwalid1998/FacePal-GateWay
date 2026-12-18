@@ -72,3 +72,5 @@ listMerchantActivity: { service: reconciliation, prefix: /internal/gateway }
 # owns the payment and its bank connector client. Refunds are the merchant's (ADR-0017).
 sendStatusInquiry: { service: transaction-engine, prefix: /internal/gateway }
 createRefundForPayment: { service: transaction-engine, prefix: /internal/gateway }
+requestRecall: { service: transaction-engine, prefix: /internal/gateway }
+getRecall: { service: transaction-engine, prefix: /internal/gateway }

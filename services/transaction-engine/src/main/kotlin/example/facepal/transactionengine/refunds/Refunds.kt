@@ -86,6 +86,16 @@ class Refunds(
             if (p.status != State.CREDITED && p.status != State.FINAL) {
                 throw ApiProblem(HttpStatus.CONFLICT, "PAYMENT_NOT_REFUNDABLE", "only a credited payment can be refunded")
             }
+            val recallOpen =
+                jdbc
+                    .sql("SELECT count(*) FROM recalls WHERE payment_id = :id AND status = 'REQUESTED'")
+                    .param("id", p.id)
+                    .query(Int::class.java)
+                    .single() > 0
+            if (recallOpen) {
+                // ADR-0047: the money may come back by the recall; a refund on top would return it twice.
+                throw ApiProblem(HttpStatus.CONFLICT, "RECALL_OPEN", "a recall of this payment is still open")
+            }
             if (r.currency != p.currency) throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "CURRENCY_MISMATCH", "the payment's currency")
             if (p.rail == "card") {
                 // ADR-0025: a card refund is a refund authorisation at the acquirer, not built yet.
