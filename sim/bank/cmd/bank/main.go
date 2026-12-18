@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -27,6 +28,15 @@ func main() {
 	b := bank.NewBank(bank.Config{IburaqURL: env("IBURAQ_URL", "http://localhost:8092"), FacePalLimit: limit.Minor, Log: log})
 	if root := os.Getenv("FACEPAL_ROOT"); root != "" {
 		d, err := seed.Load(root)
+		// Stage W (ADR-0051): LOAD_CUSTOMERS=n adds n synthetic payers at LOAD_BANK (sbkb).
+		if n := os.Getenv("LOAD_CUSTOMERS"); err == nil && n != "" {
+			var pop []seed.Customer
+			var count int
+			if count, err = strconv.Atoi(n); err == nil {
+				pop, err = d.LoadPopulation(env("LOAD_BANK", "sbkb"), count)
+			}
+			d.Customers = append(d.Customers, pop...)
+		}
 		if err == nil {
 			err = b.Load(d)
 		}

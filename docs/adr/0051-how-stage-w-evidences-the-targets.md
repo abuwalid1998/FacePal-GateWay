@@ -1,0 +1,78 @@
+# ADR-0051: How stage W evidences the targets: the same code here and in staging
+
+- Status: accepted
+- Date: 2026-12-18
+- Deciders: platform lead (load, chaos, drills), security lead (ASVS, MASVS, threat model),
+  solution architect (targets, payment mix)
+- Stage: W (W.1 to W.5)
+
+## Context
+Stage W must show that the targets of docs/design/solution-design.md 4.12 hold under load and
+when things break: 2,000 payments a second across four cells (1,000 a second peak in one), gateway
+work p95 under 300 ms, risk decisions p95 under 100 ms, tap to Approved median under 6 s, unknown
+iBURAQ statuses resolved 99% within 60 s, RPO 0 and RTO under 5 minutes, with LitmusChaos
+experiments for pod, node, cell and site loss, a failover drill, a backup restore drill, a latency
+test between the three database locations (the open point on synchronous replication, ADR-0003),
+OWASP ASVS level 3 for the APIs and MASVS for the SDK.
+
+Those numbers belong to the production shape: four cells on Kubernetes in two sites and a
+tie-breaker, YugabyteDB across the three locations, the bank connectors and iBURAQ's sandbox. The
+development machine that builds this repository is one 4-CPU container with every service as a
+local process (tests/e2e/run.sh): no Kubernetes, no second site, no YugabyteDB cluster. A result
+measured there says what the code does, not what the platform does.
+
+## Options considered
+
+| | Option | For | Against |
+|---|---|---|---|
+| A | Write the scenarios, experiments and drills, and run them only in staging | Results are the real ones | Nothing is proved until staging exists; scripts that never ran are usually broken |
+| B | Run everything locally and report those figures against the targets | Evidence now | One machine cannot show 2,000 a second, cell or site loss; the report would mislead |
+| C | The same code in two tiers: every scenario, experiment and drill runs here scaled down, against the real services, and its results are recorded as local; the same files run in staging at the target rates, and the report keeps a staging column that says "not run" until they do | The code is proved to work before staging; every figure says where it was measured; nothing is invented | Two columns to keep; W's done-when stays open until staging runs |
+| D | Measure locally and extrapolate to four cells | One column | Extrapolated numbers are not evidence |
+
+## Decision
+Option C.
+
+- **Load (W.1).** k6, as the stage card names it. One script, `tests/load/payments.js`, with three
+  open-model scenarios (constant arrival rate): in-store (POS request, phone approval), online
+  (merchant-v1 request, phone approval, long-poll result) and refunds (merchant-v1 refunds of
+  earlier payments). The design gives no channel split, so the default mix is an assumption to
+  replace with the launch banks' forecast: 70% in-store, 25% online, 5% refunds (`MIX`); `RATE` is
+  the total. Phones are made in `setup()` from the shared library
+  `tests/load/lib/phone.js` (unit-tested under Node) and enrol with sandbox attestations, so the
+  test runs only against sandbox tenants. Each phone pays at most twice in 10 minutes
+  (`fleetSize`), under the risk engine's velocity rule, so the load measures the platform and not
+  fraud scoring. The payers are the bank simulator's synthetic population (`LOAD_CUSTOMERS`,
+  `sim/seed` `LoadPopulation`). Phones reach FacePal through the edge with device proofs; the POS
+  and merchant calls go as the router forwards them (locally) or through the edge with the
+  terminal's and merchant's credentials (staging).
+- **Targets in k6.** Thresholds are the 4.12 targets; `tap_to_approved` is from the phone's
+  approval to the POS seeing APPROVED; gateway work is the FacePal calls' server time. After the
+  run, a ledger check proves no payment was lost or doubled: every request k6 saw accepted is
+  final in the engine, and the bank simulator's balances moved by exactly the sum of credits less
+  refunds.
+- **Chaos (W.2).** LitmusChaos experiments in `platform/chaos/` (pod, node, cell and site loss),
+  each with steady-state probes on the same SLOs, run in staging while the load runs. Locally a
+  drill kills and restarts processes under load (as the e2e already kills the engine) and the
+  ledger check must still pass.
+- **Drills (W.3).** Failover and backup restore runbooks with scripts for staging; locally a
+  PostgreSQL base backup and point-in-time restore under load, timed, with the ledger check, and a
+  latency proxy in front of the database that shows what each round trip between locations costs a
+  payment. The real three-location measurement in staging closes ADR-0003's open point.
+- **Security (W.4).** ASVS 4.0.3 level 3 (APIs) and MASVS 2 (SDK) as checklists in
+  `docs/security/`, each requirement mapped to an automated test, a manual check or "not
+  applicable" with the reason. Automated checks run against the local stack. Findings are kept in
+  `docs/security/findings.md` with a severity; critical and high are fixed in W.
+- **Report (W.5).** `docs/evidence/W-report.md`, charts made from the k6 and drill outputs by a
+  script, every result against its target with where it was measured. A target not yet measured
+  in staging says so.
+
+## Consequences
+- The stage card's done-when ("SLOs met at 2,000 a second", "site failover with no lost payment
+  under 5 minutes") can only be ticked from the staging column; the local column proves the code
+  and finds the bottlenecks first.
+- Load-test payers and their accounts exist only in the bank simulator, and sandbox attestations
+  only for synthetic banks: the load scripts cannot run against a live bank.
+- The phone library repeats the e2e phone in JavaScript; a change to the approval or device proof
+  format changes both (the unit tests check the signatures as the server does).
+- Revisit when staging exists: run the staging column, then record ADR-0003's replication decision.

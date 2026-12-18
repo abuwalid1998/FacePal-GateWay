@@ -13,8 +13,8 @@ help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-18s %s\n", $$1, $$2}'
 
 ## ---- everyday --------------------------------------------------------------
-.PHONY: test test-kotlin test-go test-contracts test-policies
-test: test-kotlin test-go test-contracts test-policies ## Unit, contract and policy tests
+.PHONY: test test-kotlin test-go test-contracts test-policies test-load-lib
+test: test-kotlin test-go test-contracts test-policies test-load-lib ## Unit, contract and policy tests
 
 test-kotlin: ## Kotlin unit and slice tests
 	$(GRADLE) test
@@ -24,6 +24,9 @@ test-go: ## Go unit tests with the race detector
 
 test-contracts: ## Contract checks (schemas parse, examples validate)
 	./scripts/contracts.sh test
+
+test-load-lib: ## The k6 load tests' phone library (Node 22 test runner; skipped without node)
+	@if command -v node >/dev/null 2>&1; then node --test 'tests/load/lib/*.test.js'; else echo "node not found: tests/load/lib skipped"; fi
 
 test-policies: ## Rego (opa) and Kyverno policy tests (each skipped when its CLI is absent)
 	./scripts/policies.sh test

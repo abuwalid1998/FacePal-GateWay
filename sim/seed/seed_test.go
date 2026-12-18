@@ -113,3 +113,40 @@ func keys(m map[string]string) string {
 	}
 	return strings.Join(out, ",")
 }
+
+// Stage W (ADR-0051): the load tests need thousands of payers, each with an account that a run
+// cannot empty. The population is synthetic, valid and the same on every run.
+func TestLoadPopulationIsSyntheticValidAndRepeatable(t *testing.T) {
+	d, err := Load(repoRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pop, err := d.LoadPopulation("sbkb", 1200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pop) != 1200 {
+		t.Fatalf("%d customers, want 1200", len(pop))
+	}
+	if pop[0].ID != "cus_load_00001" || pop[1199].ID != "cus_load_01200" {
+		t.Fatalf("ids %s .. %s", pop[0].ID, pop[1199].ID)
+	}
+	again, _ := d.LoadPopulation("sbkb", 1200)
+	if again[7].Accounts[0].IBAN != pop[7].Accounts[0].IBAN {
+		t.Fatal("the population changed between two calls")
+	}
+	d.Customers = append(d.Customers, pop...)
+	if err := d.Validate(); err != nil {
+		t.Fatalf("the population does not validate with the seed data: %v", err)
+	}
+	a := pop[0].Accounts[0]
+	if a.Currency != "ILS" || a.Balance != "100000.00" || a.DailyLimit != "100000.00" {
+		t.Fatalf("account %+v", a)
+	}
+	if _, err := d.LoadPopulation("nobank", 1); err == nil {
+		t.Fatal("a population at an unknown bank was made")
+	}
+	if _, err := d.LoadPopulation("sbkb", 100000); err == nil {
+		t.Fatal("more than 99,999 load customers were made")
+	}
+}

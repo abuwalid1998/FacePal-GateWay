@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "k6 load tests (stage W); the library is unit-tested with node --test 'tests/load/lib/*.test.js'"
+}

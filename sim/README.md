@@ -11,6 +11,11 @@ Synthetic partners for tests, `make dev` and the sandbox. No real bank, account 
 | Cards | `sim/cards` | 8095 | the card world for stage T (ADR-0025): issuer push provisioning, Visa Token Service and Mastercard MDES (token requestor APIs), the card network and its issuers, and an acquirer running `contracts/pci/card-acquiring-v1.yaml` |
 | Sign-in | `sim/signin` | 8105 | Keycloak for the bank dashboard (stage U, ADR-0033): a bank realm's code flow with PKCE (roles, `amr`), client-credentials tokens for gateway-v1 (`facepal-clients`), the JWKS. Users through `POST /admin/users`, chosen with `login_hint` |
 
+Load-test payers (stage W, ADR-0051): `LOAD_CUSTOMERS=<n>` makes the bank simulator add `n`
+synthetic customers at `LOAD_BANK` (default `sbkb`), `cus_load_00001` onwards, each with one ILS
+account of 100,000.00 and the same daily limit; their account tokens are `acct_tok_cus_load_<n>_1`
+(`sim/seed` `LoadPopulation`, at most 99,999).
+
 ## Choosing a failure
 
 Send `X-Sim-Scenario: <name>` on the request, or arm it ahead of time when the request starts

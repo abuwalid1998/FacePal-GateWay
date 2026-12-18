@@ -169,6 +169,8 @@ jobs:
           node-version: '22'
       - run: make lint-contracts
       - run: make test-contracts
+      - name: The k6 load tests' phone library (stage W, ADR-0051)
+        run: make test-load-lib
       - name: Mock servers answer every endpoint (Prism)
         run: pip install pyyaml && ./scripts/contracts.sh mock-check
       - name: Breaking-change check against the base branch
