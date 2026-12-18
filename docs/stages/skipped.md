@@ -127,10 +127,13 @@ choice in an ADR. Test names start with the BRD requirement ID.
   - **Pull requests above 400 lines.** Part 5g (3/7) is 456 lines, (4/7) 760 and (5/7) 619: the
     bank sim, iBURAQ and engine changes each needed their tests in the same commit. Review them
     in the order of their commits.
-  - **The e2e risk tests.** `TestRiskHighIsHeldForTheBank` and
-    `TestRiskCriticalDeclinesAndBlocksTheDevice` fail since part 5c: payment requests refuses
-    their approval with 403 LIMIT_EXCEEDED (the customer limits of ADR-0043), so the risk
-    engine is never reached. Start by giving those tests' customers limits above their amounts.
+
+- Risk thresholds under the iBURAQ cap (ADR-0048):
+  - **FacePal's ILS defaults.** With customers capped at 1000.00 a payment, the default
+    `new_device_hold_from` (2000.00) can never apply and `high_value_from` (1000.00) applies only
+    at the cap. Sandbox Bank B lowers the hold to 1000.00 so the tests reach High. The fraud
+    lead decides whether to lower the defaults in `RiskPolicy.DEFAULT_LIMITS` (USD, EUR and JOD
+    have the same question against their caps), with the risk model's evaluation behind it.
 
 ## Stage V: what is not built yet
 

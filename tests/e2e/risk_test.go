@@ -9,8 +9,10 @@ import (
 
 // Stage S: every risk band triggers its action through the real services (ADR-0023, ADR-0024).
 // The payer's bank is Sandbox Bank B, whose bands are Medium from 35, High from 65, Critical
-// from 85 and whose ILS limit per payment is 3000.00 (tenants/sbkb.yaml). Each case uses a new
-// phone, so its device is new, and its own customer, so its FPID has no history from the others.
+// from 85, whose ILS limit per payment is 3000.00 and which holds a new device's payment from
+// 1000.00 (tenants/sbkb.yaml, ADR-0048). Each case uses a new phone, so its device is new, and its
+// own customer, so its FPID has no history from the others. The customers enrol at the iBURAQ
+// cap, 1000.00 a payment and 4000.00 a day (CU-04): no customer may pay more in one payment.
 //
 // The model is the fixed e2e model (tests/e2e/risk_model.py), not the synthetic baseline, whose
 // night feature moves a score by up to 50 points: here the model's share follows the deepfake
@@ -24,6 +26,7 @@ var riskEngineURL = env("RISK_ENGINE_URL", "http://localhost:8100")
 func riskPhone(t *testing.T, customer string, deepfake float64) *phone {
 	p := newPhone(t)
 	p.customer, p.token, p.deepfake = customer, "acct_tok_"+customer+"_1", deepfake
+	p.perPayment, p.perDay = "1000.00", "4000.00"
 	p.enrol()
 	return p
 }
@@ -92,17 +95,18 @@ func TestRiskHighIsHeldForTheBank(t *testing.T) {
 			map[string]any{"decision": decision}, want, &out)
 		return out
 	}
-	// A device seen for less than a day paying 2000.00 or more is held at least (new-device floor
+	// A device seen for less than a day paying 1000.00 or more is held at least (new-device floor
 	// 65); its own score (takeover +30, model 5, +10 at night) stays below the floor.
 	ph := riskPhone(t, "cus_005", 0)
-	requestID, paymentID := posRequest(t, "2500.00")
+	requestID, paymentID := posRequest(t, "1000.00")
 	if out := ph.approve(requestID, 202); out["status"] != "HELD" {
 		t.Fatalf("a high score answered %v", out)
 	}
 	if p := payment(t, paymentID); p["status"] != "HELD" || p["pos_result"] != "PENDING" {
 		t.Fatalf("held payment %v", p)
 	}
-	if a := assessment(t, paymentID); a["band"] != "HIGH" || a["action"] != "HOLD" || a["hold_until"] == nil {
+	if a := assessment(t, paymentID); a["band"] != "HIGH" || a["action"] != "HOLD" || a["hold_until"] == nil ||
+		!hasReason(a, "NEW_DEVICE_HIGH_VALUE") {
 		t.Fatalf("assessment %v", a)
 	}
 	call(t, "POST", engineURL+"/internal/v1/payments/"+paymentID+"/hold-decisions", merchantBank,
@@ -114,7 +118,7 @@ func TestRiskHighIsHeldForTheBank(t *testing.T) {
 	// Released: the payment goes on to the bank, which still makes its own checks (cus_005's
 	// daily limit is 100.00, so the bank refuses it; the money never moves on risk alone).
 	other := riskPhone(t, "cus_005", 0)
-	requestID, paymentID = posRequest(t, "2500.00")
+	requestID, paymentID = posRequest(t, "1000.00")
 	other.approve(requestID, 202)
 	if out := decide(paymentID, "release", 200); out["status"] != "AUTHORISED" {
 		t.Fatalf("analyst's release %v", out)

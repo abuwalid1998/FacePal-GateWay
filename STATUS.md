@@ -28,9 +28,18 @@ passes; milestone 2 needs people and devices (see section 3).
 | Z | Pilot and scale | Not started |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
-`docs/adr/` (0001 to 0047).
+`docs/adr/` (0001 to 0048).
 
-### The last work done (stage U part 5g, the money actions, ADR-0047)
+### The last work done (the e2e risk tests, ADR-0048)
+
+The two e2e risk tests that failed since part 5c pass again. Their customers had been enrolled at
+500.00 a payment and paid 2500.00 and 1000.00, so the risk engine declined them on the customer's
+limit before any band. They now enrol at the iBURAQ cap (1000.00), the High case pays 1000.00, and
+Sandbox Bank B holds a new device's payment from 1000.00 (stricter than FacePal's 2000.00, which no
+capped customer can reach). Whether FacePal's own defaults should come down is left to the fraud
+lead (skipped.md).
+
+### Before that (stage U part 5g, the money actions, ADR-0047)
 
 Seven commits, `a188706` to the one that updates this file. Commits 1 to 5 touch red zones and
 start "SECURITY REVIEW:".
@@ -55,7 +64,7 @@ Last test results: transaction engine 252/252, dashboard BFF 123/123, connector 
 and simulators passing, gateway-api passing, web dashboard unit 154/154 and browser 77/77 (axe in
 English and Arabic), e2e 16 passed. Two e2e risk tests (`TestRiskHighIsHeldForTheBank`,
 `TestRiskCriticalDeclinesAndBlocksTheDevice`) fail as they did before part 5g, with
-LIMIT_EXCEEDED from part 5c's customer limits (see skipped.md). Commits 3, 4 and 5 are over the
+LIMIT_EXCEEDED from part 5c's customer limits (fixed since, ADR-0048). Commits 3, 4 and 5 are over the
 400-line guide (456, 760 and 619 lines).
 
 ### Before that (stage U part 5f, Notifications, ADR-0046)
@@ -124,8 +133,7 @@ passed on the rerun.
 In this order, each step its own set of commits (keep each under about 400 lines, tests first,
 an ADR for every choice):
 
-1. **The rest of stage U**: fix the two e2e risk tests (customer limits, see skipped.md); what
-   part 5g left out (retry offered on EX-10, recalls in iBURAQ's reconciliation file, card
+1. **The rest of stage U**: what part 5g left out (retry offered on EX-10, recalls in iBURAQ's reconciliation file, card
    recalls); 25 of the 32 reports; the BRD acceptance run with a pilot bank.
 2. **Milestone 2** (needs people, not only code): follow
    [docs/evidence/milestone-2.md](docs/evidence/milestone-2.md). It is blocked on choosing and

@@ -76,6 +76,8 @@ type phone struct {
 	customer, token string
 	// The deepfake score its scans report; zero is 0.02 (the e2e risk model reads it, stage S).
 	deepfake float64
+	// The customer's own FacePal limits in ILS at enrolment; empty is 500.00 and 2000.00 (CU-04).
+	perPayment, perDay string
 }
 
 func (p *phone) customerID() string {
@@ -142,7 +144,7 @@ func (p *phone) enrol() {
 		"liveness_evidence": evidence(),
 		"consent":           map[string]any{"accepted_at": "2026-12-09T10:00:00Z", "wording_version": "consent-ar-en-1.0", "app_version": "5.12.0"},
 		"accounts":          []any{map[string]any{"type": "account_token", "reference": p.accountToken(), "default": true}},
-		"limits":            map[string]any{"per_payment": "500.00", "per_day": "2000.00", "currency": "ILS"},
+		"limits":            map[string]any{"per_payment": or(p.perPayment, "500.00"), "per_day": or(p.perDay, "2000.00"), "currency": "ILS"},
 	}
 	var out struct {
 		FPID   string `json:"fpid"`
@@ -355,4 +357,12 @@ func minor(t *testing.T, s string) int64 {
 		t.Fatalf("amount %q: %v", s, err)
 	}
 	return whole*100 + frac
+}
+
+// or is v, or def when v is empty.
+func or(v, def string) string {
+	if v == "" {
+		return def
+	}
+	return v
 }

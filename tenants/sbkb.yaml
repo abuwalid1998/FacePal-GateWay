@@ -56,7 +56,9 @@ risk:
   bands: { medium_from: 35, high_from: 65, critical_from: 85 }
   hold_minutes: 10
   limits:
-    ILS: { max_payment: "3000.00", max_daily: "6000.00" }
+    # new_device_hold_from at the iBURAQ cap: FacePal's 2000.00 can never be reached by a
+    # customer capped at 1000.00 a payment (ADR-0048).
+    ILS: { max_payment: "3000.00", max_daily: "6000.00", new_device_hold_from: "1000.00" }
 # Billing (stage V, ADR-0036): the bank's share of FacePal's fee on payments its customers make,
 # and the fee plan it agreed with each merchant it serves (EX-09 when FacePal's record differs).
 billing:
