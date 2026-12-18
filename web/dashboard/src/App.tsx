@@ -8,6 +8,7 @@ import { HealthStrip } from "./components/HealthStrip";
 import { Administration } from "./pages/Administration";
 import { Customers } from "./pages/Customers";
 import { Merchants } from "./pages/Merchants";
+import { Notifications } from "./pages/Notifications";
 import { Exceptions } from "./pages/Exceptions";
 import { FaceChecks } from "./pages/FaceChecks";
 import { Fraud } from "./pages/Fraud";
@@ -17,6 +18,7 @@ import { Overview } from "./pages/Overview";
 import { Reports } from "./pages/Reports";
 import { Transactions } from "./pages/Transactions";
 import { navigate, useLocation } from "./router";
+import { POLL_MS, type Summary } from "./notifications";
 
 const LANG_KEY = "facepal.dashboard.lang";
 
@@ -42,6 +44,7 @@ export function App() {
   }, []);
 
   const mods = me ? visible(me.modules) : [];
+  const summary = useSummary(me?.modules.includes("notifications") ?? false);
   useEffect(() => {
     if (me && path === "/" && mods[0]) navigate(mods[0].path);
   }, [me, path, mods]);
@@ -94,6 +97,7 @@ export function App() {
   else if (current.id === "integrations") page = <Integrations me={me} />;
   else if (current.id === "reports") page = <Reports me={me} path={path} />;
   else if (current.id === "administration") page = <Administration me={me} path={path} />;
+  else if (current.id === "notifications") page = <Notifications me={me} />;
   else page = <NotBuilt title={t(moduleKey(current))} />;
 
   return (
@@ -121,6 +125,14 @@ export function App() {
                         }}
                       >
                         {t(moduleKey(m))}
+                        {m.id === "notifications" && summary && summary.open > 0 && (
+                          <>
+                            <span className={`nt-count${summary.critical > 0 ? " critical" : ""}`} aria-hidden="true">
+                              {summary.open}
+                            </span>
+                            <span className="visually-hidden">{countWords(t, summary)}</span>
+                          </>
+                        )}
                       </a>
                     </li>
                   ))}
@@ -149,6 +161,31 @@ async function signOut(csrf: string) {
   const r = await fetch("/auth/logout", { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf } });
   const body = (await r.json().catch(() => ({}))) as { logout_url?: string | null };
   window.location.assign(body.logout_url ?? "/");
+}
+
+/** NT-01: the open count, asked every few seconds while the roles open the Notification centre. */
+function useSummary(on: boolean): Summary | null {
+  const [summary, setSummary] = useState<Summary | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    const ask = () =>
+      getJson<Summary>("/api/notifications/summary")
+        .then((s) => live && setSummary(s))
+        .catch(() => undefined);
+    void ask();
+    const timer = window.setInterval(() => void ask(), POLL_MS);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [on]);
+  return summary;
+}
+
+/** Read after the link's name by a screen reader; the badge itself is hidden from it. */
+function countWords(t: ReturnType<typeof i18n>["t"], s: Summary): string {
+  return s.critical > 0 ? t("nt.menuCount", { open: s.open, critical: s.critical }) : t("nt.menuOpen", { open: s.open });
 }
 
 function Denied() {

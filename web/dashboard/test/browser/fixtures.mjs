@@ -349,6 +349,55 @@ const adminRoles = {
   allowed_actions: ["change_custom_role"],
 };
 
+const notifications = {
+  items: [
+    { id: "ntf_a", code: "fraud_alert.new", severity: "CRITICAL", for: "FRA", object_id: "fa_01", link: "/fraud/alerts/fa_01", state: "OPEN", step: 0, created_at: inMinutes(-2) },
+    {
+      id: "ntf_b",
+      code: "exception.escalated",
+      severity: "HIGH",
+      for: "OPS",
+      object_id: "ex_03",
+      link: "/exceptions/ex_03",
+      state: "OPEN",
+      step: 1,
+      created_at: inMinutes(-6),
+      ack_due_at: inMinutes(9),
+    },
+    { id: "ntf_c", code: "action.pending", severity: "NORMAL", for: "OPS", object_id: "act_42", link: "/exceptions/approvals", state: "OPEN", step: 0, created_at: inMinutes(-12) },
+    {
+      id: "ntf_d",
+      code: "report.ready",
+      severity: "NORMAL",
+      for: "you",
+      object_id: "rpr_0123456789abcdef01234567",
+      link: "/reports/runs/rpr_0123456789abcdef01234567",
+      state: "ACKNOWLEDGED",
+      step: 0,
+      created_at: inMinutes(-40),
+      acknowledged_at: inMinutes(-30),
+      acknowledged_by: "u_1042",
+    },
+  ],
+  open: 3,
+  next_cursor: null,
+};
+
+const notificationRoutes = {
+  current: {
+    version: 2,
+    action_id: "act_r2",
+    created_at: inMinutes(-1440),
+    routes: [
+      { recipient: "ENG_ON_CALL", min_severity: "CRITICAL", channels: ["SMS", "CHAT"], reference: "eng-rota", language: "en" },
+      { recipient: "OPS", min_severity: "HIGH", channels: ["EMAIL"], reference: "ops-list", language: "ar" },
+    ],
+  },
+  history: [],
+  recipients: ["ADM", "VWR", "OPS", "SUP", "FRA", "FRM", "CMP", "CSA", "ENG", "AUD", "EXE", "HEAD_OF_RISK", "IBURAQ_OPERATIONS", "FINANCE", "CIO", "ENG_ON_CALL"],
+  allowed_actions: ["change_notification_routes"],
+};
+
 export function routes(modules = ["overview", "live_monitor", "transactions", "face_recognition", "fraud_centre", "customers", "merchants", "exceptions", "reports", "integrations", "administration", "notifications"]) {
   return {
     "/api/me": { user_id: "u_1042", display_name: "Rana Haddad", roles: ["OPS"], modules, csrf_token: "csrf", expires_at: "2027-01-13T16:00:00Z" },
@@ -430,6 +479,9 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     "/api/admin/settings": { current: settingsV2, history: [settingsV2, settingsV1], allowed_actions: ["change_bank_settings"] },
     "/api/audit": auditEntries,
     "/api/integrations/maintenance": maintenanceWindows,
+    "/api/notifications/summary": { open: 3, critical: 1, latest: "40" },
+    "/api/notifications": notifications,
+    "/api/admin/notification-routes": notificationRoutes,
     "/api/fraud/stats": {
       from: at(-86_400_000),
       to: at(0),

@@ -103,7 +103,8 @@ describe("shell", () => {
     go("/fraud");
     render(<App />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Not permitted");
-    expect(calls.map((c) => c.pathname)).toEqual(["/api/me"]);
+    // The shell's notification count (NT-01) is not the module's read.
+    expect(calls.map((c) => c.pathname).filter((p) => p !== "/api/notifications/summary")).toEqual(["/api/me"]);
   });
 
   it("CM-01 Arabic lays the whole page out right to left, and the choice is kept", async () => {
@@ -153,9 +154,11 @@ describe("overview", () => {
     expect(stats().at(-1)?.searchParams.get("period")).toBe("7d");
     expect(screen.getByRole("combobox", { name: "Period" })).toHaveValue("7d");
     await user.click(screen.getByRole("button", { name: "Pause refresh" }));
-    const paused = calls.length;
+    // Pausing stops the Overview's reads; the shell's notification count (NT-01) keeps coming.
+    const overview = () => calls.filter((c) => c.pathname !== "/api/notifications/summary").length;
+    const paused = overview();
     await act(async () => vi.advanceTimersByTime(90_000));
-    expect(calls.length).toBe(paused);
+    expect(overview()).toBe(paused);
     expect(screen.getByText(/Refresh paused/)).toBeInTheDocument();
   });
 

@@ -87,7 +87,8 @@ describe("accessibility", () => {
       ["/administration", ".ad-users tbody tr"],
       ["/administration/roles", ".ad-matrix tbody tr"],
       ["/administration/audit", ".ad-audit tbody tr"],
-      ["/administration/settings", ".ad-history tbody tr"],
+      ["/administration/settings", ".nt-routes tbody tr"],
+      ["/notifications", ".nt-list li"],
       ["/reports/runs/rpr_0123456789abcdef01234567", "table.report-table tbody tr"],
     ]) {
       it(`CM-04 ${path} in ${lang} has no WCAG 2.2 AA violations`, async () => {

@@ -39,6 +39,7 @@ import {
   type UsersPage,
 } from "../administration";
 import { ActionForm } from "../components/ActionForm";
+import { NotificationRoutes } from "../components/NotificationRoutes";
 import { dateTime } from "../format";
 import { useI18n, type Key } from "../i18n";
 import { navigate, useLocation } from "../router";
@@ -978,6 +979,7 @@ function Settings({ me }: { me: Me }) {
           )}
         </section>
       )}
+      <NotificationRoutes me={me} />
     </>
   );
 }
