@@ -381,6 +381,7 @@ class ApplicationTest(
         assertEquals("87.50", h.amount)
         assertEquals("acct_tok_A1", h.sourceAccountRef)
         assertEquals("ORD-1", h.orderReference)
+        assertEquals("pos_nfc_qr", h.channel, "RP-07: the channel goes with the payment (ADR-0050)")
 
         approve(id, key = "phone-1").andExpect { status { isAccepted() } }
         assertEquals(1, trust.calls.size, "a repeat must not be verified again")

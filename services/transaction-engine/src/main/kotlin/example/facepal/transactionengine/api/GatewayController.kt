@@ -127,7 +127,14 @@ class GatewayController(
             ?: throw ApiProblem(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "no such payment")
         val request = RefundRequest(p.id, p.merchantId, p.merchantTenantId, body.amount, body.currency)
         // Its own key space: a merchant's Idempotency-Key never meets the dashboard's.
-        return stored(refunds.create(request, "dashboard:$tenant:$idem", IdempotentResponses.fingerprint("dashboard-refund", raw)))
+        return stored(
+            refunds.create(
+                request,
+                "dashboard:$tenant:$idem",
+                IdempotentResponses.fingerprint("dashboard-refund", raw),
+                checker = checkerSub,
+            ),
+        )
     }
 
     /**

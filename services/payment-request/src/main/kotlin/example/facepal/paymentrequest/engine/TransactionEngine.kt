@@ -20,6 +20,8 @@ data class Handoff(
     val stepUpConfirmed: Boolean,
     /** The risk engine's verdict (stage S): APPROVE runs, HOLD waits for the bank, DECLINE is recorded. */
     val risk: RiskVerdict? = null,
+    /** pos_nfc_qr, pos_push or online, for the channel reports (RP-07, ADR-0050). */
+    val channel: String? = null,
 )
 
 /** The part of the risk assessment the engine keeps: scores, never features. */

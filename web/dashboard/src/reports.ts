@@ -39,7 +39,7 @@ export interface Run extends RunSummary {
 export const GROUPS = ["payments", "face", "fraud", "money", "regulatory", "platform", "access"] as const;
 
 /** Reports whose figures can be cut to one merchant (gateway-v1 `merchant_id`). */
-export const BY_MERCHANT = new Set(["RP-01", "RP-03", "RP-04", "RP-23"]);
+export const BY_MERCHANT = new Set(["RP-01", "RP-02", "RP-03", "RP-04", "RP-07", "RP-23", "RP-25"]);
 
 /** Built in the lakehouse each morning (ADR-0039): days are the business date, not a time zone. */
 export const LAKEHOUSE = new Set(["RP-21", "RP-22", "RP-23", "RP-24"]);
@@ -52,8 +52,8 @@ export const SNAPSHOT = new Set(["RP-05"]);
 
 export const ZONES = ["Asia/Hebron", "UTC"] as const;
 
-const RATE = new Set(["success_rate", "share_of_all", "availability"]);
-const MONEY = new Set(["credited_value", "amount", "payment_value", "fees", "revenue_share", "facepal_net"]);
+const RATE = new Set(["success_rate", "share_of_all", "availability", "capacity_used", "share_of_month"]);
+const MONEY = new Set(["credited_value", "amount", "payment_value", "fees", "revenue_share", "facepal_net", "amount_requested", "amount_returned"]);
 const COUNT = new Set([
   "payments",
   "credited",
@@ -81,6 +81,14 @@ const COUNT = new Set([
   "amount_differs",
   "fee_differences",
   "age_days",
+  "peak_minute_payments",
+  "closed",
+  "resolved",
+  "written_off",
+  "within_service_level",
+  "outside_service_level",
+  "requests",
+  "approved_by_checker",
 ]);
 
 /** Right-aligned on screen: counts, rates and amounts. */

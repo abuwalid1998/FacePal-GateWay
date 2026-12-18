@@ -76,7 +76,8 @@ class Refunds(
 ) {
     private val log = LoggerFactory.getLogger(Refunds::class.java)
 
-    fun create(r: RefundRequest, key: String, fingerprint: String): StoredResponse {
+    /** [checker]: the bank user who approved a dashboard refund (RP-25); none for a merchant's own. */
+    fun create(r: RefundRequest, key: String, fingerprint: String, checker: String? = null): StoredResponse {
         validate(r)
         return idempotency.execute("refund", key, r.merchantTenantId, fingerprint) {
             val p = payments.load(r.paymentId, lock = true)
@@ -119,8 +120,8 @@ class Refunds(
                 .sql(
                     """
                     INSERT INTO refunds (id, payment_id, tenant_id, merchant_tenant_id, amount, currency, reason, status, end_to_end_id,
-                                         next_action_at, created_at, updated_at)
-                    VALUES (:id, :payment, :tenant, :mt, :amount, :currency, :reason, 'PENDING', :e2e, :now, :now, :now)
+                                         checker_sub, next_action_at, created_at, updated_at)
+                    VALUES (:id, :payment, :tenant, :mt, :amount, :currency, :reason, 'PENDING', :e2e, :checker, :now, :now, :now)
                     """.trimIndent(),
                 ).param("id", id)
                 .param("payment", p.id)
@@ -130,6 +131,7 @@ class Refunds(
                 .param("currency", r.currency)
                 .param("reason", r.reason)
                 .param("e2e", Ids.endToEndId(now))
+                .param("checker", checker, java.sql.Types.VARCHAR)
                 .param("now", Timestamp.from(now))
                 .update()
             val refund = load(id, lock = false)!!

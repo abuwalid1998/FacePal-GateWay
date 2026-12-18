@@ -339,7 +339,13 @@ class Reports(
                     gw("date", "funding_source", "currency", "payments", "credited", "failed", "in_progress", "success_rate") +
                         "credited_value",
                 ),
-                ReportDef("RP-02", "payments", "reports.run", null),
+                ReportDef(
+                    "RP-02",
+                    "payments",
+                    "reports.run",
+                    "gateway",
+                    gw("date", "hour", "payments", "peak_minute", "peak_minute_payments", "capacity_used"),
+                ),
                 ReportDef(
                     "RP-03",
                     "payments",
@@ -356,7 +362,24 @@ class Reports(
                 ),
                 ReportDef("RP-05", "payments", "reports.run", "gateway", gw("type", "age_band", "open", "past_due", "oldest_raised_at")),
             ) +
-                listOf("RP-06", "RP-07", "RP-08").map { ReportDef(it, "payments", "reports.run", null) } +
+                listOf(
+                    // RP-02, 06, 07 and 25 from the transaction engine (ADR-0050).
+                    ReportDef(
+                        "RP-06",
+                        "payments",
+                        "reports.run",
+                        "gateway",
+                        gw("resolver", "type", "closed", "resolved", "written_off", "within_service_level", "outside_service_level"),
+                    ),
+                    ReportDef(
+                        "RP-07",
+                        "payments",
+                        "reports.run",
+                        "gateway",
+                        gw("month", "channel", "funding_source", "currency", "payments", "share_of_month", "credited_value"),
+                    ),
+                    ReportDef("RP-08", "payments", "reports.run", null),
+                ) +
                 listOf("RP-09", "RP-10", "RP-11", "RP-12").map { ReportDef(it, "face", "reports.run", null) } +
                 (13..20).map { ReportDef("RP-%02d".format(it), "fraud", "reports.run", null) } +
                 // RP-21 to RP-24 from the lakehouse, served by the reconciliation service (ADR-0039).
@@ -391,7 +414,21 @@ class Reports(
                         "gateway",
                         gw("billing_month", "currency", "payments", "payment_value", "fees", "revenue_share", "facepal_net"),
                     ),
-                    ReportDef("RP-25", "money", "reports.run", null),
+                    ReportDef(
+                        "RP-25",
+                        "money",
+                        "reports.run",
+                        "gateway",
+                        gw(
+                            "request_type",
+                            "request_status",
+                            "currency",
+                            "requests",
+                            "approved_by_checker",
+                            "amount_requested",
+                            "amount_returned",
+                        ),
+                    ),
                 ) +
                 listOf("RP-26", "RP-27", "RP-28").map { ReportDef(it, "regulatory", "reports.regulatory", null) } +
                 listOf(

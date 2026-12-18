@@ -23,10 +23,14 @@ customer's payments are their devices' (CU-05, ADR-0043). Read-only: the journey
   from the pacs.002 answers in `payment_transitions` (card payments excluded). States live in
   `integration_status`, incidents in `integration_incidents` (IN-03); gateway-v1
   `getIntegrationStatus` reads them. Codes and numbers only.
-- Reports (ADR-0030, `reports/Reports.kt`): gateway-v1 `getReportData` serves RP-01, 03, 04,
-  05 and 30 as aggregates worked out in SQL, for the payer's bank; every cell a string (counts,
-  decimal amounts, 4-decimal rates) or null, never a customer field. Days are counted in the
-  request's `time_zone`. The BFF adds the watermark and keeps the file.
+- Reports (ADR-0030, ADR-0050, `reports/Reports.kt`): gateway-v1 `getReportData` serves RP-01
+  to 07, 25 and 30 as aggregates worked out in SQL, for the payer's bank; every cell a string
+  (counts, decimal amounts, 4-decimal rates) or null, never a customer field. Days are counted in
+  the request's `time_zone`. The BFF adds the watermark and keeps the file. RP-02's capacity is
+  the bank's `rate_limits.per_second` (tenant file); RP-07's channel comes with the hand-over
+  (`payments.channel`, null before ADR-0050); RP-25 counts a refund's checker
+  (`refunds.checker_sub`, dashboard refunds only). Hand-overs are read strictly: deploy this
+  engine before payment requests when the hand-over gains a field.
 - Risk (stage S, ADR-0024): a hand-over carries the risk verdict. HOLD waits in HELD until the
   payer's bank decides (`POST /internal/v1/payments/{id}/hold-decisions`, release or decline)
   or the hold runs out (HOLD_EXPIRED, at most 15 minutes); DECLINE is recorded as

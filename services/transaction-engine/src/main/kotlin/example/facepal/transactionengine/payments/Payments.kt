@@ -52,6 +52,8 @@ data class Handoff(
     val stepUpConfirmed: Boolean = false,
     /** The risk engine's verdict (stage S): APPROVE runs, HOLD waits, DECLINE is only recorded. */
     val risk: RiskVerdict? = null,
+    /** pos_nfc_qr, pos_push or online (RP-07, ADR-0050); anything else is kept as none. */
+    val channel: String? = null,
 )
 
 /** risk-v1 `Assessment`, the part the engine needs. Scores only. */
@@ -98,6 +100,8 @@ data class Payment(
     /** EX-02 retries sent (at most one, ADR-0047), and until when a technical reject may be retried. */
     val retries: Int = 0,
     val retryUntil: Instant? = null,
+    /** pos_nfc_qr, pos_push or online; null for payments handed over without one (ADR-0050). */
+    val channel: String? = null,
 )
 
 /** Settings that tests shorten; production uses design 4.5's values. */
@@ -152,9 +156,9 @@ class Payments(
                     """
                     INSERT INTO payments (id, request_id, tenant_id, merchant_tenant_id, merchant_id, terminal_id, order_reference, amount,
                                           currency, status, end_to_end_id, source_ref_enc, device_id, step_up_confirmed, risk_score,
-                                          risk_band, risk_model_version, rail, created_at, updated_at)
+                                          risk_band, risk_model_version, rail, channel, created_at, updated_at)
                     VALUES (:id, :rq, :tenant, :mt, :merchant, :terminal, :order, :amount, :currency, 'CREATED', :e2e, :ref, :device, :stepup,
-                            :score, :band, :model, :rail, :now, :now)
+                            :score, :band, :model, :rail, :channel, :now, :now)
                     """.trimIndent(),
                 ).param("id", h.paymentId)
                 .param("rq", h.requestId)
@@ -173,6 +177,7 @@ class Payments(
                 .param("band", h.risk?.band, java.sql.Types.VARCHAR)
                 .param("model", h.risk?.modelVersion, java.sql.Types.VARCHAR)
                 .param("rail", railOf(h.sourceAccountRef))
+                .param("channel", h.channel?.takeIf { it in CHANNELS }, java.sql.Types.VARCHAR)
                 .param("now", Timestamp.from(now))
                 .update()
             audit(h.paymentId, h.payerTenantId, null, State.CREATED, null, now)
@@ -689,7 +694,7 @@ class Payments(
             "status" to p.status.name,
             "merchant_id" to p.merchantId,
             "terminal_id" to p.terminalId,
-            "channel" to null,
+            "channel" to p.channel,
             "reason_code" to p.reasonCode,
             "hold_decision" to holdDecision,
             "fee" to bill?.quote?.fee,
@@ -816,6 +821,7 @@ class Payments(
         rail = rs.getString("rail"),
         retries = rs.getInt("retries"),
         retryUntil = rs.getTimestamp("retry_until")?.toInstant(),
+        channel = rs.getString("channel"),
     )
 
     /** Keys of the retry's own bank calls: the first instruction's answers stay with it. */
@@ -831,6 +837,9 @@ class Payments(
     private companion object {
         /** EX-02: how long a technical reject may be retried (BRD, ADR-0047). */
         val RETRY_WINDOW: Duration = Duration.ofMinutes(30)
+
+        /** payment-request-v1's channels (RP-07, ADR-0050). */
+        val CHANNELS = setOf("pos_nfc_qr", "pos_push", "online")
 
         /** Only the token service mints ctr_ references; the FPID vault refuses them elsewhere. */
         fun railOf(sourceRef: String) = if (sourceRef.startsWith("ctr_")) "card" else "bank"

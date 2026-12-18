@@ -31,6 +31,10 @@ class ReportsTest : BffTest() {
         assertTrue("RP-26" !in ids(ops) && "RP-31" !in ids(ops) && "RP-32" !in ids(ops))
         assertTrue(ops.contains(""""id":"RP-01","group":"payments","available":true"""))
         assertTrue(ops.contains(""""id":"RP-09","group":"face","available":false"""))
+        // ADR-0050: the transaction engine serves RP-02, 06, 07 and 25.
+        for ((id, group) in listOf("RP-02" to "payments", "RP-06" to "payments", "RP-07" to "payments", "RP-25" to "money")) {
+            assertTrue(ops.contains(""""id":"$id","group":"$group","available":true"""), id)
+        }
 
         assertEquals(32, ids(signIn("u_aud_rpc", "AUD").get("/api/reports").andReturn().response.contentAsString).size)
         assertEquals(emptyList<String>(), ids(signIn("u_csa_rpc", "CSA").get("/api/reports").andReturn().response.contentAsString))

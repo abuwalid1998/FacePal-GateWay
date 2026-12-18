@@ -293,6 +293,7 @@ class PaymentRequests(
         merchantId = row.merchantId,
         terminalId = row.terminalId,
         orderReference = row.orderReference,
+        channel = row.channel,
         amount = row.amount,
         currency = row.currency,
         sourceAccountRef = v.sourceAccountRef ?: error("an accepted approval names the account"),

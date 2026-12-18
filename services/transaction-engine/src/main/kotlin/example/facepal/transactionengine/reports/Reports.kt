@@ -1,9 +1,12 @@
 package example.facepal.transactionengine.reports
 
+import com.fasterxml.jackson.dataformat.yaml.YAMLMapper
 import example.facepal.kit.ApiProblem
+import example.facepal.transactionengine.EngineProperties
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
+import java.io.File
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.sql.Timestamp
@@ -23,7 +26,10 @@ import java.time.temporal.ChronoUnit
  * file. The dashboard adds the watermark, the hash and the history.
  */
 @Component
-class Reports(private val jdbc: JdbcClient, private val clock: Clock) {
+class Reports(private val jdbc: JdbcClient, private val clock: Clock, props: EngineProperties) {
+    /** Each bank's `rate_limits.per_second` from its tenant file (RP-02's capacity). */
+    private val perSecond: Map<String, Long> = ratesPerSecond(props.tenantsDir)
+
     data class Period(val from: LocalDate, val to: LocalDate, val zone: ZoneId) {
         val start: Instant get() = from.atStartOfDay(zone).toInstant()
         val end: Instant get() = to.plusDays(1).atStartOfDay(zone).toInstant()
@@ -36,9 +42,13 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock) {
         val (columns, rows) =
             when (reportId) {
                 "RP-01" -> dailySummary(tenant, period, merchantId)
+                "RP-02" -> hourlyLoad(tenant, period, merchantId)
                 "RP-03" -> failures(tenant, period, merchantId)
                 "RP-04" -> timeToCredit(tenant, period, merchantId)
                 "RP-05" -> exceptionsAgeing(tenant, now)
+                "RP-06" -> resolutions(tenant, period)
+                "RP-07" -> channelMix(tenant, period, merchantId)
+                "RP-25" -> recallsAndRefunds(tenant, period, merchantId)
                 "RP-30" -> integrationHealth(tenant, period, now)
                 else -> throw ApiProblem(HttpStatus.NOT_FOUND, "NOT_FOUND", "no such report")
             }
@@ -189,6 +199,183 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock) {
         return listOf("date", "station", "payments", "p50_ms", "p95_ms", "over_10s") to rows
     }
 
+    /**
+     * RP-02 (ADR-0050): payments per day and hour in the bank's time zone, the busiest minute of
+     * the hour and its count, and that count as a share of what the bank may send in a minute
+     * (`rate_limits.per_second` × 60). Null when the tenant file names no limit.
+     */
+    private fun hourlyLoad(tenant: String, p: Period, merchant: String?): Pair<List<String>, List<List<String?>>> {
+        val perMinute = perSecond[tenant]?.let { it * 60 }
+        val rows =
+            jdbc
+                .sql(
+                    """
+                    WITH m AS (
+                        SELECT date_trunc('minute', created_at AT TIME ZONE :zone) AS minute, count(*) AS n
+                        FROM payments
+                        WHERE tenant_id = :tenant AND created_at >= :start AND created_at < :end ${merchantClause(merchant, "")}
+                        GROUP BY 1
+                    ), h AS (
+                        SELECT date_trunc('hour', minute) AS hour, minute, n,
+                               row_number() OVER (PARTITION BY date_trunc('hour', minute) ORDER BY n DESC, minute) AS r,
+                               sum(n) OVER (PARTITION BY date_trunc('hour', minute)) AS total
+                        FROM m
+                    )
+                    SELECT to_char(hour, 'YYYY-MM-DD') AS day, to_char(hour, 'HH24') AS hh, total, to_char(minute, 'HH24:MI') AS peak, n
+                    FROM h WHERE r = 1 ORDER BY hour
+                    """.trimIndent(),
+                ).params(params(tenant, p, merchant))
+                .query { rs, _ ->
+                    val peak = rs.getLong("n")
+                    listOf(
+                        rs.getString("day"),
+                        rs.getString("hh"),
+                        rs.getLong("total").toString(),
+                        rs.getString("peak"),
+                        peak.toString(),
+                        perMinute?.let { rate(peak, it) },
+                    )
+                }.list()
+        return listOf("date", "hour", "payments", "peak_minute", "peak_minute_payments", "capacity_used") to rows
+    }
+
+    /**
+     * RP-06 (ADR-0050): exceptions closed in the period, per resolver (the bank user ID, or
+     * `facepal` when the engine closed it, as a retry that went through) and type: resolved or
+     * written off, and whether that was by the service level the exception carried.
+     */
+    private fun resolutions(tenant: String, p: Period): Pair<List<String>, List<List<String?>>> {
+        val rows =
+            jdbc
+                .sql(
+                    """
+                    SELECT COALESCE(c.actor_sub, 'facepal') AS resolver, e.type, count(*) AS n,
+                           count(*) FILTER (WHERE c.after_status = 'RESOLVED') AS resolved,
+                           count(*) FILTER (WHERE c.after_status = 'WRITTEN_OFF') AS written_off,
+                           count(*) FILTER (WHERE c.at <= e.due_at) AS within
+                    FROM exception_changes c JOIN exceptions e ON e.id = c.exception_id
+                    WHERE e.tenant_id = :tenant AND c.at >= :start AND c.at < :end
+                      AND c.after_status IN ('RESOLVED', 'WRITTEN_OFF')
+                    GROUP BY 1, 2 ORDER BY 1, 2
+                    """.trimIndent(),
+                ).params(params(tenant, p, null))
+                .query { rs, _ ->
+                    val n = rs.getLong("n")
+                    val within = rs.getLong("within")
+                    listOf(
+                        rs.getString("resolver"),
+                        rs.getString("type"),
+                        n.toString(),
+                        rs.getLong("resolved").toString(),
+                        rs.getLong("written_off").toString(),
+                        within.toString(),
+                        (n - within).toString(),
+                    )
+                }.list()
+        return listOf("resolver", "type", "closed", "resolved", "written_off", "within_service_level", "outside_service_level") to rows
+    }
+
+    /**
+     * RP-07 (ADR-0050): payments per month (in the bank's time zone), channel and funding source,
+     * with their share of the month and the credited value. The channel arrives at hand-over;
+     * payments without one are `unknown`. There is no wallet funding yet.
+     */
+    private fun channelMix(tenant: String, p: Period, merchant: String?): Pair<List<String>, List<List<String?>>> {
+        data class Line(
+            val month: String,
+            val channel: String,
+            val funding: String,
+            val currency: String,
+            val n: Long,
+            val credited: BigDecimal,
+        )
+        val lines =
+            jdbc
+                .sql(
+                    """
+                    SELECT to_char(created_at AT TIME ZONE :zone, 'YYYY-MM') AS month, COALESCE(channel, 'unknown') AS channel,
+                           CASE WHEN rail = 'card' THEN 'card' ELSE 'account' END AS funding, currency, count(*) AS n,
+                           COALESCE(sum(CAST(amount AS NUMERIC)) FILTER (WHERE status IN (:credited)), 0) AS credited
+                    FROM payments
+                    WHERE tenant_id = :tenant AND created_at >= :start AND created_at < :end ${merchantClause(merchant, "")}
+                    GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4
+                    """.trimIndent(),
+                ).params(params(tenant, p, merchant) + ("credited" to CREDITED.toList()))
+                .query { rs, _ ->
+                    Line(
+                        rs.getString("month"),
+                        rs.getString("channel"),
+                        rs.getString("funding"),
+                        rs.getString("currency"),
+                        rs.getLong("n"),
+                        rs.getBigDecimal("credited"),
+                    )
+                }.list()
+        val perMonth = lines.groupBy { it.month }.mapValues { (_, v) -> v.sumOf { it.n } }
+        val rows =
+            lines.map {
+                listOf(
+                    it.month,
+                    it.channel,
+                    it.funding,
+                    it.currency,
+                    it.n.toString(),
+                    rate(it.n, perMonth.getValue(it.month)),
+                    it.credited.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                )
+            }
+        return listOf("month", "channel", "funding_source", "currency", "payments", "share_of_month", "credited_value") to rows
+    }
+
+    /**
+     * RP-25 (ADR-0050): recalls and refunds of the bank's payments asked for in the period, per
+     * kind, status and currency: how many, how many a second person approved, the amount asked
+     * for (a recall asks for the whole payment) and the amount that came back (an accepted
+     * recall, a completed refund).
+     */
+    private fun recallsAndRefunds(tenant: String, p: Period, merchant: String?): Pair<List<String>, List<List<String?>>> {
+        val rows =
+            jdbc
+                .sql(
+                    """
+                    WITH k AS (
+                        SELECT 'recall' AS kind, r.status, p.currency, r.checker_sub, CAST(p.amount AS NUMERIC) AS asked,
+                               CASE WHEN r.status = 'ACCEPTED' THEN CAST(p.amount AS NUMERIC) ELSE 0 END AS returned
+                        FROM recalls r JOIN payments p ON p.id = r.payment_id
+                        WHERE r.tenant_id = :tenant AND r.requested_at >= :start AND r.requested_at < :end ${merchantClause(merchant, "p.")}
+                        UNION ALL
+                        SELECT 'refund', f.status, f.currency, f.checker_sub, CAST(f.amount AS NUMERIC),
+                               CASE WHEN f.status = 'COMPLETED' THEN CAST(f.amount AS NUMERIC) ELSE 0 END
+                        FROM refunds f JOIN payments p ON p.id = f.payment_id
+                        WHERE f.tenant_id = :tenant AND f.created_at >= :start AND f.created_at < :end ${merchantClause(merchant, "p.")}
+                    )
+                    SELECT kind, status, currency, count(*) AS n, count(checker_sub) AS checked, sum(asked) AS asked, sum(returned) AS returned
+                    FROM k GROUP BY 1, 2, 3 ORDER BY 1, 2, 3
+                    """.trimIndent(),
+                ).params(params(tenant, p, merchant))
+                .query { rs, _ ->
+                    listOf(
+                        rs.getString("kind"),
+                        rs.getString("status"),
+                        rs.getString("currency"),
+                        rs.getLong("n").toString(),
+                        rs.getLong("checked").toString(),
+                        rs.getBigDecimal("asked").setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                        rs.getBigDecimal("returned").setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                    )
+                }.list()
+        return listOf(
+            "request_type",
+            "request_status",
+            "currency",
+            "requests",
+            "approved_by_checker",
+            "amount_requested",
+            "amount_returned",
+        ) to
+            rows
+    }
+
     /** RP-05: open exceptions now, by type and how long they have been open. */
     private fun exceptionsAgeing(tenant: String, now: Instant): Pair<List<String>, List<List<String?>>> {
         val rows =
@@ -278,6 +465,17 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock) {
         private val BANDS = listOf("under_1h", "1h_to_4h", "4h_to_24h", "1d_to_3d", "over_3d")
         private val MERCHANT = Regex("^mer_[0-9A-Za-z]{1,40}$")
         private const val MAX_DAYS = 400L
+
+        /** `rate_limits.per_second` per bank ID from the tenant files; banks without one are left out. */
+        fun ratesPerSecond(tenantsDir: String): Map<String, Long> {
+            val yaml = YAMLMapper()
+            return (File(tenantsDir).listFiles { f -> f.name.endsWith(".yaml") } ?: emptyArray())
+                .mapNotNull { f ->
+                    val t = yaml.readTree(f)
+                    val n = t.path("rate_limits").path("per_second")
+                    if (t.path("id").isTextual && n.canConvertToLong() && n.asLong() > 0) t.path("id").asText() to n.asLong() else null
+                }.toMap()
+        }
 
         /** Where a failed payment stopped: the station it was waiting at when it ended. */
         fun station(status: String, from: String?): String = when {

@@ -26,6 +26,19 @@ describe("reports", () => {
     expect(isNumeric("end_to_end_id")).toBe(false);
   });
 
+  it("RP-02 RP-06 RP-07 RP-25 the engine's new reports: shares as percentages, amounts asked and returned as decimals (ADR-0050)", () => {
+    const cols = ["request_type", "request_status", "currency", "requests", "approved_by_checker", "amount_requested", "amount_returned"];
+    const r = ["recall", "ACCEPTED", "ILS", "1", "1", "10.10", "10.10"];
+    expect(cellText("amount_requested", "1500.00", r, cols, "en-GB")).toBe("1,500.00 ILS");
+    expect(cellText("amount_returned", "0.00", r, cols, "en-GB")).toBe("0.00 ILS");
+    expect(cellText("capacity_used", "0.0010", r, cols, "en-GB")).toBe("0.10%");
+    expect(cellText("share_of_month", "0.4000", r, cols, "en-GB")).toBe("40.00%");
+    for (const c of ["peak_minute_payments", "closed", "resolved", "written_off", "within_service_level", "outside_service_level", "requests", "approved_by_checker"]) {
+      expect(isNumeric(c)).toBe(true);
+    }
+    expect(isNumeric("peak_minute") || isNumeric("hour") || isNumeric("channel")).toBe(false);
+  });
+
   it("RP-F1 a period is two real dates, in order, at most 400 days apart", () => {
     expect(validPeriod("2027-01-01", "2027-01-31")).toBe(true);
     expect(validPeriod("2027-01-31", "2027-01-01")).toBe(false);

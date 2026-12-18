@@ -44,6 +44,7 @@ class GatewayActionsTest(
     @Autowired val payments: Payments,
     @Autowired val bank: ScriptedBank,
     @Autowired val clock: TestClock,
+    @Autowired val jdbc: org.springframework.jdbc.core.simple.JdbcClient,
 ) {
     companion object {
         @JvmStatic
@@ -178,6 +179,11 @@ class GatewayActionsTest(
         assertEquals("PENDING", made["status"])
         assertEquals("40.00", made["amount"])
         assertEquals(made, json(refund(mapOf("payment_id" to pay, "amount" to "40.00", "currency" to "ILS", "note" to "duplicate"), key)))
+        assertEquals(
+            "u_sup_1",
+            jdbc.sql("SELECT checker_sub FROM refunds WHERE id = :id").param("id", made["id"]).query(String::class.java).single(),
+            "RP-25 counts the refunds a second person approved",
+        )
 
         refund(mapOf("payment_id" to pay, "amount" to "60.01", "currency" to "ILS")).andExpect {
             status { isUnprocessableEntity() }

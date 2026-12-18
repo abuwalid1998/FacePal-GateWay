@@ -67,4 +67,7 @@ activity return's template) and RP-29 (no complaint or dispute records).
 - RP-28 is regulatory: `reports.regulatory`, kept 10 years with its hash (RP-F4, RP-F5).
 - Until a report's owner serves it, gateway-api routes its path to the transaction engine, which
   answers 404, and the BFF keeps it "not available".
+- The hand-over now carries `channel`, and the engine refuses fields it does not know: deploy the
+  transaction engine before payment requests, or hand-overs fail until both are out. A dashboard
+  refund keeps its checker (`refunds.checker_sub`) for RP-25.
 - Scheduling (RP-F2), PDF and Excel output and the report builder (RP-F6) are still to come.
