@@ -209,13 +209,13 @@ func TestDashboardSignInReadsAndSignedActions(t *testing.T) {
 		t.Fatalf("viewer refusal: %v", refused)
 	}
 
-	// BR-09: one person proposes a refund, another approves it. gateway-api verifies both
-	// signed headers against the key actor-keys wrote, then answers that no cell service takes
-	// refunds through the dashboard yet (501 OPERATION_NOT_AVAILABLE, after verification). A
-	// header it did not trust would have been ACTOR_UNKNOWN_KEY or ACTOR_SIGNATURE_INVALID.
+	// BR-09, RS-07: one person proposes a refund, another approves it. gateway-api verifies both
+	// signed headers against the key actor-keys wrote and passes the refund to the transaction
+	// engine, which has the merchant's bank send it back (ADR-0047). A header it did not trust
+	// would have been ACTOR_UNKNOWN_KEY or ACTOR_SIGNATURE_INVALID.
 	proposed := ops.json("POST", "/api/actions", map[string]any{
-		"action": "request_refund", "target": paymentID, "reason": "e2e: the customer asked for part back",
-		"params": map[string]any{"amount": "1.00", "currency": "ILS", "note": "partial"},
+		"action": "request_refund", "target": paymentID, "reason": "e2e: the customer returned the goods",
+		"params": map[string]any{"amount": "23.40", "currency": "ILS", "note": "the whole payment"},
 	}, http.StatusCreated)
 	id, _ := proposed["id"].(string)
 	if proposed["status"] != "PENDING" || id == "" {
@@ -224,9 +224,11 @@ func TestDashboardSignInReadsAndSignedActions(t *testing.T) {
 	ops.json("POST", "/api/actions/"+id+"/approve", nil, http.StatusForbidden) // never your own
 	sup, _, _ := signIn(t, bff, "sup.e2e")
 	done := sup.json("POST", "/api/actions/"+id+"/approve", nil, http.StatusOK)
-	if done["status"] != "FAILED" || done["result_code"] != "OPERATION_NOT_AVAILABLE" || done["checker_id"] != "u-sup-e2e" {
+	if done["status"] != "DONE" || done["checker_id"] != "u-sup-e2e" {
 		t.Fatalf("approved: %v", done)
 	}
+	// The merchant's bank sends the money back; later tests start from settled balances.
+	waitFor(t, paymentID, "REFUNDED", 60*time.Second)
 	if log := os.Getenv("E2E_GATEWAY_API_LOG"); log != "" {
 		raw, _ := os.ReadFile(log)
 		for _, bad := range []string{"ACTOR_", "CHECKER_", "X-FacePal-Actor:", "eyJ"} {

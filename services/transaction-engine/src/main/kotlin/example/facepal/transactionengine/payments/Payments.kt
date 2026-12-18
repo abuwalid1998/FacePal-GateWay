@@ -225,6 +225,44 @@ class Payments(
         }
     }
 
+    /**
+     * gateway-v1 `sendStatusInquiry` (RS-04, ADR-0047): a pacs.028 asked of the payer's bank by a
+     * person. The bank key carries the action's Idempotency-Key, so the same action asks once; the
+     * answer moves the payment only from SENT or UNKNOWN, as the engine's own inquiries do.
+     */
+    fun manualInquiry(id: String, tenant: String, key: String): StoredResponse {
+        val p = load(id, lock = false)?.takeIf { it.tenantId == tenant }
+            ?: throw ApiProblem(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "no such payment")
+        if (p.status !in INQUIRABLE) {
+            throw ApiProblem(HttpStatus.CONFLICT, "PAYMENT_NOT_SENT", "the bank has not been sent this payment")
+        }
+        val connector = if (p.rail == "card") cards?.connector ?: error("no card rail configured") else bank
+        val answer =
+            try {
+                connector.inquire(p.tenantId, p.id, "inq-${p.id}-m-$key")
+            } catch (e: BankUnavailable) {
+                log.warn("manual inquiry failed payment_id={} error={}", p.id, e.message)
+                throw ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "BANK_UNAVAILABLE", "the bank did not answer; try again")
+            }
+        return idempotency.execute("inquiry:$id", key, tenant, id) {
+            val current = load(id, lock = true)!!
+            if (current.status == State.SENT || current.status == State.UNKNOWN) applyOutcome(current, answer, via = "pacs.028 manual")
+            val result = if (answer.status == "CREDITED" || answer.status == "REJECTED") answer.status else "PENDING"
+            log.info("manual inquiry payment_id={} result={}", id, result)
+            StoredResponse(
+                201,
+                mapper.writeValueAsString(
+                    linkedMapOf(
+                        "id" to "inq_" + sha256("$id:$key").take(24),
+                        "payment_id" to id,
+                        "sent_at" to clock.instant().toString(),
+                        "result" to result,
+                    ),
+                ),
+            )
+        }
+    }
+
     /** The bank's callback. Unknown payments are 404; anything already applied is a no-op. */
     /** [callerTenant]: the reporting bank, which must be the payer's bank (the one instructed); null for the in-cell simulator. */
     fun bankResult(r: BankResult, callerTenant: String? = null) {
@@ -740,6 +778,14 @@ class Payments(
         fun railOf(sourceRef: String) = if (sourceRef.startsWith("ctr_")) "card" else "bank"
 
         val BANDS = setOf("LOW", "MEDIUM", "HIGH", "CRITICAL")
+
+        /** States in which the bank has been sent the payment, so a pacs.028 can name it. */
+        val INQUIRABLE = setOf(State.SENT, State.UNKNOWN, State.CREDITED, State.FINAL, State.REJECTED, State.REFUNDED)
+
+        fun sha256(s: String): String = java.security.MessageDigest
+            .getInstance("SHA-256")
+            .digest(s.toByteArray())
+            .joinToString("") { "%02x".format(it) }
         val DECLINE_CODES = setOf("RISK_CRITICAL", "LIMIT_EXCEEDED", "DEVICE_BLOCKED")
     }
 

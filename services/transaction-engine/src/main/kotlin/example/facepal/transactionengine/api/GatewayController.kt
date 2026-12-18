@@ -1,9 +1,11 @@
 package example.facepal.transactionengine.api
 
+import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import example.facepal.data.IdempotentResponses
+import example.facepal.data.StoredResponse
 import example.facepal.kit.ApiProblem
 import example.facepal.transactionengine.api.PaymentController.Companion.TENANT
 import example.facepal.transactionengine.exceptions.ExceptionFixRequest
@@ -14,6 +16,8 @@ import example.facepal.transactionengine.gateway.GatewayReads
 import example.facepal.transactionengine.integrations.IntegrationMonitor
 import example.facepal.transactionengine.payments.HoldDecision
 import example.facepal.transactionengine.payments.Payments
+import example.facepal.transactionengine.refunds.RefundRequest
+import example.facepal.transactionengine.refunds.Refunds
 import example.facepal.transactionengine.reports.Reports
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -41,6 +45,7 @@ class GatewayController(
     private val integrations: IntegrationMonitor,
     private val reports: Reports,
     private val payments: Payments,
+    private val refunds: Refunds,
     mapper: ObjectMapper,
 ) {
     private val strict = mapper.copy().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -78,6 +83,55 @@ class GatewayController(
         }
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(strict.writeValueAsString(reads.detail(tenant, id)))
     }
+
+    /** gateway-v1 `sendStatusInquiry` (RS-04, ADR-0047): a pacs.028 a person asks for; no checker. */
+    @PostMapping("/payments/{id}/inquiries")
+    fun sendStatusInquiry(
+        @RequestHeader(TENANT) tenant: String,
+        @PathVariable id: String,
+        @RequestHeader(name = "Idempotency-Key", required = false) key: String?,
+        @RequestHeader(name = ACTOR_SUB, required = false) actorSub: String?,
+        @RequestHeader(name = ACTOR_BASE, required = false) actorBase: String?,
+    ): ResponseEntity<String> {
+        actor(actorSub, actorBase)
+        return stored(payments.manualInquiry(id, tenant, key(key)))
+    }
+
+    /**
+     * gateway-v1 `createRefundForPayment` (RS-07, ADR-0047): the payment's merchant refunds it
+     * through its bank, exactly as a refund the merchant asks for (ADR-0017). The note stays in
+     * the BFF's audit log.
+     */
+    @PostMapping("/refunds")
+    fun createRefundForPayment(
+        @RequestHeader(TENANT) tenant: String,
+        @RequestHeader(name = "Idempotency-Key", required = false) key: String?,
+        @RequestHeader(name = ACTOR_SUB, required = false) actorSub: String?,
+        @RequestHeader(name = ACTOR_BASE, required = false) actorBase: String?,
+        @RequestHeader(name = CHECKER_SUB, required = false) checkerSub: String?,
+        @RequestBody raw: String,
+    ): ResponseEntity<String> {
+        actor(actorSub, actorBase)
+        checkerSub ?: throw ApiProblem(HttpStatus.FORBIDDEN, "CHECKER_REQUIRED", "a refund needs a second person")
+        val idem = key(key)
+        val body = try {
+            // Money is a decimal string: a JSON number is refused, never coerced.
+            require(strict.readTree(raw).path("amount").isTextual)
+            strict.readValue<DashboardRefund>(raw)
+        } catch (e: Exception) {
+            throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "request body does not follow the contract")
+        }
+        val p = payments.load(body.paymentId, lock = false)?.takeIf { it.tenantId == tenant }
+            ?: throw ApiProblem(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "no such payment")
+        val request = RefundRequest(p.id, p.merchantId, p.merchantTenantId, body.amount, body.currency)
+        // Its own key space: a merchant's Idempotency-Key never meets the dashboard's.
+        return stored(refunds.create(request, "dashboard:$tenant:$idem", IdempotentResponses.fingerprint("dashboard-refund", raw)))
+    }
+
+    private fun stored(answer: StoredResponse): ResponseEntity<String> = ResponseEntity
+        .status(answer.status)
+        .contentType(if (answer.status >= 400) MediaType.APPLICATION_PROBLEM_JSON else MediaType.APPLICATION_JSON)
+        .body(answer.body)
 
     /** gateway-v1 `getReportData` (RP-F1, ADR-0030): aggregates for the payer's bank, never a customer field. */
     @GetMapping("/reports/{reportId}")
@@ -197,5 +251,14 @@ class GatewayController(
     companion object {
         private const val ACTOR_SUB = "X-FacePal-Actor-Sub"
         private const val ACTOR_BASE = "X-FacePal-Actor-Base"
+        private const val CHECKER_SUB = "X-FacePal-Checker-Sub"
     }
 }
+
+/** gateway-v1 `RefundRequest`; amounts are decimal strings, checked by `Refunds`. */
+data class DashboardRefund(
+    @JsonProperty("payment_id") val paymentId: String,
+    val amount: String,
+    val currency: String,
+    val note: String? = null,
+)

@@ -68,3 +68,7 @@ suspendMerchant: { service: merchant-api, prefix: /internal/gateway }
 reinstateMerchant: { service: merchant-api, prefix: /internal/gateway }
 # The month's figures (ME-01), from the lakehouse model the merchant statement uses.
 listMerchantActivity: { service: reconciliation, prefix: /internal/gateway }
+# Stage U part 5g (ADR-0047): the dashboard's money actions, from the transaction engine, which
+# owns the payment and its bank connector client. Refunds are the merchant's (ADR-0017).
+sendStatusInquiry: { service: transaction-engine, prefix: /internal/gateway }
+createRefundForPayment: { service: transaction-engine, prefix: /internal/gateway }
