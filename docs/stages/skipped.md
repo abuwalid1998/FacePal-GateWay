@@ -115,9 +115,21 @@ choice in an ADR. Test names start with the BRD requirement ID.
     any more; EX-02's retry (BRD) re-sends a REJECTED payment that the till shows as DECLINED.
     The head of payments operations confirms with the pilot bank that this is wanted, and
     whether the merchant and customer are told first (RS-09).
-  - **Recalls in reconciliation.** sim/iburaq's daily file does not show the money a recall
-    returned, so reconciliation sees a REFUNDED payment without its return. Add the camt.029
-    returns to the file and to the three-way match (`services/reconciliation`).
+  - **Recalls in reconciliation** (deferred on 2026-12-18 by the product owner until the pilot
+    bank's formats are known). An accepted recall moves money (the merchant's bank returns it
+    with a pacs.004), but nothing reconciles that return: sim/iburaq's file and sim/bank's
+    records leave it out, and the engine's export (`ReconciliationRecords.kt`) lists payments
+    and refunds only. The original payment still matches (REFUNDED counts as moved). The
+    three-way join is keyed by end-to-end ID alone, and a pacs.004 carries the original
+    end-to-end ID plus a return ID (RtrId) that only the merchant's bank assigns. Ask the
+    pilot bank and iBURAQ:
+    1. How a return appears in iBURAQ's daily file (its own row? which ID? a message type column?).
+    2. How the merchant's bank lists it in the records its connector forwards (ADR-0035).
+    3. Whether the return's RtrId reaches the payer's bank in the camt.029 or pacs.004, so the
+       connector could report it with the recall's answer.
+    Then: add the return to the engine's export (kind `return`, the merchant's bank as debtor,
+    the amount the bank returned), let `Matcher.kt` treat a completed return like a refund,
+    key the join by what the answers give, and change the simulators to match. One ADR.
   - **Card payments.** No recall or retry on the card rail; refunds of card payments are still
     refused. Both wait for acquirer refunds and chargebacks.
   - **Dashboard refunds and the merchant's terms.** The bank asks for a refund on the merchant's
