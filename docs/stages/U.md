@@ -1,6 +1,6 @@
 # Stage U: Bank dashboard
 
-Status: In progress. Parts 1 to 4 are built and await review. Parts 5a (Face recognition), 5b (Fraud centre), 5c (Customers), 5d (Merchants), 5e (Administration) and 5f (Notifications) are built. The cell owners of some actions, most reports and the BRD acceptance run are still to do; see [skipped.md](skipped.md).
+Status: In progress. Parts 1 to 4 are built and await review. Parts 5a (Face recognition), 5b (Fraud centre), 5c (Customers), 5d (Merchants), 5e (Administration), 5f (Notifications), 5g (the money actions) and 5h (the reports, 29 of 32) are built. The BRD acceptance run, three regulatory and complaint reports and what waits on the pilot bank are still to do; see [skipped.md](skipped.md).
 
 Goal: The console from the Bank Dashboard BRD, ready for bank staff
 
@@ -260,9 +260,30 @@ gateway-v1 money operations, which answered 501 since part 4, are served by the 
 - e2e: the dashboard's refund now ends DONE and the payment REFUNDED, and a recall proposed and
   approved through the dashboard is accepted by the bank and refunds the payment.
 
+Part 5h, the remaining reports (RP-F1, ADR-0050). gateway-v1 `getReportData` is answered by the
+service that holds each report's data; gateway-api routes the report paths one by one, and anything
+it does not name stays with the transaction engine (which answers 404 for a report it lacks).
+
+- Transaction engine: RP-02 (hourly volume and the busiest minute against the bank's rate limit),
+  RP-06 (exception resolution by resolver), RP-07 (channel and funding mix; the channel now comes
+  with the hand-over from payment requests, migration `V14`) and RP-25 (recalls and refunds, with
+  the dashboard refund's checker).
+- Risk engine (`api/Reports.kt`): face reports RP-09, RP-10, RP-11 and RP-13; fraud reports RP-14
+  (alerts by age), RP-15 (case register, parties counted), RP-16 (losses and value saved, each
+  payment once), RP-17 (false positives per reason), RP-18 (watchlist with hits, IDs masked),
+  RP-20 (rule changes, never the justification) and RP-28 (regulatory: limit declines and
+  breaches). For RP-28 each assessment now keeps the limits it applied and the day's total (`V8`).
+- FPID vault: RP-12 (enrolments, devices added and re-enrolments per week).
+- Lakehouse, through the reconciliation service: RP-08 (merchant activity) and RP-19 (merchant
+  risk), from `rpt_merchant_activity`, so they agree with the merchant statement and the Merchants
+  page. Periods are checked by `ReportPeriod` in service-kit, shared by the Kotlin owners.
+- BFF and web: the definitions and columns, labels in English and Arabic, and formats; the e2e test
+  runs every available report through its owner.
+
 Part 5, still to build and noted in [skipped.md](skipped.md) with where to start:
 
 - What part 5g left out (recalls in iBURAQ's reconciliation file, card recalls). EX-10 offers no
   retry since ADR-0049; EX-02's retry is to be confirmed with the pilot bank.
-- The remaining reports.
+- RP-26 (Financial Follow-Up Unit), RP-27 (PMA activity return) and RP-29 (complaints and
+  disputes), which wait on the regulators' formats and on a dispute record.
 - The BRD acceptance run with a pilot bank's operations and fraud teams.

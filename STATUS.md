@@ -1,7 +1,7 @@
 # FacePal: where we stopped and where to start again
 
 Development paused on 2026-12-12 at the product owner's request and resumed on 2026-12-16 with
-stage U parts 5d (Merchants), 5e (Administration), 5f (Notifications) and 5g (the money actions). Everything is committed and pushed to the
+stage U parts 5d (Merchants), 5e (Administration), 5f (Notifications), 5g (the money actions) and 5h (the reports). Everything is committed and pushed to the
 one branch **`claude/great-ritchie-7fjfbh`** (head at the time of writing: the commit that updates
 this file). No pull request has been opened. Nothing is
 merged into the default branch.
@@ -20,7 +20,7 @@ passes; milestone 2 needs people and devices (see section 3).
 | Stage | Name | State |
 |---|---|---|
 | A to T | Architecture, tooling, contracts, local stack, infrastructure, security, edge, service template, simulators, trust engine, FPID vault, transaction engine, merchant API, notifications, bank connector, phone SDK, POS and checkout, FaceReader, risk engine and ML, card tokens | Built, awaiting review |
-| U | Bank dashboard | Parts 1 to 4 and 5a to 5g built (every module and its money actions); part 5 not finished (below) |
+| U | Bank dashboard | Parts 1 to 4 and 5a to 5h built (every module, its money actions and 29 of the 32 reports); part 5 not finished (below) |
 | V | Reconciliation | Built, awaiting review; milestone 2 still to run |
 | W | Hardening | Not started |
 | X | Approvals | Not started |
@@ -28,9 +28,31 @@ passes; milestone 2 needs people and devices (see section 3).
 | Z | Pilot and scale | Not started |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
-`docs/adr/` (0001 to 0049).
+`docs/adr/` (0001 to 0050).
 
-### The last work done (EX-10 offers no retry, ADR-0049)
+### The last work done (stage U part 5h, the reports, ADR-0050)
+
+Eight commits, `0483260` to the one that updates this file. Commits 1 and 3 to 6 touch red zones
+(contracts, gateway-api, the risk engine, the FPID vault) and start "SECURITY REVIEW:". The plan
+was seven parts; the risk engine's fraud reports were split in two, so it became eight.
+
+1. Decision: which service answers each remaining report (ADR-0050); gateway-v1 report IDs.
+2. Transaction engine RP-02, RP-06, RP-07 and RP-25; the channel now comes with the hand-over
+   (`V14`); `ReportPeriod` later moved to service-kit.
+3. Risk engine face reports RP-09, RP-10, RP-11 and RP-13.
+4. Risk engine fraud reports RP-14, RP-16, RP-17 and RP-20.
+5. Risk engine RP-15, RP-18 and RP-28; assessments keep the limits they applied (`V8`).
+6. RP-12 from the FPID vault; RP-08 and RP-19 from the lakehouse through reconciliation.
+7. An e2e test that runs every available report through its owner.
+8. These docs.
+
+Last test results (all passing): transaction engine 256/256, risk engine 79 (1 skipped: the real
+model server needs `RISK_PYTHON`), FPID vault 69/69, reconciliation 34/34, payment requests 26/26,
+service-kit 9/9, dashboard BFF 124/124, gateway-api passing, dbt models and served queries 36/36,
+web dashboard unit 159/159 and browser 77/77, e2e 19/19 with the DLP scan clean. Commits 5 and 6
+are over the 400-line guide (538 and 439 lines, about half tests and labels).
+
+### Before that (EX-10 offers no retry, ADR-0049)
 
 The dashboard offered "Retry technical reject" on EX-10, which could only fail: EX-10 is raised
 after the bank confirmed the cancellation, the payment is DECLINED and the till was told so. The
@@ -142,7 +164,9 @@ In this order, each step its own set of commits (keep each under about 400 lines
 an ADR for every choice):
 
 1. **The rest of stage U**: what part 5g left out (recalls in iBURAQ's reconciliation file, card
-   recalls; EX-02's retry to confirm with the pilot bank, ADR-0049); 25 of the 32 reports; the BRD acceptance run with a pilot bank.
+   recalls; EX-02's retry to confirm with the pilot bank, ADR-0049); RP-26, RP-27 and RP-29
+   (regulators' formats, a dispute record); the BRD acceptance run with a pilot bank. All of
+   these wait on people, so stage W can start alongside.
 2. **Milestone 2** (needs people, not only code): follow
    [docs/evidence/milestone-2.md](docs/evidence/milestone-2.md). It is blocked on choosing and
    signing the face models and on real devices.
@@ -159,7 +183,9 @@ forms, clone groups are created by the bank), and in part 5f (escalation on the 
 working hours, no held-payment or certificate warnings, chat only through the bank's relay, no
 per-user mute, the first 100 open alerts and exceptions read each poll), and in part 5g (no
 retry on EX-10 since ADR-0049, recall returns missing from iBURAQ's file, no card
-recalls or refunds, dashboard refunds to confirm against the merchant's terms).
+recalls or refunds, dashboard refunds to confirm against the merchant's terms), and in part 5h
+(RP-26, RP-27 and RP-29, no scheduling or PDF output, the Fraud centre's value saved counted per
+alert, no watchlist history, RP-28 breaches only since its migration).
 
 ## 3. Waiting on people, not code
 

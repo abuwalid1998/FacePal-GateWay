@@ -25,7 +25,27 @@ day (ADR-0047) the money actions (inquiry, refund, recall, retry) have an owner 
 
 Still left:
 
-- 25 of the 32 reports (7 run today).
+- Reports (part 5h, ADR-0050): 29 of the 32 run. Left, and what each needs:
+  - **RP-26** (Financial Follow-Up Unit) and **RP-27** (PMA activity return): the regulators'
+    file formats, which the compliance officer is to obtain. Start with a ReportDef in the BFF and
+    the query in the service that holds the data; both stay "not available" until then.
+  - **RP-29** (complaints and disputes): there is no complaint or dispute record yet (see
+    Merchants below). RP-08 and RP-19 have no dispute columns for the same reason.
+  - **Scheduling, PDF and Excel output and the report builder** (RP-F2, RP-F6).
+  - **FD-09 counts value saved per alert.** The Fraud centre's statistics add a payment's amount
+    once for each confirmed alert; RP-16 counts each payment once, so the two can differ. Start in
+    `Alerts.kt` (the stats query), with `DISTINCT ON (payment_id)` as RP-16 does.
+  - **RP-18 has no history.** The watchlist is replaced whole, so a removed entry no longer
+    appears, with its past hits. Keeping removed entries (a `removed_at`) would fix it.
+  - **RP-12** counts only an FPID's latest re-enrolment request (the vault overwrites it); its
+    "without iDplus link" is always zero, as the vault enrols only verified customers.
+  - **RP-28** can judge breaches only for assessments made since migration V8; older ones are
+    counted as "limits not recorded".
+  - **Deploy order**: the transaction engine reads the hand-over strictly, so it must be deployed
+    before payment requests start sending `channel` (ADR-0050).
+  - **A flaky risk test**: ApplicationTest's shadow-model test once got MEDIUM instead of LOW under
+    parallel load (the 40 ms model budget ran out); it passed on reruns. If it recurs, give that
+    test a longer `risk.model-timeout`.
 - Exceptions EX-04 to EX-09: they come from reconciliation (stage V) and the connector's
   reports; once raised, check their allowed fixes in the dashboard.
 - The BRD acceptance run with a pilot bank's operations and fraud teams.
@@ -56,7 +76,7 @@ Still left:
     `getMerchant` and a section to `pages/Merchants.tsx`.
   - **The risk bands are provisional.** Low below 2 %, medium from 2 %, high from 5 % of
     payments refunded, by count (dbt vars `merchant_risk_*_from_e4`). The fraud lead decides
-    them; RP-19 (merchant risk report) must use the same model when it is built.
+    them; RP-19 (merchant risk report) reads the same model, so changing them moves both.
   - **Alerts from the bank's own cell only.** A merchant paid by customers of banks in other
     cells has alerts there too; the page lists the reader's bank's alerts, which is all its
     roles may see. A cross-cell view would need the lakehouse.

@@ -48,8 +48,10 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   Idempotency-Key per form); the user's runs; one run on screen with its watermark, also at the
   foot of every printed page (print or save as PDF). The CSV link is the BFF's stored file. Rates
   and amounts are formatted with integer arithmetic; each date sits in its own `<bdi dir="ltr">`.
-  RP-21 to RP-24 (ADR-0039, `LAKEHOUSE`) are built each morning: their form asks no time zone,
-  RP-23 and RP-24 count billing months (`MONTHLY`), and a run shows "Figures as of" the build.
+  RP-08, RP-19 and RP-21 to RP-24 (ADR-0039, ADR-0050, `LAKEHOUSE`) are built each morning:
+  their form asks no time zone, RP-08, RP-19, RP-23 and RP-24 count billing months (`MONTHLY`),
+  and a run shows "Figures as of" the build. Each new column needs its label in both languages
+  and, if it is a count, rate or amount, its place in `COUNT`, `RATE` or `MONEY`.
 - Face recognition (`src/faceChecks.ts`, `pages/FaceChecks.tsx`, FC-01 to FC-06, ADR-0040):
   every check (`/face-checks`, the FC-01 filters in the URL; a score bound outside 0 to 1 is
   left out), one check (`/face-checks/{id}`: the step timeline names the failing step, later

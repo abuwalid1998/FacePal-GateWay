@@ -81,10 +81,12 @@ are actions (`update_exception`, `match_reconciliation`, `adjust_fee`, `write_of
 BFF's own gateway calls (`reads/GatewayHealth.kt`, the last 5 minutes, in memory), then what
 the cell reports; with no answer from the gateway it still answers, `reported: false`.
 Reports (`reports/`, ADR-0030): `GET /api/reports` (the catalogue cut to what the roles may
-run), `POST /api/reports/runs` (Idempotency-Key; RP-01, 03, 04, 05, 30 from gateway-v1
-`getReportData`, RP-21 to RP-24 the same way from the lakehouse through the reconciliation
-service, ADR-0039, RP-31 and RP-32 from this BFF's own tables), `GET /api/reports/runs` (your own
-runs), `GET /api/reports/runs/{id}` and `/file` (the stored CSV, `X-Content-SHA256`). Each
+run), `POST /api/reports/runs` (Idempotency-Key; every report but RP-26, 27 and 29 from gateway-v1
+`getReportData`, which gateway-api routes path by path to its owner (ADR-0050): the transaction
+engine, the risk engine (face and fraud reports, RP-28), the FPID vault (RP-12), and the lakehouse
+through the reconciliation service (RP-08, RP-19, RP-21 to RP-24, ADR-0039); RP-31 and RP-32 from
+this BFF's own tables; a lakehouse that is not built answers 503 REPORT_NOT_READY),
+`GET /api/reports/runs` (your own runs), `GET /api/reports/runs/{id}` and `/file` (the stored CSV, `X-Content-SHA256`). Each
 report's columns are allow-listed; the CSV carries the watermark first and last, and is kept
 in `report_runs` with its SHA-256 for 13 months (regulatory 10 years). Runs and downloads are
 audited.

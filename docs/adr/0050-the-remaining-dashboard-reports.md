@@ -71,3 +71,20 @@ activity return's template) and RP-29 (no complaint or dispute records).
   transaction engine before payment requests, or hand-overs fail until both are out. A dashboard
   refund keeps its checker (`refunds.checker_sub`) for RP-25.
 - Scheduling (RP-F2), PDF and Excel output and the report builder (RP-F6) are still to come.
+
+## As built (stage U part 5h, eight commits)
+- RP-15 has one row per case and currency (a case may hold payments in two currencies; a payment
+  never assessed has none). RP-19 is per month, merchant and currency, as the Merchants page is.
+  Status columns are named `alert_status`, `case_status` and `proposal_status`, and RP-25's
+  `request_type` and `request_status`, so the dashboard does not label them "End state".
+- RP-28: the risk engine's migration V8 keeps, on each assessment, the limits it applied (the
+  lower of the customer's and the bank's) and the day's total. Older assessments are counted as
+  "limits not recorded", never as breaches.
+- RP-18 shows the watchlist as it stands: an entry removed from the list is gone (the list is
+  replaced whole and keeps no history). RP-12 counts an FPID's latest re-enrolment request only,
+  and "without iDplus link" is always zero, as the vault enrols only verified customers.
+- RP-16 counts each confirmed payment once; the Fraud centre's statistics (FD-09) still add
+  value saved per alert, so a payment with two confirmed alerts counts twice there.
+- RP-08, RP-19 and RP-23 take a `merchant_id`; a lakehouse column named `*_e4` is served as a
+  four-digit decimal string.
+- 29 of the 32 reports now run; RP-26, RP-27 and RP-29 stay "not available".
