@@ -142,10 +142,11 @@ class GatewayController(
         @RequestHeader(name = ACTOR_SUB, required = false) actorSub: String?,
         @RequestHeader(name = ACTOR_BASE, required = false) actorBase: String?,
         @RequestHeader(name = CHECKER_SUB, required = false) checkerSub: String?,
+        @RequestHeader(name = CHECKER_BASE, required = false) checkerBase: String?,
         @RequestBody raw: String,
     ): ResponseEntity<String> {
         val maker = actor(actorSub, actorBase)
-        checkerSub ?: throw ApiProblem(HttpStatus.FORBIDDEN, "CHECKER_REQUIRED", "a recall needs a second person")
+        val checker = checker(maker, checkerSub, checkerBase)
         val idem = key(key)
         val body = try {
             strict.readValue<DashboardRecall>(raw)
@@ -154,7 +155,44 @@ class GatewayController(
         }
         if ((body.note?.length ?: 0) > 500) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "note is at most 500 characters")
         val fingerprint = IdempotentResponses.fingerprint("recall", id, raw)
-        return stored(recalls.request(id, tenant, body.reasonCode, maker.sub, checkerSub, idem, fingerprint))
+        return stored(recalls.request(id, tenant, body.reasonCode, maker.sub, checker.sub, idem, fingerprint))
+    }
+
+    /**
+     * gateway-v1 `retryTechnicalReject` (EX-02, ADR-0047): a technical reject sent again, once,
+     * within 30 minutes. Answers the payment as the dashboard reads it.
+     */
+    @PostMapping("/payments/{id}/retries")
+    fun retryTechnicalReject(
+        @RequestHeader(TENANT) tenant: String,
+        @PathVariable id: String,
+        @RequestHeader(name = "Idempotency-Key", required = false) key: String?,
+        @RequestHeader(name = ACTOR_SUB, required = false) actorSub: String?,
+        @RequestHeader(name = ACTOR_BASE, required = false) actorBase: String?,
+        @RequestHeader(name = CHECKER_SUB, required = false) checkerSub: String?,
+        @RequestHeader(name = CHECKER_BASE, required = false) checkerBase: String?,
+        @RequestBody(required = false) raw: String?,
+    ): ResponseEntity<String> {
+        val maker = actor(actorSub, actorBase)
+        val checker = checker(maker, checkerSub, checkerBase)
+        val idem = key(key)
+        val body = raw?.takeIf { it.isNotBlank() } ?: "{}"
+        val note = try {
+            strict.readValue<DashboardRetry>(body).note
+        } catch (e: Exception) {
+            throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "request body does not follow the contract")
+        }
+        if ((note?.length ?: 0) > 500) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "note is at most 500 characters")
+        val answer = payments.retry(id, tenant, maker, checker, idem, IdempotentResponses.fingerprint("retry", id, body))
+        if (answer.status >= 400) return stored(answer)
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(strict.writeValueAsString(reads.detail(tenant, id)))
+    }
+
+    /** Maker-checker (BR-09): a second, different person, as gateway-api verified them. */
+    private fun checker(maker: Signer, sub: String?, base: String?): Signer {
+        sub ?: throw ApiProblem(HttpStatus.FORBIDDEN, "CHECKER_REQUIRED", "this action needs a second person")
+        if (sub == maker.sub) throw ApiProblem(HttpStatus.FORBIDDEN, "SAME_PERSON", "the checker cannot be the maker (BR-09)")
+        return Signer(sub, base)
     }
 
     /** gateway-v1 `getRecall`: the recall and its camt.029 answer. */
@@ -285,8 +323,12 @@ class GatewayController(
         private const val ACTOR_SUB = "X-FacePal-Actor-Sub"
         private const val ACTOR_BASE = "X-FacePal-Actor-Base"
         private const val CHECKER_SUB = "X-FacePal-Checker-Sub"
+        private const val CHECKER_BASE = "X-FacePal-Checker-Base"
     }
 }
+
+/** gateway-v1 `RetryRequest`: the note stays in the BFF's audit log. */
+data class DashboardRetry(val note: String? = null)
 
 /** gateway-v1 `RecallRequest`; the reason is checked by `Recalls`. */
 data class DashboardRecall(@JsonProperty("reason_code") val reasonCode: String, val note: String? = null)

@@ -33,7 +33,8 @@ What exists: the engine already sends pacs.028 inquiries on its own at 10, 30 an
 (BR-02) through the payer's bank connector (`act: inquire`), refunds merchants ask for through the
 merchant API (`Refunds`, ADR-0017: the merchant's bank sends the money back, named by the original
 end-to-end ID), and the payment states of ADR-0006, in which REJECTED is terminal and the payer's
-account reference (`fpid_bank_ref`) is cleared on entering a terminal state.
+account reference (`fpid_bank_ref`) is cleared once the bank accepts the instruction (SENT,
+ADR-0016), so a rejected payment no longer has it.
 The connector's signed instruction (ADR-0019) knows `instruct`, `inquire` and `cancel`; no part of
 FacePal can ask a bank for a camt.056.
 
@@ -113,6 +114,22 @@ Contract changes (this ADR covers them, per contracts/CLAUDE.md):
   value can surprise a client; the only client is FacePal's engine, and the value is returned only
   to `act: recall`, which no existing caller sends.
 - `gateway-v1.yaml`: `PaymentDetail` gains four optional fields.
+
+When the payer's account reference is dropped, so that a technical reject can be retried (found
+while building the retry: the reference is gone at SENT, before any reject):
+
+| | Option | For | Against |
+|---|---|---|---|
+| A | Keep it, Transit-encrypted as before, from SENT until the outcome: dropped on CREDITED, DECLINED, a REJECTED that cannot be retried, or when a technical reject's 30 minutes end | The retry is the same signed instruction; no contract change | Every payment keeps the reference seconds longer (minutes for UNKNOWN ones) |
+| B | A new act `retry` naming only the payment; the bank finds the account from its first instruction | FacePal never keeps the reference past SENT | Another change to the signed claims, the connector, every adapter and the simulators |
+| C | Ask the FPID vault for the reference again | | The vault does not keep per-payment references; a new read path for account data |
+
+Option A. ADR-0016's "cleared once the bank accepts" becomes "cleared once the outcome is known".
+The banks' simulators take the retry as a real orchestrator must: the bank accepts a rejected
+payment again once under a new Idempotency-Key, and iBURAQ accepts the same end-to-end ID as a new
+pacs.008 message after a reject (`reject-technical` scenario, RJCT AB05). The retry's own bank
+calls carry `-r1` keys (`ins-<payment>-r1`, `inq-<payment>-r1-<n>`, `cxl-<payment>-r1`), so the
+first instruction's answers stay with it. A retried payment rejected again reopens its EX-02.
 
 ## Consequences
 - The engine, the connector (verifying and adapting the recall act), the bank and iBURAQ

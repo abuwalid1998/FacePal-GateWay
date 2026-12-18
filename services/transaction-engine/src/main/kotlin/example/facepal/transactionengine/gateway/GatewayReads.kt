@@ -1,6 +1,8 @@
 package example.facepal.transactionengine.gateway
 
 import example.facepal.kit.ApiProblem
+import example.facepal.transactionengine.recalls.Recalls
+import example.facepal.transactionengine.refunds.Refunds
 import example.facepal.transactionengine.state.State
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -115,7 +117,45 @@ class GatewayReads(private val jdbc: JdbcClient, private val clock: Clock) {
                 "station" to station(p.status, previousOf(p)),
                 "risk_band" to p.riskBand,
                 "updated_at" to p.updatedAt.toString(),
-            ).filterValues { it != null }
+                "recall_until" to recallUntil(p)?.toString(),
+                "retry_until" to p.retryUntil?.takeIf { p.status == State.REJECTED && clock.instant().isBefore(it) }?.toString(),
+            ).filterValues { it != null } +
+            linkedMapOf(
+                "recalls" to
+                    jdbc
+                        .sql("SELECT * FROM recalls WHERE payment_id = :id ORDER BY requested_at DESC, id DESC LIMIT 20")
+                        .param("id", id)
+                        .query { rs, _ -> Recalls.view(Recalls.row(rs)) }
+                        .list(),
+                "refunds" to
+                    jdbc
+                        .sql(
+                            "SELECT id, payment_id, status, amount, currency FROM refunds WHERE payment_id = :id ORDER BY created_at, id LIMIT 50",
+                        )
+                        .param("id", id)
+                        .query { rs, _ ->
+                            linkedMapOf(
+                                "id" to rs.getString("id"),
+                                "payment_id" to rs.getString("payment_id"),
+                                "status" to Refunds.publicStatus(rs.getString("status")),
+                                "amount" to rs.getString("amount"),
+                                "currency" to rs.getString("currency"),
+                            )
+                        }.list(),
+            )
+    }
+
+    /** RS-06, BR-05: while a credited account payment may still be recalled, until when. */
+    private fun recallUntil(p: Row): Instant? {
+        if (p.rail != "bank" || (p.status != State.CREDITED && p.status != State.FINAL)) return null
+        val credited =
+            jdbc
+                .sql("SELECT min(at) FROM payment_transitions WHERE payment_id = :id AND to_status = 'CREDITED'")
+                .param("id", p.id)
+                .query { rs, _ -> rs.getTimestamp(1)?.toInstant() }
+                .optional()
+                .orElse(null) ?: return null
+        return (credited + Recalls.WINDOW).takeIf { clock.instant().isBefore(it) }
     }
 
     fun journey(tenant: String, id: String, limit: Int = 500, cursor: String? = null): Map<String, Any?> {
@@ -262,6 +302,7 @@ class GatewayReads(private val jdbc: JdbcClient, private val clock: Clock) {
         val rail: String,
         val createdAt: Instant,
         val updatedAt: Instant,
+        val retryUntil: Instant?,
     )
 
     private data class StatRow(val at: Instant, val status: State, val amount: BigDecimal, val currency: String)
@@ -279,6 +320,7 @@ class GatewayReads(private val jdbc: JdbcClient, private val clock: Clock) {
         rail = rs.getString("rail"),
         createdAt = rs.getTimestamp("created_at").toInstant(),
         updatedAt = rs.getTimestamp("updated_at").toInstant(),
+        retryUntil = rs.getTimestamp("retry_until")?.toInstant(),
     )
 
     private fun load(tenant: String, id: String): Row = jdbc

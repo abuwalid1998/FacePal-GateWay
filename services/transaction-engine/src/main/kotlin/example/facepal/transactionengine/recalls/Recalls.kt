@@ -115,15 +115,6 @@ class Recalls(
     fun get(id: String, tenant: String): Map<String, Any?> = load(id, lock = false)?.takeIf { it.tenantId == tenant }?.let(::view)
         ?: throw ApiProblem(HttpStatus.NOT_FOUND, "RECALL_NOT_FOUND", "no such recall")
 
-    /** A payment's recalls, newest first (PaymentDetail). */
-    fun forPayment(paymentId: String, limit: Int = 20): List<Map<String, Any?>> = jdbc
-        .sql("SELECT * FROM recalls WHERE payment_id = :id ORDER BY requested_at DESC, id DESC LIMIT :limit")
-        .param("id", paymentId)
-        .param("limit", limit)
-        .query { rs, _ -> row(rs) }
-        .list()
-        .map(::view)
-
     /** BR-05: the end of the 3-day recall window, counted from crediting; null if never credited. */
     fun recallUntil(paymentId: String): Instant? = jdbc
         .sql("SELECT min(at) FROM payment_transitions WHERE payment_id = :id AND to_status = 'CREDITED'")
@@ -266,19 +257,19 @@ class Recalls(
         .optional()
         .orElse(null)
 
-    private fun row(rs: ResultSet) = Recall(
-        id = rs.getString("id"),
-        paymentId = rs.getString("payment_id"),
-        tenantId = rs.getString("tenant_id"),
-        reasonCode = rs.getString("reason_code"),
-        status = rs.getString("status"),
-        answerCode = rs.getString("answer_code"),
-        attempts = rs.getInt("attempts"),
-        requestedAt = rs.getTimestamp("requested_at").toInstant(),
-        answeredAt = rs.getTimestamp("answered_at")?.toInstant(),
-    )
-
     companion object {
+        fun row(rs: ResultSet) = Recall(
+            id = rs.getString("id"),
+            paymentId = rs.getString("payment_id"),
+            tenantId = rs.getString("tenant_id"),
+            reasonCode = rs.getString("reason_code"),
+            status = rs.getString("status"),
+            answerCode = rs.getString("answer_code"),
+            attempts = rs.getInt("attempts"),
+            requestedAt = rs.getTimestamp("requested_at").toInstant(),
+            answeredAt = rs.getTimestamp("answered_at")?.toInstant(),
+        )
+
         val REASONS = listOf("DUPL", "FRAD", "TECH", "CUST", "AM09")
 
         /** BR-05: a credited transfer can be recalled for 3 days. */

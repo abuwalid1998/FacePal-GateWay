@@ -105,6 +105,34 @@ class Exceptions(
         return id
     }
 
+    /**
+     * In the caller's transaction: closes [paymentId]'s open exception of [type] because the engine
+     * applied [fix] that [actor] and [checker] approved (EX-02 retry, ADR-0047). RS-08 keeps the change.
+     */
+    fun resolveByFix(paymentId: String, type: String, fix: String, actor: Signer, checker: Signer, key: String) {
+        val id = idOf(paymentId, type) ?: return
+        val tenant = jdbc.sql("SELECT tenant_id FROM exceptions WHERE id = :id").param("id", id).query(String::class.java).single()
+        val e = lock(tenant, id)
+        if (e.status == "RESOLVED" || e.status == "WRITTEN_OFF") return
+        save(tenant, e, "RESOLVED", e.owner, "RETRY_SENT", fix, actor, checker, key)
+    }
+
+    /** In the caller's transaction: opens again a resolved exception the payment raises once more. */
+    fun reopen(p: Payment, type: String): String? {
+        val id = idOf(p.id, type) ?: return null
+        val e = lock(p.tenantId, id)
+        if (e.status != "RESOLVED") return null
+        val now = clock.instant()
+        jdbc
+            .sql("UPDATE exceptions SET status = 'OPEN', due_at = :due, updated_at = :now WHERE id = :id")
+            .param("due", Timestamp.from(now + dueAfter(type)))
+            .param("now", Timestamp.from(now))
+            .param("id", id)
+            .update()
+        change(id, now, "RESOLVED", "OPEN", owner = e.owner, fix = null, reason = p.reasonCode, actor = null, checker = null, key = null)
+        return id
+    }
+
     /** The ID of [paymentId]'s exception of [type], if it has one. */
     fun idOf(paymentId: String, type: String): String? = jdbc
         .sql("SELECT id FROM exceptions WHERE payment_id = :payment AND type = :type")

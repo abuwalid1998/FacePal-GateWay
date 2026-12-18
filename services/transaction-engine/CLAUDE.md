@@ -68,7 +68,9 @@ customer's payments are their devices' (CU-05, ADR-0043). Read-only: the journey
   `instruction-key-1` in the HSM and sent over mTLS to the bank's connector: a new `jti` each
   time, the fixed key in `idempotency_key`. Only 2xx and 404 say anything about the money.
 - The debtor account is a token, encrypted (Transit key `transaction-engine`, context = payment
-  ID) and cleared on SENT. No IBANs, references or signatures in events or logs.
+  ID) and cleared once the outcome is known: CREDITED, DECLINED, a REJECTED that cannot be
+  retried, or the end of a technical reject's 30-minute retry window (ADR-0047). No IBANs,
+  references or signatures in events or logs.
 
 Commands: `./gradlew :services:transaction-engine:test` (PostgreSQL and a dev Vault; set
 `VAULT_BIN` if `vault` is not on PATH; `CHAOS_SEED=n` replays a chaos run). `make e2e` runs

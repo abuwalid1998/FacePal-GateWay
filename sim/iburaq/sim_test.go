@@ -272,3 +272,37 @@ func TestRS06RecallIsAnsweredWithCamt029(t *testing.T) {
 		t.Fatalf("unknown transfer: %+v", a)
 	}
 }
+
+// EX-02 (ADR-0047): a technically rejected transfer may be sent again under the same end-to-end
+// ID as a new message; an identical resend is still the duplicate it was, and an accepted one
+// cannot be sent again.
+func TestEX02ARejectedTransferMayBeSentAgain(t *testing.T) {
+	sim, srv, bank := setup(t)
+	ct, body := transfer(t)
+	post(t, srv.URL+"/v1/pacs.008", body, "reject-technical")
+	sim.Wait()
+	if got := bank.got(); len(got) != 1 || got[0].Status != "RJCT" || got[0].Reason != "AB05" {
+		t.Fatalf("a technical reject: %+v", got)
+	}
+	if resp := post(t, srv.URL+"/v1/pacs.008", body, ""); resp.StatusCode != 202 {
+		t.Fatalf("identical resend: %d", resp.StatusCode)
+	}
+	sim.Wait()
+	if n := len(bank.got()); n != 1 {
+		t.Fatalf("an identical resend was answered again: %d answers", n)
+	}
+	ct.MsgID = "MSGRETRY" + ct.MsgID[3:]
+	again, _ := iso20022.MarshalPacs008(ct)
+	if resp := post(t, srv.URL+"/v1/pacs.008", again, ""); resp.StatusCode != 202 {
+		t.Fatalf("the retry: %d", resp.StatusCode)
+	}
+	sim.Wait()
+	if got := bank.got(); len(got) != 2 || got[1].Status != "ACSC" {
+		t.Fatalf("the retry's answer: %+v", got)
+	}
+	ct.MsgID = "MSGTHIRD" + ct.MsgID[8:]
+	third, _ := iso20022.MarshalPacs008(ct)
+	if resp := post(t, srv.URL+"/v1/pacs.008", third, ""); resp.StatusCode != 409 {
+		t.Fatalf("an accepted transfer sent again: %d", resp.StatusCode)
+	}
+}

@@ -34,6 +34,7 @@ curl -X POST localhost:8091/admin/scenarios -d '{"key":"<debtor IBAN or payment 
 | Bank does not answer (EX-10 retry) | bank | `timeout` (nothing done), `slow:<dur>` (done, answer late) | `TestBankTimeout…`, `TestSlowAnswer…` |
 | iBURAQ status unknown after pacs.008 | iBURAQ | `drop-accept`, `drop-reject`, `drop-pending`, `delay:<dur>` | `TestStatusUnknownIsResolvedByPacs028`, `TestStatusStaysUnknown…` |
 | Merchant's bank rejects the credit | iBURAQ | `reject` (RJCT AC04) | `TestMerchantsBankRejects…` |
+| A technical reject FacePal retries (EX-02, ADR-0047) | iBURAQ, then the bank | `reject-technical` (RJCT AB05); the bank takes the rejected payment again once under a new Idempotency-Key, and iBURAQ the same end-to-end ID as a new message | `TestEX02ARejectedTransferMayBeSentAgain`, `TestEX02ARejectedPaymentIsSentAgainOnceUnderANewKey` |
 | Bank or iBURAQ outage | bank | `unavailable`; iBURAQ unreachable | `TestBankOrIburaqUnavailable` |
 | Identity not confirmed at enrolment | iDplus | `no-match`, `suspended`, `unavailable` | `TestVerifications` |
 | The merchant's bank refuses a recall, or has not answered yet (ADR-0047) | iBURAQ, armed by end-to-end ID | `recall-refuse` (RJCR CUST), `recall-pending` (no camt.029 yet) | `TestRS06RecallIsAnsweredWithCamt029`, `TestRS06RecallRefusalsAndTheWindow` |

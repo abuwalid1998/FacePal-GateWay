@@ -650,3 +650,35 @@ func TestRS06RecallRefusalsAndTheWindow(t *testing.T) {
 		t.Fatalf("late %+v", res)
 	}
 }
+
+// EX-02 (ADR-0047): FacePal sends a technically rejected payment again, once, under a new key and
+// the same end-to-end ID; the money moves once.
+func TestEX02ARejectedPaymentIsSentAgainOnceUnderANewKey(t *testing.T) {
+	w := newWorld(t)
+	debtor := w.customer(rich)
+	arm(t, w.ibURL, debtor.IBAN, "reject-technical")
+	ins := w.instruction(debtor, "40.00")
+	if _, res, _ := w.send(ins, "ins-1", "", 2*time.Second); res.Status != Sent {
+		t.Fatalf("%+v", res)
+	}
+	w.settle()
+	if cb := w.callbacks(); len(cb) != 1 || cb[0].Status != Rejected || cb[0].ReasonCode != "AB05" {
+		t.Fatalf("callbacks %+v", cb)
+	}
+	if _, res, _ := w.send(ins, "ins-1", "", 2*time.Second); res.Status != Sent {
+		t.Fatalf("the same key repeats the first answer: %+v", res)
+	}
+	if _, res, _ := w.send(ins, "ins-1-r1", "", 2*time.Second); res.Status != Sent {
+		t.Fatalf("the retry: %+v", res)
+	}
+	w.settle()
+	if cb := w.callbacks(); len(cb) != 2 || cb[1].Status != Credited || cb[1].EndToEndID != ins.EndToEndID {
+		t.Fatalf("callbacks %+v", cb)
+	}
+	if bal, held := w.account(debtor.IBAN); bal != "4960.00" || held != "0.00" {
+		t.Fatalf("balance %s held %s", bal, held)
+	}
+	if code, _, _ := w.send(ins, "ins-1-r2", "", 2*time.Second); code != 409 {
+		t.Fatalf("a credited payment sent again under another key: %d", code)
+	}
+}

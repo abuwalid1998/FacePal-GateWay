@@ -28,13 +28,14 @@ import (
 //	accept         pacs.002 ACSC after the normal delay (default)
 //	reject         the merchant's bank rejects the credit: RJCT AC04 (closed account)
 //	limit          over iBURAQ's transaction limit: RJCT AM02
+//	reject-technical the merchant's bank timed out: RJCT AB05, which FacePal may retry (EX-02)
 //	delay:<dur>    ACSC after <dur>, e.g. delay:12s (longer than FacePal's 10 s SENT timeout)
 //	drop-accept    settles (ACSC) but never sends pacs.002; only pacs.028 reveals it
 //	drop-reject    rejects (RJCT AC04) but never sends pacs.002
 //	drop-pending   stays PDNG for ever: pacs.028 always answers PDNG (leads to EX-01)
 //	recall-refuse  the merchant's bank refuses a camt.056: camt.029 RJCR CUST
 //	recall-pending the merchant's bank has not answered a camt.056 yet: 202, no camt.029
-var scenarios = []string{"accept", "reject", "limit", "delay:", "drop-accept", "drop-reject", "drop-pending", "recall-refuse", "recall-pending"}
+var scenarios = []string{"accept", "reject", "reject-technical", "limit", "delay:", "drop-accept", "drop-reject", "drop-pending", "recall-refuse", "recall-pending"}
 
 // Config of the simulator.
 type Config struct {
@@ -53,6 +54,7 @@ type tx struct {
 	status    string // PDNG until final
 	reason    string
 	settledAt time.Time
+	resent    bool // a rejected transfer sent again (EX-02); never a third time
 }
 
 // Sim is an in-memory iBURAQ: enough of the scheme to test every outcome FacePal must handle.
@@ -118,7 +120,7 @@ func (s *Sim) pacs008(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	if prev, dup := s.txs[ct.EndToEndID]; dup {
+	if prev, dup := s.txs[ct.EndToEndID]; dup && (bytes.Equal(prev.raw, body) || prev.status != iso20022.StatusRejected || prev.resent) {
 		s.mu.Unlock()
 		if bytes.Equal(prev.raw, body) {
 			// The scheme's duplicate check: the same message again changes nothing.
@@ -128,7 +130,9 @@ func (s *Sim) pacs008(w http.ResponseWriter, r *http.Request) {
 		httpkit.Problem(w, 409, "DUPLICATE_END_TO_END_ID", "a different pacs.008 already used this end-to-end ID")
 		return
 	}
-	t := &tx{ct: ct, raw: body, status: iso20022.StatusPending}
+	// A rejected transfer may be sent once more as a new message (EX-02, ADR-0047).
+	resent := s.txs[ct.EndToEndID] != nil
+	t := &tx{ct: ct, raw: body, status: iso20022.StatusPending, resent: resent}
 	s.txs[ct.EndToEndID] = t
 	s.mu.Unlock()
 
@@ -136,6 +140,8 @@ func (s *Sim) pacs008(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case scenario == "reject":
 		status, reason = iso20022.StatusRejected, "AC04"
+	case scenario == "reject-technical":
+		status, reason = iso20022.StatusRejected, "AB05"
 	case scenario == "limit":
 		status, reason = iso20022.StatusRejected, "AM02"
 	case strings.HasPrefix(scenario, "delay:"):

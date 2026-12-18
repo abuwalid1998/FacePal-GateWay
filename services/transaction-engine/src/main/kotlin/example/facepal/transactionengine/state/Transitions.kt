@@ -44,7 +44,10 @@ object Transitions {
             State.CREDITED to setOf(State.FINAL, State.REFUNDED),
             State.FINAL to setOf(State.REFUNDED),
             State.DECLINED to emptySet(),
-            State.REJECTED to emptySet(),
+            // REJECTED -> SUBMITTED: EX-02, a technical reject sent again once, within 30 minutes,
+            // with the same approval and end-to-end ID (ADR-0047). The engine checks the code, the
+            // count and the window before this transition.
+            State.REJECTED to setOf(State.SUBMITTED),
             State.EXPIRED to emptySet(),
             State.CANCELLED to emptySet(),
             State.REFUNDED to emptySet(),

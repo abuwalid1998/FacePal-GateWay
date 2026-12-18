@@ -241,9 +241,11 @@ class EngineTest(
         assertEquals("SBKAPS22", instruction.creditorBic)
         assertEquals("87.50", instruction.amount)
         assertEquals("ins-$id", bank.calls.single().key)
-        val stored = jdbc.sql("SELECT source_ref_enc FROM payments WHERE id = :id").param("id", id).query(String::class.java).optional()
-        assertTrue(stored.isEmpty, "the reference is dropped once the bank has the instruction")
+        fun stored() = jdbc.sql("SELECT source_ref_enc FROM payments WHERE id = :id").param("id", id).query(String::class.java).optional()
+        // ADR-0047: kept, encrypted, until the outcome, so a technical reject can be sent again (EX-02).
+        assertTrue(stored().isPresent && stored().get() != body["source_account_ref"], "kept encrypted while the outcome is open")
         callback(id, "CREDITED").andExpect { status { isNoContent() } }
+        assertTrue(stored().isEmpty, "the reference is dropped once the outcome is known")
         callback(id, "CREDITED").andExpect { status { isNoContent() } } // a repeat is a no-op
         assertEquals("CREDITED", status(id))
         assertEquals(listOf("CREATED", "AUTHORISED", "SUBMITTED", "SENT", "CREDITED"), path(id))

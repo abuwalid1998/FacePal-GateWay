@@ -19,6 +19,7 @@ import example.facepal.transactionengine.bank.CardRail
 import example.facepal.transactionengine.billing.Bill
 import example.facepal.transactionengine.billing.Billing
 import example.facepal.transactionengine.exceptions.Exceptions
+import example.facepal.transactionengine.exceptions.Signer
 import example.facepal.transactionengine.notify.MerchantNotifications
 import example.facepal.transactionengine.notify.PaymentFact
 import example.facepal.transactionengine.refunds.Refund
@@ -94,6 +95,9 @@ data class Payment(
     val updatedAt: Instant,
     /** `bank`, or `card` for a linked card's ctr_ reference (ADR-0025). */
     val rail: String = "bank",
+    /** EX-02 retries sent (at most one, ADR-0047), and until when a technical reject may be retried. */
+    val retries: Int = 0,
+    val retryUntil: Instant? = null,
 )
 
 /** Settings that tests shorten; production uses design 4.5's values. */
@@ -263,6 +267,29 @@ class Payments(
         }
     }
 
+    /**
+     * gateway-v1 `retryTechnicalReject` (EX-02, ADR-0047): sends a technically rejected payment
+     * again, once, within 30 minutes, with the same approval and end-to-end ID. The worker sends
+     * it with the key `ins-<payment>-r1`. Closes the payment's EX-02 exception.
+     */
+    fun retry(id: String, tenant: String, maker: Signer, checker: Signer, key: String, fingerprint: String): StoredResponse =
+        idempotency.execute("retry:$id", key, tenant, fingerprint) {
+            val p = load(id, lock = true)?.takeIf { it.tenantId == tenant }
+                ?: throw ApiProblem(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "no such payment")
+            if (p.status != State.REJECTED || p.rail != "bank" || p.retries > 0 || p.reasonCode !in Exceptions.TECHNICAL) {
+                throw ApiProblem(HttpStatus.CONFLICT, "PAYMENT_NOT_RETRIABLE", "only a technical reject is retried, once")
+            }
+            val now = clock.instant()
+            if (p.retryUntil == null || !now.isBefore(p.retryUntil) || p.sourceRefEnc == null) {
+                throw ApiProblem(HttpStatus.CONFLICT, "RETRY_WINDOW_PASSED", "a technical reject is retried within 30 minutes")
+            }
+            transition(p, State.SUBMITTED, next = now, attempts = 0, inquiries = 0)
+            jdbc.sql("UPDATE payments SET retries = retries + 1, retry_until = NULL WHERE id = :id").param("id", p.id).update()
+            exceptions.resolveByFix(p.id, "EX-02", "retry_technical_reject", maker, checker, key)
+            log.info("technical reject retried payment_id={}", p.id)
+            StoredResponse(200, "{}")
+        }
+
     /** The bank's callback. Unknown payments are 404; anything already applied is a no-op. */
     /** [callerTenant]: the reporting bank, which must be the payer's bank (the one instructed); null for the in-cell simulator. */
     fun bankResult(r: BankResult, callerTenant: String? = null) {
@@ -316,9 +343,9 @@ class Payments(
         val answer =
             try {
                 when (action) {
-                    is Action.Instruct -> bank.instruct(p.tenantId, action.instruction, "ins-${p.id}")
-                    is Action.Inquire -> bank.inquire(p.tenantId, p.id, "inq-${p.id}-${action.attempt}")
-                    Action.Compensate -> bank.cancel(p.tenantId, p.id, "cxl-${p.id}")
+                    is Action.Instruct -> bank.instruct(p.tenantId, action.instruction, "ins-${p.id}${round(p)}")
+                    is Action.Inquire -> bank.inquire(p.tenantId, p.id, "inq-${p.id}${round(p)}-${action.attempt}")
+                    Action.Compensate -> bank.cancel(p.tenantId, p.id, "cxl-${p.id}${round(p)}")
                 }
             } catch (e: BankUnavailable) {
                 // The timer set in plan() brings the payment back; nothing else to do now.
@@ -376,6 +403,11 @@ class Payments(
                     null
                 }
             }
+            State.REJECTED -> {
+                // ADR-0047: the 30 minutes to retry a technical reject are over; forget the account.
+                forget(p)
+                null
+            }
             State.HELD -> {
                 // BR-06: nobody decided before the hold ran out. Nothing was asked of the bank.
                 val d = transition(p, State.DECLINED, next = null, reason = "HOLD_EXPIRED")
@@ -432,7 +464,16 @@ class Payments(
             raiseException(current, "EX-03")
             return
         }
-        val done = transition(current, target, next = null, reason = a.reasonCode)
+        // EX-02 (ADR-0047): a technical reject keeps the account reference for 30 minutes, once,
+        // so it can be sent again; every other outcome drops it now.
+        val retriable = target == State.REJECTED && current.rail == "bank" && current.retries == 0 && a.reasonCode in Exceptions.TECHNICAL
+        val retryUntil = if (retriable) clock.instant() + RETRY_WINDOW else null
+        val done = transition(current, target, next = retryUntil, reason = a.reasonCode, clearRef = !retriable)
+        if (retryUntil != null) {
+            jdbc.sql(
+                "UPDATE payments SET retry_until = :until WHERE id = :id",
+            ).param("until", Timestamp.from(retryUntil)).param("id", p.id).update()
+        }
         if (target == State.CREDITED) {
             iburaqEvent(done, "IBURAQ_ACCEPTED", statusCode = "ACSC", attempt = null)
         } else {
@@ -444,7 +485,8 @@ class Payments(
 
     private fun sent(p: Payment): Payment {
         val now = clock.instant()
-        val s = transition(p, State.SENT, next = now + timings.sentTimeout, sentAt = now, clearRef = true)
+        // The account reference stays until the outcome (ADR-0047): a technical reject may be sent again.
+        val s = transition(p, State.SENT, next = now + timings.sentTimeout, sentAt = now)
         bankEvent(s, "BANK_ACCEPTED", "SENT")
         return s
     }
@@ -618,7 +660,8 @@ class Payments(
 
     /** Kept in the exceptions queue (ADR-0028) and published, once per payment and type. */
     private fun raiseException(p: Payment, type: String, reason: String? = null) {
-        val id = exceptions.raise(p, type, reason) ?: return
+        // A retried payment rejected again reopens the exception its retry closed (ADR-0047).
+        val id = exceptions.raise(p, type, reason) ?: (if (p.retries > 0) exceptions.reopen(p, type) else null) ?: return
         jdbc.sql("UPDATE payments SET exception_raised = TRUE WHERE id = :id").param("id", p.id).update()
         event(
             "facepal.exception.v1",
@@ -771,9 +814,24 @@ class Payments(
         createdAt = rs.getTimestamp("created_at").toInstant(),
         updatedAt = rs.getTimestamp("updated_at").toInstant(),
         rail = rs.getString("rail"),
+        retries = rs.getInt("retries"),
+        retryUntil = rs.getTimestamp("retry_until")?.toInstant(),
     )
 
+    /** Keys of the retry's own bank calls: the first instruction's answers stay with it. */
+    private fun round(p: Payment) = if (p.retries == 0) "" else "-r${p.retries}"
+
+    private fun forget(p: Payment) {
+        jdbc
+            .sql("UPDATE payments SET source_ref_enc = NULL, retry_until = NULL, next_action_at = NULL WHERE id = :id")
+            .param("id", p.id)
+            .update()
+    }
+
     private companion object {
+        /** EX-02: how long a technical reject may be retried (BRD, ADR-0047). */
+        val RETRY_WINDOW: Duration = Duration.ofMinutes(30)
+
         /** Only the token service mints ctr_ references; the FPID vault refuses them elsewhere. */
         fun railOf(sourceRef: String) = if (sourceRef.startsWith("ctr_")) "card" else "bank"
 

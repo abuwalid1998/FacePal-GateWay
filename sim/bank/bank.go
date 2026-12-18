@@ -74,6 +74,7 @@ type Instruction struct {
 	OriginalEndToEndID string `json:"original_end_to_end_id,omitempty"`
 
 	refuse string // set by resolveRefund: decline with this reason
+	resend bool   // a rejected payment sent again (EX-02): a new pacs.008 message
 }
 
 // Result is what the bank tells FacePal, synchronously and through the callback.
@@ -103,6 +104,7 @@ type record struct {
 	refunded   int64   // on a credited payment: refunds sent or credited, minor units
 	refundOf   *record // on a refund: the payment it returns
 	bookedAt   time.Time
+	resent     bool // sent again after a reject (EX-02); never a third time
 }
 
 // Config of the bank simulator.
@@ -275,6 +277,12 @@ func (b *Bank) instruct(w http.ResponseWriter, r *http.Request) {
 // process applies the instruction once per Idempotency-Key.
 func (b *Bank) process(ctx context.Context, ins Instruction, amount int64, key, fp, scenario, traceparent string) (Result, int, error) {
 	b.mu.Lock()
+	if rec, ok := b.byPay[ins.PaymentID]; ok && rec.key != key && rec.result.Status == Rejected && !rec.resent {
+		// EX-02 (ADR-0047): FacePal sends a rejected payment again, once, under a new key.
+		delete(b.byPay, ins.PaymentID)
+		delete(b.byE2E, ins.EndToEndID)
+		ins.resend = true
+	}
 	if rec, ok := b.byPay[ins.PaymentID]; ok {
 		b.mu.Unlock()
 		if rec.first.Status == Cancelled {
@@ -311,7 +319,7 @@ func (b *Bank) process(ctx context.Context, ins Instruction, amount int64, key, 
 		a.held[ins.PaymentID] = amount
 		res.Status = Sent
 	}
-	rec := &record{ins: ins, key: key, fp: fp, first: res, result: res, amount: amount}
+	rec := &record{ins: ins, key: key, fp: fp, first: res, result: res, amount: amount, resent: ins.resend}
 	if res.Status == StepUp {
 		// Not recorded: the customer confirms and FacePal sends again with a new key.
 		b.mu.Unlock()
@@ -408,8 +416,12 @@ func sum(m map[string]int64) (t int64) {
 
 func (b *Bank) sendPacs008(ctx context.Context, ins Instruction, debtorBIC, debtorName, traceparent string) error {
 	now := b.cfg.Now().UTC()
+	msgID := "BK" + ins.EndToEndID
+	if ins.resend {
+		msgID += "R" // a new message for the same transfer
+	}
 	body, err := iso20022.MarshalPacs008(iso20022.CreditTransfer{
-		MsgID: "BK" + ins.EndToEndID, Created: now, EndToEndID: ins.EndToEndID, TxID: ins.PaymentID,
+		MsgID: msgID, Created: now, EndToEndID: ins.EndToEndID, TxID: ins.PaymentID,
 		Amount: iso20022.Amount{Ccy: ins.Currency, Value: ins.Amount}, DebtorName: debtorName,
 		DebtorIBAN: ins.DebtorIBAN, DebtorBIC: debtorBIC, CreditorName: ins.CreditorName,
 		CreditorIBAN: ins.CreditorIBAN, CreditorBIC: ins.CreditorBIC, Remittance: "FacePal " + ins.PaymentID,

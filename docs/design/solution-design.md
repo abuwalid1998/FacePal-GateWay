@@ -126,7 +126,7 @@ generated from it.
 | `CREDITED` | pacs.002 ACSC: merchant credited | bank result | — |
 | `FINAL` | Reconciled and fee billed | reconciliation | — |
 | `DECLINED` | Refused before money moved: trust failure, Critical risk, held and declined, bank business reject | various | terminal |
-| `REJECTED` | pacs.002 RJCT from iBURAQ or the merchant's bank; bank releases the hold | bank result | terminal |
+| `REJECTED` | pacs.002 RJCT from iBURAQ or the merchant's bank; bank releases the hold | bank result | a technical reject (EX-02) may be sent again once within 30 min (ADR-0047); otherwise terminal |
 | `EXPIRED` | Customer did not approve within 120 s | timeout | terminal |
 | `CANCELLED` | Merchant or cashier cancelled before approval | merchant | terminal |
 | `REFUNDED` | Fully refunded after credit | refund | terminal |
@@ -142,6 +142,7 @@ SENT       -> CREDITED | REJECTED | UNKNOWN
 UNKNOWN    -> CREDITED | REJECTED | UNKNOWN (next inquiry)
 CREDITED   -> FINAL | REFUNDED
 FINAL      -> REFUNDED
+REJECTED   -> SUBMITTED (EX-02 retry of a technical reject, once, within 30 minutes; ADR-0047)
 ```
 
 Rules:
@@ -158,8 +159,10 @@ Rules:
 approval transaction. Until the real connector, the engine calls the bank simulator with account
 tokens, never IBANs. An instruction the bank never answers is cancelled, and the payment is
 declined only when the bank confirms the cancellation. Inquiries count once answered; EX-01 is
-raised by time. The debtor reference is Transit-encrypted and cleared once the bank accepts. A
-payment lives in the payer bank's cell.
+raised by time. The debtor reference is Transit-encrypted and cleared once the outcome is known: on CREDITED
+or DECLINED, on a REJECTED that cannot be retried, or when a technical reject's 30-minute retry
+window ends (ADR-0047 changed this from "once the bank accepts"). A payment lives in the payer
+bank's cell.
 
 ### 4.6 FaceReader and liveness evidence
 

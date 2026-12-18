@@ -50,10 +50,21 @@ class TransitionsTest {
     @Test
     fun `terminal states are the outcomes`() {
         assertEquals(
-            setOf(State.DECLINED, State.REJECTED, State.EXPIRED, State.CANCELLED, State.REFUNDED),
+            setOf(State.DECLINED, State.EXPIRED, State.CANCELLED, State.REFUNDED),
             State.entries.filter { it.terminal }.toSet(),
         )
         assertFalse(State.FINAL.terminal, "a final payment can still be refunded")
+    }
+
+    @Test
+    fun `EX-02 a rejected payment can only be submitted again, never credited without the bank`() {
+        // ADR-0047: the retry of a technical reject is a new instruction, so it starts at SUBMITTED.
+        assertEquals(setOf(State.SUBMITTED), Transitions.next(State.REJECTED))
+        assertFalse(State.REJECTED.terminal)
+        assertTrue(
+            State.entries.filter { Transitions.allowed(it, State.SUBMITTED) }.toSet() ==
+                setOf(State.AUTHORISED, State.SUBMITTED, State.REJECTED),
+        )
     }
 
     @Test
