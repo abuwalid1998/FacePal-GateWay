@@ -50,7 +50,10 @@ paths:
         The body is the compact JWT. The Idempotency-Key header repeats the signed
         idempotency_key; a mismatch is refused before the jti is spent. The answer is the
         bank's own: for an instruction SENT, DECLINED or STEP_UP_REQUIRED; for an inquiry SENT,
-        CREDITED or REJECTED; for a cancellation CANCELLED or the instruction's status.
+        CREDITED or REJECTED; for a cancellation CANCELLED or the instruction's status; for a
+        recall (ADR-0047) SENT while camt.056 waits for its camt.029, then ACCEPTED (the money comes
+        back as a new credit) or REJECTED with the camt.029 reason, or DECLINED when the bank
+        will not send it (reason_code says why, e.g. a transfer older than 3 days).
       security:
         - facepalEngine: []
       parameters:
@@ -353,5 +356,5 @@ components:
       properties:
         status:
           type: string
-          enum: [SENT, DECLINED, STEP_UP_REQUIRED, CREDITED, REJECTED, CANCELLED]
+          enum: [SENT, DECLINED, STEP_UP_REQUIRED, CREDITED, REJECTED, CANCELLED, ACCEPTED]
         reason_code: { type: string, pattern: '^[A-Za-z0-9_]{1,35}$' }

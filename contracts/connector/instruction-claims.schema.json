@@ -12,7 +12,7 @@
     "iat": { "type": "integer", "minimum": 1 },
     "exp": { "type": "integer", "minimum": 1, "description": "At most 300 seconds after iat." },
     "jti": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,80}$", "description": "New for every message, retries included; a connector accepts each once." },
-    "act": { "enum": ["instruct", "inquire", "cancel"] },
+    "act": { "enum": ["instruct", "inquire", "cancel", "recall"], "description": "recall (ADR-0047): the payer's bank sends camt.056 for the payment's transfer; repeating it with the same idempotency_key asks for the answer." },
     "idempotency_key": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,120}$", "description": "Stable across retries of one operation; the orchestrator's Idempotency-Key." },
     "payment_id": { "type": "string", "pattern": "^(pay|rf)_[0-9A-HJKMNP-TV-Z]{26}$" },
     "end_to_end_id": { "type": "string", "pattern": "^[A-Za-z0-9]{1,35}$" },
@@ -23,7 +23,8 @@
     "merchant_bic": { "type": "string", "pattern": "^[A-Z0-9]{8}([A-Z0-9]{3})?$" },
     "merchant_name": { "type": "string", "minLength": 1, "maxLength": 140 },
     "step_up_confirmed": { "type": "boolean" },
-    "original_end_to_end_id": { "type": "string", "pattern": "^[A-Za-z0-9]{1,35}$", "description": "A refund: the transfer being returned. The bank finds both accounts." }
+    "original_end_to_end_id": { "type": "string", "pattern": "^[A-Za-z0-9]{1,35}$", "description": "A refund: the transfer being returned. A recall: the transfer recalled. The bank finds both accounts." },
+    "reason_code": { "enum": ["DUPL", "FRAD", "TECH", "CUST", "AM09"], "description": "A recall only: the camt.056 cancellation reason (CxlRsnInf/Rsn/Cd)." }
   },
   "allOf": [
     {
@@ -33,7 +34,26 @@
           "anyOf": [
             { "required": ["end_to_end_id"] }, { "required": ["amount"] }, { "required": ["currency"] },
             { "required": ["fpid_bank_ref"] }, { "required": ["merchant_iban"] }, { "required": ["merchant_bic"] },
-            { "required": ["merchant_name"] }, { "required": ["step_up_confirmed"] }, { "required": ["original_end_to_end_id"] }
+            { "required": ["merchant_name"] }, { "required": ["step_up_confirmed"] }, { "required": ["original_end_to_end_id"] },
+            { "required": ["reason_code"] }
+          ]
+        }
+      }
+    },
+    {
+      "if": { "properties": { "act": { "const": "instruct" } } },
+      "then": { "not": { "required": ["reason_code"] } }
+    },
+    {
+      "if": { "properties": { "act": { "const": "recall" } } },
+      "then": {
+        "required": ["original_end_to_end_id", "reason_code"],
+        "properties": { "payment_id": { "pattern": "^pay_" } },
+        "not": {
+          "anyOf": [
+            { "required": ["end_to_end_id"] }, { "required": ["amount"] }, { "required": ["currency"] },
+            { "required": ["fpid_bank_ref"] }, { "required": ["merchant_iban"] }, { "required": ["merchant_bic"] },
+            { "required": ["merchant_name"] }, { "required": ["step_up_confirmed"] }
           ]
         }
       }

@@ -2495,6 +2495,23 @@ components:
             $ref: '#/components/schemas/RiskBand'
           updated_at:
             $ref: '#/components/schemas/Timestamp'
+          recall_until:
+            $ref: '#/components/schemas/Timestamp'
+            description: The end of the 3-day recall window (RS-06, ADR-0047); absent when the payment cannot be recalled.
+          retry_until:
+            $ref: '#/components/schemas/Timestamp'
+            description: A technical reject that may still be retried once, until this time (EX-02, ADR-0047).
+          recalls:
+            type: array
+            maxItems: 20
+            items:
+              $ref: '#/components/schemas/Recall'
+          refunds:
+            type: array
+            maxItems: 50
+            description: Refunds linked to this payment (RS-07), each its own transfer.
+            items:
+              $ref: '#/components/schemas/Refund'
     JourneyEvent:
       type: object
       required:

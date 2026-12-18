@@ -433,3 +433,40 @@ func TestInstructionClaimsSchema(t *testing.T) {
 		}
 	}
 }
+
+// RS-06 (ADR-0047): a recall names the payment's transfer and an ISO 20022 cancellation reason,
+// and nothing that moves money or names an account.
+func TestRS06RecallClaims(t *testing.T) {
+	s := compile(t, "connector/instruction-claims.schema.json")
+	recall := func(extra func(map[string]any)) map[string]any {
+		m := map[string]any{
+			"iss": "facepal", "aud": "sbka", "iat": 1797066000, "exp": 1797066300, "jti": "UmVjYWxsLWV4YW1wbGUtMDE",
+			"act": "recall", "idempotency_key": "rcl-rc_01JF8Q2K9D4X7M5N3P2R6S8T0A", "payment_id": "pay_01JF8Q2K9D4X7M5N3P2R6S8T0A",
+			"original_end_to_end_id": "FPL20261209100000ABCDEFGHJKMNPQRS", "reason_code": "DUPL",
+		}
+		if extra != nil {
+			extra(m)
+		}
+		return m
+	}
+	if err := s.Validate(recall(nil)); err != nil {
+		t.Fatalf("a recall refused: %v", err)
+	}
+	bad := map[string]map[string]any{
+		"recall without a reason":         recall(func(m map[string]any) { delete(m, "reason_code") }),
+		"recall without the transfer":     recall(func(m map[string]any) { delete(m, "original_end_to_end_id") }),
+		"recall with an unknown reason":   recall(func(m map[string]any) { m["reason_code"] = "OTHR" }),
+		"recall carrying an amount":       recall(func(m map[string]any) { m["amount"] = "1.00" }),
+		"recall naming the payer account": recall(func(m map[string]any) { m["fpid_bank_ref"] = "acct_tok_cus_002_1" }),
+		"recall of a refund":              recall(func(m map[string]any) { m["payment_id"] = "rf_01JF8Q2K9D4X7M5N3P2R6S8T0A" }),
+		"inquiry carrying a reason": recall(func(m map[string]any) {
+			m["act"] = "inquire"
+			delete(m, "original_end_to_end_id")
+		}),
+	}
+	for name, m := range bad {
+		if err := s.Validate(m); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

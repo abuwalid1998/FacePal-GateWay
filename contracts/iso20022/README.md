@@ -38,12 +38,16 @@ Sent at 10, 30 and 60 seconds after pacs.008 when no pacs.002 has arrived (BR-01
 
 Within 3 days of the payment (BR-05). `Undrlyg/TxInf/OrgnlEndToEndId`,
 `CxlRsnInf/Rsn/Cd` (`DUPL`, `FRAD`, `TECH`, `CUST`, `AM09` wrong amount).
+FacePal asks the payer's bank for it with the instruction `act: recall` (ADR-0047):
+`original_end_to_end_id` is `OrgnlEndToEndId` and `reason_code` is `CxlRsnInf/Rsn/Cd`. Asking
+again with the same `idempotency_key` returns the answer once the camt.029 has come.
 
 ## camt.029.001.09: resolution of investigation (answer to a recall)
 
 `CxlDtls/TxInfAndSts/CxlStsId` = `ACCR` accepted (bank B returns the money as a new credit) or
 `RJCR` rejected, with `CxlStsRsnInf/Rsn/Cd` (e.g. `NOAS` no answer from the merchant,
-`CUST` merchant refused).
+`CUST` merchant refused). The connector answers `ACCEPTED` for `ACCR` and `REJECTED` with the
+reason for `RJCR`.
 
 ## Reconciliation file (iBURAQ at 00:00)
 
