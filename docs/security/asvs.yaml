@@ -30,7 +30,7 @@ requirements:
   - {id: V1.1.6, verdict: test, tests: ["kit/ServiceKitTest.kt :: a write without Idempotency-Key is refused", "libs/go/httpkit/httpkit_test.go :: TestASVS12_1_1HardenRefusesABodyOverTheLimit", "crypto/JwsTest.kt :: malformed or dangerous JWS are refused"], note: "Shared controls live in one library per language: `libs/service-kit/`, `libs/go/httpkit/`, `libs/crypto-kit/`."}
   - {id: V1.1.7, verdict: manual, note: "The coding rules every contributor and agent follows are in `CLAUDE.md`; masked log fields in `platform/logging/mask.yaml`."}
   - {id: V1.2.1, verdict: test, tests: ["platform/security/kyverno/tests/kyverno-test.yaml :: disallow-privileged"], note: "Pods run non-root without privilege escalation (`platform/security/kyverno/policies/disallow-privileged.yaml`); each service has its own service account and Vault role."}
-  - {id: V1.2.2, verdict: finding, finding: W4-07, note: "Edge to cell and FacePal to connector are authenticated; calls between services inside a cell are not."}
+  - {id: V1.2.2, verdict: test, tests: ["kit/workload/WorkloadTlsTest.kt :: ASVS 1_2_2 a caller the contract does not name is refused", "kit/workload/CallersTest.kt :: ASVS 1_2_2 a workload of another cell is refused", "libs/go/workload/workload_test.go :: TestASVS1_2_2ANamedCallerIsAnsweredAndOthersAreRefused", "tests/e2e/workload_test.go :: TestASVS1_2_2AnUnlistedCallerIsRefusedByEveryCellService"], note: "Every service answers a path only for the SPIFFE IDs `contracts/callers.yaml` names (ADR-0052, W4-07 fixed). The edge hop Envoy to router is W4-15; the ml hop is W4-16."}
   - {id: V1.2.3, verdict: test, tests: ["bff/SignInTest.kt :: sign-in uses the code flow with PKCE S256", "bff/RealmTest.kt :: the dashboard client is confidential"], note: "Dashboard users: Keycloak OIDC only. Phones: device-key JWS only. Partners: mTLS at the edge."}
   - {id: V1.2.4, verdict: test, tests: ["services/cell-router/router_test.go :: TestAPhoneSignsInWithItsDeviceKey", "bff/SignInTest.kt :: AD-04 a sign-in without a second factor is refused", "connector/internal/hsm/hsm_test.go :: TestTheKeyStaysInTheHSMAndSignsMutualTLS"]}
   - {id: V1.4.1, verdict: test, tests: ["bff/ReadsTest.kt :: CM-03 a role without the module gets Not permitted and the gateway is never asked", "services/dashboard-bff/policy/dashboard_test.rego :: test_a_role_without_access_is_refused"]}
@@ -50,8 +50,8 @@ requirements:
   - {id: V1.7.2, verdict: manual, note: "Logs go through the OpenTelemetry collector to Loki (`platform/observability/`); the dashboard audit log is forwarded to the bank's SIEM (stage U part 4e)."}
   - {id: V1.8.1, verdict: manual, note: "Sensitive data is classified in `docs/design/solution-design.md` and the masked-field list `platform/logging/mask.yaml`; face data never leaves the phone."}
   - {id: V1.8.2, verdict: manual, note: "Account references are encrypted per field, card numbers become tokens, PII is masked in logs and by role in the dashboard (`services/dashboard-bff/policy/data.json`)."}
-  - {id: V1.9.1, verdict: finding, finding: W4-07}
-  - {id: V1.9.2, verdict: finding, finding: W4-07, note: "The connector side is met: `TestASVS9_1_2And9_1_3ConnectorTLSIsModernAndMutual`."}
+  - {id: V1.9.1, verdict: finding, finding: W4-16, note: "Calls between FacePal services are TLS 1.3 with mutual authentication (ADR-0052); the risk engine still reaches its models in the ml namespace in plain HTTP."}
+  - {id: V1.9.2, verdict: test, tests: ["kit/workload/WorkloadTlsTest.kt :: ASVS 1_9_2 a client refuses a server that is not the service it meant to call", "libs/go/workload/workload_test.go :: TestASVS1_9_2AClientAcceptsOnlyTheServerItMeansToCall", "stack :: TestASVS9_1_2And9_1_3ConnectorTLSIsModernAndMutual"], note: "Both sides prove who they are: the server by its SVID, which the client checks against the service it means to call, and the caller by its SVID."}
   - {id: V1.10.1, verdict: manual, note: "Git with pull requests; red zones need their named reviewer (`.github/CODEOWNERS`)."}
   - {id: V1.11.1, verdict: manual, note: "`docs/design/solution-design.md` maps every component to its folder and its job."}
   - {id: V1.11.2, verdict: test, tests: ["engine/ChaosTest.kt :: killing workers mid-payment never charges twice"]}
@@ -83,7 +83,7 @@ requirements:
   - {id: V2.2.2, verdict: test, tests: ["bff/RealmTest.kt :: every way in ends with a one-time code"], note: "No SMS or e-mail factor in the dashboard; customers fall back to the bank's own channel."}
   - {id: V2.2.3, verdict: manual, note: "Credential changes happen at the bank's identity provider or in the bank app, which notify the user; FacePal enrolment goes through the bank app with consent (`sdk/android/core/`)."}
   - {id: V2.2.4, verdict: test, tests: ["bff/SignInTest.kt :: AD-04 a sign-in without a second factor is refused", "trust/approval/RefusalTest.kt :: a change to any one signed field is refused"], note: "An approval signs the payment's own fields, so a phished approval cannot be moved to another payment."}
-  - {id: V2.2.5, verdict: finding, finding: W4-07, note: "The BFF reaches Keycloak with a client secret over TLS, not mutual TLS."}
+  - {id: V2.2.5, verdict: finding, finding: W4-17, note: "The BFF reaches Keycloak with a client secret over TLS, not mutual TLS."}
   - {id: V2.2.6, verdict: test, tests: ["trust/approval/RefusalTest.kt :: a reused nonce is refused"]}
   - {id: V2.2.7, verdict: test, tests: ["android/ApproverTest.kt :: a signed link, a matching request, a passing face check and the device key make one approval"]}
   - {id: V2.3.1, verdict: na, note: "No system-made initial passwords: users set theirs at first sign-in (`platform/security/keycloak/README.md`)."}
@@ -120,7 +120,7 @@ requirements:
   - {id: V2.9.1, verdict: test, tests: ["crypto/Pkcs11TokenTest.kt :: the private key cannot be read out of the token", "android/SetupTest.kt :: a key that cannot be made in hardware"]}
   - {id: V2.9.2, verdict: test, tests: ["trust/approval/RefusalTest.kt :: a reused nonce is refused"]}
   - {id: V2.9.3, verdict: test, tests: ["trust/approval/ChecksTest.kt :: alg none and HMAC approvals are refused", "trust/approval/ChecksTest.kt :: a device key on another curve is never accepted"]}
-  - {id: V2.10.1, verdict: finding, finding: W4-07, note: "Database credentials are dynamic (1 h); service-to-service calls carry no credential."}
+  - {id: V2.10.1, verdict: test, tests: ["kit/workload/WorkloadTlsTest.kt :: ASVS 2_10_1 a rotated SVID is served without a restart", "libs/go/workload/workload_test.go :: TestASVS2_10_1ARotatedSVIDIsServedWithoutARestart"], note: "Database credentials are dynamic (1 h); services prove themselves with SVIDs that SPIRE issues for an hour and the spiffe-helper sidecar renews (`platform/charts/facepal-service/templates/spiffe-helper.yaml`). No static service secret exists."}
   - {id: V2.10.2, verdict: test, tests: ["services/notifications/transport_test.go :: TestDatabaseURLTakesVaultCredentials"], note: "Database logins come from Vault per service (`platform/security/vault/test-dynamic-creds.sh`)."}
   - {id: V2.10.3, verdict: manual, note: "Service passwords exist only as Vault dynamic credentials."}
   - {id: V2.10.4, verdict: test, tests: ["bff/RealmTest.kt :: no credentials or secrets in the realm file"], note: "gitleaks runs on every change (`.github/workflows/ci.yml`); secrets are Vault references."}
@@ -241,7 +241,7 @@ requirements:
   - {id: V9.1.2, verdict: test, tests: ["stack :: TestASVS9_1_2And9_1_3ConnectorTLSIsModernAndMutual", "connector/cmd/facepal-connector/main_test.go :: TestASVS9_1_3TheConnectorOffersOnlyAEADSuites"]}
   - {id: V9.1.3, verdict: test, tests: ["stack :: TestASVS9_1_2And9_1_3ConnectorTLSIsModernAndMutual"]}
   - {id: V9.2.1, verdict: test, tests: ["connector/internal/hsm/hsm_test.go :: TestTheKeyStaysInTheHSMAndSignsMutualTLS"], note: "Internal certificates come from Vault PKI under the HSM root."}
-  - {id: V9.2.2, verdict: finding, finding: W4-07}
+  - {id: V9.2.2, verdict: test, tests: ["kit/workload/WorkloadTlsTest.kt :: ASVS 9_2_2 a client without a workload certificate cannot connect", "libs/go/workload/workload_test.go :: TestASVS9_2_2ConnectionsWithoutAWorkloadSVIDFail", "tests/e2e/workload_test.go :: TestASVS9_2_2NoCellServiceAnswersWithoutAWorkloadSVID"], note: "The Kyverno policy `platform/security/kyverno/policies/require-workload-identity.yaml` refuses a named workload without its SVID. Envoy to the router inside the edge is still plain (W4-15)."}
   - {id: V9.2.3, verdict: test, tests: ["stack :: TestASVS9_1_2And9_1_3ConnectorTLSIsModernAndMutual"]}
   - {id: V9.2.4, verdict: finding, finding: W4-08}
   - {id: V9.2.5, verdict: manual, note: "Envoy logs refused handshakes at the edge; the connector logs failed calls to the gateway with their trace ID (`connector/internal/server/`)."}

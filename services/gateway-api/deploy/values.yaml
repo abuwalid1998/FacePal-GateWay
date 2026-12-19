@@ -14,7 +14,7 @@ env:
   DB_CREDENTIALS_FILE: /vault/secrets/db
   # Each bank's dashboard client ID and actor public keys (tenants/<id>.yaml, "dashboard").
   FACEPAL_TENANTS_DIR: /etc/facepal/tenants
-  UPSTREAM_URL: http://{service}:8080
+  UPSTREAM_URL: https://{service}:8080
 vault:
   database: { enabled: true, path: database/creds/gateway-api }
 outbox:

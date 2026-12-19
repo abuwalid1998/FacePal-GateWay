@@ -15,8 +15,8 @@ pick up in [docs/stages/](docs/stages/README.md).
 ## 1. Where we are
 
 21 of the 26 stages are built and wait for review by their named human reviewers. Stage U is
-part-built. Stage W is built locally but not done: its staging runs and finding W4-07 (High) are
-open. X, Y and Z have not started. Milestone 1 (a sandbox payment end to end, `make e2e`)
+part-built. Stage W is built locally but not done: its staging runs are
+open; finding W4-07 (High) is fixed (part 5b). X, Y and Z have not started. Milestone 1 (a sandbox payment end to end, `make e2e`)
 passes; milestone 2 needs people and devices (see section 3).
 
 | Stage | Name | State |
@@ -24,7 +24,7 @@ passes; milestone 2 needs people and devices (see section 3).
 | A to T | Architecture, tooling, contracts, local stack, infrastructure, security, edge, service template, simulators, trust engine, FPID vault, transaction engine, merchant API, notifications, bank connector, phone SDK, POS and checkout, FaceReader, risk engine and ML, card tokens | Built, awaiting review |
 | U | Bank dashboard | Parts 1 to 4 and 5a to 5h built (every module, its money actions and 29 of the 32 reports); part 5 not finished (below) |
 | V | Reconciliation | Built, awaiting review; milestone 2 still to run |
-| W | Hardening | Built locally in seven parts; not done until staging runs and W4-07 is fixed (below) |
+| W | Hardening | Built locally in seven parts and 5b (W4-07 fixed); not done until staging runs (below) |
 | X | Approvals | Not started |
 | Y | Production | Not started |
 | Z | Pilot and scale | Not started |
@@ -204,9 +204,9 @@ an ADR for every choice):
 2. **Milestone 2** (needs people, not only code): follow
    [docs/evidence/milestone-2.md](docs/evidence/milestone-2.md). It is blocked on choosing and
    signing the face models and on real devices.
-3. **Finish stage W.** First the fix for finding W4-07 (High): a SPIFFE identity from SPIRE for
-   each service and mutual TLS on `/internal/v1/`, accepting only the IDs each contract names
-   (skipped.md, stage W item 13). It is code and can be done here. Then the staging column of
+3. **Finish stage W.** Finding W4-07 (High) is fixed (part 5b, ADR-0052); the first cluster run
+   should confirm SPIRE, the CSI driver and the spiffe-helper image (skipped.md, stage W item 13).
+   Then the staging column of
    [docs/evidence/W-report.md](docs/evidence/W-report.md): copy each run's outputs under
    `docs/evidence/W/` and run `make w-report`.
 4. **X, Y and Z** from their cards. X and Y depend on W.

@@ -73,6 +73,88 @@ spec:
       image: docker.io/library/nginx@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
       securityContext: { allowPrivilegeEscalation: false }
       resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+# Workload identity (ADR-0052): a service the callers file names, with and without its SVID.
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: with-svid, namespace: cell-01, labels: { app.kubernetes.io/name: trust-engine } }
+spec:
+  securityContext: { runAsNonRoot: true }
+  volumes: [{ name: spiffe-workload-api, csi: { driver: csi.spiffe.io, readOnly: true } }]
+  containers:
+    - name: app
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/trust-engine@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+      env: [{ name: WORKLOAD_TLS_DIR, value: /svid }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: without-svid, namespace: cell-01, labels: { app.kubernetes.io/name: trust-engine } }
+spec:
+  securityContext: { runAsNonRoot: true }
+  containers:
+    - name: app
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/trust-engine@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: token-service-without-svid, namespace: pci, labels: { app.kubernetes.io/name: token-service } }
+spec:
+  securityContext: { runAsNonRoot: true }
+  containers:
+    - name: app
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/trust-engine@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: router-without-svid, namespace: edge, labels: { app.kubernetes.io/name: cell-router } }
+spec:
+  securityContext: { runAsNonRoot: true }
+  containers:
+    - name: app
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/trust-engine@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: not-a-named-workload, namespace: cell-01, labels: { app.kubernetes.io/name: risk-model } }
+spec:
+  securityContext: { runAsNonRoot: true }
+  containers:
+    - name: app
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/trust-engine@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: env-without-csi, namespace: cell-01, labels: { app.kubernetes.io/name: payment-request } }
+spec:
+  securityContext: { runAsNonRoot: true }
+  containers:
+    - name: app
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/trust-engine@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+      env: [{ name: WORKLOAD_TLS_DIR, value: /svid }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: csi-without-env, namespace: cell-01, labels: { app.kubernetes.io/name: merchant-api } }
+spec:
+  securityContext: { runAsNonRoot: true }
+  volumes: [{ name: spiffe-workload-api, csi: { driver: csi.spiffe.io, readOnly: true } }]
+  containers:
+    - name: app
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/trust-engine@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
 ---
 apiVersion: v1
 kind: Namespace

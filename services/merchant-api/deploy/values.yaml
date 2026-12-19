@@ -16,9 +16,9 @@ env:
   FACEPAL_TENANTS_DIR: /etc/facepal/tenants
   # Sandbox only: registers the synthetic merchants. Production merchants come from onboarding.
   SEED_MERCHANTS_FILE: /etc/facepal/merchants.yaml
-  PAYMENT_REQUEST_URL: http://payment-request:8080
-  TRANSACTION_ENGINE_URL: http://transaction-engine:8080
-  NOTIFICATIONS_URL: http://notifications:8080     # holds webhook secrets and delivers (ADR-0018)
+  PAYMENT_REQUEST_URL: https://payment-request:8080
+  TRANSACTION_ENGINE_URL: https://transaction-engine:8080
+  NOTIFICATIONS_URL: https://notifications:8080     # holds webhook secrets and delivers (ADR-0018)
 vault:
   database: { enabled: true, path: database/creds/merchant-api }
 outbox:

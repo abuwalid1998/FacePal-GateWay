@@ -228,18 +228,18 @@ keep its "done when" items open; the rest are notes for review and staging.
    failure as worth repeating with the same Idempotency-Key (`pos/core/.../MerchantApi.kt`); check
    in staging that the terminal and the phone repeat it without the cashier starting again.
 
-13. **Finding W4-07 (High) is open: services inside a cell call each other without workload
-   identity or TLS.** SPIRE is deployed but unused by the services. Stage W cannot be marked done
-   while it is open (ADR-0051: critical and high are fixed in W). Plan: a part 5b that gives each
-   service its SVID through the SPIFFE workload API, serves and calls `/internal/v1/` over mutual
-   TLS, and accepts only the SPIFFE IDs its contract names. The other open findings (W4-08,
-   W4-09, W4-10, W4-13) have owners in `docs/security/findings.md`.
-   In progress (ADR-0052): 5b.1 (callers file, service-kit workload TLS), 5b.2 (Go library
-   `libs/go/workload`), 5b.3 (every service wired, off until `WORKLOAD_TLS_DIR` is set) and 5b.4
-   (`make e2e` runs every cell service over mutual TLS and proves plain HTTP, a missing client
-   certificate and an unlisted caller are refused) are in. Still to come is 5b.5: the chart,
-   SPIRE and Kyverno turning it on in clusters, and the finding's verdict in
-   `docs/security/findings.md`.
+13. **Finding W4-07 (High) is fixed (part 5b, ADR-0052); what is left runs on a cluster.**
+   Every service serves mutual TLS with its SVID and answers only the callers
+   `contracts/callers.yaml` names; `make e2e` runs that way. The chart, SPIRE values, Kyverno
+   policy and the rebuilt `platform/images/spiffe-helper` image were checked by rendering and by
+   the policy tests only: on the first cluster, check that the SPIRE chart (0.24) enables its
+   CSI driver with these values, that pods start once the helper's `/ready` passes, that the
+   helper image built and signed by build-sign.yml runs as uid 65532 and renews the SVID, and that
+   `require-workload-identity` refuses a Deployment without it. The image was not built here:
+   the container blobs come from a host the proxy refuses and no Docker daemon runs. Hops not
+   covered are findings W4-15 (Envoy to the router, plain inside the edge), W4-16 (the risk
+   engine to KServe and Feast in `ml`) and W4-17 (the BFF to Keycloak with a client secret).
+   The chaos and database drills were not re-run over mutual TLS (part 5b.4).
 14. **The Android screen-protection test did not run here** (`FlowTest`,
    `masvsPlatform3TheScreensCannotBeCapturedOrTappedThroughAnOverlay`). It and the fix compile
    and pass ktlint, but Robolectric's `nativeruntime-dist-compat` jar is served from a Maven
@@ -277,6 +277,10 @@ keep its "done when" items open; the rest are notes for review and staging.
    two refusal tests in `tests/e2e/workload_test.go`. Not covered: the chaos and database drills
    (`tests/load/run-chaos.sh`, `run-db-drills.sh`) were not re-run over mutual TLS in this part;
    they use the same URLs and forwarders as the load run.
+23. **Part 5b.5 is above 400 lines** (about 550 changed, most of it docs and the regenerated
+   report): review `platform/security/kyverno/policies/require-workload-identity.yaml` and the
+   chart's `deployment.yaml` and `spiffe-helper.yaml` first, then `scripts/policies.sh` (the
+   rendered-chart check), then `platform/images/spiffe-helper/Dockerfile`.
 
 ## Housekeeping
 

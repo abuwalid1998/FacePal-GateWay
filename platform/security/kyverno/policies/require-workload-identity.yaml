@@ -1,0 +1,41 @@
+# Workload identity (ADR-0052, finding W4-07): every workload contracts/callers.yaml names, as a
+# server or as a caller, runs with its X509-SVID. The pod must mount the SPIFFE CSI driver (the
+# SPIRE agent's socket, from which the spiffe-helper sidecar writes the SVID) and give the service
+# WORKLOAD_TLS_DIR; without them a service would serve plain HTTP and accept any caller. The list
+# in the precondition is the callers file's names (a precondition, not a label selector, so that
+# Kyverno also writes the rule for Deployments and the other pod controllers): contracts/callers_test.go keeps the two equal.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-workload-identity
+  annotations:
+    policies.kyverno.io/title: Workload SVIDs for FacePal services
+    policies.kyverno.io/severity: high
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: svid-for-named-workloads
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaceSelector:
+                matchExpressions:
+                  - { key: facepal.io/zone, operator: In, values: [cell, edge, pci] }
+      preconditions:
+        all:
+          - key: "{{ request.object.metadata.labels.\"app.kubernetes.io/name\" || '' }}"
+            operator: AnyIn
+            value: [cell-router, fpid-vault, gateway-api, merchant-api, notifications, payment-request, reconciliation, risk-engine, token-service, transaction-engine, trust-engine]
+      validate:
+        message: "FacePal services run with their workload SVID: mount the csi.spiffe.io volume and set WORKLOAD_TLS_DIR on the app container (ADR-0052)."
+        deny:
+          conditions:
+            any:
+              - key: "{{ length(request.object.spec.volumes[?csi.driver == 'csi.spiffe.io'] || `[]`) }}"
+                operator: Equals
+                value: 0
+              - key: "{{ length(request.object.spec.containers[?name == 'app'].env[] | [?name == 'WORKLOAD_TLS_DIR' && value != ''] || `[]`) }}"
+                operator: Equals
+                value: 0

@@ -129,3 +129,30 @@ Option B.
   certificate but cannot check a SPIFFE ID without `insecureSkipTLSVerify`, which would also stop
   it checking the edge. The forwarder adds one local hop to those calls (POS, engine and merchant
   API); the phones' calls through the edge are unchanged.
+- **5b.5** The platform gives every pod its SVID. The service chart
+  (`platform/charts/facepal-service`) mounts the SPIFFE CSI driver's Workload API socket into a
+  spiffe-helper sidecar (a native sidecar: an init container with `restartPolicy: Always`, so it
+  is ready before the service starts and stops after it). The helper writes `svid.pem`,
+  `svid_key.pem` and `bundle.pem` into a 1 MiB in-memory volume that the service reads as
+  `WORKLOAD_TLS_DIR` and renews them before they expire; its `/ready` endpoint holds the service
+  back until the first SVID is written. The Service now exposes the API port as `https` on the
+  port the callers use (8080); before, every URL named 8080 while the Service exposed only 80.
+  Deployed URLs inside FacePal are https. SPIRE issues IDs in the cell, edge and pci zones and
+  keeps its CSI driver on. The Kyverno policy `require-workload-identity` refuses a pod of any
+  workload `callers.yaml` names that lacks the CSI volume or `WORKLOAD_TLS_DIR`;
+  `contracts/callers_test.go` keeps its list equal to the file's, and `scripts/policies.sh`
+  renders every service's chart as deployed and checks that the policy passes it and refuses it
+  without TLS. The cell router keeps a plain listener for Envoy inside the edge (W4-15).
+  *Choice:* a spiffe-helper sidecar writing files, not the go-spiffe and java-spiffe Workload
+  API libraries in each service. The services already reload SVID files (5b.1, 5b.2), the same
+  code runs in the tests and in the cluster, and no service links a SPIRE client.
+  *Choice:* FacePal rebuilds spiffe-helper (`platform/images/spiffe-helper/`: the upstream
+  release pinned by digest, copied onto distroless as a non-root user) rather than admitting the
+  upstream image. The upstream image runs as root and comes from a registry outside FacePal's,
+  which `require-image-digest` and `verify-image-signatures` refuse; an exception for one image
+  would weaken both policies for every namespace. build-sign.yml signs it like any service.
+  *Choice:* the workload list is a precondition on the pod's `app.kubernetes.io/name`, not a
+  label selector in `match`. With a selector, Kyverno does not write the rule for Deployments,
+  so a Deployment without an SVID would be admitted and only its pods refused.
+  *Choice:* the token service's scheme port stays closed in the cluster until the schemes'
+  certificates are exchanged (ADR-0025 open items); the chart does not expose it through the edge.

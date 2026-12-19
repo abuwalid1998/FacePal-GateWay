@@ -1,0 +1,26 @@
+{{- if .Values.workloadTLS.enabled }}
+# spiffe-helper's settings (ADR-0052): fetch this pod's X509-SVID from the SPIRE agent through the
+# CSI-mounted socket and keep svid.pem, svid_key.pem and bundle.pem current in the shared
+# in-memory volume, the three files service-kit and libs/go/workload read.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "svc.name" . }}-spiffe-helper
+  labels: {{- include "svc.labels" . | nindent 4 }}
+data:
+  helper.conf: |
+    agent_address = "/spiffe-workload-api/spire-agent.sock"
+    cert_dir = {{ .Values.workloadTLS.dir | quote }}
+    svid_file_name = "svid.pem"
+    svid_key_file_name = "svid_key.pem"
+    svid_bundle_file_name = "bundle.pem"
+    cert_file_mode = 0644
+    key_file_mode = 0600
+    daemon_mode = true
+    health_checks {
+      listener_enabled = true
+      bind_port = {{ .Values.workloadTLS.helper.healthPort }}
+      liveness_path = "/live"
+      readiness_path = "/ready"
+    }
+{{- end }}

@@ -27,7 +27,7 @@ owner and a date. "Accepted" means the owner decided not to change it, with the 
 | W4-04 | Low | Fixed | Edge routes were stale and the router tests that would show it were failing | V14.1.5 |
 | W4-05 | Medium | Fixed | Dashboard API answers could be kept by the browser | V8.2.1 |
 | W4-06 | Low | Fixed | The bank realm's password policy had no maximum and kept a history | V2.1.2, V2.1.10 |
-| W4-07 | High | Open | Calls between services inside a cell carry no workload identity and no TLS | V1.2.2, V1.9.1, V1.9.2, V2.2.5, V2.10.1, V9.2.2 |
+| W4-07 | High | Fixed | Calls between services inside a cell carried no workload identity and no TLS | V1.2.2, V1.9.1, V1.9.2, V2.10.1, V9.2.2 |
 | W4-08 | Medium | Open | Mutual TLS does not check certificate revocation | V9.2.4 |
 | W4-09 | Low | Open | The bank realm's local passwords lack a breached-password list, strength meter and pepper; OTP seeds are not in the HSM | V2.1.7, V2.1.8, V2.4.5, V2.8.2 |
 | W4-10 | Low | Open | Go services do not check the request Content-Type; ISO 20022 files are not checked against the XSD | V13.1.5, V13.2.5, V13.3.1 |
@@ -35,6 +35,9 @@ owner and a date. "Accepted" means the owner decided not to change it, with the 
 | W4-12 | Low | Fixed | A saved transaction filter kept the free-text search in the browser | V8.2.2 |
 | W4-13 | Medium | Open | The SDKs rely on platform attestation and have no in-app tamper, debugger or hooking checks | MASVS-RESILIENCE-2, -3, -4 |
 | W4-14 | Medium | Fixed | The Android SDK's payment screens could be captured or tapped through an overlay | MASVS-PLATFORM-3 |
+| W4-15 | Medium | Open | Envoy reaches the cell router in plain HTTP inside the edge | V9.2.2 (edge hop) |
+| W4-16 | Medium | Open | The risk engine calls its models and feature store in the ml namespace without workload identity | V1.9.1 (ml hop) |
+| W4-17 | Low | Open | The BFF reaches Keycloak with a client secret, not mutual TLS | V2.2.5 |
 
 ## Fixed
 
@@ -92,20 +95,42 @@ Both are now set once for every SDK screen in `FacePalActivity`
 here but did not run: Robolectric's native runtime jar comes from a Maven Central host this
 environment cannot reach (`docs/stages/skipped.md`).
 
+**W4-07 workload identity (High).** Services called each other inside a cell over plain HTTP
+with no caller identity, so `/internal/v1/...` trusted any caller the NetworkPolicy let in.
+Every cell service, the token service and the cell router now serve their API over TLS 1.3 with
+a required client certificate, their SPIFFE X509-SVID, and answer a path only for the workloads
+`contracts/callers.yaml` names for it (ADR-0052). Clients name the server they mean to call and
+refuse any other. The SVID comes from SPIRE through the SPIFFE CSI driver and a spiffe-helper
+sidecar that FacePal rebuilds and signs (`platform/images/spiffe-helper/`); it rotates hourly
+without a restart. The Kyverno policy `require-workload-identity` refuses a pod of a named
+workload without the CSI volume or `WORKLOAD_TLS_DIR`. Tests: `CallersTest` and
+`WorkloadTlsTest` (service-kit), `libs/go/workload/workload_test.go`, the contract checks in
+`contracts/callers_test.go`, `TestASVS9_2_2NoCellServiceAnswersWithoutAWorkloadSVID` and
+`TestASVS1_2_2AnUnlistedCallerIsRefusedByEveryCellService` (`tests/e2e/`), the Kyverno tests and
+every service's rendered chart against the policy (`scripts/policies.sh`). Three hops outside
+the callers file stay open as W4-15 to W4-17.
+
 ## Open
 
-**W4-07 workload identity between services (High).** The design says services prove who they
-are with short-lived SPIFFE certificates (ADR-0011 decision 6, `docs/design/techstack.md`), and
-SPIRE is deployed (`platform/security/apps/spire.yaml`), but services call each other inside a
-cell over plain HTTP with no caller identity: `/internal/v1/...` routes trust any caller that
-the namespace's NetworkPolicy lets in. The BFF reaches Keycloak with a client secret, not
-mutual TLS. What still stands: default-deny network policy per namespace, signed images,
-non-root pods, Falco, the edge's mTLS for partners, the connector's mutual TLS and replay
-checks, and approvals that the trust engine verifies against the customer's device key. A
-foothold in a pod that the policy lets reach the transaction engine could still ask it to move
-money. Owner: platform security. Fix: SPIFFE mTLS on every internal call, with each service
-accepting only the SPIFFE IDs its contract names. This is the next part of stage W (5b) and
-blocks stage W's "no open high" until it is done.
+**W4-15 edge hop (Medium).** The cell router holds an SVID as a client and calls cells over
+mutual TLS, but Envoy reaches it in plain HTTP inside the edge namespace
+(`services/cell-router/deploy-edge/values.yaml`, `workloadTLS.serves: false`). Partners already
+authenticate to Envoy with mutual TLS or signed requests, and the edge NetworkPolicy lets only
+Envoy reach the router. A foothold in another edge pod could still send requests as if Envoy
+had checked them. Owner: platform team, with the next edge change. Fix: Envoy's upstream TLS to
+the router with an SVID from SPIRE (SDS), and `serves: true`.
+
+**W4-16 ml hop (Medium).** The risk engine calls its KServe predictors and the Feast feature
+server in the `ml` namespace over plain HTTP, and `ml` is not in SPIRE's zones. A foothold that
+the ml NetworkPolicy lets in could answer or read risk scores. A score only bands a payment;
+the bank still authorises it and the trust engine still verifies the customer's approval.
+Owner: ML platform, with the KServe upgrade in stage X. Fix: SVIDs for the `ml` namespace and
+mutual TLS on the predictors.
+
+**W4-17 BFF to Keycloak (Low).** The BFF reaches the bank's Keycloak with a client secret from
+Vault, over TLS, not mutual TLS (V2.2.5). Keycloak is the bank's, outside SPIRE's trust domain.
+Owner: bank IAM with FacePal security, when a bank federates. Fix: a private-key JWT or mutual
+TLS client authentication.
 
 **W4-08 revocation (Medium).** The connector, the edge's partner listeners and the gateway
 check the chain and dates of client certificates but not OCSP or CRLs, so a stolen partner or

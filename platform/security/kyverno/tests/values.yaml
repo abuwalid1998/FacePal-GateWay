@@ -5,3 +5,7 @@ namespaceSelector:
     labels: { facepal.io/zone: cell }
   - name: dashboard-sbka
     labels: { facepal.io/zone: dashboard }
+  - name: pci
+    labels: { facepal.io/zone: pci }
+  - name: edge
+    labels: { facepal.io/zone: edge }

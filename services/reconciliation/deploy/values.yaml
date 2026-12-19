@@ -14,7 +14,7 @@ metricsPath: /actuator/prometheus
 env:
   DB_URL: jdbc:postgresql://yugabytedb-tserver.data:5433/reconciliation?sslmode=require
   FACEPAL_TENANTS_DIR: /etc/facepal/tenants
-  TRANSACTION_ENGINE_URL: http://transaction-engine:8080
+  TRANSACTION_ENGINE_URL: https://transaction-engine:8080
   RECONCILIATION_ZONE: UTC          # the iBURAQ file's business day; set to the scheme's zone when known
   # RP-21 to RP-24 (ADR-0039): the report tables dbt builds, read-only, through Trino in the data zone.
   RECONCILIATION_LAKEHOUSE_URL: jdbc:trino://trino.data:8443/iceberg?SSL=true

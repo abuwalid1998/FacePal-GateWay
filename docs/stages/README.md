@@ -28,7 +28,7 @@ The full plan is in [docs/design/development-plan.md](../design/development-plan
 | [T](T.md) | Card tokens | K, L | Built, awaiting review |
 | [U](U.md) | Bank dashboard | L, N, S | Parts 1 to 4 and 5a to 5h built: every module, its money actions and 29 of the 32 reports; the BRD acceptance run and what waits on the pilot bank are left ([skipped.md](skipped.md)) |
 | [V](V.md) | Reconciliation | I, L, U | Built, awaiting review; milestone 2 to run ([runbook](../evidence/milestone-2.md)) |
-| [W](W.md) | Hardening | V | Built locally; not done: staging runs and finding W4-07 (High) open ([report](../evidence/W-report.md)) |
+| [W](W.md) | Hardening | V | Built locally; not done: staging runs open; W4-07 (High) fixed ([report](../evidence/W-report.md)) |
 | [X](X.md) | Approvals | R, W | Not started |
 | [Y](Y.md) | Production | E, F, W | Not started |
 | [Z](Z.md) | Pilot and scale | X, Y | Not started |

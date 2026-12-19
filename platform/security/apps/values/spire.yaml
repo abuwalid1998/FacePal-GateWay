@@ -1,4 +1,6 @@
 # Each pod gets a short-lived SPIFFE ID: spiffe://facepal.<env>/ns/<namespace>/sa/<serviceaccount>.
+# Pods take it through the SPIFFE CSI driver, which mounts the agent's Workload API socket; the
+# spiffe-helper sidecar writes the SVID files the service serves mutual TLS with (ADR-0052).
 global:
   spire:
     trustDomain: facepal.sandbox
@@ -12,5 +14,7 @@ spire-server:
           spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
           namespaceSelector:
             matchExpressions:
-              - { key: facepal.io/zone, operator: In, values: [cell, edge] }
+              - { key: facepal.io/zone, operator: In, values: [cell, edge, pci] }   # pci: the token service (ADR-0025)
   defaultX509SvidTTL: 1h
+spiffe-csi-driver:
+  enabled: true

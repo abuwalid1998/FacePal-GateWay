@@ -14,7 +14,7 @@ probes:
 metricsPath: /actuator/prometheus
 env:
   REDIS_HOST: redis.data.svc.cluster.local
-  FPID_VAULT_URL: http://fpid-vault:8080
+  FPID_VAULT_URL: https://fpid-vault:8080
   FACEPAL_TENANTS_DIR: /etc/facepal/tenants
 vault:
   database: { enabled: false }

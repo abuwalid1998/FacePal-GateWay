@@ -7,6 +7,7 @@ policies:
   - ../policies/require-limits.yaml
   - ../policies/require-image-digest.yaml
   - ../policies/default-deny-network.yaml
+  - ../policies/require-workload-identity.yaml
 resources:
   - resources.yaml
 variables: values.yaml
@@ -19,6 +20,9 @@ results:
   - { policy: require-limits, rule: requests-and-memory-limit, kind: Pod, result: fail, resources: [no-limits] }
   - { policy: require-image-digest, rule: digest-from-facepal-registry, kind: Pod, result: pass, resources: [good] }
   - { policy: require-image-digest, rule: digest-from-facepal-registry, kind: Pod, result: fail, resources: [tag-not-digest, foreign-registry] }
+  - { policy: require-workload-identity, rule: svid-for-named-workloads, kind: Pod, result: pass, resources: [with-svid] }
+  - { policy: require-workload-identity, rule: svid-for-named-workloads, kind: Pod, result: fail, resources: [without-svid, token-service-without-svid, router-without-svid, env-without-csi, csi-without-env] }
+  - { policy: require-workload-identity, rule: svid-for-named-workloads, kind: Pod, result: skip, resources: [not-a-named-workload] }
   - policy: default-deny-network
     rule: add-default-deny
     kind: Namespace

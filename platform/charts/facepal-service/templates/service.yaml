@@ -6,5 +6,10 @@ metadata:
 spec:
   selector: {{- include "svc.selector" . | nindent 4 }}
   ports:
+    {{- if and .Values.workloadTLS.enabled .Values.workloadTLS.serves }}
+    # Workload TLS (ADR-0052): callers in the cell use https://<service>:{{ .Values.port }}.
+    - { name: https, port: {{ .Values.port }}, targetPort: http, appProtocol: https }
+    {{- else }}
     - { name: http, port: 80, targetPort: http }
+    {{- end }}
     - { name: management, port: {{ .Values.managementPort }}, targetPort: management }

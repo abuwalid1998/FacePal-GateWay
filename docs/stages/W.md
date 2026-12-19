@@ -1,6 +1,6 @@
 # Stage W: Hardening: load, failure and security tests
 
-Status: Built locally, not done: the staging runs and finding W4-07 (High) are open (see the end of this card and [skipped.md](skipped.md))
+Status: Built locally, not done: the staging runs are open (see the end of this card and [skipped.md](skipped.md)); finding W4-07 (High) is fixed
 
 Goal: Evidence that the targets hold under load and when things break
 
@@ -26,7 +26,7 @@ Done when:
 
 - [ ] Service level objectives met at 2,000 payments per second
 - [ ] site failover with no lost payment and recovery under 5 minutes
-- [ ] no open critical or high findings
+- [x] no open critical or high findings
 
 Human review: Platform lead, security lead, solution architect
 
@@ -36,7 +36,8 @@ Built in seven parts. The decision is ADR-0051: every scenario, experiment and d
 scaled down against the real services, and again in staging at the target rates with the same
 files. The evidence report, [docs/evidence/W-report.md](../evidence/W-report.md), says where each
 figure was measured and never extrapolates. The tasks are ticked because their code is built;
-the "done when" items are not, because they need staging and the fix for W4-07.
+the "done when" items are not, because they need staging; the one about findings is met since
+W4-07 was fixed in part 5b.
 
 - Part 1 (ADR-0051): the scripted phone for k6, `tests/load/lib/phone.js`. It enrols, signs
   approvals with ES256, proves the device, uses decimal-string amounts and Idempotency-Keys, and
@@ -69,6 +70,11 @@ the "done when" items are not, because they need staging and the fix for W4-07.
 - Part 6: `scripts/w-report.py` writes the evidence report and its charts from the outputs, and
   `make test-evidence` fails in CI while the report is out of date.
 - Part 7: these docs.
+- Part 5b (ADR-0052), five sub-parts, fixes W4-07: every service serves its API over mutual TLS
+  with its SPIFFE SVID and answers only the callers `contracts/callers.yaml` names; `make e2e`
+  runs that way; the service chart, SPIRE and the Kyverno policy `require-workload-identity`
+  turn it on in clusters. Three hops it does not cover are open as W4-15 (Envoy to the router),
+  W4-16 (the risk engine to the ml namespace) and W4-17 (the BFF to Keycloak).
 
 Local results (one machine, 4 CPUs, 15 GB, every service and k6 on it):
 
@@ -102,9 +108,9 @@ Not done yet ([skipped.md](skipped.md), stage W items 1 to 18):
 - **The staging column**: 1,000 a second in one cell and 2,000 across four, the four Litmus
   experiments, the site failover and backup restore runbooks, and the three-location database
   latency.
-- **Finding W4-07 (High)**: services inside a cell call each other without workload identity or
-  TLS. ADR-0051 says high findings are fixed in W, so the stage stays open until it is. The plan
-  is SPIFFE identities from SPIRE, which is deployed but unused, and mutual TLS on `/internal/v1/`.
+- **Workload identity on a cluster**: part 5b is proved by `make e2e` and by rendering the charts
+  against the policies; SPIRE, its CSI driver and the rebuilt spiffe-helper image have not run on
+  a cluster here.
 - **Two targets with no measurement**: availability needs production traffic; live event display
   needs a probe from the engine to the dashboard's live list.
 - **Not run here**: the Android screen-protection test (Robolectric's jar is on a host the proxy

@@ -25,7 +25,7 @@ env:
   TRANSIT_KEY: token-service
   TENANTS_DIR: /etc/facepal/tenants
   # The engine in the cell of the card holder's bank (tenants/<id>.yaml cell), where the payment runs.
-  CARD_RESULTS_URL: http://transaction-engine.{cell}:8080/internal/v1/card-results
+  CARD_RESULTS_URL: https://transaction-engine.{cell}:8080/internal/v1/card-results
   # Scheme sandboxes only until FacePal's token requestor onboarding (ADR-0025, open items).
   VTS_BASE_URL: https://sandbox.api.visa.com
   VTS_API_KEY_FILE: /vault/secrets/vts-api-key

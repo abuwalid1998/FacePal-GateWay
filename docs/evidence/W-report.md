@@ -18,11 +18,11 @@ Every figure says where it was measured, as ADR-0051 decided:
 |---|---|---|---|
 | Service level objectives met at 2,000 payments per second | Not yet: met at 20/s on one machine; 2,000/s is a staging run | Not run yet | Open |
 | Site failover with no lost payment and recovery under 5 minutes | Database failover: 601 of 601 credited, first payment 0.2 s after the kill. A site needs staging | Not run yet | Open |
-| No open critical or high findings | Open: W4-07 (High) | - | Open |
+| No open critical or high findings | None open | - | Done |
 
 Stage W is not done. On one machine at 20 payments a second the code meets every target
 that can be measured there, and no payment was lost or doubled in any run that finished: every load run, the chaos drill and both database drills balanced their ledger. The 2,000 a second and site-loss items need staging,
-and W4-07 is still open.
+and no high or critical finding is still open.
 
 ## Results against the targets of solution design 4.12
 
@@ -109,7 +109,7 @@ ADR-0003's open point on synchronous replication, is not run yet in staging.
 
 | Checklist | Test | Manual | Not applicable | Finding | Withdrawn | Total |
 |---|---|---|---|---|---|---|
-| OWASP ASVS 4.0.3 | 141 | 93 | 29 | 15 | 8 | 286 |
+| OWASP ASVS 4.0.3 | 145 | 93 | 29 | 11 | 8 | 286 |
 | OWASP MASVS 2.1 | 18 | 2 | 1 | 3 | 0 | 24 |
 
 Stack checks against the running local services: 8 passed, 0 failed
@@ -119,18 +119,20 @@ Stack checks against the running local services: 8 passed, 0 failed
 | Severity | Open | Fixed | Accepted |
 |---|---|---|---|
 | Critical | 0 | 0 | 0 |
-| High | 1 | 1 | 0 |
-| Medium | 2 | 4 | 0 |
-| Low | 2 | 3 | 1 |
+| High | 0 | 2 | 0 |
+| Medium | 4 | 4 | 0 |
+| Low | 3 | 3 | 1 |
 
 Open findings:
 
 | ID | Severity | Finding |
 |---|---|---|
-| W4-07 | High | Calls between services inside a cell carry no workload identity and no TLS |
 | W4-08 | Medium | Mutual TLS does not check certificate revocation |
 | W4-09 | Low | The bank realm's local passwords lack a breached-password list, strength meter and pepper; OTP seeds are not in the HSM |
 | W4-10 | Low | Go services do not check the request Content-Type; ISO 20022 files are not checked against the XSD |
 | W4-13 | Medium | The SDKs rely on platform attestation and have no in-app tamper, debugger or hooking checks |
+| W4-15 | Medium | Envoy reaches the cell router in plain HTTP inside the edge |
+| W4-16 | Medium | The risk engine calls its models and feature store in the ml namespace without workload identity |
+| W4-17 | Low | The BFF reaches Keycloak with a client secret, not mutual TLS |
 
 A penetration test of staging and MASVS checks on real devices are not run yet.

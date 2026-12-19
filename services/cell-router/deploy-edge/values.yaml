@@ -14,11 +14,15 @@ env:
   OAUTH_JWKS_URL: https://auth.sandbox.facepal.example/realms/facepal-clients/protocol/openid-connect/certs
   # Cells this edge serves; each request then goes to the operation's owner (owners.yaml) in
   # the tenant's cell: <service>.<cell>.svc.cluster.local:8080 (ADR-0014).
-  CELL_URLS: cell-01=http://cell-01.svc.cluster.local,cell-02=http://cell-02.svc.cluster.local
+  # https: with workload TLS each owner is reached over mutual TLS and must present its own SVID
+  # in the tenant's cell (ADR-0052); the router presents spiffe://<td>/ns/edge/sa/cell-router.
+  CELL_URLS: cell-01=https://cell-01.svc.cluster.local,cell-02=https://cell-02.svc.cluster.local
   SERVICE_HOST: "{service}.{cell}.svc.cluster.local:8080"
   OWNERS_FILE: /etc/facepal/owners.yaml
 vault:
   enabled: false
+workloadTLS:
+  serves: false   # a client only: Envoy reaches the router in plain HTTP inside the edge (finding W5-01)
 networkPolicy:
   allowFromNamespaces: [edge]
   # Port 8080: the owning services directly (SERVICE_HOST), the FPID vault for device proofs included.

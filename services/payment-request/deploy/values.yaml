@@ -13,9 +13,9 @@ probes:
 metricsPath: /actuator/prometheus
 env:
   DB_URL: jdbc:postgresql://yugabytedb-tserver.data:5433/payment_request?sslmode=require
-  TRUST_ENGINE_URL: http://trust-engine:8080
-  TRANSACTION_ENGINE_URL: http://transaction-engine:8080
-  RISK_ENGINE_URL: http://risk-engine:8080           # stage S: every proven approval is scored
+  TRUST_ENGINE_URL: https://trust-engine:8080
+  TRANSACTION_ENGINE_URL: https://transaction-engine:8080
+  RISK_ENGINE_URL: https://risk-engine:8080           # stage S: every proven approval is scored
   MERCHANTS_FILE: /etc/facepal/merchants.yaml
   FACEPAL_TENANTS_DIR: /etc/facepal/tenants   # SDK settings per bank (ADR-0020)
   LINK_BASE: https://pay.sandbox.facepal.example

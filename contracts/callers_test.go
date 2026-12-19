@@ -217,3 +217,47 @@ func TestW4_07PathMatchingIsBySegment(t *testing.T) {
 		}
 	}
 }
+
+// W4-07: in a cluster, Kyverno refuses a pod of any workload the callers file names, as a server
+// or as a caller, that comes without its SVID; the policy's list is this file's names.
+func TestW4_07TheAdmissionPolicyCoversEveryWorkloadInTheCallersFile(t *testing.T) {
+	c := loadCallers(t)
+	want := map[string]bool{}
+	for name, s := range c.Services {
+		want[name] = true
+		for _, list := range s.Paths {
+			for _, caller := range list {
+				_, svc, _ := strings.Cut(caller, "/")
+				want[svc] = true
+			}
+		}
+	}
+	raw, err := os.ReadFile("../platform/security/kyverno/policies/require-workload-identity.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`app\.kubernetes\.io/name[^\n]*\n\s*operator: AnyIn\n\s*value: \[([^\]]*)\]`).FindSubmatch(raw)
+	if m == nil {
+		t.Fatal("require-workload-identity.yaml names no workloads (app.kubernetes.io/name AnyIn [...])")
+	}
+	got := map[string]bool{}
+	for _, s := range strings.Split(string(m[1]), ",") {
+		got[strings.TrimSpace(s)] = true
+	}
+	var missing, extra []string
+	for s := range want {
+		if !got[s] {
+			missing = append(missing, s)
+		}
+	}
+	for s := range got {
+		if !want[s] {
+			extra = append(extra, s)
+		}
+	}
+	sort.Strings(missing)
+	sort.Strings(extra)
+	if len(missing)+len(extra) > 0 {
+		t.Errorf("the admission policy and callers.yaml disagree: missing %v, not in the callers file %v", missing, extra)
+	}
+}
