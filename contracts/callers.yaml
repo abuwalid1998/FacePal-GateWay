@@ -1,0 +1,103 @@
+# Which workloads may call which paths of each service inside FacePal (ADR-0052, finding W4-07).
+#
+# Every service serves its API over mutual TLS with its SPIFFE certificate (SVID) and answers a
+# request only when the caller's SPIFFE ID is listed for the path. A path that is not listed is
+# refused for every caller. IDs are spiffe://<trust domain>/ns/<namespace>/sa/<service account>
+# (ADR-0011); the trust domain is the service's own.
+#
+# A caller is <zone>/<service account>:
+#   cell/x  a workload of the callee's own cell namespace (cell-01, ...) when the callee is a cell
+#           service; any cell namespace when the callee is in pci or edge
+#   pci/x   the pci namespace (the token service, ADR-0025)
+#   edge/x  the edge namespace (the cell router, ADR-0012)
+#
+# Paths: a literal path, `*` for one segment, `/**` at the end for anything below. A request is
+# answered when its path matches an entry that lists the caller. `[]` keeps the path in the file,
+# with no workload allowed: such paths serve operators and tests in the local trust domain only.
+#
+# contracts/contracts_test.go checks the names, that every service the cell router and
+# gateway-api send to accepts them, and that the cell routes match the contracts. Each service
+# reads this file from its build (service-kit for Kotlin, this package for Go).
+
+services:
+  payment-request:
+    zone: cell
+    paths:
+      /v1/**: [edge/cell-router, cell/merchant-api]     # payment-v1; merchant-v1 requests via merchant-api
+      /.well-known/jwks.json: [edge/cell-router]
+
+  transaction-engine:
+    zone: cell
+    paths:
+      /v1/**: [edge/cell-router]
+      /internal/gateway/v1/**: [cell/gateway-api]
+      /internal/v1/payments: [cell/payment-request]
+      /internal/v1/refunds: [cell/merchant-api]
+      /internal/v1/reconciliation/**: [cell/reconciliation]
+      /internal/v1/card-results: [pci/token-service]
+      /internal/v1/payments/*/hold-decisions: []      # banks decide holds through gateway-v1
+      /internal/v1/bank-results: []                   # the bank simulator's callback (BANK_MODE=sim)
+
+  trust-engine:
+    zone: cell
+    paths:
+      /internal/v1/approval-verifications: [cell/payment-request]
+      /internal/v1/evidence-checks: [cell/fpid-vault]
+
+  fpid-vault:
+    zone: cell
+    paths:
+      /v1/**: [edge/cell-router]
+      /internal/gateway/v1/**: [cell/gateway-api]
+      /internal/v1/devices/by-key/*: [cell/trust-engine]
+      /internal/v1/devices/by-key/*/public: [edge/cell-router]   # the router checks device proofs
+      /internal/v1/tenants/*: []
+
+  risk-engine:
+    zone: cell
+    paths:
+      /internal/gateway/v1/**: [cell/gateway-api]
+      /internal/v1/risk/assessments: [cell/payment-request]
+      /internal/v1/risk/face-check-failures: [cell/payment-request]
+      /internal/v1/risk/assessments/*: []
+
+  merchant-api:
+    zone: cell
+    paths:
+      /v1/**: [edge/cell-router]
+      /internal/gateway/v1/**: [cell/gateway-api]
+      /internal/v1/payment-events: [cell/transaction-engine]
+      /internal/v1/sandbox/**: []                     # sandbox onboarding by operators
+
+  reconciliation:
+    zone: cell
+    paths:
+      /v1/**: [edge/cell-router]
+      /internal/gateway/v1/**: [cell/gateway-api]
+      /internal/v1/reconciliation/**: []              # operators start runs
+
+  notifications:
+    zone: cell
+    paths:
+      /v1/events/stream: [edge/cell-router]
+      /v1/payments/*/merchant-notifications: [cell/gateway-api]
+      /internal/v1/endpoints/*: [cell/merchant-api]
+      /internal/v1/webhooks: [cell/merchant-api]
+      /internal/v1/push-targets/*: []
+      /internal/v1/pushes: []
+      /internal/v1/deliveries/*: []
+
+  gateway-api:
+    zone: cell
+    paths:
+      /v1/**: [edge/cell-router]
+
+  token-service:
+    zone: pci
+    paths:
+      /internal/v1/cards: [cell/fpid-vault]
+      /internal/v1/cards/*: [cell/fpid-vault]
+      /internal/v1/card-instructions: [cell/transaction-engine]
+      /internal/v1/card-instructions/*/status-requests: [cell/transaction-engine]
+      /internal/v1/card-instructions/*/cancellations: [cell/transaction-engine]
+      /v1/schemes/**: []                              # card schemes, from outside (ADR-0025 open items)

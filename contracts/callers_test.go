@@ -1,0 +1,219 @@
+package contracts
+
+import (
+	"os"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// The callers file (ADR-0052, finding W4-07): every name is real, and every hop the cell router
+// and gateway-api make today is allowed, so turning on workload TLS refuses no legitimate call.
+
+type callersFile struct {
+	Services map[string]struct {
+		Zone  string
+		Paths map[string][]string
+	}
+}
+
+var callerName = regexp.MustCompile(`^(cell|pci|edge)/[a-z0-9-]+$`)
+
+func loadCallers(t *testing.T) callersFile {
+	t.Helper()
+	var c callersFile
+	doc := load(t, "callers.yaml")
+	raw, _ := doc["services"].(map[string]any)
+	if len(raw) == 0 {
+		t.Fatal("callers.yaml has no services")
+	}
+	c.Services = map[string]struct {
+		Zone  string
+		Paths map[string][]string
+	}{}
+	for name, v := range raw {
+		m, _ := v.(map[string]any)
+		zone, _ := m["zone"].(string)
+		paths := map[string][]string{}
+		pm, _ := m["paths"].(map[string]any)
+		for p, list := range pm {
+			items, ok := list.([]any)
+			if !ok {
+				t.Fatalf("%s %s: callers must be a list ([] for none)", name, p)
+			}
+			paths[p] = []string{}
+			for _, it := range items {
+				s, _ := it.(string)
+				paths[p] = append(paths[p], s)
+			}
+		}
+		c.Services[name] = struct {
+			Zone  string
+			Paths map[string][]string
+		}{zone, paths}
+	}
+	return c
+}
+
+// matches is the same rule as service-kit's Callers.matches: `*` is one segment, a final `**`
+// is one or more segments.
+func matches(pattern, path string) bool {
+	ps, xs := strings.Split(strings.Trim(pattern, "/"), "/"), strings.Split(strings.Trim(path, "/"), "/")
+	for i, p := range ps {
+		if p == "**" && i == len(ps)-1 {
+			return len(xs) > i
+		}
+		if i >= len(xs) || (p != "*" && p != xs[i]) {
+			return false
+		}
+	}
+	return len(ps) == len(xs)
+}
+
+func (c callersFile) allows(service, path, caller string) bool {
+	for p, list := range c.Services[service].Paths {
+		if !matches(p, path) {
+			continue
+		}
+		for _, x := range list {
+			if x == caller {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// workloads are the service accounts that exist: one per service folder, plus the cell router.
+func workloads(t *testing.T) map[string]bool {
+	t.Helper()
+	entries, err := os.ReadDir("../services")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]bool{}
+	for _, e := range entries {
+		if e.IsDir() {
+			out[e.Name()] = true
+		}
+	}
+	return out
+}
+
+func TestW4_07EveryCallerAndServiceInTheCallersFileExists(t *testing.T) {
+	c, known := loadCallers(t), workloads(t)
+	for name, s := range c.Services {
+		if !known[name] {
+			t.Errorf("callers.yaml names service %s, which has no folder in services/", name)
+		}
+		if s.Zone != "cell" && s.Zone != "pci" && s.Zone != "edge" {
+			t.Errorf("%s: zone %q is not cell, pci or edge", name, s.Zone)
+		}
+		for p, list := range s.Paths {
+			if !strings.HasPrefix(p, "/") || strings.Contains(p, "//") || strings.Contains(p, "**/") {
+				t.Errorf("%s: path %s is not a valid pattern", name, p)
+			}
+			for _, x := range list {
+				if !callerName.MatchString(x) || !known[strings.SplitN(x, "/", 2)[1]] {
+					t.Errorf("%s %s: caller %s is not <zone>/<service>", name, p, x)
+				}
+			}
+		}
+	}
+}
+
+// operationPaths maps operationId to its path as the service sees it.
+func operationPaths(t *testing.T, spec, base string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	paths, _ := load(t, spec)["paths"].(map[string]any)
+	for p, item := range paths {
+		ops, _ := item.(map[string]any)
+		for _, op := range ops {
+			m, ok := op.(map[string]any)
+			if !ok {
+				continue
+			}
+			if id, ok := m["operationId"].(string); ok {
+				out[id] = base + regexp.MustCompile(`\{[^}]+\}`).ReplaceAllString(p, "x")
+			}
+		}
+	}
+	return out
+}
+
+func TestW4_07EveryServiceTheCellRouterSendsToAcceptsIt(t *testing.T) {
+	c := loadCallers(t)
+	owners := load(t, "../services/cell-router/owners.yaml")
+	specs := map[string]struct{ file, base string }{
+		"payment-v1":  {"openapi/payment-v1.yaml", ""},
+		"merchant-v1": {"openapi/merchant-v1.yaml", ""},
+		"gateway-v1":  {"openapi/gateway-v1.yaml", "/v1"},
+	}
+	checked := 0
+	for api, s := range specs {
+		routes, _ := owners[api].(map[string]any)
+		for op, path := range operationPaths(t, s.file, s.base) {
+			svc, ok := routes[op].(string)
+			if !ok {
+				svc, _ = routes["*"].(string)
+			}
+			if svc == "" {
+				continue
+			}
+			checked++
+			if !c.allows(svc, path, "edge/cell-router") {
+				t.Errorf("%s %s goes to %s at %s, which does not accept edge/cell-router", api, op, svc, path)
+			}
+		}
+	}
+	if checked < 40 {
+		t.Fatalf("only %d routed operations checked", checked)
+	}
+}
+
+func TestW4_07EveryServiceGatewayApiSendsToAcceptsIt(t *testing.T) {
+	c := loadCallers(t)
+	ups := load(t, "../services/gateway-api/upstreams.yaml")
+	ops := operationPaths(t, "openapi/gateway-v1.yaml", "/v1")
+	names := make([]string, 0, len(ups))
+	for op := range ups {
+		names = append(names, op)
+	}
+	sort.Strings(names)
+	for _, op := range names {
+		m, _ := ups[op].(map[string]any)
+		svc, _ := m["service"].(string)
+		prefix, _ := m["prefix"].(string)
+		path, ok := ops[op]
+		if !ok {
+			continue // gateway_test.go checks the operation names
+		}
+		full := strings.TrimRight(prefix, "/") + path
+		if !c.allows(svc, full, "cell/gateway-api") {
+			t.Errorf("gateway-api sends %s to %s at %s, which does not accept cell/gateway-api", op, svc, full)
+		}
+	}
+	if len(names) < 40 {
+		t.Fatalf("only %d upstreams checked", len(names))
+	}
+}
+
+func TestW4_07PathMatchingIsBySegment(t *testing.T) {
+	for _, tc := range []struct {
+		p, path string
+		want    bool
+	}{
+		{"/v1/**", "/v1/payments/x", true},
+		{"/v1/**", "/v1", false},
+		{"/v1/**", "/v10/payments", false},
+		{"/internal/v1/payments", "/internal/v1/payments/x", false},
+		{"/internal/v1/payments/*/hold-decisions", "/internal/v1/payments/p1/hold-decisions", true},
+		{"/internal/v1/payments/*/hold-decisions", "/internal/v1/payments/a/b/hold-decisions", false},
+	} {
+		if got := matches(tc.p, tc.path); got != tc.want {
+			t.Errorf("matches(%s, %s) = %v", tc.p, tc.path, got)
+		}
+	}
+}

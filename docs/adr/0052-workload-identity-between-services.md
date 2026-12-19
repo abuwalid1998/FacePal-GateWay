@@ -1,0 +1,79 @@
+# ADR-0052: Mutual TLS with SPIFFE identities between services, checked in each service
+
+- Status: accepted
+- Date: 2026-12-19
+- Deciders: security lead, platform lead, solution architect (contracts/callers.yaml)
+- Stage: W (part 5b, finding W4-07)
+
+## Context
+Finding W4-07 (High, `docs/security/findings.md`): services inside a cell call each other over
+plain HTTP, and `/internal/v1/` routes trust any caller the namespace's NetworkPolicy lets in. A
+foothold in a pod that may reach the transaction engine could ask it to move money. The cells
+also trust the `X-FacePal-*` headers the cell router sets "because only the edge can reach
+them" (ADR-0012), which today rests on network policy alone.
+
+ADR-0011 decision 6 gives every pod a SPIFFE ID, `spiffe://facepal.<env>/ns/<ns>/sa/<sa>`, with
+1 h certificates from SPIRE, and SPIRE is deployed, but no service uses its certificate. The tech
+stack (`docs/design/techstack.md`) names "Istio in ambient mode, or Linkerd" for mutual TLS
+between services and SPIFFE/SPIRE for workload identity, without choosing how the two meet.
+ADR-0051 asks that each control be proved by the code that runs here, scaled down, before
+staging.
+
+## Options considered
+
+| | Option | For | Against |
+|---|---|---|---|
+| A | A service mesh (Istio ambient with SPIRE as its CA, or Linkerd) does mTLS and `AuthorizationPolicy` per service | No service code changes; also brings retries and traffic splitting | Not provable locally: the local stack has no Kubernetes, so the e2e would run without it; Linkerd issues its own identities, not SPIRE's; path-level rules need Istio waypoints; a second control plane to run and upgrade |
+| B | Each service takes its SVID as files (SPIFFE CSI driver and `spiffe-helper`), serves only mutual TLS and checks the caller's SPIFFE ID per path from one file in `contracts/` | The same code runs here, where the e2e harness issues test SVIDs, and in every cluster; the rule sits next to the handler; no Java or Go SPIFFE SDK needs the workload API socket | Every service and every client changes; certificate reload has to be right in two languages |
+| C | Signed service tokens (JWT-SVIDs) in a header over plain HTTP | Small change per client | No encryption on the wire (ASVS V9.2.2); tokens can be replayed within their life |
+| D | Network policy only, plus a shared secret header | Smallest change | A secret shared by services is what W4-07 is about (ASVS V2.10.1) |
+
+## Decision
+Option B.
+
+- **Certificates.** The SPIFFE CSI driver mounts the SPIRE agent's workload API into each pod
+  and `spiffe-helper` (a sidecar) writes `svid.pem`, `svid_key.pem` and `bundle.pem` into a
+  memory-backed volume, rewriting them as SPIRE rotates them (1 h). A service reads them from
+  `WORKLOAD_TLS_DIR` and picks up new files without a restart. Without `WORKLOAD_TLS_DIR` a
+  service serves plain HTTP as before; the chart always sets it, and Kyverno refuses a pod in a
+  cell, edge or pci namespace without it.
+- **Server.** The service's API port serves TLS 1.3 only and requires a client certificate that
+  chains to the trust bundle and carries one `spiffe://` URI in the service's own trust domain.
+  Management ports (probes, metrics) stay as they are.
+- **Who may call what.** `contracts/callers.yaml` lists, per service and path, the workloads that
+  may call it, as `cell/<service>`, `pci/<service>` or `edge/<service>`. A cell service accepts
+  `cell/x` only from its own cell's namespace, so cell-01 cannot call cell-02. Paths not in the
+  file are refused (403 `CALLER_NOT_ALLOWED`); paths listed with no caller serve operators and
+  tests in the local trust domain only. The contract tests check the file against the services,
+  the cell router's owners and gateway-api's upstreams.
+- **Clients.** A client presents its SVID and checks the server's SPIFFE ID against the service
+  it means to call (`spiffe://<td>/ns/<ns>/sa/<service>`), in place of a host name check, since
+  SVIDs carry no DNS names.
+- **Local and tests.** The e2e harness issues a test CA and SVIDs in trust domain
+  `facepal.local` at start (nothing committed). There, and only there, a service also accepts
+  the test runner's ID listed in `WORKLOAD_TEST_CALLERS`; in any other trust domain the setting
+  stops the service from starting.
+
+## Consequences
+- The cells trust the router's `X-FacePal-*` headers because the router's SVID says who sent
+  them, not because of network policy alone.
+- Adding an internal call means adding its caller to `contracts/callers.yaml`, with this ADR's
+  rules: a contract change, reviewed by the solution architect.
+- Calls that leave the platform keep their own PKI: bank connectors, card schemes and acquirers,
+  APNs and FCM, Vault, the database. The dashboard BFF runs in the bank's zone and reaches
+  gateway-v1 through the edge with OAuth (ADR-0026).
+- Not covered by this decision, and recorded where they are left: Envoy Gateway to the cell
+  router inside the edge namespace, the risk engine to the model server in `ml`, and the BFF to
+  Keycloak (see `docs/security/findings.md`).
+- Revisit when a mesh is installed for retries and canaries: it can carry the transport, and the
+  per-path caller check stays in the services.
+
+## As built
+- **5b.1** `contracts/callers.yaml` and its contract tests (`contracts/callers_test.go`: every
+  name exists, every cell router and gateway-api hop is allowed). Kotlin: `libs/service-kit`
+  `workload/` — `WorkloadTlsEnvironment` turns on the TLS 1.3, client-certificate-required API
+  port from `WORKLOAD_TLS_DIR` (or `facepal.workload.tls-dir`) with Spring Boot's reloading PEM
+  bundle; `CallerFilter` checks the caller against the file on the API port only (401
+  `CALLER_NOT_IDENTIFIED`, 400 `INVALID_PATH`, 403 `CALLER_NOT_ALLOWED`); `WorkloadTls`
+  hands out clients that present the SVID and check the server's SPIFFE ID. The test runner in
+  `WORKLOAD_TEST_CALLERS` reaches listed paths only, never one missing from the file.

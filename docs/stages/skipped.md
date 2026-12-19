@@ -234,6 +234,9 @@ keep its "done when" items open; the rest are notes for review and staging.
    service its SVID through the SPIFFE workload API, serves and calls `/internal/v1/` over mutual
    TLS, and accepts only the SPIFFE IDs its contract names. The other open findings (W4-08,
    W4-09, W4-10, W4-13) have owners in `docs/security/findings.md`.
+   In progress (ADR-0052): 5b.1 is in (callers file, service-kit workload TLS); still to come are
+   5b.2 Go library, 5b.3 wiring every service, 5b.4 the e2e harness over mutual TLS, and 5b.5
+   chart, SPIRE and Kyverno. The finding stays open until 5b.4 proves it end to end.
 14. **The Android screen-protection test did not run here** (`FlowTest`,
    `masvsPlatform3TheScreensCannotBeCapturedOrTappedThroughAnOverlay`). It and the fix compile
    and pass ktlint, but Robolectric's `nativeruntime-dist-compat` jar is served from a Maven
@@ -254,6 +257,9 @@ keep its "done when" items open; the rest are notes for review and staging.
 18. **Part 6 is above 400 lines** (about 800 without the generated report and charts):
    `scripts/w-report.py` is 700 of them. Review its `targets()` and `done_when()` first (the
    verdicts), then `report()`, then the chart helpers, then `tests/evidence/`.
+19. **Part 5b.1 is above 400 lines** (about 1,200; 520 of them tests): review
+   `contracts/callers.yaml` first (who may call what), then `workload/Callers.kt` (zones and
+   matching), then the `CallerFilter` and `ServerIdTrustManager` in `workload/WorkloadTls.kt`.
 
 ## Housekeeping
 

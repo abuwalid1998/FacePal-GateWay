@@ -23,5 +23,12 @@ dependencies {
     implementation("org.jetbrains.kotlin:kotlin-reflect")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation(libs.bcpkix)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+// contracts/callers.yaml travels inside the library, so each service enforces the file it was
+// built with (ADR-0052).
+tasks.processResources {
+    from(rootProject.file("contracts/callers.yaml")) { into("facepal") }
 }
