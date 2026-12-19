@@ -45,6 +45,30 @@ All ~25 processes share one machine, so the rates reached say what the code does
 does. On 4 CPUs, 20 a second passes and 25 runs out of CPU (ADR-0051, As built). `WORKER_PARALLELISM`
 sets how many due payments each engine replica drives at once (default 8).
 
+### Database drills
+
+```bash
+make db-drills
+```
+
+`DRILLS="restore failover" make db-drills` runs only those. `tests/load/run-db-drills.sh` starts the stack with PostgreSQL behind a small TCP proxy
+(`tests/load/dbproxy`) and WAL archiving, then `db-drills.sh` runs three drills under load, each
+with the ledger check, into `docs/evidence/W/db-drills-local/`:
+
+- **Latency:** the proxy adds 0, 1, 2 and 5 ms to every database round trip; `latency.tsv` shows
+  the round trip it really held, what that costs gateway work and tap to Approved, and how many
+  round trips gateway work waits for one after another. This is the local half of the latency
+  test ADR-0003 waits for.
+- **Restore:** a base backup, a named restore point taken under load, and a restore of a copy to
+  that point; the payments committed before the mark must all be there (`restore/restore.txt`).
+- **Failover:** a synchronous standby; the primary is killed with `kill -9` under load, the
+  standby promoted and the proxy pointed at it; no committed payment may be lost and payments must
+  be approved again within 5 minutes (`failover/failover.txt`).
+
+PostgreSQL stands in for YugabyteDB here: the drills prove the services survive a database that
+is slow, restored or switched, not YugabyteDB itself. The YugabyteDB drills are in
+`docs/runbooks/site-failover.md` and `docs/runbooks/backup-restore.md`.
+
 ## In staging
 
 Run `payments.js` from a load generator next to the edge, against the sandbox tenants:

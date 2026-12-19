@@ -205,6 +205,27 @@ Kept up to date part by part while stage W is built (docs/stages/W.md, ADR-0051)
    replicas carry them, which the pod and node experiments check.
 7. **Not killed in the local drill:** Vault (dev mode keeps its transit keys in memory) and the
    iBURAQ simulator (its transfers live in memory). Staging covers Vault with the site loss.
+8. **No YugabyteDB cluster is deployed by the platform.** The charts and Argo CD applications
+   point the services at a database address, but nothing in `platform/` or `infra/` creates the
+   three-location YugabyteDB cluster (only `platform/local/docker-compose.yml` runs a single
+   node). Add it (operator or Helm chart, RF3 placement across Site A, Site B and the
+   tie-breaker, backups to object storage) before the staging drills in
+   `docs/runbooks/site-failover.md` and `docs/runbooks/backup-restore.md` can run.
+9. **The database drills ran on PostgreSQL, not YugabyteDB.** The local drills
+   (`db-drills-local/`) prove the services survive a slow, restored or switched database; the
+   latency between the real locations, tablet leader moves and a YugabyteDB restore need the
+   staging cluster. ADR-0003 stays open until that latency test runs.
+10. **Part 3 is above 400 lines** (about 1,130 without evidence): experiments, their RBAC and
+   Argo CD application, the engine gauges the probes read, and the local drill. Review in this
+   order: `platform/chaos/experiments/`, `chaos_test.go`, `rbac/`, the engine gauges, then
+   `tests/load/chaos-local.sh`.
+11. **Part 4 is above 400 lines** (about 900 without evidence): the proxy, the three drills
+   and two runbooks only prove anything together. Review `tests/load/dbproxy/`, then
+   `tests/load/db-drills.sh`, then `docs/runbooks/`.
+12. **One tap of 602 was refused in the local failover** (`db-drills-local/failover/k6.txt`):
+   its request was on the connection the kill cut. No money moved for it, and POS core treats such a
+   failure as worth repeating with the same Idempotency-Key (`pos/core/.../MerchantApi.kt`); check
+   in staging that the terminal and the phone repeat it without the cashier starting again.
 
 ## Housekeeping
 

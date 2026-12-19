@@ -25,3 +25,11 @@ in-memory adapters behind repository interfaces; integration tests run against Y
 Avoid PostgreSQL features YugabyteDB lacks or makes slow (for example, sequences as hot spots:
 use random, prefixed IDs). The week-6 latency test may reverse this decision; record it as a new
 ADR.
+
+## Latency test, local half (stage W, 2026-12-19)
+Locally (ADR-0051, As built; `docs/evidence/W/db-drills-local/latency.tsv`), gateway work waits
+for about 40 database round trips one after another, so each millisecond between the services
+and the quorum of their tablets adds about 40 ms. Up to about 2 ms the 300 ms p95 target holds;
+at 5 ms it does not. The decision stands. The staging test between the three real locations
+decides it: if the nearest second copy is more than about 2 ms away, either cut the round trips
+in series (batch the engine's writes per step) or record a new ADR.

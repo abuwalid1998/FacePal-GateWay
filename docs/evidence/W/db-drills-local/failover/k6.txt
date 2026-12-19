@@ -1,0 +1,42 @@
+time="2026-12-19T15:35:39Z" level=info msg="enrolled 300 phones in 2 s" source=console
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 1234   10.026797/s
+    checks_succeeded...: 99.91% 1233 out of 1234
+    checks_failed......: 0.08%  1 out of 1234
+
+    ✗ POS request created
+      ↳  99% — ✓ 451 / ✗ 1
+    ✓ merchant request created
+    ✓ phone reads the request
+    ✓ refund accepted
+
+    CUSTOM
+    gateway_work...................: avg=48.63ms  min=33.45ms  med=44.61ms  p(90)=61.35ms p(95)=70.34ms p(99)=93.52ms max=220.17ms
+    payment_ok.....................: 99.83% 601 out of 602
+    payments_approved..............: 601    4.883392/s
+    payments_not_approved..........: 1      0.008125/s
+    refund_accept..................: avg=11.2ms   min=7.14ms   med=9.61ms   p(90)=16.84ms p(95)=18.48ms p(99)=19.14ms max=19.42ms 
+    refunds_accepted...............: 31     0.251889/s
+    tap_to_approved................: avg=909.65ms min=445.38ms med=864.89ms p(90)=1.35s   p(95)=1.46s   p(99)=1.48s   max=1.59s   
+
+    HTTP
+    http_req_duration..............: avg=38.91ms  min=597.34µs med=3.7ms    p(90)=35ms    p(95)=45.9ms  p(99)=1.06s   max=1.53s   
+      { expected_response:true }...: avg=38.61ms  min=597.34µs med=3.68ms   p(90)=34.87ms p(95)=45.41ms p(99)=1.06s   max=1.53s   
+    http_req_failed................: 0.23%  11 out of 4606
+    http_reqs......................: 4606   37.425793/s
+
+    EXECUTION
+    iteration_duration.............: avg=918.64ms min=174.65ms med=872.62ms p(90)=1.36s   p(95)=1.47s   p(99)=1.5s    max=1.61s   
+    iterations.....................: 602    4.891517/s
+    vus............................: 3      min=0          max=7 
+    vus_max........................: 48     min=48         max=48
+
+    NETWORK
+    data_received..................: 3.6 MB 29 kB/s
+    data_sent......................: 2.5 MB 20 kB/s
+
+
+

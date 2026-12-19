@@ -1,0 +1,10 @@
+{
+  "payments": 601,
+  "credited": 601,
+  "declined_or_ended_without_money": 0,
+  "credited_after_k6_stopped_waiting": 0,
+  "refunds_completed": 30,
+  "moved_net_of_refunds": "1564.15",
+  "went_unknown": 0,
+  "problems": null
+}

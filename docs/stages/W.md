@@ -1,6 +1,6 @@
 # Stage W: Hardening: load, failure and security tests
 
-Status: In progress (parts 1–3 of 7: ADR-0051, the k6 load tests with the ledger check and a parallel engine worker; the LitmusChaos experiments, the engine state gauges and the local chaos drill)
+Status: In progress (parts 1–4 of 7: ADR-0051, the k6 load tests with the ledger check and a parallel engine worker; the LitmusChaos experiments, the engine state gauges and the local chaos drill; the database drills (latency, restore, failover) and their runbooks)
 
 Goal: Evidence that the targets hold under load and when things break
 

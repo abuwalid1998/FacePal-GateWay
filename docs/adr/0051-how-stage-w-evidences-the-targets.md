@@ -113,3 +113,20 @@ Option C.
   load (`tests/load/chaos-local.sh`) and arms iBURAQ `drop-accept` for every 10th payer so status
   inquiries run through the failures. The ledger check now reports the share of unknown statuses
   resolved within 60 s and fails a run under 99%.
+- **Database drills run against PostgreSQL behind a small proxy (W.3).** Options: (a) wait for
+  the staging YugabyteDB cluster; (b) a local YugabyteDB node (one node cannot show quorum or
+  leader moves, and the local stack runs PostgreSQL); (c) PostgreSQL behind `tests/load/dbproxy`,
+  a TCP proxy that adds a round-trip delay and can be pointed at a promoted standby. Chosen: (c)
+  now and (a) in staging (`docs/runbooks/`). Go's sleep lasts at least about a millisecond on
+  Linux, which doubled a 1 ms round trip in the first run; the proxy now holds each chunk with
+  nanosleep and reports the round trip it really held, and the table uses that.
+- **Database results (`docs/evidence/W/db-drills-local/`, 5 payments a second).** Gateway work
+  waits for about 40 database round trips one after another: +1.2 ms a round trip raised its
+  median from 74 to 121 ms, +2.2 ms to 168 ms (p95 206 ms, inside 300 ms). At +5.2 ms the median
+  was 496 ms and the p95 676 ms: connections are held longer, the pool queues, and the target
+  fails. Restore to a named point under load: every payment committed before the mark was back
+  (1,621 rows, none different from the live database) in 0.6 s from a 143 MB backup. Failover
+  with a synchronous standby and the primary killed with `kill -9`: switched in 0.1 s, first
+  payment credited 0.2 s after the kill, 601 of 601 credited, the ledger balanced; one tap of
+  602 was refused (its request was on the killed connection). Ports for the drill's extra
+  servers sit below Linux's ephemeral range: one started at 55452 failed once under load.

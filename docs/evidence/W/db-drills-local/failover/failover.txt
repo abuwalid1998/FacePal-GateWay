@@ -1,0 +1,4 @@
+standby_sync_state=sync
+promoted_and_switched_after_s=0.1
+first_payment_credited_after_s=0.2
+rto_target_s=300 verdict=ok

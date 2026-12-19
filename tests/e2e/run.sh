@@ -89,7 +89,7 @@ PYTHONPATH="$ROOT/ml/risk" "$RISK_PYTHON" "$ROOT/tests/e2e/risk_model.py" --out 
   && go build -o "$WORK/bin/facepal-connector" ./connector/cmd/facepal-connector \
   && go build -o "$WORK/bin/cards" ./sim/cards/cmd/cards && go build -o "$WORK/bin/token-service" ./services/token-service \
   && go build -o "$WORK/bin/signin" ./sim/signin/cmd/signin && go build -o "$WORK/bin/gateway-api" ./services/gateway-api \
-  && go build -o "$WORK/bin/actor-keys" ./libs/go/actor/cmd/actor-keys)
+  && go build -o "$WORK/bin/actor-keys" ./libs/go/actor/cmd/actor-keys && go build -o "$WORK/bin/dbproxy" ./tests/load/dbproxy)
 # Stage Q: the POS test terminal (plain JVM, no Android SDK) and checkout.js, checked against dist/.
 # A stack command (stage W) needs neither, nor the dashboard's pages.
 E2E_TEST_TERMINAL="" E2E_CHECKOUT_DIR=""
@@ -119,8 +119,21 @@ echo "== PostgreSQL"
 if [[ $(id -u) -eq 0 ]]; then AS_PG="runuser -u nobody --"; chown nobody "$WORK"; fi
 $AS_PG mkdir -p "$WORK/pg"
 $AS_PG "$PG_BIN/initdb" -D "$WORK/pg" -U facepal --auth=trust -E UTF8 --no-sync >/dev/null
-$AS_PG "$PG_BIN/pg_ctl" -D "$WORK/pg" -w -l "$WORK/pg/log" start \
-  -o "-p $PG_PORT -k $WORK/pg -c listen_addresses=127.0.0.1 -c fsync=off" >/dev/null
+# Stage W's database drills (E2E_DB_DRILLS, ADR-0051): the server moves to another port behind
+# tests/load/dbproxy, which keeps $PG_PORT, and archives its WAL for the restore drill.
+PG_SERVER_PORT=$PG_PORT PG_EXTRA=""
+if [[ -n "${E2E_DB_DRILLS:-}" ]]; then
+  PG_SERVER_PORT=$((PG_PORT + 10))
+  $AS_PG mkdir -p "$WORK/wal-archive"
+  PG_EXTRA="-c archive_mode=on -c archive_timeout=5s -c archive_command='cp %p $WORK/wal-archive/%f'"
+fi
+PG_OPTS="-p $PG_SERVER_PORT -k $WORK/pg -c listen_addresses=127.0.0.1 -c fsync=off $PG_EXTRA"
+$AS_PG "$PG_BIN/pg_ctl" -D "$WORK/pg" -w -l "$WORK/pg/log" start -o "$PG_OPTS" >/dev/null
+if [[ -n "${E2E_DB_DRILLS:-}" ]]; then
+  "$WORK/bin/dbproxy" -listen 127.0.0.1:$PG_PORT -target 127.0.0.1:$PG_SERVER_PORT -admin 127.0.0.1:55499 >"$WORK/log/dbproxy.log" 2>&1 &
+  echo $! >"$WORK/run/dbproxy.pid"
+  for _ in $(seq 1 50); do (exec 3<>/dev/tcp/127.0.0.1/$PG_PORT) 2>/dev/null && break; sleep 0.1; done
+fi
 for db in payment_request fpid_vault transaction_engine merchant_api notifications risk_engine token_service dashboard_bff gateway_api \
   reconciliation; do
   "$PG_BIN/psql" -q -h 127.0.0.1 -p $PG_PORT -U facepal -d postgres -c "CREATE DATABASE $db"
@@ -428,7 +441,7 @@ if [[ -n "${E2E_STACK_CMD:-}" ]]; then
     STACK_MERCHANT_URL=http://127.0.0.1:$MERCHANT_PORT STACK_PHONE_URL=https://127.0.0.1:$EDGE_PORT \
     STACK_ENROL_URL=http://127.0.0.1:$CONN_B_LOCAL/local STACK_RISK_MANAGEMENT_URL=http://127.0.0.1:9100 \
     STACK_IBURAQ_URL=http://127.0.0.1:$IBURAQ_PORT STACK_PG_BIN="$PG_BIN" STACK_AS_PG="${AS_PG:-}" \
-    STACK_PG_OPTS="-p $PG_PORT -k $WORK/pg -c listen_addresses=127.0.0.1 -c fsync=off" \
+    STACK_PG_OPTS="$PG_OPTS" STACK_PG_SERVER_PORT=$PG_SERVER_PORT STACK_DBPROXY_ADMIN=http://127.0.0.1:55499 \
     bash -c "$E2E_STACK_CMD"
   exit $?
 fi
