@@ -84,7 +84,7 @@ func run(log *slog.Logger) error {
 		w.WriteHeader(http.StatusOK)
 	})
 	addr := ":" + env("PORT", "8080")
-	srv := &http.Server{Addr: addr, Handler: wl.Authorize(httpkit.Harden(httpkit.DefaultMaxBody, nil)(s.Routes())), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: httpkit.Harden(httpkit.DefaultMaxBody, nil)(wl.Authorize(s.Routes())), ReadHeaderTimeout: 5 * time.Second}
 	if wl.Enabled() {
 		schemes := &http.Server{Addr: ":" + env("SCHEME_PORT", "8082"), Handler: httpkit.Harden(httpkit.DefaultMaxBody, nil)(schemeOnly(s.Routes())),
 			ReadHeaderTimeout: 5 * time.Second}

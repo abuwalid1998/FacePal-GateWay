@@ -134,7 +134,7 @@ func run(log *slog.Logger) error {
 	})
 	api := &http.Server{
 		Addr: ":" + env("PORT", "8080"),
-		Handler: wl.Authorize(httpkit.Harden(httpkit.DefaultMaxBody, nil)(
+		Handler: httpkit.Harden(httpkit.DefaultMaxBody, nil)(wl.Authorize(
 			telemetry.Handler(httpkit.Chain(g, httpkit.Trace, httpkit.RequireIdempotencyKey), serviceName))),
 		ReadHeaderTimeout: 5 * time.Second,
 	}

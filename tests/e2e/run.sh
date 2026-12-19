@@ -68,7 +68,7 @@ BANK_PORT=8091 IBURAQ_PORT=8092 VAULT_SVC_PORT=8095 TRUST_PORT=8096 PR_PORT=8097
 PUSH_PORT=8089 APNS_PORT=8443 NOTIFICATIONS_PORT=8094
 EDGE_PORT=8445 CELL_PORT=8446 ROUTER_PORT=8447
 RISK_PORT=8100 MODEL_PORT=8101
-CARDS_PORT=8102 TOKEN_PORT=8103
+CARDS_PORT=8102 TOKEN_PORT=8103 TOKEN_SCHEME_PORT=8108
 BFF_PORT=8104 SIGNIN_PORT=8105 GATEWAY_API_PORT=8106 OPA_PORT=58181 GATEWAY_EDGE_PORT=8448 RECON_PORT=8107
 CONN_A_PORT=18443 CONN_A_LOCAL=18080 CONN_A_MGMT=19080 CONN_B_PORT=18444 CONN_B_LOCAL=18081 CONN_B_MGMT=19081
 
@@ -85,7 +85,7 @@ fi
 PYTHONPATH="$ROOT/ml/risk" "$RISK_PYTHON" "$ROOT/tests/e2e/risk_model.py" --out "$WORK/riskmodel" --version lgbm-e2e >"$WORK/log/risk-train.log" 2>&1
 (cd "$ROOT" && go build -o "$WORK/bin/bank" ./sim/bank/cmd/bank && go build -o "$WORK/bin/iburaq" ./sim/iburaq/cmd/iburaq \
   && go build -o "$WORK/bin/push" ./sim/push/cmd/push && go build -o "$WORK/bin/notifications" ./services/notifications \
-  && go build -o "$WORK/bin/cell-router" ./services/cell-router && go build -o "$WORK/bin/edge" ./tests/e2e/edge \
+  && go build -o "$WORK/bin/cell-router" ./services/cell-router && go build -o "$WORK/bin/edge" ./tests/e2e/edge && go build -o "$WORK/bin/svids" ./tests/e2e/svids && go build -o "$WORK/bin/asrunner" ./tests/e2e/asrunner \
   && go build -o "$WORK/bin/facepal-connector" ./connector/cmd/facepal-connector \
   && go build -o "$WORK/bin/cards" ./sim/cards/cmd/cards && go build -o "$WORK/bin/token-service" ./services/token-service \
   && go build -o "$WORK/bin/signin" ./sim/signin/cmd/signin && go build -o "$WORK/bin/gateway-api" ./services/gateway-api \
@@ -182,6 +182,25 @@ issue engine transaction-engine.facepal.internal "extendedKeyUsage=clientAuth"
 issue edge 127.0.0.1 "subjectAltName=IP:127.0.0.1
 extendedKeyUsage=serverAuth"
 
+# Workload identities (ADR-0052): a throwaway SPIFFE CA for facepal.local issues each service its
+# X509-SVID, as SPIRE does in a cluster, in $WORK/svid/<name>. Every in-cell call is mutual TLS
+# with the caller checked against contracts/callers.yaml. The test runner calls the services
+# as a test caller, which reaches listed paths only (WORKLOAD_TEST_CALLERS).
+SVID="$WORK/svid"
+TD=spiffe://facepal.local
+CELL_SERVICES="payment-request transaction-engine trust-engine fpid-vault risk-engine merchant-api reconciliation notifications gateway-api"
+RUNNER_ID=$TD/ns/e2e/sa/e2e-runner
+"$WORK/bin/svids" "$SVID" $(for s in $CELL_SERVICES; do echo "$s=$TD/ns/cell-01/sa/$s"; done) \
+  token-service=$TD/ns/pci/sa/token-service cell-router=$TD/ns/edge/sa/cell-router \
+  e2e-runner=$RUNNER_ID unlisted=$TD/ns/e2e/sa/unlisted
+WORKLOAD_TEST_CALLERS=$RUNNER_ID
+# What the runner expects at each service port (workloadtest.StackTransport).
+WORKLOAD_SERVERS=$(printf '127.0.0.1:%s=%s,' $PR_PORT $TD/ns/cell-01/sa/payment-request $ENGINE_PORT $TD/ns/cell-01/sa/transaction-engine \
+  $TRUST_PORT $TD/ns/cell-01/sa/trust-engine $VAULT_SVC_PORT $TD/ns/cell-01/sa/fpid-vault $RISK_PORT $TD/ns/cell-01/sa/risk-engine \
+  $MERCHANT_PORT $TD/ns/cell-01/sa/merchant-api $RECON_PORT $TD/ns/cell-01/sa/reconciliation \
+  $NOTIFICATIONS_PORT $TD/ns/cell-01/sa/notifications $GATEWAY_API_PORT $TD/ns/cell-01/sa/gateway-api \
+  $TOKEN_PORT $TD/ns/pci/sa/token-service)
+
 echo "== simulators"
 FACEPAL_ROOT="$ROOT" PORT=$BANK_PORT MANAGEMENT_PORT=9091 IBURAQ_URL=http://127.0.0.1:$IBURAQ_PORT \
   "$WORK/bin/bank" >"$WORK/log/bank.log" 2>&1 &
@@ -230,8 +249,8 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$WORK/cards/m
 openssl pkey -in "$WORK/cards/mdes.key" -pubout -out "$WORK/cards/mdes.pub"
 PORT=$CARDS_PORT MANAGEMENT_PORT=9102 VTS_API_KEY="$(cat "$WORK/cards/vts-api-key")" VTS_SHARED_SECRET_FILE="$WORK/cards/vts-secret" \
   MDES_CONSUMER_KEY=facepal-e2e MDES_PUBLIC_KEY_FILE="$WORK/cards/mdes.pub" \
-  NOTIFY_VTS_URL=http://127.0.0.1:$TOKEN_PORT/v1/schemes/visa/notifications \
-  NOTIFY_MDES_URL=http://127.0.0.1:$TOKEN_PORT/v1/schemes/mastercard/notifications \
+  NOTIFY_VTS_URL=http://127.0.0.1:$TOKEN_SCHEME_PORT/v1/schemes/visa/notifications \
+  NOTIFY_MDES_URL=http://127.0.0.1:$TOKEN_SCHEME_PORT/v1/schemes/mastercard/notifications \
   "$WORK/bin/cards" >"$WORK/log/cards.log" 2>&1 &
 echo $! >"$WORK/run/cards.pid"
 # The token service reads the acquirers from the tenant files: Sandbox Bank A (the merchant's
@@ -255,14 +274,14 @@ MERCHANTS_FILE=$ROOT/sim/seed/data/merchants.yaml
 FEE_PLANS_FILE=$ROOT/platform/billing/fee-plans.yaml
 VAULT_ADDR=$VAULT_ADDR
 VAULT_TOKEN_FILE=$WORK/vault-token
-TRUST_ENGINE_URL=http://127.0.0.1:$TRUST_PORT
-FPID_VAULT_URL=http://127.0.0.1:$VAULT_SVC_PORT
-TRANSACTION_ENGINE_URL=http://127.0.0.1:$ENGINE_PORT
-PAYMENT_REQUEST_URL=http://127.0.0.1:$PR_PORT
-MERCHANT_API_URL=http://127.0.0.1:$MERCHANT_PORT
-RISK_ENGINE_URL=http://127.0.0.1:$RISK_PORT
-NOTIFICATIONS_URL=http://127.0.0.1:$NOTIFICATIONS_PORT
-TOKEN_SERVICE_URL=http://127.0.0.1:$TOKEN_PORT
+TRUST_ENGINE_URL=https://127.0.0.1:$TRUST_PORT
+FPID_VAULT_URL=https://127.0.0.1:$VAULT_SVC_PORT
+TRANSACTION_ENGINE_URL=https://127.0.0.1:$ENGINE_PORT
+PAYMENT_REQUEST_URL=https://127.0.0.1:$PR_PORT
+MERCHANT_API_URL=https://127.0.0.1:$MERCHANT_PORT
+RISK_ENGINE_URL=https://127.0.0.1:$RISK_PORT
+NOTIFICATIONS_URL=https://127.0.0.1:$NOTIFICATIONS_PORT
+TOKEN_SERVICE_URL=https://127.0.0.1:$TOKEN_PORT
 REDIS_HOST=127.0.0.1
 REDIS_PORT=$REDIS_PORT
 EOF
@@ -277,6 +296,7 @@ start() {
     echo "#!/usr/bin/env bash"
     echo "cd '$WORK'"
     common_env | sed 's/^/export /'
+    [[ -d "$SVID/$name" ]] && echo "export WORKLOAD_TLS_DIR='$SVID/$name' WORKLOAD_TEST_CALLERS='$WORKLOAD_TEST_CALLERS'"
     for kv in "$@"; do echo "export $kv"; done
     echo "export PORT=$port MANAGEMENT_PORT=$mport SOFTHSM2_CONF='$SOFTHSM2_CONF'"
     echo "exec java ${E2E_JAVA_FLAGS--XX:TieredStopAtLevel=1} -jar '$ROOT/services/$name/build/libs/app.jar' >>'$WORK/log/$name.log' 2>&1"
@@ -291,18 +311,20 @@ echo "== services"
 # production refuses (SSRF guard): WEBHOOKS_ALLOW_LOCAL lifts that here only.
 DATABASE_URL="postgres://127.0.0.1:$PG_PORT/notifications?sslmode=disable" DB_USERNAME=facepal \
   DB_CREDENTIALS_FILE="$WORK/none" VAULT_ADDR=$VAULT_ADDR VAULT_TOKEN_FILE="$WORK/vault-token" \
-  WEBHOOKS_ALLOW_LOCAL=true FCM_CREDENTIALS_FILE="$WORK/push/fcm.json" FCM_BASE_URL=http://127.0.0.1:$PUSH_PORT \
+  WEBHOOKS_ALLOW_LOCAL=true WORKLOAD_TLS_DIR="$SVID/notifications" WORKLOAD_TEST_CALLERS=$WORKLOAD_TEST_CALLERS FCM_CREDENTIALS_FILE="$WORK/push/fcm.json" FCM_BASE_URL=http://127.0.0.1:$PUSH_PORT \
   APNS_KEY_FILE="$WORK/push/apns.p8" APNS_KEY_ID=E2EKEY0001 APNS_TEAM_ID=E2ETEAM001 APNS_TOPIC=ps.sandbox.bankapp \
   APNS_BASE_URL=https://127.0.0.1:$APNS_PORT APNS_CA_FILE="$WORK/push/tls.crt" \
   PORT=$NOTIFICATIONS_PORT MANAGEMENT_PORT=9094 \
   "$WORK/bin/notifications" >"$WORK/log/notifications.log" 2>&1 &
 echo $! >"$WORK/run/notifications.pid"
-# Stage T: the token service (Go, the PCI segment). It reports card outcomes to the engine.
+# Stage T: the token service (Go, the PCI segment). It reports card outcomes to the engine of the
+# bank's cell by its cell name, through the edge stand-in's tunnel (ADR-0052).
 DATABASE_URL="postgres://127.0.0.1:$PG_PORT/token_service?sslmode=disable" DB_USERNAME=facepal \
   DB_CREDENTIALS_FILE="$WORK/none" VAULT_ADDR=$VAULT_ADDR VAULT_TOKEN_FILE="$WORK/vault-token" TENANTS_DIR="$WORK/tenants" \
   VTS_BASE_URL=http://127.0.0.1:$CARDS_PORT VTS_API_KEY_FILE="$WORK/cards/vts-api-key" VTS_SHARED_SECRET_FILE="$WORK/cards/vts-secret" \
   MDES_BASE_URL=http://127.0.0.1:$CARDS_PORT MDES_SIGNING_KEY_FILE="$WORK/cards/mdes.key" MDES_CONSUMER_KEY=facepal-e2e \
-  MDES_TOKEN_REQUESTOR_ID=50123456789 CARD_RESULTS_URL=http://127.0.0.1:$ENGINE_PORT/internal/v1/card-results \
+  MDES_TOKEN_REQUESTOR_ID=50123456789 CARD_RESULTS_URL='https://transaction-engine.{cell}:8080/internal/v1/card-results' \
+  HTTPS_PROXY=http://127.0.0.1:$CELL_PORT https_proxy=http://127.0.0.1:$CELL_PORT WORKLOAD_TLS_DIR="$SVID/token-service" WORKLOAD_TEST_CALLERS=$WORKLOAD_TEST_CALLERS SCHEME_PORT=$TOKEN_SCHEME_PORT \
   PORT=$TOKEN_PORT MANAGEMENT_PORT=9103 \
   "$WORK/bin/token-service" >"$WORK/log/token-service.log" 2>&1 &
 echo $! >"$WORK/run/token-service.pid"
@@ -346,16 +368,20 @@ EOF
 chmod +x "$WORK/run/restart-engine.sh"
 
 echo "== edge and bank connectors"
-# The real cell router behind the edge stand-in; the cell side routes by operation (owners.yaml).
-OAUTH_JWKS_URL=http://127.0.0.1:$SIGNIN_PORT/realms/facepal-clients/protocol/openid-connect/certs \
+# The real cell router behind the edge stand-in. It sends each operation to the service that owns
+# it (owners.yaml) by its cell name, "{service}.{cell}:8080", which the stand-in's cell side
+# plays as HTTPS_PROXY; the services check the router's SVID (ADR-0052).
+HTTPS_PROXY=http://127.0.0.1:$CELL_PORT https_proxy=http://127.0.0.1:$CELL_PORT WORKLOAD_TLS_DIR="$SVID/cell-router" \
+  SERVICE_HOST='{service}.{cell}:8080' OWNERS_FILE="$ROOT/services/cell-router/owners.yaml" \
+  OAUTH_JWKS_URL=http://127.0.0.1:$SIGNIN_PORT/realms/facepal-clients/protocol/openid-connect/certs \
   OAUTH_ISSUER=http://127.0.0.1:$SIGNIN_PORT/realms/facepal-clients \
-  TENANTS_DIR="$WORK/tenants" CONTRACTS_DIR="$ROOT/contracts/openapi" CELL_URLS="cell-01=http://127.0.0.1:$CELL_PORT,cell-02=http://127.0.0.1:$CELL_PORT" \
-  ATTESTATION_MODE=device DEVICE_DIRECTORY_URLS="cell-01=http://127.0.0.1:$VAULT_SVC_PORT,cell-02=http://127.0.0.1:$VAULT_SVC_PORT" \
+  TENANTS_DIR="$WORK/tenants" CONTRACTS_DIR="$ROOT/contracts/openapi" CELL_URLS="cell-01=https://127.0.0.1:$CELL_PORT,cell-02=https://127.0.0.1:$CELL_PORT" \
+  ATTESTATION_MODE=device DEVICE_DIRECTORY_URLS="cell-01=https://127.0.0.1:$VAULT_SVC_PORT,cell-02=https://127.0.0.1:$VAULT_SVC_PORT" \
   PORT=$ROUTER_PORT MANAGEMENT_PORT=9447 "$WORK/bin/cell-router" >"$WORK/log/cell-router.log" 2>&1 &
 echo $! >"$WORK/run/cell-router.pid"
 FRONT_ADDR=127.0.0.1:$EDGE_PORT GATEWAY_ADDR=127.0.0.1:$GATEWAY_EDGE_PORT CELL_ADDR=127.0.0.1:$CELL_PORT CA_FILE="$PKI/ca.crt" TLS_CERT_FILE="$PKI/edge.crt" \
-  TLS_KEY_FILE="$PKI/edge.key" ROUTER_URL=http://127.0.0.1:$ROUTER_PORT OWNERS_FILE="$ROOT/services/cell-router/owners.yaml" \
-  SERVICE_URLS="transaction-engine=http://127.0.0.1:$ENGINE_PORT,fpid-vault=http://127.0.0.1:$VAULT_SVC_PORT,payment-request=http://127.0.0.1:$PR_PORT,gateway-api=http://127.0.0.1:$GATEWAY_API_PORT,notifications=http://127.0.0.1:$NOTIFICATIONS_PORT,reconciliation=http://127.0.0.1:$RECON_PORT,risk-engine=http://127.0.0.1:$RISK_PORT" \
+  TLS_KEY_FILE="$PKI/edge.key" ROUTER_URL=http://127.0.0.1:$ROUTER_PORT \
+  SERVICE_URLS="transaction-engine=https://127.0.0.1:$ENGINE_PORT,fpid-vault=https://127.0.0.1:$VAULT_SVC_PORT,payment-request=https://127.0.0.1:$PR_PORT,gateway-api=https://127.0.0.1:$GATEWAY_API_PORT,notifications=https://127.0.0.1:$NOTIFICATIONS_PORT,reconciliation=https://127.0.0.1:$RECON_PORT,risk-engine=https://127.0.0.1:$RISK_PORT,merchant-api=https://127.0.0.1:$MERCHANT_PORT" \
   "$WORK/bin/edge" >"$WORK/log/edge.log" 2>&1 &
 echo $! >"$WORK/run/edge.pid"
 wait_http http://127.0.0.1:9447/readyz cell-router
@@ -396,10 +422,11 @@ echo "== the bank dashboard: gateway-api, OPA and Sandbox Bank B's BFF"
 # does with actor-keys after configure.sh made the key (ADR-0031); gateway-api trusts only it.
 VAULT_TOKEN=$VAULT_TOKEN "$WORK/bin/actor-keys" -tenant sbkb -file "$WORK/tenants/sbkb.yaml" -write >"$WORK/log/actor-keys.log"
 # gateway-api in the cell. It reaches the owning services by their cell names
-# (http://{service}:8080); here the edge stand-in's cell side plays those names, as a proxy.
-HTTP_PROXY=http://127.0.0.1:$CELL_PORT http_proxy=http://127.0.0.1:$CELL_PORT NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost \
+# (https://{service}:8080); here the edge stand-in's cell side plays those names, as a proxy.
+HTTPS_PROXY=http://127.0.0.1:$CELL_PORT https_proxy=http://127.0.0.1:$CELL_PORT NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost \
+  WORKLOAD_TLS_DIR="$SVID/gateway-api" WORKLOAD_TEST_CALLERS=$WORKLOAD_TEST_CALLERS \
   DATABASE_URL="postgres://127.0.0.1:$PG_PORT/gateway_api?sslmode=disable" DB_USERNAME=facepal DB_CREDENTIALS_FILE="$WORK/none" \
-  FACEPAL_TENANTS_DIR="$WORK/tenants" FACEPAL_CELL=cell-01 UPSTREAM_URL='http://{service}:8080' \
+  FACEPAL_TENANTS_DIR="$WORK/tenants" FACEPAL_CELL=cell-01 UPSTREAM_URL='https://{service}:8080' \
   PORT=$GATEWAY_API_PORT MANAGEMENT_PORT=9106 "$WORK/bin/gateway-api" >"$WORK/log/gateway-api.log" 2>&1 &
 echo $! >"$WORK/run/gateway-api.pid"
 # The policy sidecar: the same bundle the image builds in (services/dashboard-bff/policy/Dockerfile).
@@ -436,28 +463,34 @@ wait_http http://127.0.0.1:9104/actuator/health/readiness dashboard-bff
 # The production services as name|service URL|management URL|a POST path, for stage W's security
 # checks (tests/security). Simulators and the test edges are left out.
 stack_services() {
-  local h=http://127.0.0.1
-  printf '%s;' "risk-engine|$h:$RISK_PORT|$h:9100|/internal/v1/risk/assessments" \
-    "fpid-vault|$h:$VAULT_SVC_PORT|$h:9095|/v1/enrolments" \
-    "trust-engine|$h:$TRUST_PORT|$h:9096|/internal/v1/approval-verifications" \
-    "transaction-engine|$h:$ENGINE_PORT|$h:9098|/internal/v1/payments" \
-    "payment-request|$h:$PR_PORT|$h:9097|/v1/payment-requests" \
-    "merchant-api|$h:$MERCHANT_PORT|$h:9099|/internal/v1/sandbox/merchants/m_w4/keys" \
-    "reconciliation|$h:$RECON_PORT|$h:9107|/internal/v1/reconciliation/runs" \
+  local h=http://127.0.0.1 s=https://127.0.0.1 # the cell's services are workload TLS (ADR-0052)
+  printf '%s;' "risk-engine|$s:$RISK_PORT|$h:9100|/internal/v1/risk/assessments" \
+    "fpid-vault|$s:$VAULT_SVC_PORT|$h:9095|/v1/enrolments" \
+    "trust-engine|$s:$TRUST_PORT|$h:9096|/internal/v1/approval-verifications" \
+    "transaction-engine|$s:$ENGINE_PORT|$h:9098|/internal/v1/payments" \
+    "payment-request|$s:$PR_PORT|$h:9097|/v1/payment-requests" \
+    "merchant-api|$s:$MERCHANT_PORT|$h:9099|/internal/v1/sandbox/merchants/m_w4/keys" \
+    "reconciliation|$s:$RECON_PORT|$h:9107|/internal/v1/reconciliation/runs" \
     "dashboard-bff|$h:$BFF_PORT|$h:9104|/api/reports/runs" \
-    "notifications|$h:$NOTIFICATIONS_PORT|$h:9094|/internal/v1/webhooks" \
-    "token-service|$h:$TOKEN_PORT|$h:9103|/internal/v1/cards" \
-    "gateway-api|$h:$GATEWAY_API_PORT|$h:9106|/v1/payments/pay_w4/recalls" \
+    "notifications|$s:$NOTIFICATIONS_PORT|$h:9094|/internal/v1/webhooks" \
+    "token-service|$s:$TOKEN_PORT|$h:9103|/internal/v1/cards" \
+    "gateway-api|$s:$GATEWAY_API_PORT|$h:9106|/v1/payments/pay_w4/recalls" \
     "cell-router|$h:$ROUTER_PORT|$h:9447|/v1/payment-requests" \
     "connector|$h:$CONN_B_LOCAL|$h:$CONN_B_MGMT|/local/v1/enrolments" | sed 's/;$//'
 }
 
 if [[ -n "${E2E_STACK_CMD:-}" ]]; then
+  # k6 cannot check a SPIFFE ID: it reaches payment-request, the engine and merchant-api through
+  # local forwarders that call them as the test runner over workload TLS (ADR-0052).
+  "$WORK/bin/asrunner" "$SVID/e2e-runner" "$WORKLOAD_SERVERS" 127.0.0.1:18097=https://127.0.0.1:$PR_PORT \
+    127.0.0.1:18098=https://127.0.0.1:$ENGINE_PORT 127.0.0.1:18099=https://127.0.0.1:$MERCHANT_PORT >"$WORK/log/asrunner.log" 2>&1 &
+  echo $! >"$WORK/run/asrunner.pid"
+  for _ in $(seq 1 40); do curl -s -o /dev/null http://127.0.0.1:18099/ && break; sleep 0.25; done
   echo "== $E2E_STACK_CMD"
   cd "$ROOT"
   STACK_WORK="$WORK" STACK_PG="postgres://facepal@127.0.0.1:$PG_PORT" STACK_PKI="$PKI" \
-    STACK_BANK_URL=http://127.0.0.1:$BANK_PORT STACK_POS_URL=http://127.0.0.1:$PR_PORT STACK_ENGINE_URL=http://127.0.0.1:$ENGINE_PORT \
-    STACK_MERCHANT_URL=http://127.0.0.1:$MERCHANT_PORT STACK_PHONE_URL=https://127.0.0.1:$EDGE_PORT \
+    STACK_BANK_URL=http://127.0.0.1:$BANK_PORT STACK_POS_URL=http://127.0.0.1:18097 STACK_ENGINE_URL=http://127.0.0.1:18098 \
+    STACK_MERCHANT_URL=http://127.0.0.1:18099 STACK_SVID="$SVID" STACK_WORKLOAD_SERVERS="$WORKLOAD_SERVERS" STACK_PHONE_URL=https://127.0.0.1:$EDGE_PORT \
     STACK_ENROL_URL=http://127.0.0.1:$CONN_B_LOCAL/local STACK_RISK_MANAGEMENT_URL=http://127.0.0.1:9100 \
     STACK_IBURAQ_URL=http://127.0.0.1:$IBURAQ_PORT STACK_PG_BIN="$PG_BIN" STACK_AS_PG="${AS_PG:-}" \
     STACK_PG_OPTS="$PG_OPTS" STACK_PG_SERVER_PORT=$PG_SERVER_PORT STACK_DBPROXY_ADMIN=http://127.0.0.1:55499 \
@@ -468,18 +501,18 @@ fi
 
 echo "== milestone 1, the merchant checkout, notifications, the test terminal, the test website, the dashboard and the end of day"
 cd "$ROOT"
-PAYMENT_REQUEST_URL=http://127.0.0.1:$PR_PORT FPID_VAULT_URL=http://127.0.0.1:$VAULT_SVC_PORT \
-  TRANSACTION_ENGINE_URL=http://127.0.0.1:$ENGINE_PORT BANK_URL=http://127.0.0.1:$BANK_PORT \
-  MERCHANT_API_URL=http://127.0.0.1:$MERCHANT_PORT NOTIFICATIONS_URL=http://127.0.0.1:$NOTIFICATIONS_PORT \
-  RISK_ENGINE_URL=http://127.0.0.1:$RISK_PORT \
+PAYMENT_REQUEST_URL=https://127.0.0.1:$PR_PORT FPID_VAULT_URL=https://127.0.0.1:$VAULT_SVC_PORT \
+  TRANSACTION_ENGINE_URL=https://127.0.0.1:$ENGINE_PORT BANK_URL=http://127.0.0.1:$BANK_PORT \
+  MERCHANT_API_URL=https://127.0.0.1:$MERCHANT_PORT NOTIFICATIONS_URL=https://127.0.0.1:$NOTIFICATIONS_PORT \
+  RISK_ENGINE_URL=https://127.0.0.1:$RISK_PORT E2E_SVID="$SVID" E2E_WORKLOAD_SERVERS="$WORKLOAD_SERVERS" \
   PUSH_SIM_URL=http://127.0.0.1:$PUSH_PORT \
-  CARDS_SIM_URL=http://127.0.0.1:$CARDS_PORT TOKEN_SERVICE_URL=http://127.0.0.1:$TOKEN_PORT \
+  CARDS_SIM_URL=http://127.0.0.1:$CARDS_PORT TOKEN_SERVICE_URL=https://127.0.0.1:$TOKEN_PORT \
   E2E_RESTART_ENGINE="$WORK/run/restart-engine.sh" \
   E2E_TEST_TERMINAL="$E2E_TEST_TERMINAL" E2E_CHECKOUT_DIR="$E2E_CHECKOUT_DIR" \
   E2E_PAYER_CONNECTOR_LOCAL=http://127.0.0.1:$CONN_B_LOCAL E2E_PAYER_CONNECTOR=https://127.0.0.1:$CONN_B_PORT \
   E2E_PAYER_CONNECTOR_MGMT=http://127.0.0.1:$CONN_B_MGMT E2E_MERCHANT_CONNECTOR_MGMT=http://127.0.0.1:$CONN_A_MGMT \
   E2E_MERCHANT_CONNECTOR_LOCAL=http://127.0.0.1:$CONN_A_LOCAL E2E_IBURAQ_URL=http://127.0.0.1:$IBURAQ_PORT \
-  E2E_RECONCILIATION_URL=http://127.0.0.1:$RECON_PORT \
+  E2E_RECONCILIATION_URL=https://127.0.0.1:$RECON_PORT \
   E2E_BFF_URL=http://127.0.0.1:$BFF_PORT E2E_SIGNIN_URL=http://127.0.0.1:$SIGNIN_PORT E2E_DASHBOARD_PAGES="$E2E_DASHBOARD_PAGES" \
   E2E_GATEWAY_API_LOG="$WORK/log/gateway-api.log" \
   E2E_EDGE_URL=https://127.0.0.1:$EDGE_PORT E2E_PKI="$PKI" E2E_EDGE_LOG="$WORK/log/edge.log" E2E_HSM_LIB="$SOFTHSM_LIB" E2E_HSM_SLOT="$SLOT" E2E_HSM_PIN_FILE="$WORK/softhsm/pin" \

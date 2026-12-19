@@ -55,7 +55,7 @@ func TestTestTerminalSandboxPayment(t *testing.T) {
 	terminal := func(args ...string) *exec.Cmd {
 		cmd := exec.Command(bin, args...)
 		cmd.Env = append(os.Environ(),
-			"POS_MERCHANT_API="+merchantAPIURL, "POS_TERMINAL_ID="+tillTerminal,
+			"POS_MERCHANT_API="+localCell(t), "POS_TERMINAL_ID="+tillTerminal,
 			"POS_LOCAL_TENANT="+merchantBank, "POS_LOCAL_SUBJECT="+tillSubject,
 			"POS_SHOP_NAME=Sandbox Bookshop Bethlehem", "POS_LINK_HOSTS="+linkHostSBX)
 		cmd.Stderr = os.Stderr
@@ -144,7 +144,7 @@ func TestTestWebsiteSandboxPayment(t *testing.T) {
 	}
 	sri, _ := os.ReadFile(filepath.Join(dist, "dist", "checkout.js.sri"))
 	s := shop.New(shop.Config{
-		Merchant:    &shop.Merchant{Base: merchantAPIURL, Auth: shop.LocalCell{Tenant: merchantBank, Client: shopClient}},
+		Merchant:    &shop.Merchant{Base: merchantAPIURL, Auth: shop.LocalCell{Tenant: merchantBank, Client: shopClient}, HTTP: stack},
 		TerminalID:  webTerminal,
 		CheckoutJS:  js,
 		Integrity:   strings.TrimSpace(string(sri)),

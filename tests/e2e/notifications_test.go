@@ -84,7 +84,7 @@ func TestApprovalPushReachesThePhone(t *testing.T) {
 		`{"id":"psh_`+crockford(26)+`","device_id":"`+phones[0].device+`","request_id":"rq_`+crockford(26)+`","display":"Pay 87.50 ILS"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Idempotency-Key", "e2e-amount-"+random(8))
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := stack.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}

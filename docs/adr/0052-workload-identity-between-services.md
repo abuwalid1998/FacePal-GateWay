@@ -107,3 +107,25 @@ Option B.
   scheme notification paths, and nothing else, on a plain `SCHEME_PORT` (8082) that the edge
   exposes; they keep the schemes' own signatures (`schemeauth`). The other option, listing an
   edge proxy as their caller, would make the proxy vouch for traffic it cannot authenticate.
+- **5b.4** `make e2e` runs every cell service, the token service and the cell router with workload
+  TLS. `tests/e2e/svids` issues a throwaway facepal.local CA and one SVID per workload in the
+  run's temporary directory (the CA key never leaves the process); in-cell URLs are https. The
+  edge stand-in's cell side is now only an HTTP CONNECT tunnel: the router (`SERVICE_HOST`
+  `{service}.{cell}:8080`) and gateway-api (`https://{service}:8080`) reach the services through
+  it as `HTTPS_PROXY`, so TLS runs end to end between the two services, as across cluster DNS.
+  The test runner calls the services as the test caller `e2e-runner`
+  (`workloadtest.StackTransport`, which also checks each server's ID); the POS test terminal and
+  k6, which cannot present an SVID, go through a forwarder in the runner (`localCell` in the
+  tests, `tests/e2e/asrunner` for stack commands). New checks: no cell service answers plain HTTP
+  or TLS without a client certificate, and a facepal.local workload that `callers.yaml` does not
+  name gets 403 `CALLER_NOT_ALLOWED` everywhere, as does the runner on an unlisted path.
+  Go services now harden (`httpkit.Harden`) outside `Authorize`, so refusals carry the same
+  headers and body limit as answers. Clients keep up to 64 idle connections per service, since
+  each new one costs a mutual handshake.
+  *Choice:* a CONNECT tunnel in the stand-in, not a stand-in that terminates TLS and routes by
+  operation as before. Terminating would make the stand-in the services' caller, which is the
+  hop W4-07 is about; a tunnel leaves the router's and gateway's own SVIDs on the wire.
+  *Choice:* k6 reaches services through `asrunner` rather than k6's `tlsAuth`: k6 can present a
+  certificate but cannot check a SPIFFE ID without `insecureSkipTLSVerify`, which would also stop
+  it checking the edge. The forwarder adds one local hop to those calls (POS, engine and merchant
+  API); the phones' calls through the edge are unchanged.

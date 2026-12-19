@@ -103,7 +103,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	addr := ":" + env("PORT", "8080")
-	srv := &http.Server{Addr: addr, Handler: wl.Authorize(httpkit.Harden(httpkit.DefaultMaxBody, nil)(s.Routes(stream))), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: httpkit.Harden(httpkit.DefaultMaxBody, nil)(wl.Authorize(s.Routes(stream))), ReadHeaderTimeout: 5 * time.Second}
 	mgmt := &http.Server{Addr: ":" + env("MANAGEMENT_PORT", "8081"), Handler: mgmtMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = mgmt.ListenAndServe() }()
 	errs := make(chan error, 1)

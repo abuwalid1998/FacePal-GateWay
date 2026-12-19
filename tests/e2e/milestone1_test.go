@@ -272,7 +272,7 @@ func call(t *testing.T, method, url, tenant string, body any, want int, out any)
 		keys++
 		req.Header.Set("Idempotency-Key", fmt.Sprintf("e2e-%d-%d", time.Now().UnixNano(), keys))
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := stack.Do(req)
 	if err != nil {
 		t.Fatalf("%s %s: %v", method, url, err)
 	}

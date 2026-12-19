@@ -322,6 +322,8 @@ func (w *Workload) Client(svc string, timeout time.Duration) (*http.Client, erro
 	return &http.Client{Transport: t, Timeout: timeout}, nil
 }
 
+const idlePerService = 64
+
 type idTransport struct {
 	w      *Workload
 	expect func(*http.Request) (ID, error)
@@ -341,6 +343,9 @@ func (t *idTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if !ok {
 		c := t.base.Clone()
 		c.TLSClientConfig = t.w.clientTLS(id)
+		// A router or gateway sends much of its traffic to one service: keep its connections,
+		// since every new one costs a mutual TLS handshake (the default keeps two).
+		c.MaxIdleConnsPerHost = idlePerService
 		tr, _ = t.byID.LoadOrStore(id, c)
 	}
 	return tr.(*http.Transport).RoundTrip(r)

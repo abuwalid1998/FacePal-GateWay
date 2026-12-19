@@ -9,6 +9,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -428,5 +429,46 @@ func TestASVS1_9_2ARouterNamesTheServerForEachRequest(t *testing.T) {
 	var nilW *workload.Workload
 	if _, ok := nilW.ContextTransport().(*http.Transport); !ok {
 		t.Error("without workload TLS the transport is not plain")
+	}
+}
+
+// make e2e's runner calls the services directly as a test caller (ADR-0052): StackTransport
+// checks each named server and leaves any other URL alone.
+func TestASVS1_2_2TheStackRunnerChecksEachNamedServer(t *testing.T) {
+	s := newStack(t, id(t, td+"/ns/e2e/sa/e2e-runner"))
+	dir := t.TempDir()
+	runner, err := s.ca.Issue(td + "/ns/e2e/sa/e2e-runner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ca.Write(dir, runner); err != nil {
+		t.Fatal(err)
+	}
+	host := strings.TrimPrefix(s.url, "https://")
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "plain") }))
+	t.Cleanup(plain.Close)
+	for _, tc := range []struct {
+		name, servers, url string
+		ok                 bool
+	}{
+		{"named server", host + "=" + td + "/ns/cell-01/sa/transaction-engine", s.url + "/internal/v1/payments", true},
+		{"wrong server", host + "=" + td + "/ns/cell-01/sa/trust-engine", s.url + "/internal/v1/payments", false},
+		{"unnamed https host", "", s.url + "/internal/v1/payments", false},
+		{"plain URL", host + "=" + td + "/ns/cell-01/sa/transaction-engine", plain.URL, true},
+	} {
+		tr, err := workloadtest.StackTransport(dir, tc.servers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		status, _, err := get(t, &http.Client{Transport: tr, Timeout: 5 * time.Second}, tc.url)
+		if ok := err == nil && status == 200; ok != tc.ok {
+			t.Errorf("%s: %d %v", tc.name, status, err)
+		}
+	}
+	if _, err := workloadtest.StackTransport(dir, "127.0.0.1:1=not-an-id"); err == nil {
+		t.Error("a server list with a bad ID was taken")
+	}
+	if tr, err := workloadtest.StackTransport("", ""); err != nil || tr != http.DefaultTransport {
+		t.Errorf("without a directory the transport is not the default: %v", err)
 	}
 }

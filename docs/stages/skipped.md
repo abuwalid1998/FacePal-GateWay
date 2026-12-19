@@ -235,9 +235,11 @@ keep its "done when" items open; the rest are notes for review and staging.
    TLS, and accepts only the SPIFFE IDs its contract names. The other open findings (W4-08,
    W4-09, W4-10, W4-13) have owners in `docs/security/findings.md`.
    In progress (ADR-0052): 5b.1 (callers file, service-kit workload TLS), 5b.2 (Go library
-   `libs/go/workload`) and 5b.3 (every service wired, off until `WORKLOAD_TLS_DIR` is set) are
-   in; still to come are 5b.4 the e2e harness over mutual TLS, and 5b.5
-   chart, SPIRE and Kyverno. The finding stays open until 5b.4 proves it end to end.
+   `libs/go/workload`), 5b.3 (every service wired, off until `WORKLOAD_TLS_DIR` is set) and 5b.4
+   (`make e2e` runs every cell service over mutual TLS and proves plain HTTP, a missing client
+   certificate and an unlisted caller are refused) are in. Still to come is 5b.5: the chart,
+   SPIRE and Kyverno turning it on in clusters, and the finding's verdict in
+   `docs/security/findings.md`.
 14. **The Android screen-protection test did not run here** (`FlowTest`,
    `masvsPlatform3TheScreensCannotBeCapturedOrTappedThroughAnOverlay`). It and the fix compile
    and pass ktlint, but Robolectric's `nativeruntime-dist-compat` jar is served from a Maven
@@ -269,6 +271,12 @@ keep its "done when" items open; the rest are notes for review and staging.
    router's `router.go` and `device.go` first (it chooses the server for each request), then
    `services/token-service/workload.go` (the scheme port and the engine per cell), then the
    Kotlin `Application.kt` changes, which only swap the request factory.
+22. **Part 5b.4 is above 400 lines** (about 680 changed; 220 of them tests and 160 the run
+   script): review `tests/e2e/run.sh` first (which process gets which SVID, and the https URLs),
+   then the edge stand-in's `cellSide` and `tunnel`, then `workloadtest.StackTransport`, then the
+   two refusal tests in `tests/e2e/workload_test.go`. Not covered: the chaos and database drills
+   (`tests/load/run-chaos.sh`, `run-db-drills.sh`) were not re-run over mutual TLS in this part;
+   they use the same URLs and forwarders as the load run.
 
 ## Housekeeping
 

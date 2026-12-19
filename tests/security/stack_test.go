@@ -22,6 +22,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/abuwalid1998/facepal-gateway/libs/go/workload/workloadtest"
 )
 
 // service is one production service of the local stack: STACK_SERVICES holds
@@ -45,7 +47,34 @@ func services(t *testing.T) []service {
 	return out
 }
 
-var client = &http.Client{Timeout: 10 * time.Second}
+// client calls the services as the test caller e2e-runner: the cell's services speak workload
+// TLS (ADR-0052) and answer it on the paths contracts/callers.yaml lists; other paths get 403.
+var client = func() *http.Client {
+	dir := os.Getenv("STACK_SVID")
+	if dir != "" {
+		dir = filepath.Join(dir, "e2e-runner")
+	}
+	tr, err := workloadtest.StackTransport(dir, os.Getenv("STACK_WORKLOAD_SERVERS"))
+	if err != nil {
+		panic(err)
+	}
+	return &http.Client{Timeout: 10 * time.Second, Transport: tr}
+}()
+
+// dial opens a raw connection to u's host: TLS with the runner's SVID for an https service.
+func dial(u *url.URL) (net.Conn, error) {
+	if u.Scheme != "https" {
+		return net.DialTimeout("tcp", u.Host, 5*time.Second)
+	}
+	dir := filepath.Join(os.Getenv("STACK_SVID"), "e2e-runner")
+	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "svid.pem"), filepath.Join(dir, "svid_key.pem"))
+	if err != nil {
+		return nil, err
+	}
+	//nolint:gosec // a probe of the body limit; the client above checks the servers' IDs
+	cfg := &tls.Config{Certificates: []tls.Certificate{cert}, InsecureSkipVerify: true, MinVersion: tls.VersionTLS13}
+	return tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", u.Host, cfg)
+}
 
 func do(t *testing.T, method, u string, body io.Reader, header map[string]string) (*http.Response, string) {
 	t.Helper()
@@ -151,7 +180,7 @@ func TestASVS12_1_1AHugeBodyIsRefusedBeforeItIsRead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		conn, err := net.DialTimeout("tcp", u.Host, 5*time.Second)
+		conn, err := dial(u)
 		if err != nil {
 			t.Fatalf("%s: %v", s.name, err)
 		}

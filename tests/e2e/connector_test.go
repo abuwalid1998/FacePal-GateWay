@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -154,6 +155,8 @@ func TestAReplayedInstructionIsRefused(t *testing.T) {
 
 // Results travel bank -> connector -> edge -> cell router -> engine (submitBankResult), and every
 // queued result was taken.
+var bankResultRouted = regexp.MustCompile(`"msg":"routed","method":"POST","path":"/v1/bank-results","status":2\d\d`)
+
 func TestBankResultsReachTheEngineThroughTheEdge(t *testing.T) {
 	connectorEnv(t)
 	ph := newPhone(t)
@@ -174,7 +177,8 @@ func TestBankResultsReachTheEngineThroughTheEdge(t *testing.T) {
 			resp.Body.Close()
 			pending = r.Pending
 		}
-		routed := strings.Contains(string(logs), `"operation":"submitBankResult","tenant":"`+payerBank+`"`)
+		// The cell side only tunnels workload TLS (ADR-0052); the front logs what the router answered.
+		routed := bankResultRouted.Match(logs)
 		if routed && pending == 0 {
 			break
 		}

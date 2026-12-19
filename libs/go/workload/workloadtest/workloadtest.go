@@ -11,10 +11,14 @@ import (
 	"encoding/pem"
 	"fmt"
 	"math/big"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
+
+	"github.com/abuwalid1998/facepal-gateway/libs/go/workload"
 )
 
 // CA is a trust domain's signing authority.
@@ -74,7 +78,10 @@ func (c *CA) BundlePEM() []byte {
 }
 
 // Issue makes an X509-SVID for id (spiffe://...), valid for an hour, with no DNS names.
-func (c *CA) Issue(id string) (SVID, error) {
+func (c *CA) Issue(id string) (SVID, error) { return c.IssueFor(id, time.Hour) }
+
+// IssueFor is Issue with another lifetime (a long local load run outlives an hour).
+func (c *CA) IssueFor(id string, life time.Duration) (SVID, error) {
 	u, err := url.Parse(id)
 	if err != nil {
 		return SVID{}, err
@@ -88,7 +95,7 @@ func (c *CA) Issue(id string) (SVID, error) {
 		SerialNumber:          sn,
 		Subject:               pkix.Name{Organization: []string{"FacePal test"}},
 		NotBefore:             time.Now().Add(-time.Minute),
-		NotAfter:              time.Now().Add(time.Hour),
+		NotAfter:              time.Now().Add(life),
 		BasicConstraintsValid: true,
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageKeyAgreement,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
@@ -126,4 +133,50 @@ func (c *CA) Write(dir string, s SVID) error {
 		}
 	}
 	return nil
+}
+
+// StackTransport is a test runner's transport for the local stack over workload TLS (make e2e):
+// it presents the SVID in dir and, for an https request to a host:port that servers names
+// ("127.0.0.1:8098=spiffe://facepal.local/ns/cell-01/sa/transaction-engine,..."), accepts only
+// that server. Any other https host is refused; plain http and other URLs go out as before. With
+// no dir it is http.DefaultTransport.
+func StackTransport(dir, servers string) (http.RoundTripper, error) {
+	if dir == "" {
+		return http.DefaultTransport, nil
+	}
+	w, err := workload.New(dir, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	byHost := map[string]workload.ID{}
+	for _, pair := range strings.Split(servers, ",") {
+		if pair = strings.TrimSpace(pair); pair == "" {
+			continue
+		}
+		host, raw, _ := strings.Cut(pair, "=")
+		id, ok := workload.ParseID(raw)
+		if !ok {
+			return nil, fmt.Errorf("servers: %q is not host:port=SPIFFE ID", pair)
+		}
+		byHost[host] = id
+	}
+	tls := w.TransportTo(func(r *http.Request) (workload.ID, error) {
+		id, ok := byHost[r.URL.Host]
+		if !ok {
+			return workload.ID{}, fmt.Errorf("no workload named for %s", r.URL.Host)
+		}
+		return id, nil
+	})
+	return &stackTransport{tls: tls}, nil
+}
+
+type stackTransport struct{ tls http.RoundTripper }
+
+// RoundTrip sends https requests to the named services with the SVID; the edge and the
+// simulators keep their own TLS settings in the callers' clients.
+func (t *stackTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Scheme == "https" {
+		return t.tls.RoundTrip(r)
+	}
+	return http.DefaultTransport.RoundTrip(r)
 }

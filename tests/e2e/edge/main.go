@@ -6,10 +6,11 @@
 //	         to the cell router as Envoy does (X-Forwarded-Client-Cert), with X-FacePal-API: payment-v1.
 //	gateway  TLS on GATEWAY_ADDR (optional): the gateway-v1 host, X-FacePal-API: gateway-v1. The
 //	         bearer token goes on to the cell router, which verifies it (OAUTH_JWKS_URL).
-//	cell     HTTP on CELL_ADDR; sends each request the router forwards to the service that owns its
-//	         operation (X-FacePal-Operation, services/cell-router/owners.yaml), SERVICE_URLS
-//	         "transaction-engine=http://127.0.0.1:8098,...". It also plays the cell's service names
-//	         for gateway-api, which reaches http://{service}:8080 through it as HTTP_PROXY.
+//	cell     an HTTP CONNECT proxy on CELL_ADDR that plays the cell's service names: the cell router
+//	         (SERVICE_HOST "{service}.{cell}:8080") and gateway-api ("{service}:8080") reach the
+//	         services through it as HTTPS_PROXY, SERVICE_URLS "transaction-engine=https://127.0.0.1:8098,...".
+//	         It only joins the bytes: workload TLS runs end to end between the two services, which
+//	         check each other's SPIFFE IDs (ADR-0052), as a cluster's DNS would leave them to.
 package main
 
 import (
@@ -18,15 +19,15 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
 	"strings"
 	"time"
-
-	"gopkg.in/yaml.v3"
 )
 
 func main() {
@@ -63,45 +64,18 @@ func run() error {
 		}
 		services[name] = u
 	}
-	raw, err := os.ReadFile(os.Getenv("OWNERS_FILE"))
-	if err != nil {
-		return err
-	}
-	var owners map[string]map[string]string
-	if err := yaml.Unmarshal(raw, &owners); err != nil {
-		return err
-	}
-
 	toRouter := httputil.NewSingleHostReverseProxy(router)
+	toRouter.ModifyResponse = func(resp *http.Response) error {
+		log.Info("routed", "method", resp.Request.Method, "path", resp.Request.URL.Path, "status", resp.StatusCode)
+		return nil
+	}
 	front := func(api string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			edge(r, api)
 			toRouter.ServeHTTP(w, r)
 		}
 	}
-	cell := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// A request through the proxy names its service in the absolute URL (gateway-api's upstreams).
-		if r.URL.IsAbs() {
-			name := r.URL.Hostname()
-			svc := services[name]
-			if svc == nil {
-				http.Error(w, "no service "+name, http.StatusBadGateway)
-				return
-			}
-			r.URL.Scheme, r.URL.Host, r.Host = "", "", svc.Host
-			log.Info("in cell", "service", name, "path", r.URL.Path)
-			httputil.NewSingleHostReverseProxy(svc).ServeHTTP(w, r)
-			return
-		}
-		op := r.Header.Get("X-FacePal-Operation")
-		svc := services[owner(owners, op)]
-		if svc == nil {
-			http.Error(w, "no service for "+op, http.StatusBadGateway)
-			return
-		}
-		log.Info("routed", "operation", op, "tenant", r.Header.Get("X-FacePal-Tenant"))
-		httputil.NewSingleHostReverseProxy(svc).ServeHTTP(w, r)
-	})
+	cell := cellSide(services, log)
 
 	go func() {
 		srv := &http.Server{Addr: os.Getenv("CELL_ADDR"), Handler: cell, ReadHeaderTimeout: 5 * time.Second}
@@ -148,14 +122,49 @@ func edge(r *http.Request, api string) {
 	r.Header.Set("X-FacePal-API", api)
 }
 
-// owner is the service of an operation: the router has already checked the operation against
-// its contract, and operation IDs are unique across the APIs. Any other gateway-v1 operation
-// goes to gateway-api ("*").
-func owner(owners map[string]map[string]string, op string) string {
-	for _, api := range []string{"payment-v1", "merchant-v1", "gateway-v1"} {
-		if s, ok := owners[api][op]; ok {
-			return s
+// cellSide plays the cell's service names: it tunnels a CONNECT to "{service}:8080" or
+// "{service}.{cell}:8080" to that service's address and refuses everything else.
+func cellSide(services map[string]*url.URL, log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect {
+			http.Error(w, "the cell side only tunnels (CONNECT)", http.StatusMethodNotAllowed)
+			return
 		}
+		name, _, _ := strings.Cut(r.URL.Hostname(), ".") // "{service}" or "{service}.{cell}"
+		svc := services[name]
+		if svc == nil {
+			http.Error(w, "no service "+name, http.StatusBadGateway)
+			return
+		}
+		log.Info("in cell", "service", name)
+		tunnel(w, svc.Host)
+	})
+}
+
+// tunnel joins the client to addr once the CONNECT is answered.
+func tunnel(w http.ResponseWriter, addr string) {
+	up, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if err != nil {
+		http.Error(w, "service unreachable", http.StatusBadGateway)
+		return
 	}
-	return owners["gateway-v1"]["*"]
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		_ = up.Close()
+		http.Error(w, "no hijacking", http.StatusInternalServerError)
+		return
+	}
+	down, buf, err := hj.Hijack()
+	if err != nil {
+		_ = up.Close()
+		return
+	}
+	_, _ = io.WriteString(down, "HTTP/1.1 200 Connection established\r\n\r\n")
+	go func() {
+		_, _ = io.Copy(up, buf) // what the client sent after the CONNECT is in buf first
+		_ = up.(*net.TCPConn).CloseWrite()
+	}()
+	_, _ = io.Copy(down, up)
+	_ = down.Close()
+	_ = up.Close()
 }
