@@ -20,5 +20,5 @@ export LOAD_CUSTOMERS=${LOAD_CUSTOMERS:-20000}
 export E2E_JAVA_FLAGS=${E2E_JAVA_FLAGS-}
 # The sandbox banks allow 50 requests a second at the cell router; a payment makes two or three.
 export E2E_TENANT_RATE=${E2E_TENANT_RATE:-$(( (${RATE%.*} + 1) * 4 + 100 ))}
-export E2E_STACK_CMD="$ROOT/tests/load/in-stack-payments.sh"
+export E2E_STACK_CMD="${E2E_STACK_CMD:-$ROOT/tests/load/in-stack-payments.sh}"
 exec "$ROOT/tests/e2e/run.sh"

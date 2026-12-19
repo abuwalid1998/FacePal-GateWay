@@ -427,6 +427,8 @@ if [[ -n "${E2E_STACK_CMD:-}" ]]; then
     STACK_BANK_URL=http://127.0.0.1:$BANK_PORT STACK_POS_URL=http://127.0.0.1:$PR_PORT STACK_ENGINE_URL=http://127.0.0.1:$ENGINE_PORT \
     STACK_MERCHANT_URL=http://127.0.0.1:$MERCHANT_PORT STACK_PHONE_URL=https://127.0.0.1:$EDGE_PORT \
     STACK_ENROL_URL=http://127.0.0.1:$CONN_B_LOCAL/local STACK_RISK_MANAGEMENT_URL=http://127.0.0.1:9100 \
+    STACK_IBURAQ_URL=http://127.0.0.1:$IBURAQ_PORT STACK_PG_BIN="$PG_BIN" STACK_AS_PG="${AS_PG:-}" \
+    STACK_PG_OPTS="-p $PG_PORT -k $WORK/pg -c listen_addresses=127.0.0.1 -c fsync=off" \
     bash -c "$E2E_STACK_CMD"
   exit $?
 fi

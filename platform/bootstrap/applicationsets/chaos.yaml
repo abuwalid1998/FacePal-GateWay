@@ -1,0 +1,43 @@
+# LitmusChaos (stage W, ADR-0051) on clusters that allow chaos: labelled facepal.io/chaos=allowed
+# when registered (CHAOS=allowed make gitops, refused for production) and never production. It
+# installs the operator, the experiment definitions and the litmus-admin account; it never
+# installs a ChaosEngine, so a sync cannot start a failure. platform/chaos/run.sh does that.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: chaos
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: { facepal.io/chaos: allowed }
+          matchExpressions:
+            - { key: facepal.io/env, operator: NotIn, values: [production] }
+  template:
+    metadata:
+      name: "{{ .name }}-litmus"
+      labels: { facepal.io/component: chaos }
+    spec:
+      project: chaos
+      sources:
+        - repoURL: https://litmuschaos.github.io/litmus-helm
+          chart: litmus-core
+          targetRevision: 3.31.1
+          helm:
+            releaseName: litmus-core
+        - repoURL: https://litmuschaos.github.io/litmus-helm
+          chart: kubernetes-chaos
+          targetRevision: 3.33.0
+          helm:
+            releaseName: kubernetes-chaos
+        - repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
+          targetRevision: main
+          path: platform/chaos/rbac
+      destination:
+        name: "{{ .name }}"
+        namespace: litmus
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true, ServerSideApply=true]

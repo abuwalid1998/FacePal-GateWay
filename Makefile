@@ -93,7 +93,13 @@ risk-ml: ## Risk model: features, synthetic data, LightGBM training, model serve
 reports: ## Statements and reports (dbt on DuckDB, fixture events, expected results; pip install -r services/reconciliation/dbt/requirements.txt)
 	cd services/reconciliation/dbt && ./test.sh
 
-.PHONY: load-risk
+.PHONY: load-risk load chaos-drill
+load: ## Payments under load against the local stack with the ledger check (RATE, DURATION; stage W)
+	./tests/load/run-payments.sh
+
+chaos-drill: ## The local chaos drill: processes killed under load, then the ledger check (stage W)
+	./tests/load/run-chaos.sh
+
 load-risk: ## Risk engine k6 latency test against local processes (RATE, DURATION; gate: p95 < 100 ms)
 	./tests/load/run-risk.sh
 

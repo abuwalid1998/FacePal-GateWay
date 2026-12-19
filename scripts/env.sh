@@ -22,6 +22,12 @@ case "$cmd" in
     ;;
   gitops)
     need kubectl
+    # CHAOS=allowed lets the stage W failure tests run here (platform/chaos); never in production.
+    chaos_label=""
+    if [ "${CHAOS:-}" = allowed ]; then
+      [ "$env" = production ] && { echo "chaos is never allowed in production" >&2; exit 1; }
+      chaos_label='    facepal.io/chaos: allowed'
+    fi
     kubectl apply -k platform/bootstrap --server-side
     kubectl -n argocd rollout status deploy/argocd-repo-server --timeout=5m
     # Register the cluster itself with its site label so the platform ApplicationSet picks it up.
@@ -34,6 +40,7 @@ metadata:
     argocd.argoproj.io/secret-type: cluster
     facepal.io/site: "$target"
     facepal.io/env: "$env"
+$chaos_label
 stringData:
   name: "$env-$target"
   server: https://kubernetes.default.svc

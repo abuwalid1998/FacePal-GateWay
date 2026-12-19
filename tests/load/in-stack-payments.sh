@@ -2,6 +2,10 @@
 # Run by tests/e2e/run.sh (E2E_STACK_CMD) once the stack is up, with its addresses in STACK_*:
 # k6 tests/load/payments.js, then the ledger check, then the risk engine's own latency figures.
 # Exits non-zero if a k6 threshold or the ledger check fails.
+#
+# For the chaos drill (tests/load/run-chaos.sh): ARM_EVERY=n arms iBURAQ drop-accept for every
+# n-th payer first, DURING=<script> runs beside the measured k6 run (and must exit 0),
+# LOAD_THRESHOLDS=0 reports k6's figures without failing on them, LEDGER_GRACE waits longer.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=${OUT:?}
@@ -33,6 +37,11 @@ if [[ "${WARMUP:-30s}" != "0" ]]; then
   sleep 10
 fi
 BEFORE=$("$LEDGER" balance -bank "$STACK_BANK_URL" -iban $MERCHANT_IBAN) || exit 1
+if [[ -n "${ARM_EVERY:-}" ]]; then
+  # Payments of these payers settle at iBURAQ but no pacs.002 comes back: they go UNKNOWN and
+  # only a status inquiry (pacs.028) can end them.
+  "$LEDGER" arm -root "$ROOT" -iburaq "$STACK_IBURAQ_URL" -first 1 -customers "$MEASURED" -every "$ARM_EVERY" -times 1 || exit 1
+fi
 SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 sleep 1
 
@@ -49,9 +58,20 @@ echo "== measured: $RATE/s for $DURATION"
   done
 ) >"$OUT/cpu.txt" &
 CPU_SAMPLER=$!
-load "$RATE" "$DURATION" 0 "$MEASURED" --summary-export "$OUT/k6-summary.json" 2>&1 | tee "$OUT/k6.txt"
+DURING_EXIT=0
+if [[ -n "${DURING:-}" ]]; then
+  OUT="$OUT" "$DURING" 2>&1 | tee "$OUT/during.txt" &
+  DURING_PID=$!
+fi
+K6_ARGS=()
+[[ "${LOAD_THRESHOLDS:-1}" == "0" ]] && K6_ARGS+=(--no-thresholds)
+load "$RATE" "$DURATION" 0 "$MEASURED" "${K6_ARGS[@]}" --summary-export "$OUT/k6-summary.json" 2>&1 | tee "$OUT/k6.txt"
 K6=${PIPESTATUS[0]}
 kill "$CPU_SAMPLER" 2>/dev/null || true
+if [[ -n "${DURING:-}" ]]; then
+  wait "$DURING_PID"
+  DURING_EXIT=$?
+fi
 # k6 puts setup()'s data in the summary: the phones' private keys, FPIDs and device IDs. They are
 # test keys made for this run and are never kept (CLAUDE.md): only the metrics stay.
 python3 - "$OUT/k6-summary.json" <<'PY'
@@ -63,7 +83,7 @@ PY
 
 "$LEDGER" check -root "$ROOT" -db "$STACK_PG/transaction_engine?sslmode=disable" -bank "$STACK_BANK_URL" \
   -first 1 -customers "$MEASURED" -merchant-iban $MERCHANT_IBAN -merchant-before "$BEFORE" -since "$SINCE" \
-  -k6 "$OUT/k6-summary.json" -out "$OUT/ledger.json"
+  -k6 "$OUT/k6-summary.json" -grace "${LEDGER_GRACE:-2m}" -out "$OUT/ledger.json"
 LEDGER_EXIT=$?
 
 # The risk engine's own view of its decisions (4.12: p95 under 100 ms).
@@ -72,7 +92,7 @@ curl -fsS "$STACK_RISK_MANAGEMENT_URL/actuator/prometheus" | grep -E '^facepal_r
   echo "rate=$RATE duration=$DURATION mix=$MIX started=$SINCE"
   echo "worker_parallelism=${WORKER_PARALLELISM:-8} vus_per_rate=${VUS_PER_RATE:-15}"
   echo "cpus=$(nproc) memory_gb=$(awk '/MemTotal/ {printf "%d", $2/1048576}' /proc/meminfo)"
-  echo "k6_exit=$K6 ledger_exit=$LEDGER_EXIT"
+  echo "k6_exit=$K6 ledger_exit=$LEDGER_EXIT during_exit=$DURING_EXIT${DURING:+ during=$(basename "$DURING")} arm_every=${ARM_EVERY:-0}"
 } >"$OUT/run.txt"
-echo "k6 exit $K6, ledger exit $LEDGER_EXIT; results in $OUT"
-[[ $K6 -eq 0 && $LEDGER_EXIT -eq 0 ]]
+echo "k6 exit $K6, ledger exit $LEDGER_EXIT, during exit $DURING_EXIT; results in $OUT"
+[[ $K6 -eq 0 && $LEDGER_EXIT -eq 0 && $DURING_EXIT -eq 0 ]]

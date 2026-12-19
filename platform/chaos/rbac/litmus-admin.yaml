@@ -1,0 +1,51 @@
+# The account the stage W experiments run as (chaosServiceAccount in platform/chaos/experiments).
+# Only what pod delete, node drain and pod network loss need: delete and evict pods, cordon and
+# drain nodes, run the experiment and helper jobs, and record results. It reads no secrets.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: litmus-admin
+  labels: { facepal.io/component: chaos }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: litmus-admin
+  labels: { facepal.io/component: chaos }
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch, create, delete, deletecollection]
+  - apiGroups: [""]
+    resources: [pods/log, pods/exec, pods/eviction]
+    verbs: [get, list, create]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [get, list, create, patch, update]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list, patch]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, replicasets, daemonsets]
+    verbs: [get, list]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, create, delete, deletecollection]
+  - apiGroups: [litmuschaos.io]
+    resources: [chaosengines, chaosexperiments, chaosresults]
+    verbs: [get, list, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: litmus-admin
+  labels: { facepal.io/component: chaos }
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: litmus-admin
+subjects:
+  - { kind: ServiceAccount, name: litmus-admin, namespace: litmus }

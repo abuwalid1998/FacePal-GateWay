@@ -7,6 +7,7 @@
 //	ledger check -root . -db postgres://facepal@127.0.0.1:55432/transaction_engine -bank http://127.0.0.1:8091 \
 //	  -first 1 -customers 1200 -merchant-iban PS87... -merchant-before 1234.00 -since 2026-12-18T10:00:00Z -k6 summary.json
 //	ledger sink -addr 127.0.0.1:18990   (answers merchant webhooks 204, for the online scenario)
+//	ledger arm -iburaq http://127.0.0.1:8092 -first 1 -customers 900 -every 10 -scenario drop-accept
 //
 // It reads amounts and statuses only: no account references, customer data or tokens.
 package main
@@ -28,7 +29,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fail(fmt.Errorf("usage: ledger balance|check|sink [flags]"))
+		fail(fmt.Errorf("usage: ledger balance|check|sink|arm [flags]"))
 	}
 	switch os.Args[1] {
 	case "balance":
@@ -51,6 +52,8 @@ func main() {
 		fail(srv.ListenAndServe())
 	case "check":
 		check(os.Args[2:])
+	case "arm":
+		arm(os.Args[2:])
 	default:
 		fail(fmt.Errorf("unknown command %q", os.Args[1]))
 	}
@@ -92,6 +95,9 @@ func check(args []string) {
 			break
 		}
 		time.Sleep(2 * time.Second)
+	}
+	if s.Unknowns, err = unknowns(ctx, conn, start); err != nil {
+		fail(err)
 	}
 	if s.K6Approved, s.K6Refunds, err = k6Counts(*k6); err != nil {
 		fail(err)
@@ -151,6 +157,35 @@ func rows(ctx context.Context, conn *pgx.Conn, since time.Time) ([]Payment, []Re
 		fs = append(fs, f)
 	}
 	return ps, fs, r.Err()
+}
+
+// unknowns reads, for each payment of the run that went UNKNOWN, when it first did and when it
+// first left UNKNOWN (the engine's audit trail).
+func unknowns(ctx context.Context, conn *pgx.Conn, since time.Time) ([]Unknown, error) {
+	r, err := conn.Query(ctx, `
+		SELECT min(t.at) FILTER (WHERE t.to_status = 'UNKNOWN'),
+		       min(t.at) FILTER (WHERE t.from_status = 'UNKNOWN' AND t.to_status <> 'UNKNOWN')
+		FROM payment_transitions t JOIN payments p ON p.id = t.payment_id
+		WHERE p.created_at >= $1
+		GROUP BY t.payment_id
+		HAVING bool_or(t.to_status = 'UNKNOWN')`, since)
+	if err != nil {
+		return nil, err
+	}
+	var us []Unknown
+	for r.Next() {
+		var entered time.Time
+		var left *time.Time
+		if err := r.Scan(&entered, &left); err != nil {
+			return nil, err
+		}
+		u := Unknown{Entered: entered}
+		if left != nil {
+			u.Left = *left
+		}
+		us = append(us, u)
+	}
+	return us, r.Err()
 }
 
 func settled(s Snapshot) bool {

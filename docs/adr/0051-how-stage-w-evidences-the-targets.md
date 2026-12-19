@@ -98,3 +98,18 @@ Option C.
   for memory, since each virtual user holds a copy of every phone (`load-local-r50/NOTE.md`).
   k6 now starts 8 virtual users per payment a second, allows at most 15 (`VUS_PER_RATE`), and
   fails a run that drops iterations. Rates above 20 a second are for staging.
+- **Who starts a chaos experiment (W.2).** Options: (a) Argo CD syncs the `ChaosEngine`s with a
+  schedule, (b) Litmus ChaosCenter with its own schedules, (c) Argo CD installs Litmus and the
+  `litmus-admin` account only, and `platform/chaos/run.sh` applies one experiment at a time.
+  Chosen: (c). A sync or self-heal can never start a failure, each experiment is judged alone with
+  the load running and the ledger checked after, and ChaosCenter's web server and database are
+  not needed for four experiments. Litmus goes only to clusters registered with `CHAOS=allowed`,
+  which `make gitops` refuses for production, and the ApplicationSet excludes production too.
+- **What the probes read.** The engine publishes `facepal_payments_in_state{state}` for the
+  in-flight states and `facepal_payments_oldest_unknown_seconds` (since the payment went from SENT
+  to UNKNOWN), counted from the cell's database every 15 s. Every replica reports the same
+  numbers, so probes aggregate them with `max`. A partial index keeps the count small.
+- **The local drill is processes.** `tests/load/run-chaos.sh` kills and restarts processes under
+  load (`tests/load/chaos-local.sh`) and arms iBURAQ `drop-accept` for every 10th payer so status
+  inquiries run through the failures. The ledger check now reports the share of unknown statuses
+  resolved within 60 s and fails a run under 99%.

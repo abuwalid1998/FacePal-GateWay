@@ -196,6 +196,15 @@ Kept up to date part by part while stage W is built (docs/stages/W.md, ADR-0051)
 4. **Part 2 is above 400 lines** (about 1,260 without the evidence files): the k6 script, its
    local harness and the ledger check only prove anything together. Review in this order:
    `tests/load/lib/plan.js`, `payments.js`, `ledger/`, the two scripts, then the engine worker.
+5. **The chaos experiments have not run on a cluster.** `platform/chaos/run.sh pod|node|cell|site`
+   in staging, each with the load running and the ledger check after. Check there that the
+   `litmus-admin` role is enough and that the network-loss helper pods are allowed by the
+   Kyverno policies in the litmus namespace.
+6. **The local drill proves the money, not availability.** Each service runs once locally, so
+   about 14% of approvals failed while a process was down (`chaos-local/`); in a cell other
+   replicas carry them, which the pod and node experiments check.
+7. **Not killed in the local drill:** Vault (dev mode keeps its transit keys in memory) and the
+   iBURAQ simulator (its transfers live in memory). Staging covers Vault with the site loss.
 
 ## Housekeeping
 

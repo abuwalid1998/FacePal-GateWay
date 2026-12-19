@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/abuwalid1998/facepal-gateway/libs/go/money"
 )
@@ -22,7 +23,12 @@ type Snapshot struct {
 	MerchantGain string // the merchant's balance now less before the run
 	K6Approved   int    // payments k6 saw APPROVED (POS poll or merchant long-poll)
 	K6Refunds    int    // refunds the merchant API accepted (201)
+	Unknowns     []Unknown
 }
+
+// Unknown is one payment that went UNKNOWN during the run: when it first did and when it left
+// UNKNOWN (zero if it has not; the in-flight check reports that).
+type Unknown struct{ Entered, Left time.Time }
 
 // Result is the check's verdict and its counts, written next to the k6 summary.
 type Result struct {
@@ -32,6 +38,9 @@ type Result struct {
 	Late             int      `json:"credited_after_k6_stopped_waiting"`
 	RefundsCompleted int      `json:"refunds_completed"`
 	Moved            string   `json:"moved_net_of_refunds"`
+	Unknown          int      `json:"went_unknown"`
+	UnknownWithin60s string   `json:"unknown_resolved_within_60s_pct,omitempty"`
+	UnknownSlowest   string   `json:"unknown_slowest_seconds,omitempty"`
 	Problems         []string `json:"problems"`
 }
 
@@ -115,7 +124,41 @@ func Check(s Snapshot) (Result, error) {
 	if s.K6Refunds != r.RefundsCompleted {
 		r.Problems = append(r.Problems, fmt.Sprintf("the merchant API accepted %d refunds, %d completed", s.K6Refunds, r.RefundsCompleted))
 	}
+	unknown(&r, s.Unknowns)
 	return r, nil
+}
+
+// UnknownTarget is design 4.12's share of unknown statuses resolved within 60 s, in hundredths of
+// a percent.
+const UnknownTarget = 9900
+
+// unknown reports how fast the payments that went UNKNOWN left it. One still unknown counts as
+// slower than 60 s here; the in-flight check names it as well.
+func unknown(r *Result, us []Unknown) {
+	r.Unknown = len(us)
+	if len(us) == 0 {
+		return
+	}
+	within := 0
+	var slowest time.Duration
+	for _, u := range us {
+		wait := u.Left.Sub(u.Entered)
+		if u.Left.IsZero() {
+			continue
+		}
+		if wait <= 60*time.Second {
+			within++
+		}
+		if wait > slowest {
+			slowest = wait
+		}
+	}
+	share := within * 10000 / len(us)
+	r.UnknownWithin60s = fmt.Sprintf("%d.%02d", share/100, share%100)
+	r.UnknownSlowest = fmt.Sprintf("%d", int(slowest.Round(time.Second)/time.Second))
+	if share < UnknownTarget {
+		r.Problems = append(r.Problems, fmt.Sprintf("unknown statuses resolved within 60 s: %s%% of %d (target 99%%)", r.UnknownWithin60s, len(us)))
+	}
 }
 
 func parse(what, amount string) (int64, error) {

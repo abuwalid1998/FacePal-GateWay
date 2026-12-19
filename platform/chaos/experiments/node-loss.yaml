@@ -37,3 +37,21 @@ spec:
               query: >-
                 histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{namespace="cell-01",application="payment-request",uri="/v1/payment-requests/{requestId}/approval"}[1m])))
               comparator: { type: float, criteria: "<", value: "0.3" }
+          - name: unknown-resolved-within-60s
+            type: promProbe
+            mode: Continuous
+            runProperties: { probeTimeout: 10s, interval: 15s, attempt: 2, initialDelay: 60s }
+            promProbe/inputs:
+              endpoint: http://kube-prometheus-stack-prometheus.observability:9090
+              # The oldest payment now unknown, since it became so (design 4.12: 99% within 60 s; this
+              # holds every payment to it, which is stricter).
+              query: max(facepal_payments_oldest_unknown_seconds{namespace="cell-01"})
+              comparator: { type: float, criteria: "<=", value: "60" }
+          - name: no-payment-left-unknown
+            type: promProbe
+            mode: EOT
+            runProperties: { probeTimeout: 10s, interval: 15s, attempt: 4, initialDelay: 60s }
+            promProbe/inputs:
+              endpoint: http://kube-prometheus-stack-prometheus.observability:9090
+              query: max(facepal_payments_in_state{namespace="cell-01",state="UNKNOWN"})
+              comparator: { type: float, criteria: "==", value: "0" }

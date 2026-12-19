@@ -27,10 +27,12 @@ import example.facepal.transactionengine.notify.MerchantNotifications
 import example.facepal.transactionengine.payments.CreditorDirectory
 import example.facepal.transactionengine.payments.EngineTimings
 import example.facepal.transactionengine.payments.FileCreditorDirectory
+import example.facepal.transactionengine.payments.PaymentStates
 import example.facepal.transactionengine.payments.Payments
 import example.facepal.transactionengine.payments.Worker
 import example.facepal.transactionengine.recalls.Recalls
 import example.facepal.transactionengine.refunds.Refunds
+import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -182,6 +184,9 @@ class Application {
     @Bean
     fun integrationMonitor(jdbc: JdbcClient, tx: TransactionTemplate, clock: Clock, probe: HealthProbe, p: EngineProperties) =
         IntegrationMonitor(jdbc, tx, clock, probe, HttpHealthProbe.tenantIds(p.tenantsDir))
+
+    @Bean
+    fun paymentStates(jdbc: JdbcClient, meters: MeterRegistry, clock: Clock) = PaymentStates(jdbc, meters, clock)
 
     @Bean
     @ConditionalOnProperty("transaction-engine.worker.enabled", havingValue = "true", matchIfMissing = true)

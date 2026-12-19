@@ -1,0 +1,12 @@
+{
+  "payments": 1534,
+  "credited": 1534,
+  "declined_or_ended_without_money": 0,
+  "credited_after_k6_stopped_waiting": 0,
+  "refunds_completed": 79,
+  "moved_net_of_refunds": "6520.01",
+  "went_unknown": 90,
+  "unknown_resolved_within_60s_pct": "100.00",
+  "unknown_slowest_seconds": "1",
+  "problems": null
+}

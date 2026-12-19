@@ -42,5 +42,5 @@ spec:
             runProperties: { probeTimeout: 10s, interval: 15s, attempt: 4, initialDelay: 60s }
             promProbe/inputs:
               endpoint: http://kube-prometheus-stack-prometheus.observability:9090
-              query: sum(facepal_payments_in_state{namespace="cell-01",state="UNKNOWN"})
+              query: max(facepal_payments_in_state{namespace="cell-01",state="UNKNOWN"})
               comparator: { type: float, criteria: "==", value: "0" }

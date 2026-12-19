@@ -1,5 +1,5 @@
-# Projects: the platform (add-ons, policies), the services, the risk models, the PCI segment
-# and the bank dashboards. Each accepts only this repository (and pinned chart repositories for
+# Projects: the platform (add-ons, policies), the services, the risk models, the PCI segment,
+# the bank dashboards and chaos testing. Each accepts only this repository (and pinned chart repositories for
 # the platform); services deploy only into cell namespaces, the risk models only into ml, the
 # token service only into pci, the dashboards only into dashboard-<id>.
 apiVersion: argoproj.io/v1alpha1
@@ -87,6 +87,29 @@ spec:
   destinations:
     - { server: "*", namespace: "dashboard-*" }
   clusterResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - { group: "", kind: ResourceQuota }
+    - { group: "", kind: LimitRange }
+---
+# Chaos testing (stage W, ADR-0051): LitmusChaos and its experiment definitions, in the litmus
+# namespace only, on clusters labelled facepal.io/chaos=allowed outside production. Argo CD never
+# starts an experiment: platform/chaos/run.sh applies one ChaosEngine at a time.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: chaos
+spec:
+  description: LitmusChaos for the stage W failure tests, never in production
+  sourceRepos:
+    - https://github.com/abuwalid1998/FacePal-GateWay.git
+    - https://litmuschaos.github.io/litmus-helm
+  destinations:
+    - { server: "*", namespace: litmus }
+  clusterResourceWhitelist:
+    - { group: apiextensions.k8s.io, kind: CustomResourceDefinition }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRole }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }
+    - { group: "", kind: Namespace }
   namespaceResourceBlacklist:
     - { group: "", kind: ResourceQuota }
     - { group: "", kind: LimitRange }
