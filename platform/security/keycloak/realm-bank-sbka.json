@@ -21,7 +21,7 @@
   "otpPolicyAlgorithm": "HmacSHA256",
   "otpPolicyDigits": 6,
   "otpPolicyPeriod": 30,
-  "passwordPolicy": "length(14) and notUsername and passwordHistory(12)",
+  "passwordPolicy": "length(14) and maxLength(128) and notUsername",
   "browserFlow": "bank-sign-in",
   "attributes": {
     "facepal.tenant": "sbka"

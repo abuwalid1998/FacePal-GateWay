@@ -20,12 +20,18 @@ class KitTestApp {
         @PostMapping("/things")
         fun create() = mapOf("ok" to true)
 
+        @PostMapping("/stream/file")
+        fun stream(request: jakarta.servlet.http.HttpServletRequest) = mapOf("bytes" to request.inputStream.readAllBytes().size)
+
+        @PostMapping("/echo")
+        fun echo(@org.springframework.web.bind.annotation.RequestBody body: Map<String, Any?>) = mapOf("keys" to body.size)
+
         @GetMapping("/refuse")
         fun refuse(): Nothing = throw ApiProblem(HttpStatus.FORBIDDEN, "NOT_ALLOWED", "no")
     }
 }
 
-@SpringBootTest(classes = [KitTestApp::class])
+@SpringBootTest(classes = [KitTestApp::class], properties = ["facepal.http.max-body-bytes=1024", "facepal.http.streamed-paths=/stream/"])
 @AutoConfigureMockMvc
 class ServiceKitTest(@Autowired val mvc: MockMvc) {
     @Test
@@ -70,5 +76,41 @@ class ServiceKitTest(@Autowired val mvc: MockMvc) {
         mvc.get(
             "/refuse",
         ).andExpect { header { string("traceparent", org.hamcrest.Matchers.matchesPattern("00-[0-9a-f]{32}-[0-9a-f]{16}-01")) } }
+    }
+
+    @Test
+    fun `ASVS 14_4_4 every answer says nosniff, errors and unknown paths too`() {
+        mvc.get("/no-such-thing").andExpect { header { string("X-Content-Type-Options", "nosniff") } }
+        mvc.post("/things").andExpect { header { string("X-Content-Type-Options", "nosniff") } }
+        mvc.post("/things") { header("Idempotency-Key", "k-2") }.andExpect { header { string("X-Content-Type-Options", "nosniff") } }
+    }
+
+    @Test
+    fun `ASVS 12_1_1 a body over the limit is refused with 413 before it is read`() {
+        mvc.post("/echo") {
+            header("Idempotency-Key", "k-3")
+            contentType = org.springframework.http.MediaType.APPLICATION_JSON
+            content = """{"a":"${"a".repeat(2048)}"}"""
+        }.andExpect {
+            status { isPayloadTooLarge() }
+            content { contentType("application/problem+json") }
+            jsonPath("$.code") { value("PAYLOAD_TOO_LARGE") }
+        }
+        mvc.post("/echo") {
+            header("Idempotency-Key", "k-4")
+            contentType = org.springframework.http.MediaType.APPLICATION_JSON
+            content = """{"a":1}"""
+        }.andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `ASVS 12_1_1 a streamed route keeps its own limit`() {
+        mvc.post("/stream/file") {
+            header("Idempotency-Key", "k-5")
+            content = ByteArray(4096)
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.bytes") { value(4096) }
+        }
     }
 }

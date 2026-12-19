@@ -33,11 +33,20 @@ import (
 	"github.com/abuwalid1998/facepal-gateway/connector/internal/server"
 	"github.com/abuwalid1998/facepal-gateway/connector/internal/store"
 	"github.com/abuwalid1998/facepal-gateway/connector/internal/verify"
+	"github.com/abuwalid1998/facepal-gateway/libs/go/httpkit"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/logging"
 )
 
 // version is set at release: -ldflags "-X main.version=1.0.0".
 var version = "dev"
+
+// aeadSuites are the TLS 1.2 suites the connector offers and accepts (ASVS 9.1.3, stage W
+// finding W4-03): forward secrecy and AEAD only, no CBC or SHA-1. TLS 1.3 suites are always AEAD.
+var aeadSuites = []uint16{
+	tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+	tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+	tls.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, tls.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+}
 
 func main() {
 	if len(os.Args) < 2 {
@@ -215,7 +224,7 @@ func cmdRun(args []string) error {
 		}
 	}
 	gateway := &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{
-		TLSClientConfig: &tls.Config{Certificates: []tls.Certificate{cert}, RootCAs: gatewayCAs, MinVersion: tls.VersionTLS12},
+		TLSClientConfig: &tls.Config{Certificates: []tls.Certificate{cert}, RootCAs: gatewayCAs, MinVersion: tls.VersionTLS12, CipherSuites: aeadSuites},
 		MaxIdleConns:    10, IdleConnTimeout: 90 * time.Second,
 	}}
 	st, err := store.Open(c.DataDir)
@@ -243,13 +252,13 @@ func cmdRun(args []string) error {
 		}
 		s.Recon = server.ReconSettings{BIC: r.BIC, IburaqDir: r.IburaqDir, DailyAt: r.DailyAt, Zone: zone, SpoolDir: spool}
 	}
-	ins := &http.Server{Addr: c.Listen.Instructions, Handler: s.InstructionRoutes(), ReadHeaderTimeout: 5 * time.Second,
+	ins := &http.Server{Addr: c.Listen.Instructions, Handler: httpkit.Harden(httpkit.DefaultMaxBody, nil)(s.InstructionRoutes()), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, ClientAuth: tls.RequireAndVerifyClientCert,
-			ClientCAs: facepalCAs, MinVersion: tls.VersionTLS12}}
+			ClientCAs: facepalCAs, MinVersion: tls.VersionTLS12, CipherSuites: aeadSuites}}
 	// Forwarding a day's reconciliation file now (ADR-0035) answers when FacePal has it: minutes for
 	// a big day, so the local listener allows a long answer.
-	local := &http.Server{Addr: c.Listen.Local, Handler: s.LocalRoutes(), ReadHeaderTimeout: 5 * time.Second,
+	local := &http.Server{Addr: c.Listen.Local, Handler: httpkit.Harden(httpkit.DefaultMaxBody, nil)(s.LocalRoutes()), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Minute}
 	mgmtMux := http.NewServeMux()
 	mgmtMux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })

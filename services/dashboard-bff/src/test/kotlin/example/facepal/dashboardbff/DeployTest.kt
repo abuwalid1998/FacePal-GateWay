@@ -24,6 +24,14 @@ class DeployTest : BffTest() {
     }
 
     @Test
+    fun `ASVS 8_2_1 no API answer may be kept by the browser, signed in or not, found or not`() {
+        listOf("/api/me", "/api/payments", "/api/customers/fp_w4", "/api/no-such-thing").forEach { path ->
+            val r = mvc.get(path).andReturn().response
+            assertEquals("no-store", r.getHeader("Cache-Control"), "Cache-Control on $path (${r.status})")
+        }
+    }
+
+    @Test
     fun `NF-12 the dashboard is served from the BFF's origin, every page path answers index html`() {
         listOf("/", "/overview", "/transactions/pay_01JHX4C2Q8", "/reports/runs/rpr_1").forEach { path ->
             mvc.get(path).andExpect {

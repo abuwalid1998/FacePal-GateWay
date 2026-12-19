@@ -130,3 +130,34 @@ Option C.
   payment credited 0.2 s after the kill, 601 of 601 credited, the ledger balanced; one tap of
   602 was refused (its request was on the killed connection). Ports for the drill's extra
   servers sit below Linux's ephemeral range: one started at 55452 failed once under load.
+- **Security checks (W.4) probe the running stack from outside.** Options: (a) a scanner such
+  as ZAP against every service; (b) Go tests with raw HTTP and TLS against the stack the e2e
+  harness starts (`tests/security/stack_test.go`, `make security`); (c) only reading code.
+  Chosen: (b) for what a probe can prove (errors, methods, headers, body limits, debug
+  endpoints, CORS, the connector's TLS), each named by its ASVS ID, plus reading for the rest.
+  A scanner needs crawlable pages, and these are JSON APIs with signed requests; it stays for
+  the staging pen test. The checklists are YAML with a Go check
+  (`tests/security/checklist_test.go`) that fails when a cited test, path or finding is missing.
+- **2 MiB request bodies, refused before they are read (finding W4-02).** Options: a limit at
+  the edge only; per service; or one default in the shared libraries with named exemptions.
+  Chosen: the shared default (`httpkit.Harden`, service-kit `HardeningFilter`,
+  `facepal.http.max-body-bytes`), since services are also reached inside the cell and locally.
+  The largest JSON body in any contract is far below 2 MiB. The reconciliation file upload is
+  the only exemption (`facepal.http.streamed-paths`), with its own 512 MiB daily limit. A
+  declared length over the limit gets 413 and the connection is closed; a body that runs past it
+  is cut off.
+- **nosniff below the filters.** Tomcat refuses a malformed URI before any filter runs, so the
+  header is also set by an engine valve (`NosniffValve`) in service-kit, not by a per-service
+  Tomcat setting.
+- **The connector offers only AEAD suites (W4-03).** TLS 1.2 with ECDHE and AES-GCM or
+  ChaCha20-Poly1305, on both its listener and its client; TLS 1.3 suites are fixed by Go. The
+  connector's TLS peer is only FacePal's gateway (the bank's systems call its plain local port), so no legacy
+  client needs the CBC-SHA suites Go allows by default.
+- **Bank realm passwords (W4-06).** `length(14) and maxLength(128) and notUsername`, no history
+  and no composition rules, as ASVS 2.1 asks. A bank that requires a history keeps it in its own
+  identity provider, which is where its users' passwords live.
+- **Results (`docs/evidence/W/security-local/`).** The first run against 13 services found no
+  nosniff anywhere, 8 services waiting for a promised 64 MiB body, and CBC-SHA suites on the
+  connector; all 8 checks pass after the fixes. 286 ASVS requirements: verdicts and findings in
+  `docs/security/`. Findings W4-01 to W4-14: 8 fixed, 5 open, 1 accepted. W4-07 (High: no
+  workload identity between services inside a cell) is open and is the next part of stage W.

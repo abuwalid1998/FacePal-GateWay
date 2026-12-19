@@ -17,6 +17,9 @@ type Filters = Partial<Record<(typeof FILTERS)[number], string>>;
 
 export const savedKey = (userId: string) => `facepal.dashboard.filters.${userId}`;
 
+/** The free-text search can name a customer, so it is never kept in the browser (ASVS 8.2.2, finding W4-12). */
+const savable = ({ q: _q, ...rest }: Filters): Filters => rest;
+
 function filtersFrom(search: URLSearchParams): Filters {
   const f: Filters = {};
   for (const k of FILTERS) {
@@ -151,7 +154,7 @@ export function Transactions({ userId, paymentId, customers = false }: { userId:
           <button type="button" className="quiet" onClick={() => navigate("/transactions?")}>
             {t("clear")}
           </button>
-          <button type="button" className="quiet" onClick={() => window.localStorage.setItem(savedKey(userId), JSON.stringify(applied))}>
+          <button type="button" className="quiet" onClick={() => window.localStorage.setItem(savedKey(userId), JSON.stringify(savable(applied)))}>
             {t("saveFilter")}
           </button>
         </div>

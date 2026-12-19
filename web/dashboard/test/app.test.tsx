@@ -197,6 +197,14 @@ describe("transactions", () => {
     expect(window.localStorage.getItem(savedKey("u_other"))).toBeNull();
   });
 
+  it("ASVS 8.2.2 a saved filter never keeps the free-text search, which can name a customer", async () => {
+    go("/transactions?status=DECLINED&q=fp_7Hq2");
+    render(<App />);
+    await screen.findByRole("table");
+    await userEvent.click(screen.getByRole("button", { name: "Save these filters" }));
+    expect(JSON.parse(window.localStorage.getItem(savedKey("u_1042"))!)).toEqual({ status: "DECLINED" });
+  });
+
   it("TX-03 TX-04 the detail shows the status history to the millisecond and the journey", async () => {
     go("/transactions/pay_A");
     render(<App />);

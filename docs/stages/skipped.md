@@ -227,6 +227,25 @@ Kept up to date part by part while stage W is built (docs/stages/W.md, ADR-0051)
    failure as worth repeating with the same Idempotency-Key (`pos/core/.../MerchantApi.kt`); check
    in staging that the terminal and the phone repeat it without the cashier starting again.
 
+13. **Finding W4-07 (High) is open: services inside a cell call each other without workload
+   identity or TLS.** SPIRE is deployed but unused by the services. Stage W cannot be marked done
+   while it is open (ADR-0051: critical and high are fixed in W). Plan: a part 5b that gives each
+   service its SVID through the SPIFFE workload API, serves and calls `/internal/v1/` over mutual
+   TLS, and accepts only the SPIFFE IDs its contract names. The other open findings (W4-08,
+   W4-09, W4-10, W4-13) have owners in `docs/security/findings.md`.
+14. **The Android screen-protection test did not run here** (`FlowTest`,
+   `masvsPlatform3TheScreensCannotBeCapturedOrTappedThroughAnOverlay`). It and the fix compile
+   and pass ktlint, but Robolectric's `nativeruntime-dist-compat` jar is served from a Maven
+   Central CDN host this environment's proxy refuses. Run `make sdk-android` where that host is
+   reachable.
+15. **MASVS on real devices and the staging pen test.** The MASVS resilience controls (finding
+   W4-13) and the stack checks over the real edge, with TLS and Envoy in front, need the device
+   farm and staging. The checklists say which verdicts are local.
+16. **Part 5 is above 400 lines** (about 1,100 without evidence and ID lists): the two
+   checklists alone are 330 lines. Review `docs/security/findings.md` first, then the fixes
+   (`libs/go/httpkit/`, `libs/service-kit/`, the connector, the BFF, the realm, the SDK screen),
+   then `tests/security/`, then the checklists.
+
 ## Housekeeping
 
 - An empty `/policy` directory was left on the build machine by a failed script during part

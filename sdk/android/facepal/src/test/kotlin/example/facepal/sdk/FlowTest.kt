@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import example.facepal.facereader.mock.MockFaceReader
@@ -156,6 +157,21 @@ class FlowTest {
         until { result != null }
         val approved = result as FacePalResult.Approved
         assertEquals("pay_1", approved.paymentId)
+    }
+
+    @Test
+    fun masvsPlatform3TheScreensCannotBeCapturedOrTappedThroughAnOverlay() {
+        enrolled()
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        FacePal.approve(host, ApprovalStart.RequestId(Samples.REQUEST_ID)) { }
+        val approval = Robolectric.buildActivity(ApprovalActivity::class.java, shadowOf(host).nextStartedActivity).setup().get()
+        val input = SetupInput("cust-1", true, listOf(account), Limits(ils("500.00"), ils("2000.00")), "1.0")
+        FacePal.enrol(host, EnrolRequest(input, Limits(ils("200.00"), ils("1000.00")))) { }
+        val setup = Robolectric.buildActivity(SetupActivity::class.java, shadowOf(host).nextStartedActivity).setup().get()
+        for (screen in listOf<Activity>(approval, setup)) {
+            assertTrue(screen.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+            assertTrue(screen.window.decorView.filterTouchesWhenObscured)
+        }
     }
 
     @Test

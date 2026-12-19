@@ -110,6 +110,17 @@ internal class ActivityCaptureHost(val activity: Activity) : CaptureHost {
 internal abstract class FacePalActivity : Activity() {
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(FacePal.localised(newBase))
 
+    /**
+     * MASVS-PLATFORM-3 (finding W4-14): the payment and setup screens cannot be captured or
+     * recorded, and ignore touches while another app's window covers them, so an overlay
+     * cannot hide what the customer is approving.
+     */
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        window.decorView.filterTouchesWhenObscured = true
+    }
+
     /** A message key (core Messages) to a string resource; unknown keys fall back to the generic message. */
     protected fun message(key: String): String = getString(STRING_IDS[key] ?: example.facepal.sdk.R.string.facepal_error_generic)
 }

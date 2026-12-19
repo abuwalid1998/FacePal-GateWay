@@ -25,6 +25,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/abuwalid1998/facepal-gateway/libs/go/httpkit"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/logging"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/schemeauth"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/telemetry"
@@ -76,7 +77,7 @@ func run(log *slog.Logger) error {
 		w.WriteHeader(http.StatusOK)
 	})
 	addr := ":" + env("PORT", "8080")
-	srv := &http.Server{Addr: addr, Handler: s.Routes(), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: httpkit.Harden(httpkit.DefaultMaxBody, nil)(s.Routes()), ReadHeaderTimeout: 5 * time.Second}
 	mgmt := &http.Server{Addr: ":" + env("MANAGEMENT_PORT", "8081"), Handler: mgmtMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = mgmt.ListenAndServe() }()
 	errs := make(chan error, 1)

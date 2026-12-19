@@ -34,8 +34,14 @@ class ProblemHandler {
     )
 
     @ExceptionHandler(HttpMessageNotReadableException::class)
-    fun unreadable(e: HttpMessageNotReadableException) =
+    fun unreadable(e: HttpMessageNotReadableException) = if (generateSequence<Throwable>(e) { it.cause }.any { it is PayloadTooLarge }) {
+        problem(HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE", "the request body is over the limit")
+    } else {
         problem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "request body is not valid JSON for this operation")
+    }
+
+    @ExceptionHandler(PayloadTooLarge::class)
+    fun tooLarge(e: PayloadTooLarge) = problem(HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE", "the request body is over the limit")
 
     /** Spring's own client errors (unknown path, wrong method, wrong media type) keep their status. */
     private fun framework(e: ErrorResponse): ResponseEntity<ProblemDetail> {

@@ -433,6 +433,25 @@ wait_http http://127.0.0.1:$OPA_PORT/health opa
 wait_http http://127.0.0.1:9104/actuator/health/readiness dashboard-bff
 
 # Stage W (ADR-0051): run a command against the stack instead of the tests, with its addresses.
+# The production services as name|service URL|management URL|a POST path, for stage W's security
+# checks (tests/security). Simulators and the test edges are left out.
+stack_services() {
+  local h=http://127.0.0.1
+  printf '%s;' "risk-engine|$h:$RISK_PORT|$h:9100|/internal/v1/risk/assessments" \
+    "fpid-vault|$h:$VAULT_SVC_PORT|$h:9095|/v1/enrolments" \
+    "trust-engine|$h:$TRUST_PORT|$h:9096|/internal/v1/approval-verifications" \
+    "transaction-engine|$h:$ENGINE_PORT|$h:9098|/internal/v1/payments" \
+    "payment-request|$h:$PR_PORT|$h:9097|/v1/payment-requests" \
+    "merchant-api|$h:$MERCHANT_PORT|$h:9099|/internal/v1/sandbox/merchants/m_w4/keys" \
+    "reconciliation|$h:$RECON_PORT|$h:9107|/internal/v1/reconciliation/runs" \
+    "dashboard-bff|$h:$BFF_PORT|$h:9104|/api/reports/runs" \
+    "notifications|$h:$NOTIFICATIONS_PORT|$h:9094|/internal/v1/webhooks" \
+    "token-service|$h:$TOKEN_PORT|$h:9103|/internal/v1/cards" \
+    "gateway-api|$h:$GATEWAY_API_PORT|$h:9106|/v1/payments/pay_w4/recalls" \
+    "cell-router|$h:$ROUTER_PORT|$h:9447|/v1/payment-requests" \
+    "connector|$h:$CONN_B_LOCAL|$h:$CONN_B_MGMT|/local/v1/enrolments" | sed 's/;$//'
+}
+
 if [[ -n "${E2E_STACK_CMD:-}" ]]; then
   echo "== $E2E_STACK_CMD"
   cd "$ROOT"
@@ -442,6 +461,7 @@ if [[ -n "${E2E_STACK_CMD:-}" ]]; then
     STACK_ENROL_URL=http://127.0.0.1:$CONN_B_LOCAL/local STACK_RISK_MANAGEMENT_URL=http://127.0.0.1:9100 \
     STACK_IBURAQ_URL=http://127.0.0.1:$IBURAQ_PORT STACK_PG_BIN="$PG_BIN" STACK_AS_PG="${AS_PG:-}" \
     STACK_PG_OPTS="$PG_OPTS" STACK_PG_SERVER_PORT=$PG_SERVER_PORT STACK_DBPROXY_ADMIN=http://127.0.0.1:55499 \
+    STACK_SERVICES="$(stack_services)" STACK_CONNECTOR_TLS=127.0.0.1:$CONN_B_PORT \
     bash -c "$E2E_STACK_CMD"
   exit $?
 fi

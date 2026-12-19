@@ -46,3 +46,8 @@ management:
   observations:
     key-values:
       facepal.cell: ${FACEPAL_CELL:local}
+facepal:
+  http:
+    # A day's file is streamed to disk under reconciliation.max-file-bytes (512 MiB); every other
+    # body keeps the 2 MiB limit (stage W, W.4).
+    streamed-paths: /internal/v1/reconciliation/files/

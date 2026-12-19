@@ -214,3 +214,21 @@ func TestInstallKeygenAndRunOnACleanServer(t *testing.T) {
 		}
 	}
 }
+
+// ASVS 9.1.3 (stage W finding W4-03): the connector's TLS 1.2 suites all have forward secrecy and
+// AEAD; none is CBC, SHA-1 or on Go's insecure list.
+func TestASVS9_1_3TheConnectorOffersOnlyAEADSuites(t *testing.T) {
+	insecure := map[uint16]bool{}
+	for _, c := range tls.InsecureCipherSuites() {
+		insecure[c.ID] = true
+	}
+	if len(aeadSuites) == 0 {
+		t.Fatal("no suites: Go's defaults would include CBC")
+	}
+	for _, id := range aeadSuites {
+		name := tls.CipherSuiteName(id)
+		if insecure[id] || !strings.HasPrefix(name, "TLS_ECDHE_") || strings.Contains(name, "CBC") || strings.HasSuffix(name, "_SHA") {
+			t.Errorf("%s is not an ECDHE AEAD suite", name)
+		}
+	}
+}

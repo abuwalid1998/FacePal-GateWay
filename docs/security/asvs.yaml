@@ -1,0 +1,325 @@
+# OWASP ASVS 4.0.3, level 3, for FacePal's server side, dashboard and checkout (ADR-0051, W.4).
+# One entry per requirement ID; the requirement texts are OWASP's and are not copied here.
+# verdict: test     - proved by the named tests ("file :: part of the test name")
+#          manual   - checked by reading the named files; the note says what was checked
+#          na       - does not apply; the note says why
+#          finding  - not met; see the finding in findings.md
+#          deleted  - withdrawn by OWASP in 4.0.3
+# tests/security/checklist_test.go checks that every ID is here once, that each test exists,
+# that each path in backticks exists, and that each finding is in findings.md.
+standard: OWASP ASVS 4.0.3
+level: 3
+paths:
+  bff: services/dashboard-bff/src/test/kotlin/example/facepal/dashboardbff
+  trust: services/trust-engine/src/test/kotlin/example/facepal/trustengine
+  vault: services/fpid-vault/src/test/kotlin/example/facepal/fpidvault
+  crypto: libs/crypto-kit/src/test/kotlin/example/facepal/crypto
+  kit: libs/service-kit/src/test/kotlin/example/facepal/kit
+  engine: services/transaction-engine/src/test/kotlin/example/facepal/transactionengine
+  risk: services/risk-engine/src/test/kotlin/example/facepal/riskengine
+  preq: services/payment-request/src/test/kotlin/example/facepal/paymentrequest
+  android: sdk/android/core/src/test/kotlin/example/facepal/sdk/core
+  stack: tests/security/stack_test.go
+requirements:
+  # V1 Architecture, design and threat modelling
+  - {id: V1.1.1, verdict: manual, note: "Stages carry security done-when items (`docs/stages/`); red zones need a named reviewer (`.github/CODEOWNERS`); CI gates lint, tests, policies and scans (`.github/workflows/ci.yml`)."}
+  - {id: V1.1.2, verdict: manual, note: "Threat model per trust boundary in `docs/security/threat-model.md`, reviewed in stage W; every design choice is an ADR in `docs/adr/`."}
+  - {id: V1.1.3, verdict: manual, note: "Each stage card states its security constraints as done-when items, and test names start with the BRD requirement they prove (`docs/stages/README.md`)."}
+  - {id: V1.1.4, verdict: manual, note: "Trust boundaries and data flows in `docs/security/threat-model.md` and `docs/design/solution-design.md`."}
+  - {id: V1.1.5, verdict: manual, note: "Components and remote services (banks, iBURAQ, schemes, push) in `docs/design/solution-design.md`; analysed in `docs/security/threat-model.md`."}
+  - {id: V1.1.6, verdict: test, tests: ["kit/ServiceKitTest.kt :: a write without Idempotency-Key is refused", "libs/go/httpkit/httpkit_test.go :: TestASVS12_1_1HardenRefusesABodyOverTheLimit", "crypto/JwsTest.kt :: malformed or dangerous JWS are refused"], note: "Shared controls live in one library per language: `libs/service-kit/`, `libs/go/httpkit/`, `libs/crypto-kit/`."}
+  - {id: V1.1.7, verdict: manual, note: "The coding rules every contributor and agent follows are in `CLAUDE.md`; masked log fields in `platform/logging/mask.yaml`."}
+  - {id: V1.2.1, verdict: test, tests: ["platform/security/kyverno/tests/kyverno-test.yaml :: disallow-privileged"], note: "Pods run non-root without privilege escalation (`platform/security/kyverno/policies/disallow-privileged.yaml`); each service has its own service account and Vault role."}
+  - {id: V1.2.2, verdict: finding, finding: W4-07, note: "Edge to cell and FacePal to connector are authenticated; calls between services inside a cell are not."}
+  - {id: V1.2.3, verdict: test, tests: ["bff/SignInTest.kt :: sign-in uses the code flow with PKCE S256", "bff/RealmTest.kt :: the dashboard client is confidential"], note: "Dashboard users: Keycloak OIDC only. Phones: device-key JWS only. Partners: mTLS at the edge."}
+  - {id: V1.2.4, verdict: test, tests: ["services/cell-router/router_test.go :: TestAPhoneSignsInWithItsDeviceKey", "bff/SignInTest.kt :: AD-04 a sign-in without a second factor is refused", "connector/internal/hsm/hsm_test.go :: TestTheKeyStaysInTheHSMAndSignsMutualTLS"]}
+  - {id: V1.4.1, verdict: test, tests: ["bff/ReadsTest.kt :: CM-03 a role without the module gets Not permitted and the gateway is never asked", "services/dashboard-bff/policy/dashboard_test.rego :: test_a_role_without_access_is_refused"]}
+  - {id: V1.4.2, verdict: deleted}
+  - {id: V1.4.3, verdict: deleted}
+  - {id: V1.4.4, verdict: test, tests: ["bff/CatalogTest.kt :: the policy client fails closed when OPA does not answer"], note: "Every dashboard decision goes through one OPA policy (`services/dashboard-bff/policy/dashboard.rego`)."}
+  - {id: V1.4.5, verdict: test, tests: ["services/dashboard-bff/policy/dashboard_test.rego :: test_each_role_sees_only_its_modules", "bff/ActionsTest.kt :: roles that may not make an action are refused"]}
+  - {id: V1.5.1, verdict: manual, note: "Every input and output is typed in the contracts (`contracts/openapi/`); sensitive fields are listed for masking in `platform/logging/mask.yaml`."}
+  - {id: V1.5.2, verdict: manual, note: "Only JSON and ISO 20022 XML cross a boundary, through Jackson without default typing and Go encoding/json or encoding/xml; no native serialization."}
+  - {id: V1.5.3, verdict: test, tests: ["trust/approval/ChecksTest.kt :: malformed challenges are refused", "trust/approval/RefusalTest.kt :: every field of the challenge contract has a refusal case"]}
+  - {id: V1.5.4, verdict: manual, note: "The dashboard renders through React, which escapes text; services return JSON built by serializers; the BFF CSP has no inline script (`services/dashboard-bff/src/main/resources/security-headers.json`)."}
+  - {id: V1.6.1, verdict: manual, note: "Key management and lifecycle in `docs/adr/0011-security-foundations.md`: HSM-rooted Vault, PKI intermediate, rotation by Vault."}
+  - {id: V1.6.2, verdict: test, tests: ["crypto/Pkcs11TokenTest.kt :: the private key cannot be read out of the token", "connector/internal/hsm/hsm_test.go :: TestTheKeyStaysInTheHSMAndSignsMutualTLS"]}
+  - {id: V1.6.3, verdict: test, tests: ["crypto/FieldCipherTest.kt :: a bad token or an unknown key fails without echoing input"], note: "Transit keys rotate and data is rewrapped by version; database passwords are dynamic (`platform/security/vault/test-dynamic-creds.sh`)."}
+  - {id: V1.6.4, verdict: test, tests: ["android/SetupTest.kt :: a key that cannot be made in hardware"], note: "Phones hold only their own hardware-bound key; checkout.js and the POS hold no shared secret."}
+  - {id: V1.7.1, verdict: test, tests: ["kit/LogMaskingConfigTest.kt :: logback masks exactly the fields and patterns in mask yaml", "libs/go/logging/logging_test.go :: TestMaskListMatchesPlatformFile"]}
+  - {id: V1.7.2, verdict: manual, note: "Logs go through the OpenTelemetry collector to Loki (`platform/observability/`); the dashboard audit log is forwarded to the bank's SIEM (stage U part 4e)."}
+  - {id: V1.8.1, verdict: manual, note: "Sensitive data is classified in `docs/design/solution-design.md` and the masked-field list `platform/logging/mask.yaml`; face data never leaves the phone."}
+  - {id: V1.8.2, verdict: manual, note: "Account references are encrypted per field, card numbers become tokens, PII is masked in logs and by role in the dashboard (`services/dashboard-bff/policy/data.json`)."}
+  - {id: V1.9.1, verdict: finding, finding: W4-07}
+  - {id: V1.9.2, verdict: finding, finding: W4-07, note: "The connector side is met: `TestASVS9_1_2And9_1_3ConnectorTLSIsModernAndMutual`."}
+  - {id: V1.10.1, verdict: manual, note: "Git with pull requests; red zones need their named reviewer (`.github/CODEOWNERS`)."}
+  - {id: V1.11.1, verdict: manual, note: "`docs/design/solution-design.md` maps every component to its folder and its job."}
+  - {id: V1.11.2, verdict: test, tests: ["engine/ChaosTest.kt :: killing workers mid-payment never charges twice"]}
+  - {id: V1.11.3, verdict: test, tests: ["connector/internal/store/store_test.go :: TestAJtiIsAcceptedOnceEvenUnderConcurrencyAndAcrossRestarts", "engine/EngineTest.kt :: a hand-over is taken once"]}
+  - {id: V1.12.1, verdict: deleted}
+  - {id: V1.12.2, verdict: na, note: "No user uploads are served back; report downloads are generated by the BFF and sent as attachments."}
+  - {id: V1.14.1, verdict: test, tests: ["platform/security/kyverno/tests/kyverno-test.yaml :: default-deny-network"], note: "Cells, edge and data namespaces are separate, default-deny (`platform/security/network/README.md`)."}
+  - {id: V1.14.2, verdict: manual, note: "The connector ships as a cosign-signed bundle verified before install (`.github/workflows/connector-release.yml`, `scripts/test-connector-release.sh`); model packages are signed."}
+  - {id: V1.14.3, verdict: manual, note: "Trivy fails the build on known vulnerable components (`.github/workflows/build-sign.yml`, `.github/workflows/ci.yml`)."}
+  - {id: V1.14.4, verdict: manual, note: "Images are built, scanned, signed and attested in `.github/workflows/build-sign.yml`; Kyverno admits only those (`platform/security/kyverno/policies/verify-image-signatures.yaml`)."}
+  - {id: V1.14.5, verdict: manual, note: "One namespace per cell and zone, default-deny network, a separate PCI namespace for the token service (`platform/security/network/namespaces.yaml`)."}
+  - {id: V1.14.6, verdict: na, note: "No plug-in technologies; the dashboard and checkout are plain HTML and JavaScript."}
+  # V2 Authentication. Dashboard users sign in at the bank's identity provider and then give a
+  # one-time code in the bank's Keycloak realm; staff use FIDO2 keys only; customers approve
+  # with a hardware-bound device key unlocked by a face check on the phone.
+  - {id: V2.1.1, verdict: test, tests: ["bff/RealmTest.kt :: ASVS 2_1_1 2_1_2 2_1_9 2_1_10"]}
+  - {id: V2.1.2, verdict: test, tests: ["bff/RealmTest.kt :: ASVS 2_1_1 2_1_2 2_1_9 2_1_10"]}
+  - {id: V2.1.3, verdict: manual, note: "Keycloak hashes the whole password; the realm sets no truncation (`platform/security/keycloak/realm-bank-sbka.json`)."}
+  - {id: V2.1.4, verdict: manual, note: "Keycloak accepts any Unicode password; the policy has no character-class rule."}
+  - {id: V2.1.5, verdict: manual, note: "Local users change their password in Keycloak's account console; federated users at their bank."}
+  - {id: V2.1.6, verdict: manual, note: "Keycloak's account console asks for the current password before a change."}
+  - {id: V2.1.7, verdict: finding, finding: W4-09}
+  - {id: V2.1.8, verdict: finding, finding: W4-09}
+  - {id: V2.1.9, verdict: test, tests: ["bff/RealmTest.kt :: ASVS 2_1_1 2_1_2 2_1_9 2_1_10"]}
+  - {id: V2.1.10, verdict: test, tests: ["bff/RealmTest.kt :: ASVS 2_1_1 2_1_2 2_1_9 2_1_10"]}
+  - {id: V2.1.11, verdict: manual, note: "Keycloak's login form does not block paste or password managers."}
+  - {id: V2.1.12, verdict: manual, note: "Keycloak's login theme has a show-password control."}
+  - {id: V2.2.1, verdict: test, tests: ["bff/RealmTest.kt :: ASVS 2_1_1 2_1_2 2_1_9 2_1_10", "services/cell-router/router_test.go :: TestRateLimitPerTenant"], note: "Keycloak's brute-force lock (5 failures) and per-tenant rate limits at the router."}
+  - {id: V2.2.2, verdict: test, tests: ["bff/RealmTest.kt :: every way in ends with a one-time code"], note: "No SMS or e-mail factor in the dashboard; customers fall back to the bank's own channel."}
+  - {id: V2.2.3, verdict: manual, note: "Credential changes happen at the bank's identity provider or in the bank app, which notify the user; FacePal enrolment goes through the bank app with consent (`sdk/android/core/`)."}
+  - {id: V2.2.4, verdict: test, tests: ["bff/SignInTest.kt :: AD-04 a sign-in without a second factor is refused", "trust/approval/RefusalTest.kt :: a change to any one signed field is refused"], note: "An approval signs the payment's own fields, so a phished approval cannot be moved to another payment."}
+  - {id: V2.2.5, verdict: finding, finding: W4-07, note: "The BFF reaches Keycloak with a client secret over TLS, not mutual TLS."}
+  - {id: V2.2.6, verdict: test, tests: ["trust/approval/RefusalTest.kt :: a reused nonce is refused"]}
+  - {id: V2.2.7, verdict: test, tests: ["android/ApproverTest.kt :: a signed link, a matching request, a passing face check and the device key make one approval"]}
+  - {id: V2.3.1, verdict: na, note: "No system-made initial passwords: users set theirs at first sign-in (`platform/security/keycloak/README.md`)."}
+  - {id: V2.3.2, verdict: manual, note: "Staff enrol FIDO2 keys (`platform/security/keycloak/realm-facepal-staff.json`); dashboard users may use any TOTP app."}
+  - {id: V2.3.3, verdict: na, note: "No time-bound authenticators are issued to users."}
+  - {id: V2.4.1, verdict: manual, note: "Keycloak stores passwords with PBKDF2-SHA512 and a per-password salt."}
+  - {id: V2.4.2, verdict: manual, note: "Keycloak's salt is 128 bits, random per credential."}
+  - {id: V2.4.3, verdict: manual, note: "Keycloak's PBKDF2-SHA512 default is 210,000 iterations in current releases."}
+  - {id: V2.4.4, verdict: na, note: "bcrypt is not used."}
+  - {id: V2.4.5, verdict: finding, finding: W4-09}
+  - {id: V2.5.1, verdict: na, note: "No system-made activation or recovery secrets."}
+  - {id: V2.5.2, verdict: manual, note: "No hints or secret questions: the realm has no such required action (`platform/security/keycloak/realm-bank-sbka.json`)."}
+  - {id: V2.5.3, verdict: manual, note: "Password reset is switched off in the realm (resetPasswordAllowed false); recovery is the bank's."}
+  - {id: V2.5.4, verdict: test, tests: ["bff/RealmTest.kt :: no credentials or secrets in the realm file"], note: "No shared or default accounts; Keycloak's admin is created by the platform team per environment."}
+  - {id: V2.5.5, verdict: manual, note: "Factor changes happen at the bank, which notifies; a new FacePal device revokes the old one through the bank app."}
+  - {id: V2.5.6, verdict: manual, note: "Recovery is the bank's: a lost phone means re-enrolment through the bank app with the bank's checks (CU re-enrolment, ADR-0043)."}
+  - {id: V2.5.7, verdict: manual, note: "A lost second factor is reset by the bank's identity team after identity proofing; FacePal re-enrolment needs the bank's KYC."}
+  - {id: V2.6.1, verdict: na, note: "No lookup secrets."}
+  - {id: V2.6.2, verdict: na, note: "No lookup secrets."}
+  - {id: V2.6.3, verdict: na, note: "No lookup secrets."}
+  - {id: V2.7.1, verdict: test, tests: ["bff/RealmTest.kt :: every way in ends with a one-time code"]}
+  - {id: V2.7.2, verdict: test, tests: ["trust/approval/RefusalTest.kt :: an expired request is refused"], note: "A payment request is the out-of-band approval, and it expires (`contracts/openapi/payment-v1.yaml`)."}
+  - {id: V2.7.3, verdict: test, tests: ["trust/approval/RefusalTest.kt :: a reused nonce is refused", "trust/approval/ChecksTest.kt :: requests that are not waiting are refused"]}
+  - {id: V2.7.4, verdict: test, tests: ["android/ApproverTest.kt :: a server whose key is not pinned is refused"]}
+  - {id: V2.7.5, verdict: na, note: "No codes are sent: the phone signs a challenge, and only the signature is kept."}
+  - {id: V2.7.6, verdict: test, tests: ["preq/ApplicationTest.kt :: a medium score asks for a second look with a new nonce"], note: "Nonces are 128 bits from SecureRandom (`libs/kotlin-common/src/main/kotlin/example/facepal/common/Ids.kt`)."}
+  - {id: V2.8.1, verdict: manual, note: "TOTP period 30 s in the realm (`platform/security/keycloak/realm-bank-sbka.json`)."}
+  - {id: V2.8.2, verdict: finding, finding: W4-09}
+  - {id: V2.8.3, verdict: manual, note: "TOTP with HMAC-SHA256 (`otpPolicyAlgorithm` in the realm)."}
+  - {id: V2.8.4, verdict: manual, note: "Keycloak refuses a TOTP code reused within its period by default (otpPolicyCodeReusable false)."}
+  - {id: V2.8.5, verdict: manual, note: "A refused code is a failed login event in Keycloak, counted by the brute-force lock."}
+  - {id: V2.8.6, verdict: manual, note: "No physical OTP tokens; a staff FIDO2 key is removed from the user in Keycloak."}
+  - {id: V2.8.7, verdict: test, tests: ["android/ApproverTest.kt :: three failed face checks fall back to the bank, and nothing is signed"], note: "The face check only unlocks the hardware-bound device key; the key is the factor the server verifies."}
+  - {id: V2.9.1, verdict: test, tests: ["crypto/Pkcs11TokenTest.kt :: the private key cannot be read out of the token", "android/SetupTest.kt :: a key that cannot be made in hardware"]}
+  - {id: V2.9.2, verdict: test, tests: ["trust/approval/RefusalTest.kt :: a reused nonce is refused"]}
+  - {id: V2.9.3, verdict: test, tests: ["trust/approval/ChecksTest.kt :: alg none and HMAC approvals are refused", "trust/approval/ChecksTest.kt :: a device key on another curve is never accepted"]}
+  - {id: V2.10.1, verdict: finding, finding: W4-07, note: "Database credentials are dynamic (1 h); service-to-service calls carry no credential."}
+  - {id: V2.10.2, verdict: test, tests: ["services/notifications/transport_test.go :: TestDatabaseURLTakesVaultCredentials"], note: "Database logins come from Vault per service (`platform/security/vault/test-dynamic-creds.sh`)."}
+  - {id: V2.10.3, verdict: manual, note: "Service passwords exist only as Vault dynamic credentials."}
+  - {id: V2.10.4, verdict: test, tests: ["bff/RealmTest.kt :: no credentials or secrets in the realm file"], note: "gitleaks runs on every change (`.github/workflows/ci.yml`); secrets are Vault references."}
+  # V3 Session management (dashboard BFF; services are stateless)
+  - {id: V3.1.1, verdict: test, tests: ["bff/SignInTest.kt :: the session cookie is __Host-, HttpOnly, Secure and SameSite=Strict"], note: "The session token lives only in the cookie."}
+  - {id: V3.2.1, verdict: test, tests: ["bff/SignInTest.kt :: AD-04 one session per user - a new sign-in ends the old one"]}
+  - {id: V3.2.2, verdict: manual, note: "Session tokens are 256 random bits; the table keeps their SHA-256 (`services/dashboard-bff/src/main/kotlin/example/facepal/dashboardbff/auth/Sessions.kt`)."}
+  - {id: V3.2.3, verdict: test, tests: ["bff/SignInTest.kt :: the session cookie is __Host-, HttpOnly, Secure and SameSite=Strict"]}
+  - {id: V3.2.4, verdict: manual, note: "Tokens come from SecureRandom (`services/dashboard-bff/src/main/kotlin/example/facepal/dashboardbff/auth/OidcClient.kt`)."}
+  - {id: V3.3.1, verdict: test, tests: ["bff/SignInTest.kt :: sign-out ends the session and clears the cookie", "bff/SignInTest.kt :: AD-04 a session ends after 15 idle minutes"]}
+  - {id: V3.3.2, verdict: test, tests: ["bff/SignInTest.kt :: AD-04 a session ends 8 hours after sign-in however busy"]}
+  - {id: V3.3.3, verdict: test, tests: ["bff/AdministrationTest.kt :: AD-02 disabling a user needs a second administrator, ends their sessions"], note: "One session per user, so a new sign-in after a change ends any other."}
+  - {id: V3.3.4, verdict: test, tests: ["bff/SignInTest.kt :: AD-04 one session per user - a new sign-in ends the old one"], note: "A user has at most one session, shown and ended by signing out."}
+  - {id: V3.4.1, verdict: test, tests: ["bff/SignInTest.kt :: the session cookie is __Host-, HttpOnly, Secure and SameSite=Strict"]}
+  - {id: V3.4.2, verdict: test, tests: ["bff/SignInTest.kt :: the session cookie is __Host-, HttpOnly, Secure and SameSite=Strict"]}
+  - {id: V3.4.3, verdict: test, tests: ["bff/SignInTest.kt :: the session cookie is __Host-, HttpOnly, Secure and SameSite=Strict"]}
+  - {id: V3.4.4, verdict: test, tests: ["bff/SignInTest.kt :: the session cookie is __Host-, HttpOnly, Secure and SameSite=Strict"]}
+  - {id: V3.4.5, verdict: test, tests: ["bff/SignInTest.kt :: the session cookie is __Host-, HttpOnly, Secure and SameSite=Strict"], note: "Each bank's dashboard has its own host, and __Host- binds the cookie to it with path /."}
+  - {id: V3.5.1, verdict: manual, note: "Partner OAuth clients and merchant keys are revoked by the bank or FacePal operations (merchant suspension, ADR-0044); there is no user-linked third-party app."}
+  - {id: V3.5.2, verdict: manual, note: "The dashboard uses sessions; partners use short-lived OAuth tokens over mTLS; no static API secrets reach a browser."}
+  - {id: V3.5.3, verdict: test, tests: ["crypto/JwsTest.kt :: another key, a changed payload or a changed signature does not verify", "connector/internal/verify/verify_test.go :: TestTheKeySetIsFetchedSparinglyAndKeepsOnlyPublicSigningKeys"]}
+  - {id: V3.6.1, verdict: manual, note: "The BFF and the realm both end a session 8 h after sign-in, so a new one needs a full sign-in (`services/dashboard-bff/src/main/kotlin/example/facepal/dashboardbff/auth/Sessions.kt`)."}
+  - {id: V3.6.2, verdict: test, tests: ["bff/SignInTest.kt :: AD-04 a sign-in without a second factor is refused"], note: "The ID token's amr shows how the user signed in; the BFF refuses a token without a second factor."}
+  - {id: V3.7.1, verdict: test, tests: ["bff/ActionsTest.kt :: BR-09 a recall waits for a different checker"]}
+  # V4 Access control
+  - {id: V4.1.1, verdict: test, tests: ["bff/ReadsTest.kt :: CM-03 a role without the module gets Not permitted and the gateway is never asked"]}
+  - {id: V4.1.2, verdict: test, tests: ["services/dashboard-bff/policy/dashboard_test.rego :: test_decisions_name_the_granting_role"], note: "Roles come from the signed ID token, mapped again at every sign-in."}
+  - {id: V4.1.3, verdict: test, tests: ["services/dashboard-bff/policy/dashboard_test.rego :: test_each_role_sees_only_its_modules", "bff/AppRoleTest.kt :: AD-05 the runtime login appends to the audit log and can do nothing else"]}
+  - {id: V4.1.4, verdict: deleted}
+  - {id: V4.1.5, verdict: test, tests: ["bff/CatalogTest.kt :: the policy client fails closed when OPA does not answer"]}
+  - {id: V4.2.1, verdict: test, tests: ["services/cell-router/router_test.go :: TestEachTenantLandsInItsCell", "services/cell-router/router_test.go :: TestATenantFileCannotClaimAMerchantClient", "trust/approval/ChecksTest.kt :: unknown, other-bank, suspended and revoked devices are refused"]}
+  - {id: V4.2.2, verdict: test, tests: ["bff/SignInTest.kt :: writes need the session's CSRF token"]}
+  - {id: V4.3.1, verdict: test, tests: ["bff/SignInTest.kt :: AD-04 a sign-in without a second factor is refused"], note: "Staff administration needs a FIDO2 key (`platform/security/keycloak/realm-facepal-staff.json`)."}
+  - {id: V4.3.2, verdict: test, tests: ["bff/DeployTest.kt :: NF-12 the dashboard is served from the BFF's origin", "stack :: TestASVS14_3_2NoDebugOrManagementEndpointsBeyondHealthAndMetrics"]}
+  - {id: V4.3.3, verdict: test, tests: ["bff/ActionsTest.kt :: BR-09 a recall waits for a different checker", "preq/ApplicationTest.kt :: a medium score asks for a second look"]}
+  # V5 Validation, sanitization and encoding
+  - {id: V5.1.1, verdict: test, tests: ["trust/approval/ChecksTest.kt :: a payload with the amount twice is refused"]}
+  - {id: V5.1.2, verdict: test, tests: ["bff/ReadsTest.kt :: TX-01 a search passes only known filters", "android/SetupTest.kt :: the enrolment body has only fields createEnrolment defines"]}
+  - {id: V5.1.3, verdict: test, tests: ["trust/approval/RefusalTest.kt :: every field of the challenge contract has a refusal case", "trust/ApplicationTest.kt :: a verification without an Idempotency-Key or with a broken body is a client error"]}
+  - {id: V5.1.4, verdict: test, tests: ["trust/approval/RefusalTest.kt :: every field of the challenge contract has a refusal case"], note: "Contracts are linted and checked for breaking changes in CI (`scripts/contracts.sh`)."}
+  - {id: V5.1.5, verdict: test, tests: ["android/LinksTest.kt :: a link on another host, scheme, port or with user info is not FacePal's", "bff/RealmTest.kt :: the dashboard client is confidential"], note: "The dashboard client has one redirect URI."}
+  - {id: V5.2.1, verdict: na, note: "No rich-text or HTML input anywhere."}
+  - {id: V5.2.2, verdict: test, tests: ["trust/approval/ChecksTest.kt :: evidence that is not base64url is refused"], note: "Free text (reasons, notes) is length-limited by the contracts and stored as data."}
+  - {id: V5.2.3, verdict: manual, note: "Alerts reach people through the bank's relay as templated codes, never user text in headers (`services/dashboard-bff/src/main/kotlin/example/facepal/dashboardbff/`)."}
+  - {id: V5.2.4, verdict: test, tests: ["bff/DeployTest.kt :: NF-12 every answer carries the security headers, a strict CSP"], note: "No eval in services; the CSP forbids it in the dashboard."}
+  - {id: V5.2.5, verdict: na, note: "No server-side templates take user input; the dashboard is a static build."}
+  - {id: V5.2.6, verdict: test, tests: ["services/notifications/transport_test.go :: TestTheSenderRefusesToConnectToALocalAddress", "services/notifications/transport_test.go :: TestPublicAddresses"], note: "Merchant webhook URLs are the only user-supplied destinations; HTTPS to public addresses only, checked again at connect time."}
+  - {id: V5.2.7, verdict: na, note: "No SVG or image uploads."}
+  - {id: V5.2.8, verdict: na, note: "No user-supplied templates or expression languages."}
+  - {id: V5.3.1, verdict: manual, note: "Output is JSON from serializers or React-rendered text; no hand-built HTML."}
+  - {id: V5.3.2, verdict: manual, note: "UTF-8 end to end; Arabic and English texts are tested in the SDKs and checkout (`web/checkout/test/rules.test.ts`)."}
+  - {id: V5.3.3, verdict: test, tests: ["bff/DeployTest.kt :: NF-12 every answer carries the security headers, a strict CSP"]}
+  - {id: V5.3.4, verdict: manual, note: "All SQL binds its values; the only built fragments are constant column and order clauses (`services/risk-engine/src/main/kotlin/example/facepal/riskengine/api/Alerts.kt`, `services/risk-engine/src/main/kotlin/example/facepal/riskengine/api/FaceChecks.kt`, `services/transaction-engine/src/main/kotlin/example/facepal/transactionengine/gateway/GatewayReads.kt`), reviewed in W.4."}
+  - {id: V5.3.5, verdict: na, note: "Parameterised mechanisms are used everywhere."}
+  - {id: V5.3.6, verdict: manual, note: "JSON is produced by Jackson or encoding/json, never by string concatenation."}
+  - {id: V5.3.7, verdict: na, note: "No LDAP; banks federate through OIDC."}
+  - {id: V5.3.8, verdict: manual, note: "Services run no operating-system commands (checked by search in W.4)."}
+  - {id: V5.3.9, verdict: na, note: "No file is included or read by a user-supplied name."}
+  - {id: V5.3.10, verdict: test, tests: ["libs/go/iso20022/iso20022_test.go :: TestWrongNamespaceRefused"], note: "XML is built and read by encoding/xml into typed structures."}
+  - {id: V5.4.1, verdict: manual, note: "Only the FaceReader core is memory-unsafe code; it runs under ASan and UBSan in CI (`.github/workflows/facereader.yml`)."}
+  - {id: V5.4.2, verdict: manual, note: "Logs are structured; format strings are constants."}
+  - {id: V5.4.3, verdict: test, tests: ["android/LinksTest.kt :: money is a decimal string with a currency", "trust/approval/ChecksTest.kt :: scores exactly on a threshold pass"], note: "Money is decimal, never float or int overflow."}
+  - {id: V5.5.1, verdict: test, tests: ["crypto/JwsTest.kt :: another key, a changed payload or a changed signature does not verify"]}
+  - {id: V5.5.2, verdict: manual, note: "Go encoding/xml resolves no external entities or DTDs (`libs/go/iso20022/iso20022.go`); there is no other XML parser."}
+  - {id: V5.5.3, verdict: manual, note: "Jackson without default typing and Go decoders into fixed types; no Java serialization."}
+  - {id: V5.5.4, verdict: manual, note: "The dashboard and checkout parse JSON with fetch and JSON.parse only."}
+  # V6 Stored cryptography
+  - {id: V6.1.1, verdict: test, tests: ["vault/FieldEncryptionTest.kt :: a database dump shows no readable references"]}
+  - {id: V6.1.2, verdict: na, note: "No health data; face data never leaves the phone."}
+  - {id: V6.1.3, verdict: test, tests: ["vault/FieldEncryptionTest.kt :: a database dump shows no readable references", "vault/ApplicationTest.kt :: card links are refused for other banks, card numbers"]}
+  - {id: V6.2.1, verdict: test, tests: ["crypto/FieldCipherTest.kt :: a bad token or an unknown key fails without echoing input"]}
+  - {id: V6.2.2, verdict: manual, note: "Field encryption is Vault Transit with derived AES-256-GCM keys; signatures are ES256 from the JDK, Go and PKCS#11 (`libs/crypto-kit/src/main/kotlin/example/facepal/crypto/FieldCipher.kt`)."}
+  - {id: V6.2.3, verdict: test, tests: ["crypto/FieldCipherTest.kt :: a ciphertext decrypts only under its own context"]}
+  - {id: V6.2.4, verdict: test, tests: ["crypto/FieldCipherTest.kt :: a bad token or an unknown key fails without echoing input"], note: "Transit ciphertexts carry their key version, so keys rotate and data is rewrapped without a code change."}
+  - {id: V6.2.5, verdict: test, tests: ["connector/cmd/facepal-connector/main_test.go :: TestASVS9_1_3TheConnectorOffersOnlyAEADSuites", "trust/approval/ChecksTest.kt :: alg none and HMAC approvals are refused"]}
+  - {id: V6.2.6, verdict: manual, note: "Vault Transit picks a fresh 96-bit GCM nonce per encryption; services never encrypt locally (`libs/crypto-kit/src/main/kotlin/example/facepal/crypto/FieldCipher.kt`)."}
+  - {id: V6.2.7, verdict: test, tests: ["vault/FieldEncryptionTest.kt :: a ciphertext moved to another customer's row does not decrypt"]}
+  - {id: V6.2.8, verdict: manual, note: "Secrets and MACs are compared with MessageDigest.isEqual, hmac.Equal or a constant-time helper (CSRF in `services/dashboard-bff/src/main/kotlin/example/facepal/dashboardbff/web/Web.kt`)."}
+  - {id: V6.3.1, verdict: test, tests: ["vault/RulesTest.kt :: FPIDs are random 128-bit numbers"]}
+  - {id: V6.3.2, verdict: manual, note: "IDs from UUID.randomUUID (v4, SecureRandom) or 128-bit random FPIDs."}
+  - {id: V6.3.3, verdict: manual, note: "SecureRandom and crypto/rand read the kernel's non-blocking CSPRNG."}
+  - {id: V6.4.1, verdict: manual, note: "Vault holds and issues secrets (`platform/security/vault/configure.sh`)."}
+  - {id: V6.4.2, verdict: test, tests: ["crypto/Pkcs11TokenTest.kt :: the private key cannot be read out of the token", "connector/internal/hsm/hsm_test.go :: TestTheKeyStaysInTheHSMAndSignsMutualTLS"]}
+  # V7 Error handling and logging
+  - {id: V7.1.1, verdict: test, tests: ["kit/LogMaskingConfigTest.kt :: logback masks exactly the fields and patterns in mask yaml", "libs/go/logging/logging_test.go :: TestMasksFieldsAndPatterns"]}
+  - {id: V7.1.2, verdict: test, tests: ["kit/LogMaskingConfigTest.kt :: logback masks exactly the fields and patterns in mask yaml", "bff/AuditTest.kt :: audit entries hold IDs and codes, never customer data"]}
+  - {id: V7.1.3, verdict: test, tests: ["bff/AuditTest.kt :: sign-ins and actions are audited and the chain verifies"]}
+  - {id: V7.1.4, verdict: test, tests: ["kit/ServiceKitTest.kt :: a traceparent is echoed, or created when absent", "libs/go/httpkit/httpkit_test.go :: TestTraceparentEchoedOrCreated"]}
+  - {id: V7.2.1, verdict: test, tests: ["bff/AuditTest.kt :: sign-ins and actions are audited and the chain verifies"]}
+  - {id: V7.2.2, verdict: test, tests: ["bff/ActionsTest.kt :: roles that may not make an action are refused and the refusal is audited"]}
+  - {id: V7.3.1, verdict: manual, note: "Logs are JSON (logstash encoder, Go slog), which escapes control characters."}
+  - {id: V7.3.2, verdict: deleted}
+  - {id: V7.3.3, verdict: test, tests: ["bff/AuditTest.kt :: the database refuses to change or delete an audit entry", "bff/AuditTest.kt :: a deleted tail is noticed through the chain head"]}
+  - {id: V7.3.4, verdict: manual, note: "Service logs stamp UTC with Z (logstash encoder, Go slog); the dashboard audit log stores timestamptz."}
+  - {id: V7.4.1, verdict: test, tests: ["stack :: TestASVS7_4_1ErrorsShowNoInternals"]}
+  - {id: V7.4.2, verdict: test, tests: ["kit/ServiceKitTest.kt :: api problems render as RFC 9457 with a FacePal code"]}
+  - {id: V7.4.3, verdict: test, tests: ["kit/ServiceKitTest.kt :: an unknown path or a wrong method is a client error"], note: "The last-resort handler is `libs/service-kit/src/main/kotlin/example/facepal/kit/ProblemHandler.kt`."}
+  # V8 Data protection
+  - {id: V8.1.1, verdict: test, tests: ["bff/DeployTest.kt :: ASVS 8_2_1 no API answer may be kept by the browser"], note: "No caching proxy sits in front of services."}
+  - {id: V8.1.2, verdict: manual, note: "Server-side copies are replay caches (IDs only) and kept reports, which are watermarked, hashed and audited (`services/dashboard-bff/src/test/kotlin/example/facepal/dashboardbff/ReportsTest.kt`)."}
+  - {id: V8.1.3, verdict: test, tests: ["bff/ReadsTest.kt :: TX-01 a search passes only known filters"]}
+  - {id: V8.1.4, verdict: test, tests: ["services/cell-router/router_test.go :: TestRateLimitPerTenant", "risk/ScorerTest.kt :: velocity, failed checks and night rules"]}
+  - {id: V8.1.5, verdict: manual, note: "Backups and a timed restore drill: `tests/load/db-drills.sh`, evidence in `docs/evidence/W/db-drills-local/`, runbook `docs/runbooks/backup-restore.md`."}
+  - {id: V8.1.6, verdict: manual, note: "Backups go to encrypted object storage with its own keys (`infra/modules/storage/`)."}
+  - {id: V8.2.1, verdict: test, tests: ["bff/DeployTest.kt :: ASVS 8_2_1 no API answer may be kept by the browser"]}
+  - {id: V8.2.2, verdict: test, tests: ["web/dashboard/test/app.test.tsx :: ASVS 8.2.2 a saved filter never keeps the free-text search"]}
+  - {id: V8.2.3, verdict: test, tests: ["bff/SignInTest.kt :: sign-out ends the session and clears the cookie"]}
+  - {id: V8.3.1, verdict: manual, note: "Writes carry data in bodies; dashboard searches carry IDs and codes, and session tokens never appear in URLs."}
+  - {id: V8.3.2, verdict: test, tests: ["vault/ApplicationTest.kt :: switching off deletes references, revokes devices and withdraws consent"], note: "Export on request is the bank's, from its own records."}
+  - {id: V8.3.3, verdict: test, tests: ["android/SetupTest.kt :: setup enrols the attested key through the bank, with consent"]}
+  - {id: V8.3.4, verdict: manual, note: "Sensitive fields are listed in `platform/logging/mask.yaml` and masked by role (`services/dashboard-bff/policy/data.json`)."}
+  - {id: V8.3.5, verdict: test, tests: ["bff/AuditTest.kt :: BR-10 unmasked views are counted", "bff/ReadsTest.kt :: TX-03 an operator sees the payment unmasked, and the view is audited"]}
+  - {id: V8.3.6, verdict: manual, note: "The phone erases templates and keys on switch-off (`sdk/facereader-core/`); JVM services cannot wipe strings, so they never hold face data at all."}
+  - {id: V8.3.7, verdict: test, tests: ["vault/FieldEncryptionTest.kt :: a database dump shows no readable references"]}
+  - {id: V8.3.8, verdict: test, tests: ["connector/internal/store/store_test.go :: TestExpiredJtisAndDeliveredResultsArePurged"], note: "Replay caches and delivered results are purged; the dashboard keeps 13 months, then the bank's archive (`docs/design/dashboard-brd.md`)."}
+  # V9 Communication
+  - {id: V9.1.1, verdict: test, tests: ["stack :: TestASVS9_1_2And9_1_3ConnectorTLSIsModernAndMutual"], note: "Clients reach FacePal only through the edge, TLS 1.2 or later (`platform/edge/manifests/policies.yaml`)."}
+  - {id: V9.1.2, verdict: test, tests: ["stack :: TestASVS9_1_2And9_1_3ConnectorTLSIsModernAndMutual", "connector/cmd/facepal-connector/main_test.go :: TestASVS9_1_3TheConnectorOffersOnlyAEADSuites"]}
+  - {id: V9.1.3, verdict: test, tests: ["stack :: TestASVS9_1_2And9_1_3ConnectorTLSIsModernAndMutual"]}
+  - {id: V9.2.1, verdict: test, tests: ["connector/internal/hsm/hsm_test.go :: TestTheKeyStaysInTheHSMAndSignsMutualTLS"], note: "Internal certificates come from Vault PKI under the HSM root."}
+  - {id: V9.2.2, verdict: finding, finding: W4-07}
+  - {id: V9.2.3, verdict: test, tests: ["stack :: TestASVS9_1_2And9_1_3ConnectorTLSIsModernAndMutual"]}
+  - {id: V9.2.4, verdict: finding, finding: W4-08}
+  - {id: V9.2.5, verdict: manual, note: "Envoy logs refused handshakes at the edge; the connector logs failed calls to the gateway with their trace ID (`connector/internal/server/`)."}
+  # V10 Malicious code
+  - {id: V10.1.1, verdict: manual, note: "Changes are reviewed, red zones by their named owner (`.github/CODEOWNERS`); Trivy and gitleaks run in CI."}
+  - {id: V10.2.1, verdict: manual, note: "Services call only the hosts their network policy names; the SDKs call only the bank's and FacePal's pinned hosts (`masvs.yaml`)."}
+  - {id: V10.2.2, verdict: manual, note: "The SDKs ask only for the camera (`docs/security/masvs.yaml`, MASVS-PLATFORM-1)."}
+  - {id: V10.2.3, verdict: test, tests: ["bff/RealmTest.kt :: no credentials or secrets in the realm file"], note: "No built-in credentials; gitleaks in CI."}
+  - {id: V10.2.4, verdict: manual, note: "Time is used only for expiries and windows named in the contracts; reviewed in W.4."}
+  - {id: V10.2.5, verdict: manual, note: "Dependencies come from lockfiles and go.sum and are scanned; no code downloads code at run time."}
+  - {id: V10.2.6, verdict: manual, note: "No hidden features: every route is in a contract and checked by `services/cell-router/router_test.go`."}
+  - {id: V10.3.1, verdict: test, tests: ["sdk/facereader-core/bindings/kotlin/src/test/kotlin/example/facepal/facereader/core/ModelPackageTest.kt :: any change is refused"], note: "Connector updates are cosign-signed bundles (`.github/workflows/connector-release.yml`)."}
+  - {id: V10.3.2, verdict: manual, note: "checkout.js is published with an SRI hash (`web/checkout/scripts/build.mjs`); images are signed and verified at admission."}
+  - {id: V10.3.3, verdict: manual, note: "DNS records are managed in Terraform with the resources they point to (`infra/`)."}
+  # V11 Business logic
+  - {id: V11.1.1, verdict: test, tests: ["engine/EngineTest.kt :: a payment runs from authorised to credited, once", "trust/approval/ChecksTest.kt :: requests that are not waiting are refused"]}
+  - {id: V11.1.2, verdict: test, tests: ["trust/approval/RefusalTest.kt :: signed before the request existed is clock skew", "trust/approval/RefusalTest.kt :: an expired request is refused"]}
+  - {id: V11.1.3, verdict: test, tests: ["risk/ScorerTest.kt :: limits decline whatever the score"]}
+  - {id: V11.1.4, verdict: test, tests: ["services/cell-router/router_test.go :: TestRateLimitPerTenant"]}
+  - {id: V11.1.5, verdict: test, tests: ["preq/ApplicationTest.kt :: a critical score, a limit or a blocked device declines before any money moves"]}
+  - {id: V11.1.6, verdict: test, tests: ["connector/internal/store/store_test.go :: TestAJtiIsAcceptedOnceEvenUnderConcurrencyAndAcrossRestarts", "engine/ChaosTest.kt :: killing workers mid-payment never charges twice"]}
+  - {id: V11.1.7, verdict: test, tests: ["risk/ScorerTest.kt :: velocity, failed checks and night rules"]}
+  - {id: V11.1.8, verdict: test, tests: ["bff/NotificationRoutesTest.kt :: NT-02 a critical alert reaches the on-call role"]}
+  # V12 Files and resources
+  - {id: V12.1.1, verdict: test, tests: ["stack :: TestASVS12_1_1AHugeBodyIsRefusedBeforeItIsRead", "kit/ServiceKitTest.kt :: ASVS 12_1_1"]}
+  - {id: V12.1.2, verdict: na, note: "No compressed files are accepted."}
+  - {id: V12.1.3, verdict: manual, note: "Only the connector sends files, one day's file per bank, at most 512 MiB in 1 MiB parts (`services/reconciliation/src/main/resources/application.yaml`)."}
+  - {id: V12.2.1, verdict: test, tests: ["libs/go/iso20022/iso20022_test.go :: TestWrongNamespaceRefused"]}
+  - {id: V12.3.1, verdict: na, note: "No user-supplied file names; reconciliation parts are stored by bank, day and part number."}
+  - {id: V12.3.2, verdict: na, note: "No user-supplied file names."}
+  - {id: V12.3.3, verdict: na, note: "No user-supplied file names."}
+  - {id: V12.3.4, verdict: manual, note: "Report downloads take server-made names in Content-Disposition (`services/dashboard-bff/src/main/kotlin/example/facepal/dashboardbff/web/ReportsController.kt`)."}
+  - {id: V12.3.5, verdict: na, note: "No file metadata reaches system APIs."}
+  - {id: V12.3.6, verdict: test, tests: ["sdk/facereader-core/bindings/kotlin/src/test/kotlin/example/facepal/facereader/core/ModelPackageTest.kt :: a package signed by a pinned key opens"], note: "Only signed images run (`platform/security/kyverno/policies/verify-image-signatures.yaml`)."}
+  - {id: V12.4.1, verdict: na, note: "No uploads are served; files go to the reconciliation database, not a web root."}
+  - {id: V12.4.2, verdict: na, note: "Files come only from the bank's own connector over mutual TLS, as ISO 20022 data, never opened as documents."}
+  - {id: V12.5.1, verdict: test, tests: ["bff/DeployTest.kt :: NF-12 the dashboard is served from the BFF's origin"]}
+  - {id: V12.5.2, verdict: na, note: "No uploaded files are served."}
+  - {id: V12.6.1, verdict: manual, note: "Egress is an allow-list per service (`platform/charts/facepal-service/templates/networkpolicy.yaml`)."}
+  # V13 API and web services
+  - {id: V13.1.1, verdict: manual, note: "One JSON parser per language and one contract per API (`contracts/openapi/`)."}
+  - {id: V13.1.2, verdict: deleted}
+  - {id: V13.1.3, verdict: manual, note: "URLs carry resource IDs only; tokens are headers or cookies."}
+  - {id: V13.1.4, verdict: test, tests: ["services/dashboard-bff/policy/dashboard_test.rego :: test_a_role_without_access_is_refused", "services/cell-router/owners_test.go :: TestRequestsGoToTheOwningServiceInTheTenantsCell"]}
+  - {id: V13.1.5, verdict: finding, finding: W4-10}
+  - {id: V13.2.1, verdict: test, tests: ["stack :: TestASVS14_5_1TraceAndUnknownMethodsAreRefused", "kit/ServiceKitTest.kt :: an unknown path or a wrong method is a client error"]}
+  - {id: V13.2.2, verdict: test, tests: ["trust/approval/RefusalTest.kt :: every field of the challenge contract has a refusal case"]}
+  - {id: V13.2.3, verdict: test, tests: ["bff/SignInTest.kt :: writes need the session's CSRF token"]}
+  - {id: V13.2.4, verdict: deleted}
+  - {id: V13.2.5, verdict: finding, finding: W4-10}
+  - {id: V13.2.6, verdict: test, tests: ["trust/approval/RefusalTest.kt :: a change to any one signed field is refused", "connector/internal/server/server_test.go :: TestAReplayedInstructionIsRefusedAndNeverReachesTheBankTwice"]}
+  - {id: V13.3.1, verdict: finding, finding: W4-10}
+  - {id: V13.3.2, verdict: na, note: "No SOAP; bank instructions are JWS-signed instead."}
+  - {id: V13.4.1, verdict: na, note: "No GraphQL."}
+  - {id: V13.4.2, verdict: na, note: "No GraphQL."}
+  # V14 Configuration
+  - {id: V14.1.1, verdict: manual, note: "Builds run in CI from the repository with pinned tool versions and checksums (`.github/workflows/ci.yml`, `.github/workflows/build-sign.yml`)."}
+  - {id: V14.1.2, verdict: manual, note: "The C++ core builds with the NDK and Xcode defaults (stack protector, fortify) and runs under ASan and UBSan in CI (`.github/workflows/facereader.yml`)."}
+  - {id: V14.1.3, verdict: test, tests: ["stack :: TestASVS14_3_3HeadersGiveAwayNoVersions", "kit/TomcatHardeningTest.kt :: ASVS 14_4_4"]}
+  - {id: V14.1.4, verdict: manual, note: "Everything deploys from Git through Argo CD and Terraform (`platform/bootstrap/`, `infra/`)."}
+  - {id: V14.1.5, verdict: test, tests: ["services/cell-router/envoy_routes_test.go :: TestEnvoyRoutesAreCurrent", "bff/AdminSettingsTest.kt :: AD-05 the audit log reads newest first"], note: "Argo CD shows drift from Git; bank settings changes are audited."}
+  - {id: V14.2.1, verdict: manual, note: "Trivy scans dependencies and images on every change (`.github/workflows/ci.yml`)."}
+  - {id: V14.2.2, verdict: test, tests: ["stack :: TestASVS14_3_2NoDebugOrManagementEndpointsBeyondHealthAndMetrics"]}
+  - {id: V14.2.3, verdict: manual, note: "The dashboard is self-hosted from the BFF; merchants load checkout.js with SRI (`web/checkout/scripts/build.mjs`)."}
+  - {id: V14.2.4, verdict: manual, note: "Dependencies come from Maven Central, the Go proxy and npm, pinned by lockfiles and `go.sum`."}
+  - {id: V14.2.5, verdict: manual, note: "Syft makes an SPDX SBOM for every image, attested with cosign (`.github/workflows/build-sign.yml`)."}
+  - {id: V14.2.6, verdict: manual, note: "Third-party code runs inside non-root containers with default-deny networks; the face models run inside the phone's sandbox."}
+  - {id: V14.3.1, verdict: deleted}
+  - {id: V14.3.2, verdict: test, tests: ["stack :: TestASVS14_3_2NoDebugOrManagementEndpointsBeyondHealthAndMetrics"]}
+  - {id: V14.3.3, verdict: test, tests: ["stack :: TestASVS14_3_3HeadersGiveAwayNoVersions"]}
+  - {id: V14.4.1, verdict: test, tests: ["stack :: TestASVS14_4_4EveryAnswerSaysNosniff"], note: "The same check refuses an answer without Content-Type."}
+  - {id: V14.4.2, verdict: finding, finding: W4-11}
+  - {id: V14.4.3, verdict: test, tests: ["bff/DeployTest.kt :: NF-12 every answer carries the security headers, a strict CSP"]}
+  - {id: V14.4.4, verdict: test, tests: ["stack :: TestASVS14_4_4EveryAnswerSaysNosniff", "kit/TomcatHardeningTest.kt :: ASVS 14_4_4", "libs/go/httpkit/httpkit_test.go :: TestASVS14_4_4HardenSaysNosniffOnEveryAnswer"]}
+  - {id: V14.4.5, verdict: test, tests: ["bff/DeployTest.kt :: NF-12 every answer carries the security headers"]}
+  - {id: V14.4.6, verdict: test, tests: ["bff/DeployTest.kt :: NF-12 every answer carries the security headers"]}
+  - {id: V14.4.7, verdict: test, tests: ["bff/DeployTest.kt :: NF-12 every answer carries the security headers"]}
+  - {id: V14.5.1, verdict: test, tests: ["stack :: TestASVS14_5_1TraceAndUnknownMethodsAreRefused"]}
+  - {id: V14.5.2, verdict: test, tests: ["bff/SignInTest.kt :: writes need the session's CSRF token"], note: "Origin is never used to decide access."}
+  - {id: V14.5.3, verdict: test, tests: ["stack :: TestASVS14_5_3CorsTrustsNoForeignOrigin"]}
+  - {id: V14.5.4, verdict: test, tests: ["pos/core/src/test/kotlin/example/facepal/pos/MerchantApiTest.kt :: with a client certificate the terminal adds no identity headers"], note: "The edge drops client-supplied identity headers and sanitizes XFCC (`platform/edge/manifests/policies.yaml`)."}

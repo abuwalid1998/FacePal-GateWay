@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
@@ -56,6 +57,47 @@ func RequireIdempotencyKey(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// DefaultMaxBody is the largest request body a service reads (ASVS 12.1.1): a reconciliation
+// part is 1 MiB, everything else is far smaller.
+const DefaultMaxBody = 2 << 20
+
+// Harden is the outermost middleware of every service port (stage W, W.4): it answers every
+// request with X-Content-Type-Options: nosniff (ASVS 14.4.4), refuses a body whose Content-Length
+// is over limit with 413 before any handler reads it, and cuts a body without a length off at
+// limit (ASVS 12.1.1). Paths starting with one of streamed stream a file to disk under their own
+// limit and are left to it.
+func Harden(limit int64, streamed []string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			for _, p := range streamed {
+				if strings.HasPrefix(r.URL.Path, p) {
+					next.ServeHTTP(w, r)
+					return
+				}
+			}
+			if r.ContentLength > limit {
+				r.Close = true // the rest of the body is never read
+				Problem(w, http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "the request body is over the limit")
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// BodyProblem answers a body that could not be read: 413 when it was over the limit, 400
+// otherwise. The decoder's own message is not echoed.
+func BodyProblem(w http.ResponseWriter, err error) {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		Problem(w, http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "the request body is over the limit")
+		return
+	}
+	Problem(w, http.StatusBadRequest, "INVALID_REQUEST", "the request body is not valid JSON for this operation")
 }
 
 // Problem writes an RFC 9457 problem with a FacePal error code.

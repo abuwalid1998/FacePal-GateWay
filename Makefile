@@ -93,7 +93,7 @@ risk-ml: ## Risk model: features, synthetic data, LightGBM training, model serve
 reports: ## Statements and reports (dbt on DuckDB, fixture events, expected results; pip install -r services/reconciliation/dbt/requirements.txt)
 	cd services/reconciliation/dbt && ./test.sh
 
-.PHONY: load-risk load chaos-drill db-drills
+.PHONY: load-risk load chaos-drill db-drills security
 load: ## Payments under load against the local stack with the ledger check (RATE, DURATION; stage W)
 	./tests/load/run-payments.sh
 
@@ -102,6 +102,9 @@ chaos-drill: ## The local chaos drill: processes killed under load, then the led
 
 db-drills: ## Local database drills under load: latency per round trip, restore to a mark, failover (stage W)
 	./tests/load/run-db-drills.sh
+
+security: ## Probe every local service from outside for the ASVS checks (stage W); evidence in docs/evidence/W/security-local
+	./tests/security/run.sh
 
 load-risk: ## Risk engine k6 latency test against local processes (RATE, DURATION; gate: p95 < 100 ms)
 	./tests/load/run-risk.sh

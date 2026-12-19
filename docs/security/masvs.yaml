@@ -1,0 +1,38 @@
+# OWASP MASVS 2.1 for the FacePal phone SDKs (Android `sdk/android/`, iOS `sdk/ios/`) and the
+# FaceReader core (`sdk/facereader-core/`), ADR-0051 W.4. Same format and verdicts as asvs.yaml.
+# The bank app around the SDK is the bank's; the SDK states what it needs from it.
+# Checked by tests/security/checklist_test.go.
+standard: OWASP MASVS 2.1
+level: L2+R
+paths:
+  android: sdk/android/core/src/test/kotlin/example/facepal/sdk/core
+  ui: sdk/android/facepal/src/test/kotlin/example/facepal/sdk
+  ios: sdk/ios/Tests/FacePalCoreTests
+  reader: sdk/facereader-core/bindings/kotlin/src/test/kotlin/example/facepal/facereader/core
+  readerswift: sdk/facereader-core/bindings/swift/Tests/FaceReaderNativeTests
+  vault: services/fpid-vault/src/test/kotlin/example/facepal/fpidvault
+requirements:
+  - {id: MASVS-STORAGE-1, verdict: test, tests: ["reader/SealedTemplateVaultTest.kt :: seals, opens and never stores the plain bytes", "reader/SealedTemplateVaultTest.kt :: a tampered blob or another key does not open", "android/SetupTest.kt :: a key that cannot be made in hardware"], note: "The face template is sealed under a hardware key; the signing key never leaves StrongBox, the TEE or the Secure Enclave."}
+  - {id: MASVS-STORAGE-2, verdict: test, tests: ["reader/NativeFaceReaderTest.kt :: switching off erases the sealed template and its key", "android/ApproverTest.kt :: switching off forgets the device and accounts"], note: "The SDK writes no logs with payment or account data and keeps no template outside its sealed file; screens cannot be captured (MASVS-PLATFORM-3)."}
+  - {id: MASVS-CRYPTO-1, verdict: test, tests: ["android/CryptoTest.kt :: a JWS with the wrong type, algorithm, crit or signature length is refused before any key", "ios/CoreTests.swift :: testStrictJWSParsing"], note: "ES256 on P-256 only, from the platform keystores."}
+  - {id: MASVS-CRYPTO-2, verdict: test, tests: ["android/SetupTest.kt :: a key that cannot be made in hardware, or a refused enrolment, erases the new template", "ios/FlowTests.swift :: testAKeyNotInHardwareOrARefusedEnrolmentErasesTheTemplate", "reader/SealedTemplateVaultTest.kt :: erase removes the blob and destroys the key"]}
+  - {id: MASVS-AUTH-1, verdict: test, tests: ["android/CryptoTest.kt :: device proofs are bound to bank, method and path, with a fresh jti", "ios/CoreTests.swift :: testDeviceProofsAreBoundToBankMethodAndPath"]}
+  - {id: MASVS-AUTH-2, verdict: test, tests: ["reader/NativeFaceReaderTest.kt :: a still photo is not live", "reader/NativeFaceReaderTest.kt :: someone else fails with no match", "android/ApproverTest.kt :: three failed face checks fall back to the bank, and nothing is signed", "readerswift/NativeFaceReaderTests.swift :: testSomeoneElseAndAStillPhotoFail"], note: "The face check only unlocks the device key; the server verifies the signature, never a local yes."}
+  - {id: MASVS-AUTH-3, verdict: test, tests: ["android/ApproverTest.kt :: a pass below the bank's thresholds counts as a failure", "services/payment-request/src/test/kotlin/example/facepal/paymentrequest/ApplicationTest.kt :: a medium score asks for a second look with a new nonce"]}
+  - {id: MASVS-NETWORK-1, verdict: test, tests: ["android/ApproverTest.kt :: a server whose key is not pinned is refused"], note: "TLS only: Android blocks cleartext by default from API 28, the SDK's minimum, and iOS ATS is left on."}
+  - {id: MASVS-NETWORK-2, verdict: test, tests: ["android/SettingsTest.kt :: published environments refuse to start without at least two pins", "ios/CoreTests.swift :: testPublishedEnvironmentsNeedPins"]}
+  - {id: MASVS-PLATFORM-1, verdict: test, tests: ["android/LinksTest.kt :: a link on another host, scheme, port or with user info is not FacePal's", "android/LinksTest.kt :: a fake POS cannot change the amount", "ios/CoreTests.swift :: testForgeriesAreRefused"], note: "Payment links are verified App Links on FacePal's link host (`scripts/app-links.py`); only the link handler is exported (`sdk/android/facepal/src/main/AndroidManifest.xml`)."}
+  - {id: MASVS-PLATFORM-2, verdict: na, note: "The SDKs use no WebViews."}
+  - {id: MASVS-PLATFORM-3, verdict: test, tests: ["ui/FlowTest.kt :: masvsPlatform3TheScreensCannotBeCapturedOrTappedThroughAnOverlay"], note: "Fixed in W.4 (finding W4-14). iOS lets no other app draw over the SDK, and has no public API to block screenshots."}
+  - {id: MASVS-CODE-1, verdict: manual, note: "Android minSdk 28 (`sdk/android/facepal/build.gradle.kts`), iOS 16 (`sdk/ios/Package.swift`); both have hardware-backed keys and verified boot."}
+  - {id: MASVS-CODE-2, verdict: test, tests: ["android/SettingsTest.kt :: the kill switch, an old SDK, the rollout and missing settings each fall back", "ios/CoreTests.swift :: testKillSwitchVersionRolloutAndMissingSettings"], note: "Signed remote settings name the lowest SDK version allowed; an older SDK falls back to the bank."}
+  - {id: MASVS-CODE-3, verdict: manual, note: "SDK dependencies are pinned in version catalogues and scanned in CI (`.github/workflows/sdk-android.yml`, `.github/workflows/sdk-ios.yml`)."}
+  - {id: MASVS-CODE-4, verdict: test, tests: ["android/LinksTest.kt :: an expired or malformed link is refused", "android/ChallengeTest.kt :: a payment request must say what the signed link said", "android/SettingsTest.kt :: settings not signed by FacePal or badly formed are refused", "reader/ModelPackageTest.kt :: any change is refused"]}
+  - {id: MASVS-RESILIENCE-1, verdict: test, tests: ["vault/crypto/AndroidKeyAttestationTest.kt :: an unlocked or unverified device is refused", "vault/crypto/PlatformAttestationTest.kt :: a Play verdict not bound to the key attestation is refused", "vault/crypto/AppAttestTest.kt :: another app, a used key or a credential mismatch is refused"], note: "Device and app integrity are judged on the server from Key Attestation, Play Integrity and App Attest."}
+  - {id: MASVS-RESILIENCE-2, verdict: finding, finding: W4-13}
+  - {id: MASVS-RESILIENCE-3, verdict: finding, finding: W4-13}
+  - {id: MASVS-RESILIENCE-4, verdict: finding, finding: W4-13}
+  - {id: MASVS-PRIVACY-1, verdict: test, tests: ["android/SetupTest.kt :: the enrolment body has only fields createEnrolment defines", "ios/FlowTests.swift :: testSetupEnrolsThroughTheBankWithOnlyContractFields"], note: "Face images and templates never leave the phone; the SDK asks only for the camera."}
+  - {id: MASVS-PRIVACY-2, verdict: test, tests: ["vault/RulesTest.kt :: FPIDs are random 128-bit numbers", "android/SetupTest.kt :: card numbers never become account references"], note: "FacePal sees a random FPID and token references, never the customer's name or account number."}
+  - {id: MASVS-PRIVACY-3, verdict: test, tests: ["android/SetupTest.kt :: setup enrols the attested key through the bank, with consent", "ui/FlowTest.kt :: setupAsksConsentAndLimitsThenEnrolsThroughTheBank"]}
+  - {id: MASVS-PRIVACY-4, verdict: test, tests: ["android/ApproverTest.kt :: switching off forgets the device and accounts", "vault/ApplicationTest.kt :: switching off deletes references, revokes devices and withdraws consent"]}

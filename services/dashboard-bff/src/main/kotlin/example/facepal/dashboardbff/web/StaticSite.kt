@@ -31,6 +31,9 @@ import java.util.concurrent.TimeUnit
 class SecurityHeaders : OncePerRequestFilter() {
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
         HEADERS.forEach { (k, v) -> response.setHeader(k, v) }
+        // ASVS 8.2.1 (stage W finding W4-05): API answers carry customer and payment data and are
+        // never kept by the browser, whatever the controller set. Pages and assets set their own.
+        if (request.requestURI.startsWith("/api/")) response.setHeader("Cache-Control", "no-store")
         chain.doFilter(request, response)
     }
 

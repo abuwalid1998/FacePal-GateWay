@@ -122,7 +122,7 @@ func run(log *slog.Logger) error {
 	})
 	api := &http.Server{
 		Addr:              ":" + env("PORT", "8080"),
-		Handler:           telemetry.Handler(httpkit.Chain(g, httpkit.Trace, httpkit.RequireIdempotencyKey), serviceName),
+		Handler:           httpkit.Harden(httpkit.DefaultMaxBody, nil)(telemetry.Handler(httpkit.Chain(g, httpkit.Trace, httpkit.RequireIdempotencyKey), serviceName)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	mg := &http.Server{Addr: ":" + env("MANAGEMENT_PORT", "8081"), Handler: mgmt, ReadHeaderTimeout: 5 * time.Second}

@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/abuwalid1998/facepal-gateway/libs/go/httpkit"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/logging"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/tenants"
 )
@@ -63,7 +64,7 @@ func run(log interface {
 		return err
 	}
 	// Traffic and management (health) on separate ports: only the edge reaches the first.
-	srv := &http.Server{Addr: ":" + env("PORT", "8080"), Handler: h, ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Addr: ":" + env("PORT", "8080"), Handler: httpkit.Harden(httpkit.DefaultMaxBody, nil)(h), ReadHeaderTimeout: 5 * time.Second}
 	mgmt := http.NewServeMux()
 	ok := func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }
 	mgmt.HandleFunc("GET /healthz", ok)

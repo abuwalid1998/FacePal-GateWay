@@ -79,6 +79,13 @@ class RealmTest {
     }
 
     @Test
+    fun `ASVS 2_1_1 2_1_2 2_1_9 2_1_10 passwords are 14 to 128 characters, with no history and no composition rules`() {
+        val rules = realm["passwordPolicy"].toString().split(" and ").map { it.trim() }.toSet()
+        assertEquals(setOf("length(14)", "maxLength(128)", "notUsername"), rules)
+        assertEquals(true, realm["bruteForceProtected"])
+    }
+
+    @Test
     fun `no credentials or secrets in the realm file`() {
         val text = File(root, "platform/security/keycloak/realm-bank-sbka.json").readText()
         assertFalse("\"credentials\"" in text)

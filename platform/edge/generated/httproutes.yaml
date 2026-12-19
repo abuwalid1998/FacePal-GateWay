@@ -22,24 +22,32 @@ spec:
         - { method: GET, path: { type: Exact, value: "/v1/exceptions" } }  # listExceptions
         - { method: PATCH, path: { type: RegularExpression, value: "^/v1/exceptions/[A-Za-z0-9_.~-]+$" } }  # updateException
         - { method: POST, path: { type: RegularExpression, value: "^/v1/exceptions/[A-Za-z0-9_.~-]+/fixes$" } }  # applyExceptionFix
+        - { method: GET, path: { type: Exact, value: "/v1/face-check-stats" } }  # getFaceCheckStats
         - { method: GET, path: { type: Exact, value: "/v1/face-checks" } }  # listFaceChecks
         - { method: GET, path: { type: RegularExpression, value: "^/v1/face-checks/[A-Za-z0-9_.~-]+$" } }  # getFaceCheck
         - { method: POST, path: { type: RegularExpression, value: "^/v1/face-checks/[A-Za-z0-9_.~-]+/labels$" } }  # labelFaceCheck
         - { method: GET, path: { type: Exact, value: "/v1/fraud/alerts" } }  # listFraudAlerts
         - { method: PATCH, path: { type: RegularExpression, value: "^/v1/fraud/alerts/[A-Za-z0-9_.~-]+$" } }  # updateFraudAlert
+        - { method: GET, path: { type: Exact, value: "/v1/fraud/cases" } }  # listFraudCases
         - { method: POST, path: { type: Exact, value: "/v1/fraud/cases" } }  # createFraudCase
         - { method: GET, path: { type: RegularExpression, value: "^/v1/fraud/cases/[A-Za-z0-9_.~-]+$" } }  # getFraudCase
         - { method: PATCH, path: { type: RegularExpression, value: "^/v1/fraud/cases/[A-Za-z0-9_.~-]+$" } }  # updateFraudCase
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/fraud/cases/[A-Za-z0-9_.~-]+/entries$" } }  # addFraudCaseEntry
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/fraud/cases/[A-Za-z0-9_.~-]+/referrals$" } }  # referFraudCase
+        - { method: GET, path: { type: Exact, value: "/v1/fraud/holds" } }  # listHeldPayments
         - { method: POST, path: { type: RegularExpression, value: "^/v1/fraud/holds/[A-Za-z0-9_.~-]+/decision$" } }  # decideHold
         - { method: GET, path: { type: Exact, value: "/v1/fraud/rules" } }  # listFraudRules
         - { method: POST, path: { type: Exact, value: "/v1/fraud/rules/proposals" } }  # proposeRuleChange
+        - { method: GET, path: { type: Exact, value: "/v1/fraud/stats" } }  # getFraudStats
         - { method: GET, path: { type: Exact, value: "/v1/fraud/watchlists" } }  # getWatchlists
         - { method: PUT, path: { type: Exact, value: "/v1/fraud/watchlists" } }  # putWatchlists
         - { method: GET, path: { type: Exact, value: "/v1/integrations/status" } }  # getIntegrationStatus
         - { method: GET, path: { type: RegularExpression, value: "^/v1/integrations/[A-Za-z0-9_.~-]+/settings$" } }  # getIntegrationSettings
         - { method: PUT, path: { type: RegularExpression, value: "^/v1/integrations/[A-Za-z0-9_.~-]+/settings$" } }  # putIntegrationSettings
+        - { method: GET, path: { type: Exact, value: "/v1/merchant-activity" } }  # listMerchantActivity
         - { method: GET, path: { type: Exact, value: "/v1/merchants" } }  # listMerchants
         - { method: GET, path: { type: RegularExpression, value: "^/v1/merchants/[A-Za-z0-9_.~-]+$" } }  # getMerchant
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/merchants/[A-Za-z0-9_.~-]+/payments$" } }  # listMerchantPayments
         - { method: POST, path: { type: RegularExpression, value: "^/v1/merchants/[A-Za-z0-9_.~-]+/suspensions$" } }  # suspendMerchant
         - { method: DELETE, path: { type: RegularExpression, value: "^/v1/merchants/[A-Za-z0-9_.~-]+/suspensions/[A-Za-z0-9_.~-]+$" } }  # reinstateMerchant
         - { method: GET, path: { type: Exact, value: "/v1/payments" } }  # searchPayments
