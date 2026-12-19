@@ -180,9 +180,10 @@ Stage V is built (docs/stages/V.md); these were left out on purpose and are reco
 3. **Milestone 2**: a session with real devices, after the face models are chosen and the
    sample app can select `NativeFaceReader` (docs/evidence/milestone-2.md).
 
-## Stage W: what is left (in progress)
+## Stage W: what is left (built locally, not done)
 
-Kept up to date part by part while stage W is built (docs/stages/W.md, ADR-0051).
+Stage W's seven parts are built (docs/stages/W.md, ADR-0051). Items 1, 5, 8, 9, 13 and 17
+keep its "done when" items open; the rest are notes for review and staging.
 
 1. **The staging load column.** 2,000 payments a second across four cells and 1,000 a second on
    one cell need staging (four cells, a load generator next to the edge). `tests/load/README.md`

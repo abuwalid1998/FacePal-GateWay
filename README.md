@@ -206,7 +206,7 @@ flowchart LR
 | G | Edge and gateway | 🟢 | T | Card tokens | 🟢 |
 | H | Service template | 🟢 | U | Bank dashboard | 🟡 |
 | I | Simulators | 🟢 | V | Reconciliation | 🟢 |
-| J | Trust engine | 🟢 | W | Hardening | ⚪ |
+| J | Trust engine | 🟢 | W | Hardening | 🟡 |
 | K | FPID vault | 🟢 | X | Approvals | ⚪ |
 | L | Transaction engine | 🟢 | Y | Production | ⚪ |
 | M | Merchant API | 🟢 | Z | Pilot and scale | ⚪ |
@@ -245,7 +245,8 @@ These paths need a named human expert's sign-off (see `.github/CODEOWNERS`):
 | 🧰 [Tech stack](docs/design/techstack.md) | The technology behind each component |
 | 📊 [Bank dashboard BRD](docs/design/dashboard-brd.md) | What banks see and do |
 | 🗓 [Development plan](docs/design/development-plan.md) | Stages A to Z and the milestones |
-| ⚖️ [Decision records](docs/adr) | 50 ADRs so far |
+| ⚖️ [Decision records](docs/adr) | 51 ADRs so far |
+| 🧪 [Stage W evidence](docs/evidence/W-report.md) | Load, failure, database and security results against the targets, and where each was measured |
 
 ---
 

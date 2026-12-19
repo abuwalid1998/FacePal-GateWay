@@ -1,7 +1,8 @@
 # FacePal: where we stopped and where to start again
 
 Development paused on 2026-12-12 at the product owner's request and resumed on 2026-12-16 with
-stage U parts 5d (Merchants), 5e (Administration), 5f (Notifications), 5g (the money actions) and 5h (the reports). Everything is committed and pushed to the
+stage U parts 5d (Merchants), 5e (Administration), 5f (Notifications), 5g (the money actions) and 5h (the reports),
+then stage W (Hardening) from 2026-12-18. Everything is committed and pushed to the
 one branch **`claude/great-ritchie-7fjfbh`** (head at the time of writing: the commit that updates
 this file). No pull request has been opened. Nothing is
 merged into the default branch.
@@ -14,7 +15,8 @@ pick up in [docs/stages/](docs/stages/README.md).
 ## 1. Where we are
 
 21 of the 26 stages are built and wait for review by their named human reviewers. Stage U is
-part-built. W, X, Y and Z have not started. Milestone 1 (a sandbox payment end to end, `make e2e`)
+part-built. Stage W is built locally but not done: its staging runs and finding W4-07 (High) are
+open. X, Y and Z have not started. Milestone 1 (a sandbox payment end to end, `make e2e`)
 passes; milestone 2 needs people and devices (see section 3).
 
 | Stage | Name | State |
@@ -22,15 +24,47 @@ passes; milestone 2 needs people and devices (see section 3).
 | A to T | Architecture, tooling, contracts, local stack, infrastructure, security, edge, service template, simulators, trust engine, FPID vault, transaction engine, merchant API, notifications, bank connector, phone SDK, POS and checkout, FaceReader, risk engine and ML, card tokens | Built, awaiting review |
 | U | Bank dashboard | Parts 1 to 4 and 5a to 5h built (every module, its money actions and 29 of the 32 reports); part 5 not finished (below) |
 | V | Reconciliation | Built, awaiting review; milestone 2 still to run |
-| W | Hardening | Not started |
+| W | Hardening | Built locally in seven parts; not done until staging runs and W4-07 is fixed (below) |
 | X | Approvals | Not started |
 | Y | Production | Not started |
 | Z | Pilot and scale | Not started |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
-`docs/adr/` (0001 to 0050).
+`docs/adr/` (0001 to 0051).
 
-### The last work done (stage U part 5h, the reports, ADR-0050)
+### The last work done (stage W, Hardening, ADR-0051)
+
+Eight commits, `32f4602` to the one that updates this file. Part 5 touches red zones (the
+connector's TLS, the bank realm in `platform/security/`) and starts "SECURITY REVIEW:". Part 3 has an extra work-in-progress commit (`bf21b18`).
+
+1. Decision (ADR-0051): every scenario, experiment and drill runs here scaled down against the
+   real services and again in staging; the k6 phone library and the load population.
+2. k6 in-store, online and refund scenarios with the ledger check; the engine's worker drives
+   due rows side by side (`WORKER_PARALLELISM`).
+3. LitmusChaos experiments (pod, node, cell, site), the engine's state gauges, the local chaos
+   drill.
+4. Database drills: latency per round trip, restore to a named point, failover; runbooks.
+5. ASVS level 3 and MASVS checklists, stack security checks, threat model review, and fixes for
+   8 of the 14 findings.
+6. The evidence report [docs/evidence/W-report.md](docs/evidence/W-report.md), written from the
+   outputs by `scripts/w-report.py` and checked in `make test`.
+7. These docs.
+
+Results on one 4-CPU machine: 20 payments a second meets every target that can be measured
+there (gateway work p95 196 ms, tap to Approved median 1.05 s, risk p95 20.7 ms), every unknown
+iBURAQ status under the chaos drill was resolved within 60 s, and no run that finished lost or
+doubled a payment. 25 a second runs out of CPU. 2,000 a second, the Litmus experiments, site
+failover and the three-location database latency need staging.
+
+Last test results (all passing): transaction engine 262, risk engine 79 (1 skipped: the real
+model server needs `RISK_PYTHON`), FPID vault 69, trust engine 55, dashboard BFF 126, payment
+requests 26, merchant API 19, reconciliation 34, service-kit 14, web dashboard unit 160, e2e 19,
+stack security checks 8, the checklist checker, report tests 8 and its staleness check. The
+Android screen-protection test compiles but did not run (Robolectric's jar is on a host this
+environment's proxy refuses). Parts 2 to 6 are over the 400-line guide (skipped.md says what to
+review first in each).
+
+### Before that (stage U part 5h, the reports, ADR-0050)
 
 Eight commits, `0483260` to the one that updates this file. Commits 1 and 3 to 6 touch red zones
 (contracts, gateway-api, the risk engine, the FPID vault) and start "SECURITY REVIEW:". The plan
@@ -170,7 +204,12 @@ an ADR for every choice):
 2. **Milestone 2** (needs people, not only code): follow
    [docs/evidence/milestone-2.md](docs/evidence/milestone-2.md). It is blocked on choosing and
    signing the face models and on real devices.
-3. **Stage W (Hardening)**, then X, Y and Z, from their cards.
+3. **Finish stage W.** First the fix for finding W4-07 (High): a SPIFFE identity from SPIRE for
+   each service and mutual TLS on `/internal/v1/`, accepting only the IDs each contract names
+   (skipped.md, stage W item 13). It is code and can be done here. Then the staging column of
+   [docs/evidence/W-report.md](docs/evidence/W-report.md): copy each run's outputs under
+   `docs/evidence/W/` and run `make w-report`.
+4. **X, Y and Z** from their cards. X and Y depend on W.
 
 Everything set aside on purpose, with where to start on each, is in
 [docs/stages/skipped.md](docs/stages/skipped.md). It includes the gaps left in part 5c (limits
@@ -197,6 +236,8 @@ alert, no watchlist history, RP-28 breaches only since its migration).
 - CI has never run on GitHub (stage B); run it once the branch has a pull request.
 - The face models' licences (`ml/models/LICENSES.md`): the ML lead proposes, legal approves.
 - A staging cell, a test POS and real phones for milestone 2.
+- Staging for stage W: four cells in two sites and a tie-breaker, YugabyteDB across the three
+  locations, load generators next to the edge, a device farm for MASVS, and a pen test.
 
 ## 4. How to resume in a fresh session
 
@@ -219,6 +260,8 @@ for on PATH or through variables:
 | `redis-server` (`FACEPAL_REQUIRE_REDIS=1`) | 7 | Trust engine and risk engine tests |
 | Swift | not installed here | `make sdk-ios` |
 | Android SDK (`ANDROID_HOME`) | | `make sdk-android`, `make pos` |
+| `k6` | 1.4.2 | `make load`, `make chaos-drill`, `make db-drills`, `make load-risk` |
+| PyYAML and pytest | | `make test-evidence`, `scripts/*.py` |
 
 Working notes from the build:
 
