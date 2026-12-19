@@ -77,3 +77,16 @@ Option B.
   `CALLER_NOT_IDENTIFIED`, 400 `INVALID_PATH`, 403 `CALLER_NOT_ALLOWED`); `WorkloadTls`
   hands out clients that present the SVID and check the server's SPIFFE ID. The test runner in
   `WORKLOAD_TEST_CALLERS` reaches listed paths only, never one missing from the file.
+- **5b.2** Go: `libs/go/workload`, the same rules as service-kit (`contracts/callers.go` embeds
+  the file). `FromEnv` reads `WORKLOAD_TLS_DIR` and `WORKLOAD_TEST_CALLERS` and returns nil when
+  workload TLS is off, and a nil `*Workload` serves and calls plain HTTP, so services wire it in
+  once. `ServerTLS` and `Serve` for the API port, `Authorize` for the API handler, `Client` and
+  `Transport` for one service, `TransportTo` for a router that picks the server per request
+  (`IDIn` names the cell from outside one). The files are checked at most every 200 ms and read
+  again when they change; a pair that does not load, or an SVID for another workload, leaves the
+  old one in use. `libs/go/workload/workloadtest` issues a CA and SVIDs for tests and, in 5b.4,
+  the local stack.
+  *Choice:* Go's standard library, not go-spiffe. go-spiffe's file-free mode needs the SPIRE
+  agent socket in the process, which the local stack and Kotlin services do not have; both
+  languages read the same three files spiffe-helper writes, the check is about 100 lines, and the
+  module gains no dependency. Revisit if services move to the workload API socket directly.
