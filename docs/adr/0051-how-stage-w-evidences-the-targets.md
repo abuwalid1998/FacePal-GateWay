@@ -161,3 +161,15 @@ Option C.
   connector; all 8 checks pass after the fixes. 286 ASVS requirements: verdicts and findings in
   `docs/security/`. Findings W4-01 to W4-14: 8 fixed, 5 open, 1 accepted. W4-07 (High: no
   workload identity between services inside a cell) is open and is the next part of stage W.
+- **The report is written by a script and checked in CI (W.5).** Options: (a) write
+  `docs/evidence/W-report.md` by hand with charts drawn once; (b) a notebook or matplotlib that
+  renders PNGs; (c) `scripts/w-report.py`, which reads every k6 summary, ledger check and drill
+  output under `docs/evidence/W/`, the checklists and the findings register, and writes the report
+  and SVG charts, with `--check` in `make test` (`make test-evidence`). Chosen: (c). A hand-written
+  figure can drift from its evidence and nothing would notice; with (c) a new run means `make
+  w-report`, and a stale report fails CI. SVG is text, so the charts diff and review like code and
+  need no plotting library (PyYAML is the only dependency, as for the other scripts). Verdicts are
+  computed from the data (a crossed k6 threshold, an unbalanced ledger, an open high finding), not
+  typed; every staging cell says "Not run yet" until a staging run's outputs are added beside
+  the local ones. Charts follow one axis per chart, the target as a dashed reference line, and
+  value labels only on the passing run and on runs over the target.

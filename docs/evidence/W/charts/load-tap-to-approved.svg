@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="380" viewBox="0 0 720 380" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img">
+<title>Tap to Approved median by payment rate</title>
+<desc>Tap to Approved median per local load run: 10/s one row at a time: 1.07 s; 20/s 8 rows at once: 1.05 s; 25/s one row at a time: 6.14 s; 25/s 4 rows at once: 1.27 s; 25/s 8 rows at once: 1.16 s</desc>
+<rect width="720" height="380" fill="#ffffff"/>
+<text x="16.0" y="28.0" font-size="15" fill="#191919" text-anchor="start" font-weight="600">Tap to Approved median by payment rate</text>
+<text x="16.0" y="48.0" font-size="12" fill="#666666" text-anchor="start">Local: 4 CPUs, 15 GB, every service and k6 on one machine. Runs of 2 minutes.</text>
+<g class="y-axis">
+<line x1="68" x2="570" y1="318.0" y2="318.0" stroke="#c2c2c2" stroke-width="1"/>
+<text x="60.0" y="322.0" font-size="11" fill="#666666" text-anchor="end">0</text>
+<line x1="68" x2="570" y1="261.0" y2="261.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="60.0" y="265.0" font-size="11" fill="#666666" text-anchor="end">2</text>
+<line x1="68" x2="570" y1="204.0" y2="204.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="60.0" y="208.0" font-size="11" fill="#666666" text-anchor="end">4</text>
+<line x1="68" x2="570" y1="147.0" y2="147.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="60.0" y="151.0" font-size="11" fill="#666666" text-anchor="end">6</text>
+<line x1="68" x2="570" y1="90.0" y2="90.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="60.0" y="94.0" font-size="11" fill="#666666" text-anchor="end">8</text>
+<text x="16.0" y="78.0" font-size="11" fill="#666666" text-anchor="start">seconds</text>
+</g>
+<path d="M93.1,318.0 V291.4 Q93.1,287.4 97.1,287.4 H139.3 Q143.3,287.4 143.3,291.4 V318.0 Z" fill="#257de0"/>
+<text x="118.2" y="336.0" font-size="11" fill="#191919" text-anchor="middle">10/s</text>
+<text x="118.2" y="350.0" font-size="11" fill="#666666" text-anchor="middle">worker: 1 row</text>
+<path d="M193.5,318.0 V292.1 Q193.5,288.1 197.5,288.1 H239.7 Q243.7,288.1 243.7,292.1 V318.0 Z" fill="#257de0"/>
+<text x="218.6" y="282.1" font-size="11" fill="#191919" text-anchor="middle">1.05</text>
+<text x="218.6" y="336.0" font-size="11" fill="#191919" text-anchor="middle">20/s</text>
+<text x="218.6" y="350.0" font-size="11" fill="#666666" text-anchor="middle">worker: 8 rows</text>
+<path d="M293.9,318.0 V147.0 Q293.9,143.0 297.9,143.0 H340.1 Q344.1,143.0 344.1,147.0 V318.0 Z" fill="#257de0"/>
+<text x="319.0" y="137.0" font-size="11" fill="#191919" text-anchor="middle">6.14</text>
+<text x="319.0" y="336.0" font-size="11" fill="#191919" text-anchor="middle">25/s</text>
+<text x="319.0" y="350.0" font-size="11" fill="#666666" text-anchor="middle">worker: 1 row</text>
+<path d="M394.3,318.0 V285.9 Q394.3,281.9 398.3,281.9 H440.5 Q444.5,281.9 444.5,285.9 V318.0 Z" fill="#257de0"/>
+<text x="419.4" y="336.0" font-size="11" fill="#191919" text-anchor="middle">25/s</text>
+<text x="419.4" y="350.0" font-size="11" fill="#666666" text-anchor="middle">worker: 4 rows</text>
+<path d="M494.7,318.0 V289.0 Q494.7,285.0 498.7,285.0 H540.9 Q544.9,285.0 544.9,289.0 V318.0 Z" fill="#257de0"/>
+<text x="519.8" y="336.0" font-size="11" fill="#191919" text-anchor="middle">25/s</text>
+<text x="519.8" y="350.0" font-size="11" fill="#666666" text-anchor="middle">worker: 8 rows</text>
+<line x1="68" x2="570" y1="147.0" y2="147.0" stroke="#666666" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="578.0" y="151.0" font-size="11" fill="#666666" text-anchor="start">target 6 s</text>
+</svg>

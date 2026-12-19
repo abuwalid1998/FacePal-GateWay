@@ -13,8 +13,8 @@ help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-18s %s\n", $$1, $$2}'
 
 ## ---- everyday --------------------------------------------------------------
-.PHONY: test test-kotlin test-go test-contracts test-policies test-load-lib
-test: test-kotlin test-go test-contracts test-policies test-load-lib ## Unit, contract and policy tests
+.PHONY: test test-kotlin test-go test-contracts test-policies test-load-lib test-evidence
+test: test-kotlin test-go test-contracts test-policies test-load-lib test-evidence ## Unit, contract and policy tests
 
 test-kotlin: ## Kotlin unit and slice tests
 	$(GRADLE) test
@@ -27,6 +27,10 @@ test-contracts: ## Contract checks (schemas parse, examples validate)
 
 test-load-lib: ## The k6 load tests' phone library (Node 22 test runner; skipped without node)
 	@if command -v node >/dev/null 2>&1; then node --test 'tests/load/lib/*.test.js'; else echo "node not found: tests/load/lib skipped"; fi
+
+test-evidence: ## The stage W report is current with its evidence (pip install pyyaml pytest)
+	python3 -m pytest -q tests/evidence
+	python3 scripts/w-report.py --check
 
 test-policies: ## Rego (opa) and Kyverno policy tests (each skipped when its CLI is absent)
 	./scripts/policies.sh test
@@ -93,7 +97,7 @@ risk-ml: ## Risk model: features, synthetic data, LightGBM training, model serve
 reports: ## Statements and reports (dbt on DuckDB, fixture events, expected results; pip install -r services/reconciliation/dbt/requirements.txt)
 	cd services/reconciliation/dbt && ./test.sh
 
-.PHONY: load-risk load chaos-drill db-drills security
+.PHONY: load-risk load chaos-drill db-drills security w-report
 load: ## Payments under load against the local stack with the ledger check (RATE, DURATION; stage W)
 	./tests/load/run-payments.sh
 
@@ -105,6 +109,9 @@ db-drills: ## Local database drills under load: latency per round trip, restore 
 
 security: ## Probe every local service from outside for the ASVS checks (stage W); evidence in docs/evidence/W/security-local
 	./tests/security/run.sh
+
+w-report: ## Rewrite docs/evidence/W-report.md and its charts from docs/evidence/W/ (stage W)
+	python3 scripts/w-report.py
 
 load-risk: ## Risk engine k6 latency test against local processes (RATE, DURATION; gate: p95 < 100 ms)
 	./tests/load/run-risk.sh

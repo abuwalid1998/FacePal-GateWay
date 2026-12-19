@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="380" viewBox="0 0 720 380" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img">
+<title>Gateway work as each database round trip gets slower</title>
+<desc>Gateway work median and p95 by added round-trip time: +0.00 ms: 74.1 / 129.8 ms; +1.21 ms: 120.6 / 149.1 ms; +2.21 ms: 168.4 / 205.8 ms; +5.23 ms: 495.5 / 675.9 ms</desc>
+<rect width="720" height="380" fill="#ffffff"/>
+<text x="16.0" y="28.0" font-size="15" fill="#191919" text-anchor="start" font-weight="600">Gateway work as each database round trip gets slower</text>
+<text x="16.0" y="48.0" font-size="12" fill="#666666" text-anchor="start">Local: PostgreSQL behind a delay proxy, 5 payments a second, 302 payments a point.</text>
+<g class="y-axis">
+<line x1="68" x2="570" y1="318.0" y2="318.0" stroke="#c2c2c2" stroke-width="1"/>
+<text x="60.0" y="322.0" font-size="11" fill="#666666" text-anchor="end">0</text>
+<line x1="68" x2="570" y1="261.0" y2="261.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="60.0" y="265.0" font-size="11" fill="#666666" text-anchor="end">200</text>
+<line x1="68" x2="570" y1="204.0" y2="204.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="60.0" y="208.0" font-size="11" fill="#666666" text-anchor="end">400</text>
+<line x1="68" x2="570" y1="147.0" y2="147.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="60.0" y="151.0" font-size="11" fill="#666666" text-anchor="end">600</text>
+<line x1="68" x2="570" y1="90.0" y2="90.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="60.0" y="94.0" font-size="11" fill="#666666" text-anchor="end">800</text>
+<text x="16.0" y="78.0" font-size="11" fill="#666666" text-anchor="start">ms</text>
+</g>
+<text x="80.0" y="336.0" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<text x="239.3" y="336.0" font-size="11" fill="#666666" text-anchor="middle">2</text>
+<text x="398.7" y="336.0" font-size="11" fill="#666666" text-anchor="middle">4</text>
+<text x="558.0" y="336.0" font-size="11" fill="#666666" text-anchor="middle">6</text>
+<text x="319.0" y="358.0" font-size="11" fill="#666666" text-anchor="middle">Round trip added to every database call (ms)</text>
+<line x1="68" x2="570" y1="232.5" y2="232.5" stroke="#666666" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="578.0" y="236.5" font-size="11" fill="#666666" text-anchor="start">target p95 300 ms</text>
+<polyline points="80.0,296.9 176.4,283.6 256.1,270.0 496.7,176.8" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="80.0" cy="296.9" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="176.4" cy="283.6" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="256.1" cy="270.0" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="496.7" cy="176.8" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="506.7" y="180.8" font-size="11" fill="#191919" text-anchor="start">median 496</text>
+<rect x="68" y="60" width="12" height="12" rx="2" fill="#257de0"/>
+<text x="86.0" y="70.0" font-size="11" fill="#191919" text-anchor="start">median</text>
+<polyline points="80.0,281.0 176.4,275.5 256.1,259.3 496.7,125.4" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="80.0" cy="281.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="176.4" cy="275.5" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="256.1" cy="259.3" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="496.7" cy="125.4" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="506.7" y="129.4" font-size="11" fill="#191919" text-anchor="start">p95 676</text>
+<rect x="140" y="60" width="12" height="12" rx="2" fill="#f47230"/>
+<text x="158.0" y="70.0" font-size="11" fill="#191919" text-anchor="start">p95</text>
+</svg>

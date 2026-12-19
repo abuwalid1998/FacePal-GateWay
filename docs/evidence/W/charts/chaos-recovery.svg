@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="380" viewBox="0 0 720 380" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img">
+<title>Seconds from kill to ready, per component</title>
+<desc>Seconds from kill to ready: transaction-engine 12 s; payment-request 11 s; risk-engine 12 s; redis 5 s; connector-sbkb 6 s; postgresql 5 s; fpid-vault 11 s</desc>
+<rect width="720" height="380" fill="#ffffff"/>
+<text x="16.0" y="28.0" font-size="15" fill="#191919" text-anchor="start" font-weight="600">Seconds from kill to ready, per component</text>
+<text x="16.0" y="48.0" font-size="12" fill="#666666" text-anchor="start">Local chaos drill at 5 payments a second; each process was down 5 s.</text>
+<g class="y-axis">
+<text x="160.0" y="110.3" font-size="11" fill="#191919" text-anchor="end">transaction-engine</text>
+<text x="160.0" y="142.9" font-size="11" fill="#191919" text-anchor="end">payment-request</text>
+<text x="160.0" y="175.4" font-size="11" fill="#191919" text-anchor="end">risk-engine</text>
+<text x="160.0" y="208.0" font-size="11" fill="#191919" text-anchor="end">redis</text>
+<text x="160.0" y="240.6" font-size="11" fill="#191919" text-anchor="end">connector-sbkb</text>
+<text x="160.0" y="273.1" font-size="11" fill="#191919" text-anchor="end">postgresql</text>
+<text x="160.0" y="305.7" font-size="11" fill="#191919" text-anchor="end">fpid-vault</text>
+<line x1="170" x2="170" y1="90" y2="318" stroke="#c2c2c2"/>
+</g>
+<text x="170.0" y="336.0" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<line x1="303.3" x2="303.3" y1="90" y2="318" stroke="#e7e7e7"/>
+<text x="303.3" y="336.0" font-size="11" fill="#666666" text-anchor="middle">5</text>
+<line x1="436.7" x2="436.7" y1="90" y2="318" stroke="#e7e7e7"/>
+<text x="436.7" y="336.0" font-size="11" fill="#666666" text-anchor="middle">10</text>
+<line x1="570.0" x2="570.0" y1="90" y2="318" stroke="#e7e7e7"/>
+<text x="570.0" y="336.0" font-size="11" fill="#666666" text-anchor="middle">15</text>
+<text x="370.0" y="358.0" font-size="11" fill="#666666" text-anchor="middle">seconds after the kill</text>
+<path d="M170,96.5 H486.0 Q490.0,96.5 490.0,100.5 V112.1 Q490.0,116.1 486.0,116.1 H170 Z" fill="#257de0"/>
+<text x="496.0" y="110.3" font-size="11" fill="#191919" text-anchor="start">12 s</text>
+<path d="M170,129.1 H459.3 Q463.3,129.1 463.3,133.1 V144.6 Q463.3,148.6 459.3,148.6 H170 Z" fill="#257de0"/>
+<text x="469.3" y="142.9" font-size="11" fill="#191919" text-anchor="start">11 s</text>
+<path d="M170,161.7 H486.0 Q490.0,161.7 490.0,165.7 V177.2 Q490.0,181.2 486.0,181.2 H170 Z" fill="#257de0"/>
+<text x="496.0" y="175.4" font-size="11" fill="#191919" text-anchor="start">12 s</text>
+<path d="M170,194.2 H299.3 Q303.3,194.2 303.3,198.2 V209.8 Q303.3,213.8 299.3,213.8 H170 Z" fill="#257de0"/>
+<text x="309.3" y="208.0" font-size="11" fill="#191919" text-anchor="start">5 s</text>
+<path d="M170,226.8 H326.0 Q330.0,226.8 330.0,230.8 V242.3 Q330.0,246.3 326.0,246.3 H170 Z" fill="#257de0"/>
+<text x="336.0" y="240.6" font-size="11" fill="#191919" text-anchor="start">6 s</text>
+<path d="M170,259.4 H299.3 Q303.3,259.4 303.3,263.4 V274.9 Q303.3,278.9 299.3,278.9 H170 Z" fill="#257de0"/>
+<text x="309.3" y="273.1" font-size="11" fill="#191919" text-anchor="start">5 s</text>
+<path d="M170,291.9 H459.3 Q463.3,291.9 463.3,295.9 V307.5 Q463.3,311.5 459.3,311.5 H170 Z" fill="#257de0"/>
+<text x="469.3" y="305.7" font-size="11" fill="#191919" text-anchor="start">11 s</text>
+<line x1="303.3" x2="303.3" y1="82" y2="318" stroke="#666666" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="303.3" y="76.0" font-size="11" fill="#666666" text-anchor="middle">killed for 5 s</text>
+</svg>

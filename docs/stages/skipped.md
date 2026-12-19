@@ -245,6 +245,14 @@ Kept up to date part by part while stage W is built (docs/stages/W.md, ADR-0051)
    checklists alone are 330 lines. Review `docs/security/findings.md` first, then the fixes
    (`libs/go/httpkit/`, `libs/service-kit/`, the connector, the BFF, the realm, the SDK screen),
    then `tests/security/`, then the checklists.
+17. **Two 4.12 targets have no measurement yet** (`docs/evidence/W-report.md`). Availability
+   (99.99% a month) needs production traffic. Live event display (< 2 s p95) has no stage W run:
+   add a k6 or Playwright probe that times an event from the engine to the dashboard's live list
+   in staging, add its output under `docs/evidence/W/`, and teach `scripts/w-report.py` to read it.
+   Every staging cell of the report says "Not run yet" until staging runs.
+18. **Part 6 is above 400 lines** (about 800 without the generated report and charts):
+   `scripts/w-report.py` is 700 of them. Review its `targets()` and `done_when()` first (the
+   verdicts), then `report()`, then the chart helpers, then `tests/evidence/`.
 
 ## Housekeeping
 

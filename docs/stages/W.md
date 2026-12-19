@@ -1,6 +1,6 @@
 # Stage W: Hardening: load, failure and security tests
 
-Status: In progress (parts 1–5 of 7: ADR-0051, the k6 load tests with the ledger check and a parallel engine worker; the LitmusChaos experiments, the engine state gauges and the local chaos drill; the database drills (latency, restore, failover) and their runbooks; the ASVS level 3 and MASVS checklists, the stack security checks, the threat model review and the fixes it found, with finding W4-07 (High) still open)
+Status: In progress (parts 1–6 of 7: ADR-0051, the k6 load tests with the ledger check and a parallel engine worker; the LitmusChaos experiments, the engine state gauges and the local chaos drill; the database drills (latency, restore, failover) and their runbooks; the ASVS level 3 and MASVS checklists, the stack security checks, the threat model review and the fixes it found, with finding W4-07 (High) still open; the evidence report `docs/evidence/W-report.md`, written from the outputs by `scripts/w-report.py`)
 
 Goal: Evidence that the targets hold under load and when things break
 
