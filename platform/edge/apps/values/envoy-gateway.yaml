@@ -4,5 +4,8 @@ config:
       controllerName: gateway.envoyproxy.io/gatewayclass-controller
     logging:
       level: { default: info }
+    # The edge's EnvoyPatchPolicy gives Envoy its SVID for the cell router (ADR-0053).
+    extensionApis:
+      enableEnvoyPatchPolicy: true
 deployment:
   replicas: 2

@@ -21,9 +21,9 @@ env:
   OWNERS_FILE: /etc/facepal/owners.yaml
 vault:
   enabled: false
-workloadTLS:
-  serves: false   # a client only: Envoy reaches the router in plain HTTP inside the edge (finding W5-01)
+# Envoy reaches the router over mutual TLS with its SVID, and the router answers Envoy only
+# (contracts/callers.yaml, ADR-0053). Envoy Gateway runs Envoy in its own namespace.
 networkPolicy:
-  allowFromNamespaces: [edge]
+  allowFromNamespaces: [envoy-gateway-system]
   # Port 8080: the owning services directly (SERVICE_HOST), the FPID vault for device proofs included.
   allowEgressTo: [{ namespace: cell-01, port: 80 }, { namespace: cell-02, port: 80 }, { namespace: cell-01, port: 8080 }, { namespace: cell-02, port: 8080 }]

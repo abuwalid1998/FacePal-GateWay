@@ -85,6 +85,13 @@ func (c callersFile) allows(service, path, caller string) bool {
 	return false
 }
 
+// platformWorkloads are callers that are not FacePal services: they run from platform charts,
+// outside the zones' namespaces, with an ID SPIRE gives them by name (ADR-0053). Each maps to the
+// file that deploys it. The admission policy does not cover them; their pods are not in a zone.
+var platformWorkloads = map[string]string{
+	"envoy": "../platform/edge/manifests/gateway.yaml",
+}
+
 // workloads are the service accounts that exist: one per service folder, plus the cell router.
 func workloads(t *testing.T) map[string]bool {
 	t.Helper()
@@ -98,13 +105,19 @@ func workloads(t *testing.T) map[string]bool {
 			out[e.Name()] = true
 		}
 	}
+	for name, file := range platformWorkloads {
+		if _, err := os.Stat(file); err != nil {
+			t.Errorf("platform workload %s: %v", name, err)
+		}
+		out[name] = true
+	}
 	return out
 }
 
 func TestW4_07EveryCallerAndServiceInTheCallersFileExists(t *testing.T) {
 	c, known := loadCallers(t), workloads(t)
 	for name, s := range c.Services {
-		if !known[name] {
+		if _, platform := platformWorkloads[name]; !known[name] || platform {
 			t.Errorf("callers.yaml names service %s, which has no folder in services/", name)
 		}
 		if s.Zone != "cell" && s.Zone != "pci" && s.Zone != "edge" {
@@ -228,7 +241,9 @@ func TestW4_07TheAdmissionPolicyCoversEveryWorkloadInTheCallersFile(t *testing.T
 		for _, list := range s.Paths {
 			for _, caller := range list {
 				_, svc, _ := strings.Cut(caller, "/")
-				want[svc] = true
+				if _, platform := platformWorkloads[svc]; !platform {
+					want[svc] = true
+				}
 			}
 		}
 	}
@@ -259,5 +274,36 @@ func TestW4_07TheAdmissionPolicyCoversEveryWorkloadInTheCallersFile(t *testing.T
 	sort.Strings(extra)
 	if len(missing)+len(extra) > 0 {
 		t.Errorf("the admission policy and callers.yaml disagree: missing %v, not in the callers file %v", missing, extra)
+	}
+}
+
+// W4-15: the cell router answers the edge's Envoy only, on every path Envoy sends it (the
+// generated HTTPRoutes), so a foothold elsewhere in the edge cannot pose as Envoy and forge the
+// headers the router trusts from it (X-Forwarded-Client-Cert, X-FacePal-API).
+func TestW4_15TheRouterAnswersOnlyTheEdgesEnvoyOnEveryRoutedPath(t *testing.T) {
+	c := loadCallers(t)
+	r, ok := c.Services["cell-router"]
+	if !ok || r.Zone != "edge" {
+		t.Fatalf("callers.yaml has no cell-router in the edge zone")
+	}
+	for p, list := range r.Paths {
+		if len(list) != 1 || list[0] != "edge/envoy" {
+			t.Errorf("cell-router %s: callers %v, want only edge/envoy", p, list)
+		}
+	}
+	raw, err := os.ReadFile("../platform/edge/generated/httproutes.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	routed := regexp.MustCompile(`path: \{ type: (PathPrefix|Exact|RegularExpression), value: "([^"]+)"`).FindAllStringSubmatch(string(raw), -1)
+	if len(routed) == 0 {
+		t.Fatal("no paths in the generated routes")
+	}
+	for _, m := range routed {
+		// A sample path for each route: a regular expression's parameters become one segment.
+		path := strings.NewReplacer("^", "", "$", "", "[^/]+", "x", "\\", "").Replace(m[2])
+		if !c.allows("cell-router", path, "edge/envoy") {
+			t.Errorf("Envoy routes %s (%s) to the router, which callers.yaml does not allow", m[2], path)
+		}
 	}
 }

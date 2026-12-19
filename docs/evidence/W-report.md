@@ -112,7 +112,7 @@ ADR-0003's open point on synchronous replication, is not run yet in staging.
 | OWASP ASVS 4.0.3 | 145 | 93 | 29 | 11 | 8 | 286 |
 | OWASP MASVS 2.1 | 18 | 2 | 1 | 3 | 0 | 24 |
 
-Stack checks against the running local services: 8 passed, 0 failed
+Stack checks against the running local services: 11 passed, 0 failed
 ([security-local](W/security-local/go-test.txt)). Findings
 ([register](../security/findings.md)):
 
@@ -120,7 +120,7 @@ Stack checks against the running local services: 8 passed, 0 failed
 |---|---|---|---|
 | Critical | 0 | 0 | 0 |
 | High | 0 | 2 | 0 |
-| Medium | 4 | 4 | 0 |
+| Medium | 3 | 5 | 0 |
 | Low | 3 | 3 | 1 |
 
 Open findings:
@@ -131,7 +131,6 @@ Open findings:
 | W4-09 | Low | The bank realm's local passwords lack a breached-password list, strength meter and pepper; OTP seeds are not in the HSM |
 | W4-10 | Low | Go services do not check the request Content-Type; ISO 20022 files are not checked against the XSD |
 | W4-13 | Medium | The SDKs rely on platform attestation and have no in-app tamper, debugger or hooking checks |
-| W4-15 | Medium | Envoy reaches the cell router in plain HTTP inside the edge |
 | W4-16 | Medium | The risk engine calls its models and feature store in the ml namespace without workload identity |
 | W4-17 | Low | The BFF reaches Keycloak with a client secret, not mutual TLS |
 

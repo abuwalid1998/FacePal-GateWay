@@ -4,4 +4,5 @@ resources:
   - gateway.yaml
   - policies.yaml
   - cell-router.yaml
+  - router-mtls.yaml
   - ../generated/httproutes.yaml

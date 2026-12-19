@@ -31,11 +31,12 @@ P=platform/security/kyverno
 case "$mode" in
   test)
     # The CLI (1.13) exits 0 even when a result differs from the expected one; it says so only
-    # in the detailed table ("Want fail, got pass"), so the check reads that.
+    # in the detailed table ("Want fail, got pass"), so the check reads that. It also passes a
+    # result for a rule that never ran ("Excluded", e.g. a misspelt rule name).
     report=$(kyverno test "$P/tests" --detailed-results 2>&1) || { echo "$report"; exit 1; }
     echo "$report" | grep -a "Test Summary"
-    if echo "$report" | grep -aq "Want "; then
-      echo "$report" | grep -a "Want "; echo "A Kyverno test result differs from the expected one"; exit 1
+    if echo "$report" | grep -aqE "Want |Excluded"; then
+      echo "$report" | grep -aE "Want |Excluded"; echo "A Kyverno test result differs from the expected one, or its rule never ran"; exit 1
     fi
     if command -v helm >/dev/null 2>&1; then
       out=$(mktemp -d)
@@ -65,13 +66,13 @@ case "$mode" in
           --resource "$out/svc.yaml" --values-file "$P/tests/values.yaml" > "$out/svc-report.txt" 2>&1 || true
         grep -q "pass: [1-9][0-9]*, fail: 0, warn: 0, error: 0" "$out/svc-report.txt" || {
           cat "$out/svc-report.txt"; echo "$v: the deployed service violates a policy"; exit 1; }
-        # The workload-identity rule must have judged every workload it names (the callers file's), so
-        # a passing total cannot come from the other policies alone.
+        # The workload-identity rules (SVID present, Envoy's account not used) must both have judged
+        # every workload the policy names, so a passing total cannot come from the other policies.
         name=$(awk '/^kind: Deployment/{d=1} d&&/app.kubernetes.io\/name:/{print $2; exit}' "$out/svc.yaml")
         if grep -A2 'operator: AnyIn' "$P/policies/require-workload-identity.yaml" | grep -Eq "[[ ]${name}[],]"; then
           kyverno apply "$P/policies/require-workload-identity.yaml" --resource "$out/svc.yaml" \
             --values-file "$P/tests/values.yaml" > "$out/wid.txt" 2>&1 || true
-          grep -q "pass: 1, fail: 0, warn: 0, error: 0" "$out/wid.txt" || {
+          grep -q "pass: 2, fail: 0, warn: 0, error: 0" "$out/wid.txt" || {
             cat "$out/wid.txt"; echo "$v: the workload-identity rule did not pass $name"; exit 1; }
           checked=$((checked + 1))
         fi
@@ -82,7 +83,7 @@ case "$mode" in
         | sed "/^metadata:\$/a\\  namespace: cell-01" > "$out/nosvid.yaml"
       kyverno apply "$P/policies/require-workload-identity.yaml" --resource "$out/nosvid.yaml" \
         --values-file "$P/tests/values.yaml" > "$out/nosvid.txt" 2>&1 || true
-      grep -q "pass: 0, fail: 1," "$out/nosvid.txt" || {
+      grep -q "pass: 1, fail: 1," "$out/nosvid.txt" || {
         cat "$out/nosvid.txt"; echo "A service without its SVID was admitted"; exit 1; }
       echo "Every service's deployment passes every admission policy; workload identity checked on $checked named workloads, and refused without an SVID."
       helm template ci platform/charts/dashboard-bff -f platform/charts/dashboard-bff/ci/test-values.yaml \

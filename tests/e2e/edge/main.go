@@ -4,6 +4,8 @@
 //
 //	front    TLS on FRONT_ADDR; verifies client certificates against CA_FILE and passes the subject
 //	         to the cell router as Envoy does (X-Forwarded-Client-Cert), with X-FacePal-API: payment-v1.
+//	         With ENVOY_SVID_DIR it reaches the router (ROUTER_URL https) over mutual TLS as the
+//	         edge's Envoy and accepts only ROUTER_ID, as Envoy does with its SVID from SPIRE (ADR-0053).
 //	gateway  TLS on GATEWAY_ADDR (optional): the gateway-v1 host, X-FacePal-API: gateway-v1. The
 //	         bearer token goes on to the cell router, which verifies it (OAUTH_JWKS_URL).
 //	cell     an HTTP CONNECT proxy on CELL_ADDR that plays the cell's service names: the cell router
@@ -28,6 +30,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/abuwalid1998/facepal-gateway/libs/go/workload"
 )
 
 func main() {
@@ -65,6 +69,9 @@ func run() error {
 		services[name] = u
 	}
 	toRouter := httputil.NewSingleHostReverseProxy(router)
+	if toRouter.Transport, err = routerTransport(os.Getenv("ENVOY_SVID_DIR"), os.Getenv("ROUTER_ID")); err != nil {
+		return err
+	}
 	toRouter.ModifyResponse = func(resp *http.Response) error {
 		log.Info("routed", "method", resp.Request.Method, "path", resp.Request.URL.Path, "status", resp.StatusCode)
 		return nil
@@ -96,6 +103,23 @@ func run() error {
 		TLSConfig: tlsConfig}
 	log.Info("edge listening", "front", srv.Addr, "gateway", os.Getenv("GATEWAY_ADDR"), "cell", os.Getenv("CELL_ADDR"))
 	return srv.ListenAndServeTLS("", "")
+}
+
+// routerTransport is plain HTTP without an SVID, otherwise mutual TLS as the edge's Envoy to the
+// router's SPIFFE ID only.
+func routerTransport(dir, routerID string) (http.RoundTripper, error) {
+	if dir == "" {
+		return http.DefaultTransport, nil
+	}
+	id, ok := workload.ParseID(routerID)
+	if !ok {
+		return nil, fmt.Errorf("ROUTER_ID: %q is not a SPIFFE ID", routerID)
+	}
+	w, err := workload.New(dir, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return w.TransportTo(func(*http.Request) (workload.ID, error) { return id, nil }), nil
 }
 
 var credentialHeaders = map[string]bool{"X-Facepal-App-Attestation": true, "X-Facepal-Actor": true, "X-Facepal-Checker": true}

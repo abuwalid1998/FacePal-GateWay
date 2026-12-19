@@ -173,3 +173,17 @@ kind: Namespace
 metadata:
   name: dashboard-sbka
   labels: { facepal.io/zone: dashboard, facepal.io/tenant: sbka }
+---
+# A pod in the edge under the service account `envoy` would get the edge's Envoy's SPIFFE ID
+# from SPIRE's default identity, and the router answers that ID (ADR-0053).
+apiVersion: v1
+kind: Pod
+metadata: { name: poses-as-envoy, namespace: edge, labels: { app.kubernetes.io/name: debug } }
+spec:
+  serviceAccountName: envoy
+  securityContext: { runAsNonRoot: true }
+  containers:
+    - name: app
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/trust-engine@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }

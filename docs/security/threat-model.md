@@ -67,8 +67,9 @@ Residual: mTLS without revocation checks (W4-08).
 | D | Slow or huge bodies hold workers | 2 MiB limit before reading, connection closed | W4-02, stack check 12.1.1 |
 | E | A tenant reaches another tenant's cell | The router picks the cell from the authenticated tenant | `TestEachTenantLandsInItsCell` |
 
-Residual: Envoy reaches the cell router in plain HTTP inside the edge (W4-15), and the risk
-engine reaches its models in the ml namespace in plain HTTP (W4-16). W4-07 (High) was fixed in
+Residual: the risk engine reaches its models in the ml namespace in plain HTTP (W4-16). Envoy
+reaches the cell router over mutual TLS and the router answers Envoy only (W4-15 fixed, ADR-0053),
+so no other edge workload can set the client-certificate header the router trusts. W4-07 (High) was fixed in
 W part 5b: every other hop inside FacePal is mutual TLS with workload SVIDs.
 
 ### B4. FacePal to the bank (connector)
@@ -113,5 +114,5 @@ Residual: local realm credentials (W4-09); the BFF reaches Keycloak with a clien
 
 ## Changes from this review
 
-Fixed: W4-01 to W4-07, W4-12 and W4-14 (`findings.md`). Open with owners: W4-08, W4-09,
-W4-10, W4-13, W4-15, W4-16, W4-17; none is high or critical. Accepted: W4-11.
+Fixed: W4-01 to W4-07, W4-12, W4-14 and W4-15 (`findings.md`). Open with owners: W4-08, W4-09,
+W4-10, W4-13, W4-16, W4-17; none is high or critical. Accepted: W4-11.

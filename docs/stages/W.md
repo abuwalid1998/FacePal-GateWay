@@ -73,8 +73,9 @@ W4-07 was fixed in part 5b.
 - Part 5b (ADR-0052), five sub-parts, fixes W4-07: every service serves its API over mutual TLS
   with its SPIFFE SVID and answers only the callers `contracts/callers.yaml` names; `make e2e`
   runs that way; the service chart, SPIRE and the Kyverno policy `require-workload-identity`
-  turn it on in clusters. Three hops it does not cover are open as W4-15 (Envoy to the router),
-  W4-16 (the risk engine to the ml namespace) and W4-17 (the BFF to Keycloak).
+  turn it on in clusters. Of the three hops it did not cover, W4-15 (Envoy to the router) is
+  fixed by ADR-0053: Envoy presents its own SVID and the router answers Envoy only. W4-16 (the
+  risk engine to the ml namespace) and W4-17 (the BFF to Keycloak) are open.
 
 Local results (one machine, 4 CPUs, 15 GB, every service and k6 on it):
 

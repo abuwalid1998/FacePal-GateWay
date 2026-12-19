@@ -1,0 +1,76 @@
+# Envoy to the cell router over mutual TLS (ADR-0053, finding W4-15). Envoy presents the SVID
+# SPIRE gives the edge's Envoy (spiffe://<td>/ns/edge/sa/envoy, platform/security/apps/values/
+# spire.yaml) and accepts only the router's; the router answers Envoy only (contracts/
+# callers.yaml). Envoy fetches both over SDS from the SPIRE agent's socket, which the CSI driver
+# mounts into its pods (gateway.yaml), so they renew without a restart.
+#
+# Envoy Gateway v1.2 can set a client certificate for backends only from a Secret
+# (EnvoyProxy.backendTLS), which SPIRE does not write; this patch adds the SDS source instead.
+# Envoy Gateway names a route rule's cluster httproute/<namespace>/<route>/rule/<index>: one
+# patch per route in ../generated/httproutes.yaml, which services/cell-router's
+# TestEveryRouteToTheRouterIsMutualTLS keeps in step. The trust domain is the site's
+# (facepal.sandbox here; each site's overlay sets its own).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyPatchPolicy
+metadata:
+  name: router-mtls
+  namespace: edge
+spec:
+  targetRef: { group: gateway.networking.k8s.io, kind: Gateway, name: facepal }
+  type: JSONPatch
+  jsonPatches:
+    # The SPIRE agent's Workload API, which also serves Envoy's SDS.
+    - type: type.googleapis.com/envoy.config.cluster.v3.Cluster
+      name: spire_agent
+      operation:
+        op: add
+        path: ""
+        value:
+          name: spire_agent
+          type: STATIC
+          connect_timeout: 1s
+          typed_extension_protocol_options:
+            envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+              "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+              explicit_http_config: { http2_protocol_options: {} }
+          load_assignment:
+            cluster_name: spire_agent
+            endpoints:
+              - lb_endpoints:
+                  - endpoint: { address: { pipe: { path: /spiffe-workload-api/spire-agent.sock } } }
+    - type: type.googleapis.com/envoy.config.cluster.v3.Cluster
+      name: httproute/edge/gateway-v1/rule/0
+      operation:
+        op: add
+        path: /transport_socket
+        value: { name: envoy.transport_sockets.tls, typed_config: { "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext,
+          common_tls_context: {
+            tls_params: { tls_minimum_protocol_version: TLSv1_3 },
+            tls_certificate_sds_secret_configs: [{ name: default, sds_config: { resource_api_version: V3, api_config_source: { api_type: GRPC, transport_api_version: V3, grpc_services: [{ envoy_grpc: { cluster_name: spire_agent } }] } } }],
+            combined_validation_context: {
+              default_validation_context: { match_typed_subject_alt_names: [{ san_type: URI, matcher: { exact: "spiffe://facepal.sandbox/ns/edge/sa/cell-router" } }] },
+              validation_context_sds_secret_config: { name: ROOTCA, sds_config: { resource_api_version: V3, api_config_source: { api_type: GRPC, transport_api_version: V3, grpc_services: [{ envoy_grpc: { cluster_name: spire_agent } }] } } } } } } }
+    - type: type.googleapis.com/envoy.config.cluster.v3.Cluster
+      name: httproute/edge/merchant-v1/rule/0
+      operation:
+        op: add
+        path: /transport_socket
+        value: { name: envoy.transport_sockets.tls, typed_config: { "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext,
+          common_tls_context: {
+            tls_params: { tls_minimum_protocol_version: TLSv1_3 },
+            tls_certificate_sds_secret_configs: [{ name: default, sds_config: { resource_api_version: V3, api_config_source: { api_type: GRPC, transport_api_version: V3, grpc_services: [{ envoy_grpc: { cluster_name: spire_agent } }] } } }],
+            combined_validation_context: {
+              default_validation_context: { match_typed_subject_alt_names: [{ san_type: URI, matcher: { exact: "spiffe://facepal.sandbox/ns/edge/sa/cell-router" } }] },
+              validation_context_sds_secret_config: { name: ROOTCA, sds_config: { resource_api_version: V3, api_config_source: { api_type: GRPC, transport_api_version: V3, grpc_services: [{ envoy_grpc: { cluster_name: spire_agent } }] } } } } } } }
+    - type: type.googleapis.com/envoy.config.cluster.v3.Cluster
+      name: httproute/edge/payment-v1/rule/0
+      operation:
+        op: add
+        path: /transport_socket
+        value: { name: envoy.transport_sockets.tls, typed_config: { "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext,
+          common_tls_context: {
+            tls_params: { tls_minimum_protocol_version: TLSv1_3 },
+            tls_certificate_sds_secret_configs: [{ name: default, sds_config: { resource_api_version: V3, api_config_source: { api_type: GRPC, transport_api_version: V3, grpc_services: [{ envoy_grpc: { cluster_name: spire_agent } }] } } }],
+            combined_validation_context: {
+              default_validation_context: { match_typed_subject_alt_names: [{ san_type: URI, matcher: { exact: "spiffe://facepal.sandbox/ns/edge/sa/cell-router" } }] },
+              validation_context_sds_secret_config: { name: ROOTCA, sds_config: { resource_api_version: V3, api_config_source: { api_type: GRPC, transport_api_version: V3, grpc_services: [{ envoy_grpc: { cluster_name: spire_agent } }] } } } } } } }

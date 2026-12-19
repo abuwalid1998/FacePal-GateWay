@@ -52,7 +52,8 @@ func run(log interface {
 		}
 	}
 	// ADR-0052: with WORKLOAD_TLS_DIR the router presents its SVID to each cell and accepts only
-	// the operation's owner, or the FPID vault, of the tenant's cell.
+	// the operation's owner, or the FPID vault, of the tenant's cell. ADR-0053: it also serves
+	// mutual TLS itself and answers only the edge's Envoy.
 	wl, err := workload.FromEnv(os.Getenv)
 	if err != nil {
 		return err
@@ -71,7 +72,7 @@ func run(log interface {
 		return err
 	}
 	// Traffic and management (health) on separate ports: only the edge reaches the first.
-	srv := &http.Server{Addr: ":" + env("PORT", "8080"), Handler: httpkit.Harden(httpkit.DefaultMaxBody, nil)(h), ReadHeaderTimeout: 5 * time.Second}
+	srv := apiServer(":"+env("PORT", "8080"), h, wl)
 	mgmt := http.NewServeMux()
 	ok := func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }
 	mgmt.HandleFunc("GET /healthz", ok)
@@ -89,10 +90,22 @@ func run(log interface {
 		_ = mgmtSrv.Shutdown(shutdown)
 	}()
 	log.Info("listening", "addr", srv.Addr, "tenants", len(ts), "cells", len(cells), "attestation", os.Getenv("ATTESTATION_MODE"))
-	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	if err := wl.Serve(srv); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
+}
+
+// apiServer is the traffic port. With workload TLS (ADR-0053, finding W4-15) it is mutual TLS
+// and answers only the callers contracts/callers.yaml names for the router: the edge's Envoy,
+// whose X-Forwarded-Client-Cert and X-FacePal-API the router trusts. Harden stays outermost, so
+// refusals carry the same headers and body limit as answers.
+func apiServer(addr string, h http.Handler, wl *workload.Workload) *http.Server {
+	srv := &http.Server{Addr: addr, Handler: httpkit.Harden(httpkit.DefaultMaxBody, nil)(wl.Authorize(h)), ReadHeaderTimeout: 5 * time.Second}
+	if wl.Enabled() {
+		srv.TLSConfig = wl.ServerTLS()
+	}
+	return srv
 }
 
 // parseCells reads "cell-01=http://a:8080,cell-02=http://b:8080".

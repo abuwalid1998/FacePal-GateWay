@@ -191,7 +191,7 @@ TD=spiffe://facepal.local
 CELL_SERVICES="payment-request transaction-engine trust-engine fpid-vault risk-engine merchant-api reconciliation notifications gateway-api"
 RUNNER_ID=$TD/ns/e2e/sa/e2e-runner
 "$WORK/bin/svids" "$SVID" $(for s in $CELL_SERVICES; do echo "$s=$TD/ns/cell-01/sa/$s"; done) \
-  token-service=$TD/ns/pci/sa/token-service cell-router=$TD/ns/edge/sa/cell-router \
+  token-service=$TD/ns/pci/sa/token-service cell-router=$TD/ns/edge/sa/cell-router envoy=$TD/ns/edge/sa/envoy \
   e2e-runner=$RUNNER_ID unlisted=$TD/ns/e2e/sa/unlisted
 WORKLOAD_TEST_CALLERS=$RUNNER_ID
 # What the runner expects at each service port (workloadtest.StackTransport).
@@ -199,7 +199,7 @@ WORKLOAD_SERVERS=$(printf '127.0.0.1:%s=%s,' $PR_PORT $TD/ns/cell-01/sa/payment-
   $TRUST_PORT $TD/ns/cell-01/sa/trust-engine $VAULT_SVC_PORT $TD/ns/cell-01/sa/fpid-vault $RISK_PORT $TD/ns/cell-01/sa/risk-engine \
   $MERCHANT_PORT $TD/ns/cell-01/sa/merchant-api $RECON_PORT $TD/ns/cell-01/sa/reconciliation \
   $NOTIFICATIONS_PORT $TD/ns/cell-01/sa/notifications $GATEWAY_API_PORT $TD/ns/cell-01/sa/gateway-api \
-  $TOKEN_PORT $TD/ns/pci/sa/token-service)
+  $TOKEN_PORT $TD/ns/pci/sa/token-service $ROUTER_PORT $TD/ns/edge/sa/cell-router)
 
 echo "== simulators"
 FACEPAL_ROOT="$ROOT" PORT=$BANK_PORT MANAGEMENT_PORT=9091 IBURAQ_URL=http://127.0.0.1:$IBURAQ_PORT \
@@ -372,6 +372,7 @@ echo "== edge and bank connectors"
 # it (owners.yaml) by its cell name, "{service}.{cell}:8080", which the stand-in's cell side
 # plays as HTTPS_PROXY; the services check the router's SVID (ADR-0052).
 HTTPS_PROXY=http://127.0.0.1:$CELL_PORT https_proxy=http://127.0.0.1:$CELL_PORT WORKLOAD_TLS_DIR="$SVID/cell-router" \
+  WORKLOAD_TEST_CALLERS="$WORKLOAD_TEST_CALLERS" \
   SERVICE_HOST='{service}.{cell}:8080' OWNERS_FILE="$ROOT/services/cell-router/owners.yaml" \
   OAUTH_JWKS_URL=http://127.0.0.1:$SIGNIN_PORT/realms/facepal-clients/protocol/openid-connect/certs \
   OAUTH_ISSUER=http://127.0.0.1:$SIGNIN_PORT/realms/facepal-clients \
@@ -380,7 +381,8 @@ HTTPS_PROXY=http://127.0.0.1:$CELL_PORT https_proxy=http://127.0.0.1:$CELL_PORT 
   PORT=$ROUTER_PORT MANAGEMENT_PORT=9447 "$WORK/bin/cell-router" >"$WORK/log/cell-router.log" 2>&1 &
 echo $! >"$WORK/run/cell-router.pid"
 FRONT_ADDR=127.0.0.1:$EDGE_PORT GATEWAY_ADDR=127.0.0.1:$GATEWAY_EDGE_PORT CELL_ADDR=127.0.0.1:$CELL_PORT CA_FILE="$PKI/ca.crt" TLS_CERT_FILE="$PKI/edge.crt" \
-  TLS_KEY_FILE="$PKI/edge.key" ROUTER_URL=http://127.0.0.1:$ROUTER_PORT \
+  TLS_KEY_FILE="$PKI/edge.key" ROUTER_URL=https://127.0.0.1:$ROUTER_PORT \
+  ENVOY_SVID_DIR="$SVID/envoy" ROUTER_ID=$TD/ns/edge/sa/cell-router \
   SERVICE_URLS="transaction-engine=https://127.0.0.1:$ENGINE_PORT,fpid-vault=https://127.0.0.1:$VAULT_SVC_PORT,payment-request=https://127.0.0.1:$PR_PORT,gateway-api=https://127.0.0.1:$GATEWAY_API_PORT,notifications=https://127.0.0.1:$NOTIFICATIONS_PORT,reconciliation=https://127.0.0.1:$RECON_PORT,risk-engine=https://127.0.0.1:$RISK_PORT,merchant-api=https://127.0.0.1:$MERCHANT_PORT" \
   "$WORK/bin/edge" >"$WORK/log/edge.log" 2>&1 &
 echo $! >"$WORK/run/edge.pid"
@@ -475,7 +477,7 @@ stack_services() {
     "notifications|$s:$NOTIFICATIONS_PORT|$h:9094|/internal/v1/webhooks" \
     "token-service|$s:$TOKEN_PORT|$h:9103|/internal/v1/cards" \
     "gateway-api|$s:$GATEWAY_API_PORT|$h:9106|/v1/payments/pay_w4/recalls" \
-    "cell-router|$h:$ROUTER_PORT|$h:9447|/v1/payment-requests" \
+    "cell-router|$s:$ROUTER_PORT|$h:9447|/v1/payment-requests" \
     "connector|$h:$CONN_B_LOCAL|$h:$CONN_B_MGMT|/local/v1/enrolments" | sed 's/;$//'
 }
 

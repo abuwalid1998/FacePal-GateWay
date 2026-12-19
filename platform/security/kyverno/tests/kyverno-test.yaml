@@ -23,6 +23,8 @@ results:
   - { policy: require-workload-identity, rule: svid-for-named-workloads, kind: Pod, result: pass, resources: [with-svid] }
   - { policy: require-workload-identity, rule: svid-for-named-workloads, kind: Pod, result: fail, resources: [without-svid, token-service-without-svid, router-without-svid, env-without-csi, csi-without-env] }
   - { policy: require-workload-identity, rule: svid-for-named-workloads, kind: Pod, result: skip, resources: [not-a-named-workload] }
+  - { policy: require-workload-identity, rule: envoy-identity-is-reserved, kind: Pod, result: fail, resources: [poses-as-envoy] }
+  - { policy: require-workload-identity, rule: envoy-identity-is-reserved, kind: Pod, result: pass, resources: [with-svid, not-a-named-workload] }
   - policy: default-deny-network
     rule: add-default-deny
     kind: Namespace

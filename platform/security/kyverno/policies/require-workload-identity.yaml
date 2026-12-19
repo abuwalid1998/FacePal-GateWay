@@ -39,3 +39,22 @@ spec:
               - key: "{{ length(request.object.spec.containers[?name == 'app'].env[] | [?name == 'WORKLOAD_TLS_DIR' && value != ''] || `[]`) }}"
                 operator: Equals
                 value: 0
+    # SPIRE gives the edge's Envoy the fixed ID spiffe://<td>/ns/edge/sa/envoy (ADR-0053), and
+    # the cell router answers that ID only. A pod under the service account `envoy` in a FacePal
+    # namespace would get the same ID from SPIRE's default identity, so none may run.
+    - name: envoy-identity-is-reserved
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaceSelector:
+                matchExpressions:
+                  - { key: facepal.io/zone, operator: In, values: [cell, edge, pci] }
+      validate:
+        message: "The service account envoy is reserved for the edge's Envoy, whose SPIFFE ID the cell router trusts (ADR-0053)."
+        deny:
+          conditions:
+            any:
+              - key: "{{ request.object.spec.serviceAccountName || '' }}"
+                operator: Equals
+                value: envoy

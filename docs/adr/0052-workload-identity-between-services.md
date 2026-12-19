@@ -142,7 +142,8 @@ Option B.
   workload `callers.yaml` names that lacks the CSI volume or `WORKLOAD_TLS_DIR`;
   `contracts/callers_test.go` keeps its list equal to the file's, and `scripts/policies.sh`
   renders every service's chart as deployed and checks that the policy passes it and refuses it
-  without TLS. The cell router keeps a plain listener for Envoy inside the edge (W4-15).
+  without TLS. The cell router kept a plain listener for Envoy inside the edge (W4-15), since
+  closed by ADR-0053.
   *Choice:* a spiffe-helper sidecar writing files, not the go-spiffe and java-spiffe Workload
   API libraries in each service. The services already reload SVID files (5b.1, 5b.2), the same
   code runs in the tests and in the cluster, and no service links a SPIRE client.

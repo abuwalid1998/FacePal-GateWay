@@ -53,7 +53,8 @@ func RenderEnvoyRoutes(specs map[string]*Spec) []byte {
 			fmt.Fprintf(&b, "        - { method: %s, path: { type: %s, value: %q } }  # %s\n", op.Method, kind, value, op.ID)
 		}
 		fmt.Fprintf(&b, "      filters:\n        - type: RequestHeaderModifier\n          requestHeaderModifier:\n            set: [{ name: X-FacePal-API, value: %s }]\n", name)
-		b.WriteString("      backendRefs:\n        - { name: cell-router, port: 80 }\n")
+		// https: Envoy presents its SVID to the router (platform/edge/manifests/router-mtls.yaml, ADR-0053).
+		b.WriteString("      backendRefs:\n        - { name: cell-router, port: 8080 }\n")
 	}
 	return []byte(b.String())
 }

@@ -35,7 +35,7 @@ owner and a date. "Accepted" means the owner decided not to change it, with the 
 | W4-12 | Low | Fixed | A saved transaction filter kept the free-text search in the browser | V8.2.2 |
 | W4-13 | Medium | Open | The SDKs rely on platform attestation and have no in-app tamper, debugger or hooking checks | MASVS-RESILIENCE-2, -3, -4 |
 | W4-14 | Medium | Fixed | The Android SDK's payment screens could be captured or tapped through an overlay | MASVS-PLATFORM-3 |
-| W4-15 | Medium | Open | Envoy reaches the cell router in plain HTTP inside the edge | V9.2.2 (edge hop) |
+| W4-15 | Medium | Fixed | Envoy reached the cell router in plain HTTP inside the edge | V1.2.2, V9.2.2 (edge hop) |
 | W4-16 | Medium | Open | The risk engine calls its models and feature store in the ml namespace without workload identity | V1.9.1 (ml hop) |
 | W4-17 | Low | Open | The BFF reaches Keycloak with a client secret, not mutual TLS | V2.2.5 |
 
@@ -108,17 +108,23 @@ workload without the CSI volume or `WORKLOAD_TLS_DIR`. Tests: `CallersTest` and
 `contracts/callers_test.go`, `TestASVS9_2_2NoCellServiceAnswersWithoutAWorkloadSVID` and
 `TestASVS1_2_2AnUnlistedCallerIsRefusedByEveryCellService` (`tests/e2e/`), the Kyverno tests and
 every service's rendered chart against the policy (`scripts/policies.sh`). Three hops outside
-the callers file stay open as W4-15 to W4-17.
+the callers file were opened as W4-15 to W4-17; W4-15 is now fixed too.
+
+**W4-15 edge hop (Medium).** Envoy reached the cell router in plain HTTP, and the router trusts
+the headers Envoy sets: `X-Forwarded-Client-Cert` (a bank connector's or terminal's verified
+certificate subject) and `X-FacePal-API`. A foothold that could open a connection to the router
+could have posed as a bank connector. The router's NetworkPolicy also named the `edge` namespace,
+while Envoy Gateway runs Envoy in `envoy-gateway-system`. Now Envoy presents an SVID from SPIRE
+(`spiffe://<td>/ns/edge/sa/envoy`, over SDS from the agent's socket) and accepts only the
+router's; the router serves mutual TLS and answers Envoy only (ADR-0053,
+`platform/edge/manifests/router-mtls.yaml`, `contracts/callers.yaml`); Kyverno keeps the service
+account `envoy` out of FacePal namespaces; the NetworkPolicy admits Envoy's namespace. Tests:
+`TestASVS1_2_2TheRouterAnswersOnlyTheEdgesEnvoy` and `TestEveryRouteToTheRouterIsMutualTLS`
+(`services/cell-router`), `TestW4_15TheRouterAnswersOnlyTheEdgesEnvoyOnEveryRoutedPath`
+(`contracts/`), `TestTheFrontReachesTheRouterAsTheEdgesEnvoy` (the e2e edge stand-in), the
+Kyverno test `poses-as-envoy`, and `make e2e`, which now runs this hop over mutual TLS.
 
 ## Open
-
-**W4-15 edge hop (Medium).** The cell router holds an SVID as a client and calls cells over
-mutual TLS, but Envoy reaches it in plain HTTP inside the edge namespace
-(`services/cell-router/deploy-edge/values.yaml`, `workloadTLS.serves: false`). Partners already
-authenticate to Envoy with mutual TLS or signed requests, and the edge NetworkPolicy lets only
-Envoy reach the router. A foothold in another edge pod could still send requests as if Envoy
-had checked them. Owner: platform team, with the next edge change. Fix: Envoy's upstream TLS to
-the router with an SVID from SPIRE (SDS), and `serves: true`.
 
 **W4-16 ml hop (Medium).** The risk engine calls its KServe predictors and the Feast feature
 server in the `ml` namespace over plain HTTP, and `ml` is not in SPIRE's zones. A foothold that

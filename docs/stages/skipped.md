@@ -237,9 +237,13 @@ keep its "done when" items open; the rest are notes for review and staging.
    helper image built and signed by build-sign.yml runs as uid 65532 and renews the SVID, and that
    `require-workload-identity` refuses a Deployment without it. The image was not built here:
    the container blobs come from a host the proxy refuses and no Docker daemon runs. Hops not
-   covered are findings W4-15 (Envoy to the router, plain inside the edge), W4-16 (the risk
-   engine to KServe and Feast in `ml`) and W4-17 (the BFF to Keycloak with a client secret).
-   The chaos and database drills were not re-run over mutual TLS (part 5b.4).
+   covered are findings W4-16 (the risk engine to KServe and Feast in `ml`) and W4-17 (the BFF
+   to Keycloak with a client secret). The chaos and database drills were not re-run over mutual
+   TLS (part 5b.4). Envoy to the router (W4-15) is fixed by ADR-0053, and on the first cluster
+   also check that Envoy Gateway accepts `platform/edge/manifests/router-mtls.yaml` (the policy's
+   status says so), that Envoy gets `spiffe://<td>/ns/edge/sa/envoy` from SPIRE over SDS, and
+   that a request through the edge reaches the router; the patch and the cluster names follow
+   Envoy Gateway v1.2.4's source and were not run against a live Envoy here.
 14. **The Android screen-protection test did not run here** (`FlowTest`,
    `masvsPlatform3TheScreensCannotBeCapturedOrTappedThroughAnOverlay`). It and the fix compile
    and pass ktlint, but Robolectric's `nativeruntime-dist-compat` jar is served from a Maven
@@ -281,6 +285,11 @@ keep its "done when" items open; the rest are notes for review and staging.
    report): review `platform/security/kyverno/policies/require-workload-identity.yaml` and the
    chart's `deployment.yaml` and `spiffe-helper.yaml` first, then `scripts/policies.sh` (the
    rendered-chart check), then `platform/images/spiffe-helper/Dockerfile`.
+24. **Part 5b.6 (W4-15) is above 400 lines** (about 620 changed; 230 of them tests and 120 the
+   ADR and findings): review `platform/edge/manifests/router-mtls.yaml` and the SPIRE `edge-envoy`
+   identity first (what Envoy presents and accepts), then the router's entry in
+   `contracts/callers.yaml` and `apiServer` in `services/cell-router/main.go`, then the Kyverno
+   rule `envoy-identity-is-reserved`.
 
 ## Housekeeping
 

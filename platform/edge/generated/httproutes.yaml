@@ -74,7 +74,7 @@ spec:
           requestHeaderModifier:
             set: [{ name: X-FacePal-API, value: gateway-v1 }]
       backendRefs:
-        - { name: cell-router, port: 80 }
+        - { name: cell-router, port: 8080 }
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -99,7 +99,7 @@ spec:
           requestHeaderModifier:
             set: [{ name: X-FacePal-API, value: merchant-v1 }]
       backendRefs:
-        - { name: cell-router, port: 80 }
+        - { name: cell-router, port: 8080 }
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -137,4 +137,4 @@ spec:
           requestHeaderModifier:
             set: [{ name: X-FacePal-API, value: payment-v1 }]
       backendRefs:
-        - { name: cell-router, port: 80 }
+        - { name: cell-router, port: 8080 }

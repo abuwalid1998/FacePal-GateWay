@@ -42,13 +42,11 @@ otel:
 
 # Workload identity (ADR-0052, finding W4-07). The SPIFFE CSI driver mounts the SPIRE agent's
 # socket; the spiffe-helper sidecar writes the pod's X509-SVID, key and trust bundle to `dir`,
-# keeps them renewed, and the service reads them (WORKLOAD_TLS_DIR). With `serves`, the API port
-# is TLS 1.3, needs a client SVID and admits only the callers contracts/callers.yaml names; the
+# keeps them renewed, and the service reads them (WORKLOAD_TLS_DIR). The API port is TLS 1.3, needs a client SVID and admits only the callers contracts/callers.yaml names; the
 # management port (probes, metrics) stays plain. Kyverno refuses a named service without it
 # (require-workload-identity).
 workloadTLS:
   enabled: true
-  serves: true             # false: a client only (the cell router, behind Envoy at the edge)
   dir: /svid
   helper:
     image:

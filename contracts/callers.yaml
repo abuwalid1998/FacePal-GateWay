@@ -9,7 +9,8 @@
 #   cell/x  a workload of the callee's own cell namespace (cell-01, ...) when the callee is a cell
 #           service; any cell namespace when the callee is in pci or edge
 #   pci/x   the pci namespace (the token service, ADR-0025)
-#   edge/x  the edge namespace (the cell router, ADR-0012)
+#   edge/x  the edge namespace (the cell router, ADR-0012); edge/envoy is the Envoy of the edge's
+#           Gateway, which SPIRE names spiffe://<td>/ns/edge/sa/envoy (ADR-0053)
 #
 # Paths: a literal path, `*` for one segment, `/**` at the end for anything below. A request is
 # answered when its path matches an entry that lists the caller. `[]` keeps the path in the file,
@@ -91,6 +92,14 @@ services:
     zone: cell
     paths:
       /v1/**: [edge/cell-router]
+
+  # The router trusts the headers Envoy sets (X-Forwarded-Client-Cert, X-FacePal-API), so it
+  # answers Envoy only (ADR-0053, finding W4-15). Paths: every route in platform/edge/generated.
+  cell-router:
+    zone: edge
+    paths:
+      /v1/**: [edge/envoy]
+      /.well-known/jwks.json: [edge/envoy]
 
   token-service:
     zone: pci
