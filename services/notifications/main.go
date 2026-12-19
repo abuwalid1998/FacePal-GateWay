@@ -23,6 +23,7 @@ import (
 	"github.com/abuwalid1998/facepal-gateway/libs/go/httpkit"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/logging"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/telemetry"
+	"github.com/abuwalid1998/facepal-gateway/libs/go/workload"
 	"github.com/abuwalid1998/facepal-gateway/services/notifications/crypto"
 )
 
@@ -96,15 +97,20 @@ func run(log *slog.Logger) error {
 		w.WriteHeader(http.StatusOK)
 	})
 	stream := &Stream{Hub: hub, StreamFor: 25 * time.Second, Heartbeat: 10 * time.Second}
+	// ADR-0052: with WORKLOAD_TLS_DIR the API port needs a caller's SVID named in callers.yaml.
+	wl, err := workload.FromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
 	addr := ":" + env("PORT", "8080")
-	srv := &http.Server{Addr: addr, Handler: httpkit.Harden(httpkit.DefaultMaxBody, nil)(s.Routes(stream)), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: wl.Authorize(httpkit.Harden(httpkit.DefaultMaxBody, nil)(s.Routes(stream))), ReadHeaderTimeout: 5 * time.Second}
 	mgmt := &http.Server{Addr: ":" + env("MANAGEMENT_PORT", "8081"), Handler: mgmtMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = mgmt.ListenAndServe() }()
 	errs := make(chan error, 1)
 	go func() {
 		ready.Store(true)
 		log.Info("listening", "addr", addr, "push_platforms", len(s.Push))
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := wl.Serve(srv); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errs <- err
 		}
 	}()

@@ -14,6 +14,7 @@ import (
 
 	"github.com/abuwalid1998/facepal-gateway/libs/go/httpkit"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/tenants"
+	"github.com/abuwalid1998/facepal-gateway/libs/go/workload"
 )
 
 // Config is everything the router needs; main.go builds it from files and the environment.
@@ -26,6 +27,9 @@ type Config struct {
 	ServiceHost string
 	Owners      Owners
 	Transport   http.RoundTripper // optional, for tests
+	// Workload, when on (ADR-0052), presents the router's SVID to the cell and accepts only the
+	// operation's owner in the tenant's cell; it needs Owners.
+	Workload    *workload.Workload
 	JWT         *JWTVerifier
 	Attestation AttestationVerifier
 	Now         func() time.Time
@@ -80,6 +84,12 @@ func NewRouter(cfg Config) (http.Handler, error) {
 		byHost: map[string]*httputil.ReverseProxy{}}
 	if cfg.ServiceHost != "" && cfg.Owners == nil {
 		return nil, errors.New("ServiceHost needs Owners")
+	}
+	if cfg.Workload.Enabled() && cfg.Owners == nil {
+		return nil, errors.New("workload TLS needs Owners")
+	}
+	if cfg.Workload.Enabled() && cfg.Transport == nil {
+		rt.cfg.Transport = cfg.Workload.ContextTransport()
 	}
 	for _, t := range cfg.Tenants {
 		if _, ok := cfg.Cells[t.Cell]; !ok {
@@ -136,13 +146,22 @@ func (rt *router) serve(w http.ResponseWriter, r *http.Request) {
 	if op != nil {
 		r.Header.Set("X-FacePal-Operation", op.ID)
 	}
+	svc := ""
+	if op != nil && rt.cfg.Owners != nil {
+		svc = rt.cfg.Owners.Service(api, op.ID)
+	}
+	if rt.cfg.Workload.Enabled() {
+		owner, err := rt.cfg.Workload.IDIn(svc, cell)
+		if err != nil {
+			rt.cfg.Log.ErrorContext(r.Context(), "no service for operation", "api", api, "error", err)
+			httpkit.Problem(w, http.StatusNotFound, "OPERATION_UNKNOWN", "No service serves this operation.")
+			return
+		}
+		r = r.WithContext(workload.WithServer(r.Context(), owner))
+	}
 	if rt.cfg.ServiceHost == "" {
 		rt.proxies[cell].ServeHTTP(w, r)
 		return
-	}
-	svc := ""
-	if op != nil {
-		svc = rt.cfg.Owners.Service(api, op.ID)
 	}
 	p, err := rt.serviceProxy(rt.cfg.Cells[cell].Scheme, svc, cell)
 	if err != nil {

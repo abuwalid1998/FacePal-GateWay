@@ -1,5 +1,6 @@
 package example.facepal.reconciliation
 
+import example.facepal.kit.workload.WorkloadTls
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -57,7 +58,11 @@ class Application {
     fun tenants(p: ReconciliationProperties) = Tenants.load(p.tenantsDir, p.cell)
 
     @Bean
-    fun engine(p: ReconciliationProperties, builder: RestClient.Builder): Engine = HttpEngine(builder.baseUrl(p.engineUrl).build())
+    fun engine(p: ReconciliationProperties, builder: RestClient.Builder, tls: WorkloadTls): Engine =
+        // No timeouts, as before ADR-0052: the engine answers a whole file's matches in one response.
+        HttpEngine(
+            builder.baseUrl(p.engineUrl).requestFactory(tls.requestFactory("transaction-engine", Duration.ZERO, Duration.ZERO)).build(),
+        )
 
     @Bean
     fun lakehouseReports(p: ReconciliationProperties, tenants: Tenants) = LakehouseReports(LakehouseReports.pool(p.lakehouse)) {

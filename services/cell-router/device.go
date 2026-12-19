@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/abuwalid1998/facepal-gateway/libs/go/workload"
 )
 
 // DeviceProof authenticates the bank's app on the customer's phone (ADR-0020). Each request
@@ -128,6 +130,8 @@ func decodeJSON(part string, v any) error {
 type HTTPDeviceDirectory struct {
 	Base   func(tenant string) (*url.URL, bool) // the tenant's FPID vault
 	Client *http.Client
+	// Server, with workload TLS (ADR-0052), names the vault that must answer for the tenant.
+	Server func(tenant string) (workload.ID, error)
 	TTL    time.Duration
 	Now    func() time.Time
 
@@ -157,6 +161,13 @@ func (h *HTTPDeviceDirectory) Lookup(ctx context.Context, tenant, keyID string) 
 		return nil, ErrDeviceUnknown
 	}
 	u := base.JoinPath("internal", "v1", "devices", "by-key", keyID, "public")
+	if h.Server != nil {
+		id, err := h.Server(tenant)
+		if err != nil {
+			return nil, fmt.Errorf("device directory: %w", err)
+		}
+		ctx = workload.WithServer(ctx, id)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, err

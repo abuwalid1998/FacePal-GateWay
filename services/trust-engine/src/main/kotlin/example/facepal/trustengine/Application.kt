@@ -1,5 +1,6 @@
 package example.facepal.trustengine
 
+import example.facepal.kit.workload.WorkloadTls
 import example.facepal.trustengine.approval.ApprovalVerifier
 import example.facepal.trustengine.approval.DeviceDirectory
 import example.facepal.trustengine.approval.EvidenceJudge
@@ -15,8 +16,10 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.runApplication
 import org.springframework.context.annotation.Bean
 import org.springframework.data.redis.core.StringRedisTemplate
+import org.springframework.web.client.RestClient
 import java.math.BigDecimal
 import java.time.Clock
+import java.time.Duration
 
 @ConfigurationProperties("trust")
 data class TrustProperties(
@@ -43,7 +46,12 @@ class Application {
 
     @Bean
     @ConditionalOnMissingBean
-    fun deviceDirectory(p: TrustProperties): DeviceDirectory = HttpDeviceDirectory(p.fpidVaultUrl)
+    fun deviceDirectory(p: TrustProperties, tls: WorkloadTls): DeviceDirectory =
+        // No timeouts, as before ADR-0052 (the payment request service bounds the whole check).
+        HttpDeviceDirectory(
+            p.fpidVaultUrl,
+            RestClient.builder().requestFactory(tls.requestFactory("fpid-vault", Duration.ZERO, Duration.ZERO)),
+        )
 
     @Bean
     @ConditionalOnMissingBean

@@ -13,6 +13,7 @@ import (
 	"github.com/abuwalid1998/facepal-gateway/libs/go/actor"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/httpkit"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/tenants"
+	"github.com/abuwalid1998/facepal-gateway/libs/go/workload"
 )
 
 // Upstream is the cell service that serves an operation after the gateway has checked it, and
@@ -52,7 +53,10 @@ type Gateway struct {
 	// Resolve gives a service's base URL in this cell, e.g. http://notifications.cell-01:8080.
 	Resolve   func(service string) string
 	Transport http.RoundTripper
-	Log       *slog.Logger
+	// Workload, when on (ADR-0052), names the owner each forward must reach; Transport is then
+	// its ContextTransport.
+	Workload *workload.Workload
+	Log      *slog.Logger
 }
 
 const maxBody = 1 << 20
@@ -159,6 +163,15 @@ func (g *Gateway) forward(w http.ResponseWriter, r *http.Request, up Upstream) {
 	if err != nil {
 		httpkit.Problem(w, http.StatusBadGateway, "UPSTREAM_UNAVAILABLE", "the owning service is not reachable")
 		return
+	}
+	if g.Workload.Enabled() {
+		owner, err := g.Workload.IDFor(up.Service)
+		if err != nil {
+			g.Log.ErrorContext(r.Context(), "upstream", "service", up.Service, "error", err.Error())
+			httpkit.Problem(w, http.StatusBadGateway, "UPSTREAM_UNAVAILABLE", "the owning service is not reachable")
+			return
+		}
+		r = r.WithContext(workload.WithServer(r.Context(), owner))
 	}
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {

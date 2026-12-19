@@ -2,6 +2,7 @@ package example.facepal.merchantapi
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import example.facepal.data.IdempotentResponses
+import example.facepal.kit.workload.WorkloadTls
 import example.facepal.merchantapi.dashboard.MerchantDirectory
 import example.facepal.merchantapi.downstream.EngineService
 import example.facepal.merchantapi.downstream.HttpEngineService
@@ -21,7 +22,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.runApplication
 import org.springframework.context.annotation.Bean
-import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.transaction.support.TransactionTemplate
@@ -57,8 +57,12 @@ class Application {
 
     @Bean
     @ConditionalOnMissingBean
-    fun notificationService(p: MerchantApiProperties, builder: RestClient.Builder, mapper: ObjectMapper): NotificationService =
-        HttpNotificationService(client(builder, p.notificationsUrl, p.timeout), mapper)
+    fun notificationService(
+        p: MerchantApiProperties,
+        builder: RestClient.Builder,
+        mapper: ObjectMapper,
+        tls: WorkloadTls,
+    ): NotificationService = HttpNotificationService(client(builder, tls, "notifications", p.notificationsUrl, p.timeout), mapper)
 
     @Bean
     fun registry(jdbc: JdbcClient, tx: TransactionTemplate, notifications: NotificationService, clock: Clock, p: MerchantApiProperties) =
@@ -70,13 +74,13 @@ class Application {
 
     @Bean
     @ConditionalOnMissingBean
-    fun paymentRequestService(p: MerchantApiProperties, builder: RestClient.Builder): PaymentRequestService =
-        HttpPaymentRequestService(client(builder, p.paymentRequestUrl, p.timeout))
+    fun paymentRequestService(p: MerchantApiProperties, builder: RestClient.Builder, tls: WorkloadTls): PaymentRequestService =
+        HttpPaymentRequestService(client(builder, tls, "payment-request", p.paymentRequestUrl, p.timeout))
 
     @Bean
     @ConditionalOnMissingBean
-    fun engineService(p: MerchantApiProperties, builder: RestClient.Builder): EngineService =
-        HttpEngineService(client(builder, p.transactionEngineUrl, p.timeout))
+    fun engineService(p: MerchantApiProperties, builder: RestClient.Builder, tls: WorkloadTls): EngineService =
+        HttpEngineService(client(builder, tls, "transaction-engine", p.transactionEngineUrl, p.timeout))
 
     @Bean
     fun webhooks(
@@ -121,12 +125,8 @@ class Application {
     @ConditionalOnProperty("merchant-api.worker.enabled", havingValue = "true", matchIfMissing = true)
     fun worker(webhooks: Webhooks, payments: MerchantPayments) = Worker(webhooks, payments)
 
-    private fun client(builder: RestClient.Builder, url: String, timeout: Duration): RestClient {
-        val factory =
-            SimpleClientHttpRequestFactory().apply {
-                setConnectTimeout(Duration.ofMillis(500))
-                setReadTimeout(timeout)
-            }
+    private fun client(builder: RestClient.Builder, tls: WorkloadTls, service: String, url: String, timeout: Duration): RestClient {
+        val factory = tls.requestFactory(service, Duration.ofMillis(500), timeout)
         return builder.clone().baseUrl(url).requestFactory(factory).build()
     }
 }

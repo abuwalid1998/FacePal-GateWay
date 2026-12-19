@@ -156,18 +156,18 @@ func TestHTTPDeviceDirectory(t *testing.T) {
 
 func TestAttestationModes(t *testing.T) {
 	cells := map[string]*url.URL{"cell-01": {Scheme: "http", Host: "cell-01"}}
-	if a, _ := attestation("stub", nil, cells, "", ""); a != (StubAttestation{}) {
+	if a, _ := attestation("stub", nil, cells, "", "", nil); a != (StubAttestation{}) {
 		t.Fatal("stub mode")
 	}
-	if a, _ := attestation("", nil, cells, "", ""); a != (RefuseAttestation{}) {
+	if a, _ := attestation("", nil, cells, "", "", nil); a != (RefuseAttestation{}) {
 		t.Fatal("no directory means every phone is refused")
 	}
-	if a, _ := attestation("device", nil, cells, "{service}.{cell}.svc:8080", ""); a == nil {
+	if a, _ := attestation("device", nil, cells, "{service}.{cell}.svc:8080", "", nil); a == nil {
 		t.Fatal("device mode from SERVICE_HOST")
 	} else if _, ok := a.(*DeviceProof); !ok {
 		t.Fatalf("device mode gave %T", a)
 	}
-	if _, err := attestation("trust-me", nil, cells, "", ""); err == nil {
+	if _, err := attestation("trust-me", nil, cells, "", "", nil); err == nil {
 		t.Fatal("unknown mode accepted")
 	}
 }

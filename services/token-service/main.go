@@ -30,6 +30,7 @@ import (
 	"github.com/abuwalid1998/facepal-gateway/libs/go/schemeauth"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/telemetry"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/tenants"
+	"github.com/abuwalid1998/facepal-gateway/libs/go/workload"
 	"github.com/abuwalid1998/facepal-gateway/services/token-service/crypto"
 )
 
@@ -58,7 +59,13 @@ func run(log *slog.Logger) error {
 	if err := Migrate(ctx, db); err != nil {
 		return err
 	}
-	s, err := configure(db, log)
+	// ADR-0052: with WORKLOAD_TLS_DIR the API port needs a caller's SVID; the card schemes then
+	// reach their notification paths on SCHEME_PORT, with their own signatures.
+	wl, err := workload.FromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+	s, err := configure(db, log, wl)
 	if err != nil {
 		return err
 	}
@@ -77,14 +84,19 @@ func run(log *slog.Logger) error {
 		w.WriteHeader(http.StatusOK)
 	})
 	addr := ":" + env("PORT", "8080")
-	srv := &http.Server{Addr: addr, Handler: httpkit.Harden(httpkit.DefaultMaxBody, nil)(s.Routes()), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: wl.Authorize(httpkit.Harden(httpkit.DefaultMaxBody, nil)(s.Routes())), ReadHeaderTimeout: 5 * time.Second}
+	if wl.Enabled() {
+		schemes := &http.Server{Addr: ":" + env("SCHEME_PORT", "8082"), Handler: httpkit.Harden(httpkit.DefaultMaxBody, nil)(schemeOnly(s.Routes())),
+			ReadHeaderTimeout: 5 * time.Second}
+		go func() { _ = schemes.ListenAndServe() }()
+	}
 	mgmt := &http.Server{Addr: ":" + env("MANAGEMENT_PORT", "8081"), Handler: mgmtMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = mgmt.ListenAndServe() }()
 	errs := make(chan error, 1)
 	go func() {
 		ready.Store(true)
 		log.Info("listening", "addr", addr, "schemes", len(s.Schemes))
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := wl.Serve(srv); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errs <- err
 		}
 	}()
@@ -103,7 +115,7 @@ func run(log *slog.Logger) error {
 
 // configure builds the service from the environment. Secrets come from files the Vault agent
 // renders, never from variables.
-func configure(db *pgxpool.Pool, log *slog.Logger) (*Service, error) {
+func configure(db *pgxpool.Pool, log *slog.Logger, wl *workload.Workload) (*Service, error) {
 	schemeHTTP, err := mtlsClient("SCHEME", 10*time.Second)
 	if err != nil {
 		return nil, err
@@ -160,6 +172,19 @@ func configure(db *pgxpool.Pool, log *slog.Logger) (*Service, error) {
 			return ""
 		}
 		return strings.ReplaceAll(results, "{cell}", cells[tenant])
+	}
+	if wl.Enabled() {
+		urls := map[string]string{}
+		for tenant, cell := range cells {
+			if cell != "" {
+				urls[tenant] = s.Results(tenant)
+			}
+		}
+		engines, err := engineFor(wl, urls, cells)
+		if err != nil {
+			return nil, err
+		}
+		s.ResultsHTTP = &http.Client{Timeout: 10 * time.Second, Transport: resultsTransport(wl, engines)}
 	}
 	return s, nil
 }

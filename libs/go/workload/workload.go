@@ -1,6 +1,7 @@
 package workload
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -343,4 +344,23 @@ func (t *idTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		tr, _ = t.byID.LoadOrStore(id, c)
 	}
 	return tr.(*http.Transport).RoundTrip(r)
+}
+
+type serverKey struct{}
+
+// WithServer names the server a request made with ContextTransport must reach.
+func WithServer(ctx context.Context, id ID) context.Context {
+	return context.WithValue(ctx, serverKey{}, id)
+}
+
+// ContextTransport takes the expected server from each request's context (WithServer); a request
+// without one is not sent. For proxies that pick the service per request.
+func (w *Workload) ContextTransport() http.RoundTripper {
+	return w.TransportTo(func(r *http.Request) (ID, error) {
+		id, ok := r.Context().Value(serverKey{}).(ID)
+		if !ok {
+			return ID{}, errors.New("no expected server for this request (workload.WithServer)")
+		}
+		return id, nil
+	})
 }

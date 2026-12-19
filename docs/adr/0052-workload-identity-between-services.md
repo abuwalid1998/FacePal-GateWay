@@ -90,3 +90,20 @@ Option B.
   agent socket in the process, which the local stack and Kotlin services do not have; both
   languages read the same three files spiffe-helper writes, the check is about 100 lines, and the
   module gains no dependency. Revisit if services move to the workload API socket directly.
+- **5b.3** Every service is wired; with `WORKLOAD_TLS_DIR` unset each behaves as before.
+  Kotlin: the eleven clients that call another FacePal service take
+  `WorkloadTls.requestFactory(service, …)` (payment request to trust, transaction and risk
+  engines; merchant API to payment request, engine and notifications; FPID vault to trust engine
+  and token service; engine to merchant API and token service; reconciliation to the engine;
+  trust engine to the FPID vault). Calls that leave FacePal keep their own TLS or none: the bank
+  simulator and connectors, Apple and Google attestation, the model server, Vault. Go:
+  notifications, token service and gateway-api serve through `workload.Serve` with `Authorize`;
+  gateway-api names each owner in the request (`WithServer`) and uses `ContextTransport`; the cell
+  router does the same for the operation's owner in the tenant's cell (it needs the owners file
+  when workload TLS is on) and for the FPID vault it asks for device keys; the token service
+  expects the engine of the bank's cell for each card results URL and refuses one URL for two
+  cells.
+  *Choice:* card schemes have no SVID, so with workload TLS the token service serves its two
+  scheme notification paths, and nothing else, on a plain `SCHEME_PORT` (8082) that the edge
+  exposes; they keep the schemes' own signatures (`schemeauth`). The other option, listing an
+  edge proxy as their caller, would make the proxy vouch for traffic it cannot authenticate.

@@ -7,6 +7,7 @@ import example.facepal.crypto.Pkcs11Token
 import example.facepal.crypto.VaultTransit
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
+import example.facepal.kit.workload.WorkloadTls
 import example.facepal.transactionengine.bank.BankConnector
 import example.facepal.transactionengine.bank.CardRail
 import example.facepal.transactionengine.bank.ConnectorBankConnector
@@ -198,12 +199,8 @@ class Application {
 
     @Bean
     @ConditionalOnMissingBean
-    fun merchantEvents(p: EngineProperties, builder: RestClient.Builder): MerchantEvents {
-        val factory =
-            SimpleClientHttpRequestFactory().apply {
-                setConnectTimeout(Duration.ofMillis(500))
-                setReadTimeout(Duration.ofSeconds(5))
-            }
+    fun merchantEvents(p: EngineProperties, builder: RestClient.Builder, tls: WorkloadTls): MerchantEvents {
+        val factory = tls.requestFactory("merchant-api", Duration.ofMillis(500), Duration.ofSeconds(5))
         return HttpMerchantEvents(builder.clone().baseUrl(p.merchantApiUrl).requestFactory(factory).build())
     }
 
@@ -263,12 +260,8 @@ class Application {
 
     @Bean
     @ConditionalOnMissingBean
-    fun cardRail(p: EngineProperties, builder: RestClient.Builder): CardRail {
-        val factory =
-            SimpleClientHttpRequestFactory().apply {
-                setConnectTimeout(Duration.ofMillis(500))
-                setReadTimeout(p.tokenServiceTimeout)
-            }
+    fun cardRail(p: EngineProperties, builder: RestClient.Builder, tls: WorkloadTls): CardRail {
+        val factory = tls.requestFactory("token-service", Duration.ofMillis(500), p.tokenServiceTimeout)
         return CardRail(TokenServiceRail(builder.clone().baseUrl(p.tokenServiceUrl).requestFactory(factory).build()))
     }
 

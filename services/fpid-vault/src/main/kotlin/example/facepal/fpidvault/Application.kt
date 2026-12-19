@@ -24,6 +24,7 @@ import example.facepal.fpidvault.enrolment.EvidenceChecker
 import example.facepal.fpidvault.enrolment.HttpEvidenceChecker
 import example.facepal.fpidvault.tenants.FileTenantDirectory
 import example.facepal.fpidvault.tenants.TenantDirectory
+import example.facepal.kit.workload.WorkloadTls
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -31,7 +32,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.runApplication
 import org.springframework.context.annotation.Bean
-import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.transaction.support.TransactionTemplate
@@ -124,13 +124,21 @@ class Application {
 
     @Bean
     @ConditionalOnMissingBean
-    fun evidenceChecker(p: FpidVaultProperties, builder: RestClient.Builder): EvidenceChecker =
-        HttpEvidenceChecker(builder.clone().baseUrl(p.trustEngineUrl).requestFactory(factory(p.trustEngineTimeout)).build())
+    fun evidenceChecker(p: FpidVaultProperties, builder: RestClient.Builder, tls: WorkloadTls): EvidenceChecker = HttpEvidenceChecker(
+        builder.clone().baseUrl(
+            p.trustEngineUrl,
+        ).requestFactory(tls.requestFactory("trust-engine", CONNECT, p.trustEngineTimeout)).build(),
+    )
 
     @Bean
     @ConditionalOnMissingBean
-    fun tokenService(p: FpidVaultProperties, builder: RestClient.Builder, mapper: ObjectMapper): TokenService =
-        HttpTokenService(builder.clone().baseUrl(p.tokenServiceUrl).requestFactory(factory(p.tokenServiceTimeout)).build(), mapper)
+    fun tokenService(p: FpidVaultProperties, builder: RestClient.Builder, mapper: ObjectMapper, tls: WorkloadTls): TokenService =
+        HttpTokenService(
+            builder.clone().baseUrl(
+                p.tokenServiceUrl,
+            ).requestFactory(tls.requestFactory("token-service", CONNECT, p.tokenServiceTimeout)).build(),
+            mapper,
+        )
 
     @Bean
     fun cards(
@@ -177,9 +185,8 @@ class Application {
         return Customers(jdbc, tx, idempotency, tenants, p.iburaq.caps, mapper, clock)
     }
 
-    private fun factory(read: Duration) = SimpleClientHttpRequestFactory().apply {
-        setConnectTimeout(Duration.ofMillis(500))
-        setReadTimeout(read)
+    private companion object {
+        val CONNECT: Duration = Duration.ofMillis(500)
     }
 }
 

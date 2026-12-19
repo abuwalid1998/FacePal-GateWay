@@ -18,6 +18,7 @@ import (
 	"github.com/abuwalid1998/facepal-gateway/libs/go/httpkit"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/logging"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/tenants"
+	"github.com/abuwalid1998/facepal-gateway/libs/go/workload"
 )
 
 func main() {
@@ -50,7 +51,13 @@ func run(log interface {
 			return err
 		}
 	}
-	att, err := attestation(os.Getenv("ATTESTATION_MODE"), ts, cells, serviceHost, os.Getenv("DEVICE_DIRECTORY_URLS"))
+	// ADR-0052: with WORKLOAD_TLS_DIR the router presents its SVID to each cell and accepts only
+	// the operation's owner, or the FPID vault, of the tenant's cell.
+	wl, err := workload.FromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+	att, err := attestation(os.Getenv("ATTESTATION_MODE"), ts, cells, serviceHost, os.Getenv("DEVICE_DIRECTORY_URLS"), wl)
 	if err != nil {
 		return err
 	}
@@ -58,7 +65,7 @@ func run(log interface {
 	if u := os.Getenv("OAUTH_JWKS_URL"); u != "" {
 		jwt = NewJWTVerifier(u, os.Getenv("OAUTH_ISSUER"), env("OAUTH_AUDIENCE", "facepal-api"))
 	}
-	h, err := NewRouter(Config{Tenants: ts, Specs: specs, Cells: cells, ServiceHost: serviceHost, Owners: owners, JWT: jwt, Attestation: att,
+	h, err := NewRouter(Config{Tenants: ts, Specs: specs, Cells: cells, ServiceHost: serviceHost, Owners: owners, JWT: jwt, Attestation: att, Workload: wl,
 		Log: logging.New(os.Stdout, "cell-router")})
 	if err != nil {
 		return err
@@ -118,7 +125,7 @@ func env(k, d string) string {
 // attestation picks how phones are authenticated (ADR-0020). "device" (the default) checks device
 // proofs against each cell's FPID vault: DEVICE_DIRECTORY_URLS ("cell-01=http://...,cell-02=...")
 // or, without it, the fpid-vault service in SERVICE_HOST. "stub" is for local tests only.
-func attestation(mode string, ts []tenants.Tenant, cells map[string]*url.URL, serviceHost, urls string) (AttestationVerifier, error) {
+func attestation(mode string, ts []tenants.Tenant, cells map[string]*url.URL, serviceHost, urls string, wl *workload.Workload) (AttestationVerifier, error) {
 	switch mode {
 	case "stub":
 		return StubAttestation{}, nil
@@ -136,7 +143,11 @@ func attestation(mode string, ts []tenants.Tenant, cells map[string]*url.URL, se
 	} else if serviceHost != "" {
 		for cell := range cells {
 			host := strings.NewReplacer("{service}", "fpid-vault", "{cell}", cell).Replace(serviceHost)
-			vaults[cell] = &url.URL{Scheme: "http", Host: host}
+			scheme := "http"
+			if wl.Enabled() {
+				scheme = "https"
+			}
+			vaults[cell] = &url.URL{Scheme: scheme, Host: host}
 		}
 	} else {
 		return RefuseAttestation{}, nil
@@ -153,6 +164,10 @@ func attestation(mode string, ts []tenants.Tenant, cells map[string]*url.URL, se
 		Client: &http.Client{Timeout: 2 * time.Second},
 		TTL:    10 * time.Second,
 		Now:    time.Now,
+	}
+	if wl.Enabled() {
+		dir.Client.Transport = wl.ContextTransport()
+		dir.Server = func(tenant string) (workload.ID, error) { return wl.IDIn("fpid-vault", cellOf[tenant]) }
 	}
 	return &DeviceProof{Directory: dir, Now: time.Now}, nil
 }

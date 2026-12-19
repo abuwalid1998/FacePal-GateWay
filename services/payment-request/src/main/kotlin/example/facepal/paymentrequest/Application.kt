@@ -7,6 +7,7 @@ import example.facepal.crypto.Pkcs11Config
 import example.facepal.crypto.Pkcs11Token
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
+import example.facepal.kit.workload.WorkloadTls
 import example.facepal.paymentrequest.engine.HttpTransactionEngine
 import example.facepal.paymentrequest.engine.TransactionEngine
 import example.facepal.paymentrequest.keys.PublishedKeys
@@ -28,7 +29,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.runApplication
 import org.springframework.context.annotation.Bean
-import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.web.client.RestClient
 import java.time.Clock
@@ -118,34 +118,22 @@ class Application {
 
     @Bean
     @ConditionalOnMissingBean
-    fun trustEngine(p: PaymentRequestProperties, builder: RestClient.Builder): TrustEngine {
-        val factory =
-            SimpleClientHttpRequestFactory().apply {
-                setConnectTimeout(Duration.ofMillis(500))
-                setReadTimeout(p.trustEngineTimeout)
-            }
+    fun trustEngine(p: PaymentRequestProperties, builder: RestClient.Builder, tls: WorkloadTls): TrustEngine {
+        val factory = tls.requestFactory("trust-engine", Duration.ofMillis(500), p.trustEngineTimeout)
         return HttpTrustEngine(builder.clone().baseUrl(p.trustEngineUrl).requestFactory(factory).build())
     }
 
     @Bean
     @ConditionalOnMissingBean
-    fun transactionEngine(p: PaymentRequestProperties, builder: RestClient.Builder): TransactionEngine {
-        val factory =
-            SimpleClientHttpRequestFactory().apply {
-                setConnectTimeout(Duration.ofMillis(500))
-                setReadTimeout(Duration.ofSeconds(2))
-            }
+    fun transactionEngine(p: PaymentRequestProperties, builder: RestClient.Builder, tls: WorkloadTls): TransactionEngine {
+        val factory = tls.requestFactory("transaction-engine", Duration.ofMillis(500), Duration.ofSeconds(2))
         return HttpTransactionEngine(builder.clone().baseUrl(p.transactionEngineUrl).requestFactory(factory).build())
     }
 
     @Bean
     @ConditionalOnMissingBean
-    fun riskEngine(p: PaymentRequestProperties, builder: RestClient.Builder): RiskEngine {
-        val factory =
-            SimpleClientHttpRequestFactory().apply {
-                setConnectTimeout(Duration.ofMillis(200))
-                setReadTimeout(p.riskEngineTimeout)
-            }
+    fun riskEngine(p: PaymentRequestProperties, builder: RestClient.Builder, tls: WorkloadTls): RiskEngine {
+        val factory = tls.requestFactory("risk-engine", Duration.ofMillis(200), p.riskEngineTimeout)
         return HttpRiskEngine(builder.clone().baseUrl(p.riskEngineUrl).requestFactory(factory).build())
     }
 

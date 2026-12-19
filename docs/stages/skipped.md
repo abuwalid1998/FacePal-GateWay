@@ -234,8 +234,9 @@ keep its "done when" items open; the rest are notes for review and staging.
    service its SVID through the SPIFFE workload API, serves and calls `/internal/v1/` over mutual
    TLS, and accepts only the SPIFFE IDs its contract names. The other open findings (W4-08,
    W4-09, W4-10, W4-13) have owners in `docs/security/findings.md`.
-   In progress (ADR-0052): 5b.1 (callers file, service-kit workload TLS) and 5b.2 (Go library
-   `libs/go/workload`) are in; still to come are 5b.3 wiring every service, 5b.4 the e2e harness over mutual TLS, and 5b.5
+   In progress (ADR-0052): 5b.1 (callers file, service-kit workload TLS), 5b.2 (Go library
+   `libs/go/workload`) and 5b.3 (every service wired, off until `WORKLOAD_TLS_DIR` is set) are
+   in; still to come are 5b.4 the e2e harness over mutual TLS, and 5b.5
    chart, SPIRE and Kyverno. The finding stays open until 5b.4 proves it end to end.
 14. **The Android screen-protection test did not run here** (`FlowTest`,
    `masvsPlatform3TheScreensCannotBeCapturedOrTappedThroughAnOverlay`). It and the fix compile
@@ -264,6 +265,10 @@ keep its "done when" items open; the rest are notes for review and staging.
    review `libs/go/workload/callers.go` against service-kit's `Callers.kt` first (they must agree),
    then `verify`, `ServerTLS`, `Authorize` and `clientTLS` in `workload.go`, then `source.current`
    (reloading).
+21. **Part 5b.3 is above 400 lines** (about 640 changed; 290 of them tests): review the cell
+   router's `router.go` and `device.go` first (it chooses the server for each request), then
+   `services/token-service/workload.go` (the scheme port and the engine per cell), then the
+   Kotlin `Application.kt` changes, which only swap the request factory.
 
 ## Housekeeping
 

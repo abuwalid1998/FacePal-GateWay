@@ -23,6 +23,7 @@ import (
 	"github.com/abuwalid1998/facepal-gateway/libs/go/logging"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/telemetry"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/tenants"
+	"github.com/abuwalid1998/facepal-gateway/libs/go/workload"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"gopkg.in/yaml.v3"
 )
@@ -98,6 +99,16 @@ func run(log *slog.Logger) error {
 		}
 	}()
 	template := env("UPSTREAM_URL", "http://{service}:8080")
+	// ADR-0052: with WORKLOAD_TLS_DIR, the API port needs a caller's SVID and every forward
+	// presents ours and checks the owner's.
+	wl, err := workload.FromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+	transport := http.DefaultTransport
+	if wl.Enabled() {
+		transport = wl.ContextTransport()
+	}
 	g := &Gateway{
 		Cell:      cell,
 		Tenants:   byID,
@@ -107,7 +118,8 @@ func run(log *slog.Logger) error {
 		Resolve: func(service string) string {
 			return strings.NewReplacer("{service}", service, "{cell}", cell).Replace(template)
 		},
-		Transport: http.DefaultTransport,
+		Transport: transport,
+		Workload:  wl,
 		Log:       log,
 	}
 	var ready atomic.Bool
@@ -121,13 +133,14 @@ func run(log *slog.Logger) error {
 		w.WriteHeader(http.StatusOK)
 	})
 	api := &http.Server{
-		Addr:              ":" + env("PORT", "8080"),
-		Handler:           httpkit.Harden(httpkit.DefaultMaxBody, nil)(telemetry.Handler(httpkit.Chain(g, httpkit.Trace, httpkit.RequireIdempotencyKey), serviceName)),
+		Addr: ":" + env("PORT", "8080"),
+		Handler: wl.Authorize(httpkit.Harden(httpkit.DefaultMaxBody, nil)(
+			telemetry.Handler(httpkit.Chain(g, httpkit.Trace, httpkit.RequireIdempotencyKey), serviceName))),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	mg := &http.Server{Addr: ":" + env("MANAGEMENT_PORT", "8081"), Handler: mgmt, ReadHeaderTimeout: 5 * time.Second}
 	errs := make(chan error, 2)
-	go func() { errs <- api.ListenAndServe() }()
+	go func() { errs <- wl.Serve(api) }()
 	go func() { errs <- mg.ListenAndServe() }()
 	ready.Store(true)
 	log.Info("serving", "cell", cell, "banks", len(byID))

@@ -406,3 +406,27 @@ func TestASVS2_10_1ASVIDForAnotherWorkloadIsNotTakenUp(t *testing.T) {
 		t.Fatalf("after a wrong SVID was written the server answered %d %v", status, err)
 	}
 }
+
+func TestASVS1_9_2ARouterNamesTheServerForEachRequest(t *testing.T) {
+	s := newStack(t)
+	w := s.client(t, s.ca, td+"/ns/cell-01/sa/payment-request")
+	c := &http.Client{Transport: w.ContextTransport()}
+	if _, _, err := get(t, c, s.url+"/internal/v1/payments"); err == nil {
+		t.Fatal("a request with no expected server was sent")
+	}
+	for svc, ok := range map[string]bool{"transaction-engine": true, "trust-engine": false} {
+		want, _ := w.IDFor(svc)
+		req, _ := http.NewRequestWithContext(workload.WithServer(t.Context(), want), http.MethodGet, s.url+"/internal/v1/payments", nil)
+		resp, err := c.Do(req)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		if (err == nil) != ok {
+			t.Errorf("expecting %s: %v", svc, err)
+		}
+	}
+	var nilW *workload.Workload
+	if _, ok := nilW.ContextTransport().(*http.Transport); !ok {
+		t.Error("without workload TLS the transport is not plain")
+	}
+}
