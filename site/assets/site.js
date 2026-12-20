@@ -1,7 +1,8 @@
-/* FacePal website (ADR-0065). No dependencies.
+/* FacePal website (ADR-0065, ADR-0066). No dependencies.
    Sections marked data-pin map their scroll distance to steps, data-scrub to a value, data-run
-   play once when seen. Under prefers-reduced-motion: reduce nothing is pinned or animated: the
-   page shows every step and the final state of each figure. */
+   play once when seen. Pinned sections follow the scroll through a damped value, so a flick of
+   the wheel glides instead of jumping. Under prefers-reduced-motion: reduce nothing is pinned or
+   animated: the page shows every step and the final state of each figure. */
 (() => {
   "use strict";
 
@@ -20,7 +21,6 @@
   const easeOut = (t) => 1 - Math.pow(1 - t, 3);
   const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
   const barHeight = () => ($(".bar") ? $(".bar").offsetHeight : 0);
-  const css = (name) => getComputedStyle(doc).getPropertyValue(name).trim();
 
   /* ---------------- theme ---------------- */
 
@@ -69,6 +69,21 @@
       menuButton.setAttribute("aria-expanded", "false");
     }
   });
+
+  /* In-page links glide to their section. Only links glide: scripts and the keyboard still jump. */
+  if (motion) {
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest("a[href^='#']");
+      if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const target = document.getElementById(a.getAttribute("href").slice(1));
+      if (!target) return;
+      e.preventDefault();
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      history.pushState(null, "", a.getAttribute("href"));
+      if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+      target.focus({ preventScroll: true });
+    });
+  }
 
   const navLinks = $$("#menu a");
   const navObserver = new IntersectionObserver((entries) => {
@@ -128,12 +143,20 @@
 
   /* ---------------- scroll loop ---------------- */
 
+  /* Each handler returns true while it is still gliding towards where the scroll is; the loop
+     keeps running until every handler has settled, then sleeps until the next scroll. */
   const onFrame = [];
   let queued = false;
-  function frame() {
+  let lastTime = 0;
+  function frame(now) {
     queued = false;
+    const dt = lastTime ? Math.min(64, now - lastTime) : 16.7;
+    lastTime = now;
     const vh = window.innerHeight;
-    for (const fn of onFrame) fn(vh);
+    let moving = false;
+    for (const fn of onFrame) if (fn(vh, dt)) moving = true;
+    if (moving) requestFrame();
+    else lastTime = 0;
   }
   function requestFrame() {
     if (!queued) { queued = true; requestAnimationFrame(frame); }
@@ -141,10 +164,44 @@
   window.addEventListener("scroll", requestFrame, { passive: true });
   window.addEventListener("resize", requestFrame);
 
+  /* A value that eases towards its target, the same speed at any frame rate. A long jump (a menu
+     link, the end key) lands at once rather than replaying every step on the way. */
+  function damped(rate = 0.16) {
+    let value = null;
+    return (target, dt) => {
+      if (value === null || !motion || Math.abs(target - value) > 0.6) value = target;
+      else value += (target - value) * (1 - Math.pow(1 - rate, dt / 16.7));
+      if (Math.abs(target - value) < 0.0004) value = target;
+      return value;
+    };
+  }
+
   const progressBar = $(".progress span");
-  onFrame.push((vh) => {
+  const progress = damped(0.2);
+  onFrame.push((vh, dt) => {
     const max = document.documentElement.scrollHeight - vh;
-    progressBar.style.setProperty("--p", max > 0 ? clamp(window.scrollY / max).toFixed(4) : 0);
+    const target = max > 0 ? clamp(window.scrollY / max) : 0;
+    const p = progress(target, dt);
+    progressBar.style.setProperty("--p", p.toFixed(4));
+    return p !== target;
+  });
+
+  /* The bar is see-through over the blue hero and turns solid once the hero has gone by. */
+  const bar = $(".bar");
+  const heroSection = $(".hero");
+  const arc = $(".hero-arc");
+  const arcY = damped(0.12);
+  onFrame.push((vh, dt) => {
+    const r = heroSection.getBoundingClientRect();
+    const past = r.bottom <= barHeight() + 1;
+    bar.classList.toggle("solid", past);
+    heroSection.classList.toggle("past", window.scrollY > vh * 0.15);
+    if (!motion || !arc) return false;
+    const target = clamp(-r.top / Math.max(1, r.height));
+    const p = arcY(target, dt);
+    arc.style.setProperty("--arc-y", (p * vh * 0.35).toFixed(1) + "px");
+    arc.style.setProperty("--arc-r", (p * -8).toFixed(2) + "deg");
+    return p !== target;
   });
 
   /* How far a pinned section has scrolled: 0 when it sticks, 1 when it lets go. */
@@ -168,7 +225,16 @@
     ticks.setAttribute("aria-hidden", "true");
     for (let i = 0; i < n; i++) ticks.appendChild(document.createElement("i"));
     host.appendChild(ticks);
-    return Array.from(ticks.children);
+    const items = Array.from(ticks.children);
+    /* pos runs from 0 to n: each tick fills while its step is shown. */
+    return (pos) => items.forEach((t, k) => t.style.setProperty("--f", clamp(pos - k).toFixed(3)));
+  }
+  /* One step shown; those before it leave upwards, those after wait below. */
+  function showStep(items, i) {
+    items.forEach((li, k) => {
+      li.classList.toggle("on", k === i);
+      li.classList.toggle("gone", k < i);
+    });
   }
 
   /* ---------------- the hero: a face's geometry becomes one signature ---------------- */
@@ -244,10 +310,8 @@
       b64url('{"request_id":"pr_7Hq2","amount":"87.50","currency":"ILS",') + "…",
     ];
 
-    let colours = {};
-    const readColours = () => { colours = { teal: css("--teal"), olive: css("--olive"), line: css("--line"), muted: css("--muted"), ink: css("--ink") }; };
-    readColours();
-    window.addEventListener("facepal-theme", () => { readColours(); draw(performance.now()); });
+    // The hero is the brand's blue in both themes, so the mesh is drawn in white and ice blue.
+    const colours = { teal: "rgba(255,255,255,0.95)", olive: "#9be7ff", muted: "rgba(255,255,255,0.78)" };
 
     let width = 0;
     let height = 0;
@@ -355,10 +419,13 @@
 
     window.addEventListener("resize", () => { resize(); draw(performance.now()); });
     if (motion) {
-      onFrame.push((vh) => {
-        const p = pinProgress(hero, vh);
+      const glide = damped(0.14);
+      onFrame.push((vh, dt) => {
+        const target = pinProgress(hero, vh);
+        const p = glide(target, dt);
         morph = smooth(0.18, 0.78, p);
         hero.dataset.phase = morph > 0.5 ? "wire" : "phone";
+        return p !== target;
       });
     }
     start();
@@ -374,11 +441,14 @@
       h.innerHTML = words.map((w) => `<span class="w" aria-hidden="true">${w}</span>`).join(" ");
       if (!motion) continue;
       const spans = $$(".w", h);
-      onFrame.push((vh) => {
+      const glide = damped(0.14);
+      onFrame.push((vh, dt) => {
         const r = h.getBoundingClientRect();
-        const p = clamp((vh * 0.9 - r.top) / (vh * 0.55));
+        const target = clamp((vh * 0.9 - r.top) / (vh * 0.55));
+        const p = glide(target, dt);
         const n = spans.length;
         spans.forEach((s, i) => s.style.setProperty("--o", (0.14 + 0.86 * clamp(p * (n + 2) - i, 0, 1)).toFixed(3)));
+        return p !== target;
       });
     }
   }
@@ -484,17 +554,18 @@
 
     if (!motion) { graph.show(routes[0], 1); return; }
     const ticks = addTicks($(".section-head, .dive-text", section), n);
+    const glide = damped();
     let last = -1;
-    onFrame.push((vh) => {
-      const pos = pinProgress(section, vh) * n;
+    onFrame.push((vh, dt) => {
+      const target = pinProgress(section, vh);
+      const p = glide(target, dt);
+      const pos = p * n;
       const i = Math.min(n - 1, Math.floor(pos));
       const f = easeInOut(clamp((pos - i) / 0.7));
-      if (i !== last) {
-        stops.forEach((li, k) => li.classList.toggle("on", k === i));
-        ticks.forEach((t, k) => t.classList.toggle("done", k <= i));
-        last = i;
-      }
+      if (i !== last) { showStep(stops, i); last = i; }
+      ticks(pos);
       graph.show(routes[i], f);
+      return p !== target;
     });
   }
 
@@ -534,18 +605,22 @@
     const clock = $(".clock-n", section);
     if (!motion) return;
     const ticks = addTicks($(".section-head", section), n);
+    const glide = damped();
     let last = -1;
-    onFrame.push((vh) => {
-      const pos = pinProgress(section, vh) * n;
+    onFrame.push((vh, dt) => {
+      const target = pinProgress(section, vh);
+      const p = glide(target, dt);
+      const pos = p * n;
       const i = Math.min(n - 1, Math.floor(pos));
       if (i !== last) {
-        steps.forEach((li, k) => li.classList.toggle("on", k === i));
+        showStep(steps, i);
         shows.forEach(({ el, on }) => el.classList.toggle("on", on.includes(i)));
-        ticks.forEach((t, k) => t.classList.toggle("done", k <= i));
         last = i;
       }
+      ticks(pos);
       const next = i < n - 1 ? times[i + 1] : times[i];
       clock.textContent = lerp(times[i], next, clamp(pos - i)).toFixed(1);
+      return p !== target;
     });
   }
 
@@ -567,19 +642,164 @@
     };
     if (!motion) { set(23); return; }
     set(0);
-    onFrame.push((vh) => {
+    const glide = damped(0.12);
+    onFrame.push((vh, dt) => {
       const r = article.getBoundingClientRect();
-      const p = clamp((vh * 0.85 - r.top) / (r.height * 0.75 + vh * 0.2));
+      const target = clamp((vh * 0.85 - r.top) / (r.height * 0.75 + vh * 0.2));
+      const p = glide(target, dt);
       set(Math.round(easeInOut(p) * 97));
+      return p !== target;
     });
   }
 
   function timeline() {
     const tl = $(".timeline");
     if (!motion) return;
-    onFrame.push((vh) => {
+    const glide = damped(0.14);
+    onFrame.push((vh, dt) => {
       const r = tl.getBoundingClientRect();
-      tl.style.setProperty("--tl", clamp((vh * 0.7 - r.top) / r.height).toFixed(3));
+      const target = clamp((vh * 0.7 - r.top) / r.height);
+      const p = glide(target, dt);
+      tl.style.setProperty("--tl", p.toFixed(3));
+      return p !== target;
+    });
+  }
+
+  /* ---------------- fee calculator: whole agorot, half to even, no floating point ---------------- */
+
+  const DECIMAL = /^\d{1,9}(\.\d{1,2})?$/;
+  const toHundredths = (text) => {
+    const [whole, part = ""] = text.split(".");
+    return BigInt(whole) * 100n + BigInt((part + "00").slice(0, 2));
+  };
+  /* n / d rounded half to even, for n >= 0 and d > 0 (ADR-0036). */
+  function halfEven(n, d) {
+    const q = n / d;
+    const r = n % d;
+    if (r * 2n > d || (r * 2n === d && q % 2n === 1n)) return q + 1n;
+    return q;
+  }
+  const money = (cents) => `${cents / 100n}.${String(cents % 100n).padStart(2, "0")} ILS`;
+
+  function calculator() {
+    const form = $(".calc");
+    if (!form) return;
+    const amount = form.elements.amount;
+    const plan = form.elements.plan;
+    const share = form.elements.share;
+    const error = $("#calc-error", form);
+    const out = Object.fromEntries($$("[data-out]", form).map((dd) => [dd.dataset.out, dd]));
+    const put = (dd, text) => {
+      if (dd.textContent === text) return;
+      dd.textContent = text;
+      if (motion) { dd.classList.remove("bump"); void dd.offsetWidth; dd.classList.add("bump"); }
+    };
+    function update() {
+      const a = amount.value.trim().replace(/,/g, "");
+      const s = share.value.trim();
+      const badAmount = !DECIMAL.test(a);
+      const badShare = !DECIMAL.test(s) || toHundredths(s) > 10000n;
+      amount.setAttribute("aria-invalid", String(badAmount));
+      share.setAttribute("aria-invalid", String(badShare));
+      if (badAmount || badShare) {
+        error.textContent = badAmount
+          ? "Enter the amount in shekels with up to two decimals, for example 87.50."
+          : "Enter the bank's share as a percentage from 0 to 100, for example 20.00.";
+        return;
+      }
+      error.textContent = "";
+      const fee = halfEven(toHundredths(a) * toHundredths(plan.value), 10000n);
+      const bank = halfEven(fee * toHundredths(s), 10000n);
+      put(out.fee, money(fee));
+      put(out.share, money(bank));
+      put(out.keep, money(fee - bank));
+    }
+    form.addEventListener("input", update);
+    form.addEventListener("submit", (e) => { e.preventDefault(); update(); });
+    /* Choosing a plan card fills in the calculator. */
+    for (const card of $$(".plans [data-rate]")) {
+      card.addEventListener("click", () => { plan.value = card.dataset.rate; update(); });
+    }
+    update();
+  }
+
+  /* ---------------- tabs: who is applying, code examples ---------------- */
+
+  function tabs() {
+    for (const list of $$("[role='tablist']")) {
+      const buttons = $$("[role='tab']", list);
+      const select = (button, focus) => {
+        for (const b of buttons) {
+          const on = b === button;
+          b.setAttribute("aria-selected", String(on));
+          b.tabIndex = on ? 0 : -1;
+          document.getElementById(b.getAttribute("aria-controls")).hidden = !on;
+        }
+        if (focus) button.focus();
+        requestFrame();
+      };
+      buttons.forEach((b, i) => {
+        b.type = "button";
+        b.addEventListener("click", () => select(b, false));
+        b.addEventListener("keydown", (e) => {
+          const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+          if (e.key === "Home" || e.key === "End") {
+            e.preventDefault();
+            select(buttons[e.key === "Home" ? 0 : buttons.length - 1], true);
+          } else if (step) {
+            e.preventDefault();
+            select(buttons[(i + step + buttons.length) % buttons.length], true);
+          }
+        });
+      });
+    }
+  }
+
+  /* ---------------- apply: write the email, send nothing from here ---------------- */
+
+  function applyForm() {
+    const form = $(".apply-form");
+    if (!form) return;
+    const error = $(".form-error", form);
+    const to = form.getAttribute("action").replace(/^mailto:/, "");
+    const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    /* The apply tabs choose a sensible role in the form. */
+    const roleFor = { "tab-bank": "Bank", "tab-merchant": "Online merchant", "tab-customer": "Customer" };
+    for (const [id, role] of Object.entries(roleFor)) {
+      const tab = document.getElementById(id);
+      if (tab) tab.addEventListener("click", () => { form.elements.role.value = role; });
+    }
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const f = form.elements;
+      const customer = f.role.value === "Customer";
+      const missing = [];
+      if (!f.name.value.trim()) missing.push(f.name);
+      if (!customer && !f.organisation.value.trim()) missing.push(f.organisation);
+      if (!EMAIL.test(f.email.value.trim())) missing.push(f.email);
+      for (const el of [f.name, f.organisation, f.email]) el.setAttribute("aria-invalid", String(missing.includes(el)));
+      if (missing.length) {
+        error.textContent = missing.includes(f.email) && missing.length === 1
+          ? "Enter an email address we can answer, for example name@bank.ps."
+          : customer ? "Enter your name and an email address we can answer."
+            : "Enter your organisation, your name and an email address we can answer.";
+        missing[0].focus();
+        return;
+      }
+      error.textContent = "";
+      const org = f.organisation.value.trim();
+      const subject = `FacePal application: ${f.role.value}${org ? ", " + org : ""}`;
+      const lines = [
+        `Applying as: ${f.role.value}`,
+        `Organisation: ${org || "-"}`,
+        `Name: ${f.name.value.trim()}`,
+        `Email: ${f.email.value.trim()}`,
+        `City or country: ${f.place.value.trim() || "-"}`,
+        `Payments a month: ${f.volume.value.trim() || "-"}`,
+        "",
+        f.message.value.trim(),
+      ];
+      window.location.href = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\n"))}`;
     });
   }
 
@@ -590,7 +810,10 @@
   stateMachine();
   riskGauge();
   timeline();
-  frame();
+  calculator();
+  tabs();
+  applyForm();
+  frame(performance.now());
   // Pinned sections change height when the reduced-motion setting changes; start again from a clean page.
   reduced.addEventListener("change", () => window.location.reload());
 })();
