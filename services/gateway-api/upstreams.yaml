@@ -95,3 +95,4 @@ retryTechnicalReject: { service: transaction-engine, prefix: /internal/gateway }
 # are kept there too and signed at once.
 getSdkSettings: { service: payment-request, prefix: /internal/gateway }
 putSdkSettings: { service: payment-request, prefix: /internal/gateway }
+listSdkSettingsHistory: { service: payment-request, prefix: /internal/gateway }

@@ -125,6 +125,38 @@ class SdkSettings(
         return shown
     }
 
+    /**
+     * The rollout's history (gateway-v1 listSdkSettingsHistory, IN-05, ADR-0061): approved changes
+     * newest first from [changes], then version 0, the tenant file's own values, or null for a bank
+     * FacePal does not serve. [before] is the cursor: only versions below it.
+     */
+    fun history(tenantId: String, before: Int?, limit: Int, changes: (Int, Int) -> List<RolloutVersion>): Map<String, Any?>? {
+        val file = tenants[tenantId] ?: return null
+        val below = before ?: Int.MAX_VALUE
+        val rows: List<Map<String, Any?>> =
+            changes(below, limit + 1).map {
+                linkedMapOf(
+                    "version" to it.version,
+                    "rollout_percent" to it.rolloutPercent,
+                    "cohorts" to it.cohorts,
+                    "kill_switch" to it.killSwitch,
+                    "changed_at" to it.changedAt.toString(),
+                    "changed_by" to it.changedBy,
+                    "approved_by" to it.approvedBy,
+                )
+            }
+        val base =
+            linkedMapOf<String, Any?>(
+                "version" to 0,
+                "rollout_percent" to file.rolloutPercent,
+                "cohorts" to file.cohorts,
+                "kill_switch" to !file.enabled,
+            )
+        val all = rows + base
+        val page = all.take(limit)
+        return linkedMapOf("items" to page, "next_cursor" to if (all.size > limit) page.last()["version"].toString() else null)
+    }
+
     private fun sign(t: TenantSdk, now: Instant): String {
         val payload =
             linkedMapOf(

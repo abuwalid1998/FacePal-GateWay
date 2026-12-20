@@ -13,10 +13,12 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * gateway-v1 getSdkSettings (IN-09, ADR-0059) and putSdkSettings (IN-04, ADR-0060), reached only
+ * gateway-v1 getSdkSettings (IN-09, ADR-0059), putSdkSettings (IN-04, ADR-0060) and
+ * listSdkSettingsHistory (IN-05, ADR-0061), reached only
  * through gateway-api, which checked the bank's dashboard client, the acting user and the checker,
  * names the bank in X-FacePal-Tenant and forwards the users as X-FacePal-Actor-Sub and
  * X-FacePal-Checker-Sub. contracts/callers.yaml admits gateway-api alone to this path.
@@ -25,6 +27,24 @@ import org.springframework.web.bind.annotation.RestController
 class GatewaySdkController(private val settings: SdkSettings, private val changes: RolloutChanges, private val mapper: ObjectMapper) {
     @GetMapping(PATH)
     fun get(@RequestHeader(PaymentRequestController.TENANT) tenant: String): Map<String, Any?> = settings.view(tenant) ?: throw unknown()
+
+    /** IN-05 (ADR-0061): the rollout's history, newest first, ending with the tenant file's version 0. */
+    @GetMapping("$PATH/history")
+    fun history(
+        @RequestHeader(PaymentRequestController.TENANT) tenant: String,
+        @RequestParam(required = false) limit: String?,
+        @RequestParam(required = false) cursor: String?,
+    ): Map<String, Any?> {
+        val n = if (limit ==
+            null
+        ) {
+            20
+        } else {
+            limit.toIntOrNull()?.takeIf { it in 1..100 } ?: throw invalid("limit is a whole number from 1 to 100")
+        }
+        val before = cursor?.let { c -> c.toIntOrNull()?.takeIf { it >= 1 } ?: throw invalid("cursor is a version from a previous page") }
+        return settings.history(tenant, before, n) { below, max -> changes.history(tenant, below, max) } ?: throw unknown()
+    }
 
     @PutMapping(PATH)
     fun put(
@@ -62,6 +82,8 @@ class GatewaySdkController(private val settings: SdkSettings, private val change
         val type = if (answer.status >= 400) MediaType.APPLICATION_PROBLEM_JSON else MediaType.APPLICATION_JSON
         return ResponseEntity.status(answer.status).contentType(type).body(answer.body)
     }
+
+    private fun invalid(msg: String) = ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", msg)
 
     private fun unknown() = ApiProblem(HttpStatus.NOT_FOUND, "TENANT_UNKNOWN", "no such bank")
 

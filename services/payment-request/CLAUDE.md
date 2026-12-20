@@ -26,6 +26,8 @@ Payment requests (design 4.8, ADR-0014): `createPaymentRequest`, `getPaymentRequ
   switch) made by an engineer and approved by a fraud manager in `sdk_rollout_changes`; it is
   applied over the tenant file and signed at once. The file's kill switch always wins. A change
   made from an older `version` is 409 `VERSION_CHANGED`.
+  `GET .../sdk/settings/history` (`listSdkSettingsHistory`, ADR-0061): those changes newest first
+  with who made and approved them, then version 0, the tenant file's values; `limit` 1 to 100.
 - No account reference, nonce, signature or face data in events or logs.
 
 Commands: `./gradlew :services:payment-request:test` (PostgreSQL; SoftHSM for the PKCS#11

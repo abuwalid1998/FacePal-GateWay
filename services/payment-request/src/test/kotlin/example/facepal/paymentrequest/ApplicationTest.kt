@@ -330,6 +330,66 @@ class ApplicationTest(
     private fun rolloutVersion(tenant: String = "sbkc") =
         json(mvc.get("/internal/gateway/v1/sdk/settings") { header("X-FacePal-Tenant", tenant) })["version"].asInt()
 
+    private fun history(query: String = "", tenant: String = "sbkc") =
+        mvc.get("/internal/gateway/v1/sdk/settings/history$query") { header("X-FacePal-Tenant", tenant) }
+
+    @Test
+    fun `IN-05 the rollout's history lists each change newest first with who made and approved it`() {
+        val v = rolloutVersion()
+        putRollout("""{"version":$v,"min_version":"1.0.0","rollout_percent":5,"cohorts":["staff"],"kill_switch":false}""")
+            .andExpect { status { isOk() } }
+        putRollout(
+            """{"version":${v + 1},"min_version":"1.0.0","rollout_percent":0,"cohorts":["staff","pilot"],"kill_switch":true}""",
+            actor = "u_eng_2",
+            checker = "u_frm_2",
+        ).andExpect { status { isOk() } }
+        val page = json(history("?limit=2").andExpect { status { isOk() } })
+        val items = page["items"]
+        assertEquals(2, items.size())
+        assertEquals(v + 2, items[0]["version"].asInt())
+        assertEquals(0, items[0]["rollout_percent"].asInt())
+        assertEquals(listOf("staff", "pilot"), items[0]["cohorts"].map { it.asText() })
+        assertTrue(items[0]["kill_switch"].asBoolean())
+        assertEquals("u_eng_2", items[0]["changed_by"].asText())
+        assertEquals("u_frm_2", items[0]["approved_by"].asText())
+        assertTrue(items[0].has("changed_at"))
+        assertEquals(v + 1, items[1]["version"].asInt())
+        assertEquals(5, items[1]["rollout_percent"].asInt())
+        assertEquals((v + 1).toString(), page["next_cursor"].asText())
+    }
+
+    @Test
+    fun `IN-05 paging the history ends with version 0, the tenant file's values, with nobody named`() {
+        val v = rolloutVersion()
+        putRollout("""{"version":$v,"min_version":"1.0.0","rollout_percent":3,"cohorts":[],"kill_switch":false}""")
+            .andExpect { status { isOk() } }
+        val seen = mutableListOf<Int>()
+        var cursor: String? = null
+        var last: com.fasterxml.jackson.databind.JsonNode
+        do {
+            last = json(history("?limit=3" + (cursor?.let { "&cursor=$it" } ?: "")).andExpect { status { isOk() } })
+            last["items"].forEach { seen += it["version"].asInt() }
+            cursor = last["next_cursor"].takeUnless { it == null || it.isNull }?.asText()
+        } while (cursor != null)
+        assertEquals((v + 1 downTo 0).toList(), seen, "every version once, newest first")
+        val base = last["items"].last()
+        assertEquals(0, base["version"].asInt())
+        assertEquals(emptyList<String>(), listOf("changed_at", "changed_by", "approved_by").filter { base.has(it) })
+        val file = org.yaml.snakeyaml.Yaml().load<Map<String, Any?>>(
+            File(System.getProperty("facepal.root") ?: "../..", "tenants/sbkc.yaml").readText(),
+        )["sdk"] as Map<*, *>
+        assertEquals(file["rollout_percent"], base["rollout_percent"].asInt())
+        assertEquals(file["cohorts"] ?: emptyList<String>(), base["cohorts"].map { it.asText() })
+    }
+
+    @Test
+    fun `IN-05 a history page outside its limits is refused, and an unknown bank has none`() {
+        for (q in listOf("?limit=0", "?limit=101", "?limit=x", "?cursor=0", "?cursor=abc", "?cursor=-2")) {
+            history(q).andExpect { status { isBadRequest() } }
+        }
+        history(tenant = "nosuchbank").andExpect { status { isNotFound() } }
+    }
+
     @Test
     fun `IN-04 an engineer's rollout change approved by a fraud manager reaches the signed settings, and a repeat answers the same`() {
         val v = rolloutVersion()

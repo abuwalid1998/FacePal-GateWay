@@ -14,6 +14,17 @@ import java.time.Instant
 /** The rollout in force from the dashboard (ADR-0060): applied over the tenant file's values. */
 data class Rollout(val version: Int, val rolloutPercent: Int, val cohorts: List<String>, val killSwitch: Boolean, val changedAt: Instant)
 
+/** One approved change as the history shows it (IN-05, ADR-0061). */
+data class RolloutVersion(
+    val version: Int,
+    val rolloutPercent: Int,
+    val cohorts: List<String>,
+    val killSwitch: Boolean,
+    val changedAt: Instant,
+    val changedBy: String,
+    val approvedBy: String,
+)
+
 /** A rollout change as the dashboard asked for it, checked against the settings in force. */
 data class RolloutChange(val fromVersion: Int, val rolloutPercent: Int, val cohorts: List<String>, val killSwitch: Boolean)
 
@@ -49,6 +60,28 @@ class RolloutChanges(
             )
         }.optional()
         .orElse(null)
+
+    /** Up to [limit] changes of [tenantId] below version [before], newest first (IN-05, ADR-0061). */
+    fun history(tenantId: String, before: Int, limit: Int): List<RolloutVersion> = jdbc
+        .sql(
+            """
+            SELECT version, rollout_percent, cohorts, kill_switch, changed_at, changed_by, approved_by
+            FROM sdk_rollout_changes WHERE tenant_id = :t AND version < :before ORDER BY version DESC LIMIT :n
+            """.trimIndent(),
+        ).param("t", tenantId)
+        .param("before", before)
+        .param("n", limit)
+        .query { rs, _ ->
+            RolloutVersion(
+                rs.getInt(1),
+                rs.getInt(2),
+                mapper.readValue(rs.getString(3), Array<String>::class.java).toList(),
+                rs.getBoolean(4),
+                rs.getTimestamp(5).toInstant(),
+                rs.getString(6),
+                rs.getString(7),
+            )
+        }.list()
 
     /**
      * Records [change] by [maker], approved by [checker], once per Idempotency-Key. A change made

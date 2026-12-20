@@ -286,6 +286,12 @@
     "actor": false,
     "checker": false
   },
+  "listSdkSettingsHistory": {
+    "method": "GET",
+    "path": "/sdk/settings/history",
+    "actor": false,
+    "checker": false
+  },
   "proposeRuleChange": {
     "method": "POST",
     "path": "/fraud/rules/proposals",

@@ -2103,6 +2103,50 @@ paths:
           $ref: '#/components/responses/Problem'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /sdk/settings/history:
+    get:
+      tags:
+      - Integrations
+      operationId: listSdkSettingsHistory
+      summary: The rollout's history
+      description: 'The rollout''s history (IN-05, ADR-0061): every approved dashboard change, newest first, with who
+        made and who approved it, and last the tenant file''s values as version 0. Used by the dashboard''s
+        Integrations module (BRD). A rollback is a new putSdkSettings change to an earlier version''s values.'
+      parameters:
+      - $ref: '#/components/parameters/Traceparent'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SdkRolloutVersion'
+                  next_cursor:
+                    type:
+                    - string
+                    - 'null'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /sdk/devices:
     get:
       tags:
@@ -4317,6 +4361,43 @@ components:
           description: When the change in force was approved. Absent while the tenant file alone sets the rollout.
           allOf:
           - $ref: '#/components/schemas/Timestamp'
+    SdkRolloutVersion:
+      type: object
+      description: One version of the bank's rollout (IN-05, ADR-0061). Version 0 is the tenant file's values and has
+        no changed_at, changed_by or approved_by.
+      required:
+      - version
+      - rollout_percent
+      - cohorts
+      - kill_switch
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        rollout_percent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        cohorts:
+          type: array
+          maxItems: 8
+          uniqueItems: true
+          items:
+            type: string
+            pattern: ^[a-z][a-z0-9_]{1,19}$
+        kill_switch:
+          type: boolean
+          description: The bank's switch from the dashboard. Version 0 shows the tenant file's own switch.
+        changed_at:
+          $ref: '#/components/schemas/Timestamp'
+        changed_by:
+          type: string
+          description: The dashboard user who made the change, as the bank's directory names them.
+          maxLength: 128
+        approved_by:
+          type: string
+          description: The dashboard user who approved it; never the maker.
+          maxLength: 128
     Threshold:
       type: string
       description: A face-check threshold between 0 and 1 as a decimal string, compared exactly (as in

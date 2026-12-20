@@ -61,9 +61,9 @@ func TestTheTableMatchesTheBRD(t *testing.T) {
 	// 48 from the BRD's API table, plus getFaceCheckStats for FC-04 (ADR-0040) and the Fraud
 	// centre's listHeldPayments, listFraudCases, addFraudCaseEntry, referFraudCase and
 	// getFraudStats (ADR-0041), and the Merchants module's listMerchantPayments and
-	// listMerchantActivity (ADR-0044).
-	if len(ops) != 56 {
-		t.Fatalf("gateway-v1 has 56 operations, table has %d", len(ops))
+	// listMerchantActivity (ADR-0044), and the rollout's history listSdkSettingsHistory (ADR-0061).
+	if len(ops) != 57 {
+		t.Fatalf("gateway-v1 has 57 operations, table has %d", len(ops))
 	}
 	// ME-03, ADR-0044: reinstating a merchant is made and checked as suspending it is.
 	for _, id := range []string{"suspendMerchant", "reinstateMerchant"} {
@@ -515,6 +515,28 @@ func TestSdkSettingsReachThePaymentRequestService(t *testing.T) {
 	}
 	if u := r.got[0].URL; u.Path != "/internal/gateway/v1/sdk/settings" || u.RawQuery != "" {
 		t.Fatalf("getSdkSettings: forwarded %s", u)
+	}
+	if r.got[0].Header.Get("X-FacePal-Tenant") == "" {
+		t.Fatal("the owner learns the bank from X-FacePal-Tenant")
+	}
+}
+
+// ADR-0061 (IN-05): the rollout's history is read where the rollout is kept, with its page.
+func TestIN05TheRolloutHistoryReachesThePaymentRequestServiceWithItsPage(t *testing.T) {
+	ups, err := loadUpstreams()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := ups["listSdkSettingsHistory"]; u.Service != "payment-request" || u.Prefix != "/internal/gateway" {
+		t.Fatalf("listSdkSettingsHistory is owned by %+v", u)
+	}
+	r := newRig(t)
+	r.gw.Upstreams["listSdkSettingsHistory"] = ups["listSdkSettingsHistory"]
+	if w := r.do(call{method: "GET", path: "/v1/sdk/settings/history?limit=5&cursor=7", op: "listSdkSettingsHistory"}); w.Code != 201 {
+		t.Fatalf("listSdkSettingsHistory: got %d %s", w.Code, w.Body)
+	}
+	if u := r.got[0].URL; u.Path != "/internal/gateway/v1/sdk/settings/history" || u.RawQuery != "limit=5&cursor=7" {
+		t.Fatalf("listSdkSettingsHistory: forwarded %s", u)
 	}
 	if r.got[0].Header.Get("X-FacePal-Tenant") == "" {
 		t.Fatal("the owner learns the bank from X-FacePal-Tenant")

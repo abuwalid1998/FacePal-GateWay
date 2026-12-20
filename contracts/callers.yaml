@@ -30,6 +30,7 @@ services:
       /v1/**: [edge/cell-router, cell/merchant-api]     # payment-v1; merchant-v1 requests via merchant-api
       /.well-known/jwks.json: [edge/cell-router]
       /internal/gateway/v1/sdk/settings: [cell/gateway-api]   # getSdkSettings for the dashboard (ADR-0059)
+      /internal/gateway/v1/sdk/settings/history: [cell/gateway-api]   # listSdkSettingsHistory (ADR-0061)
 
   transaction-engine:
     zone: cell
