@@ -496,7 +496,7 @@ func TestMerchantsReachTheMerchantAPI(t *testing.T) {
 }
 
 // ADR-0059 (IN-09): the bank's SDK rollout comes from the payment-request service, which signs
-// the same settings for the phone. Changing them has no owner: the tenant file changes through review.
+// the same settings for the phone; ADR-0060 (IN-04): rollout changes go there too.
 func TestSdkSettingsReachThePaymentRequestService(t *testing.T) {
 	ups, err := loadUpstreams()
 	if err != nil {
@@ -505,8 +505,8 @@ func TestSdkSettingsReachThePaymentRequestService(t *testing.T) {
 	if u := ups["getSdkSettings"]; u.Service != "payment-request" || u.Prefix != "/internal/gateway" {
 		t.Fatalf("getSdkSettings is owned by %+v", u)
 	}
-	if _, ok := ups["putSdkSettings"]; ok {
-		t.Fatal("putSdkSettings has no owner until a reviewed change of the tenant file can be made from the dashboard")
+	if u := ups["putSdkSettings"]; u.Service != "payment-request" || u.Prefix != "/internal/gateway" {
+		t.Fatalf("putSdkSettings goes where its read does (ADR-0060): %+v", u)
 	}
 	r := newRig(t)
 	r.gw.Upstreams["getSdkSettings"] = ups["getSdkSettings"]
@@ -518,6 +518,35 @@ func TestSdkSettingsReachThePaymentRequestService(t *testing.T) {
 	}
 	if r.got[0].Header.Get("X-FacePal-Tenant") == "" {
 		t.Fatal("the owner learns the bank from X-FacePal-Tenant")
+	}
+}
+
+// ADR-0060 (IN-04): an engineer's rollout change, approved by a fraud manager, reaches the
+// payment-request service with both identities verified and the bank named.
+func TestARolloutChangeReachesThePaymentRequestServiceWithMakerAndChecker(t *testing.T) {
+	ups, err := loadUpstreams()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `{"version":0,"min_version":"1.0.0","rollout_percent":1,"cohorts":["staff"],"kill_switch":false}`
+	sum := sha256.Sum256([]byte(body))
+	r := newRig(t)
+	r.gw.Upstreams["putSdkSettings"] = ups["putSdkSettings"]
+	w := r.do(call{
+		method: "PUT", path: "/v1/sdk/settings", op: "putSdkSettings", body: body,
+		actor:   r.sign(actor.ActorType, "u_eng", "ENG", "putSdkSettings", nil),
+		checker: r.sign(actor.CheckerType, "u_frm", "FRM", "putSdkSettings", map[string]any{"action": "act_1", "req": base64.RawURLEncoding.EncodeToString(sum[:])}),
+	})
+	if w.Code != 201 {
+		t.Fatalf("got %d %s", w.Code, w.Body)
+	}
+	got := r.got[0]
+	if got.Method != "PUT" || got.URL.Path != "/internal/gateway/v1/sdk/settings" || r.bodies[0] != body {
+		t.Fatalf("forwarded %s %s %q", got.Method, got.URL.Path, r.bodies[0])
+	}
+	h := got.Header
+	if h.Get("X-FacePal-Actor-Sub") != "u_eng" || h.Get("X-FacePal-Checker-Sub") != "u_frm" || h.Get("X-FacePal-Tenant") != "sbka" {
+		t.Fatalf("identities: %v", h)
 	}
 }
 

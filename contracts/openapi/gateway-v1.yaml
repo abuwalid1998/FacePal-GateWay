@@ -4305,6 +4305,18 @@ components:
               $ref: '#/components/schemas/Threshold'
             max_deepfake:
               $ref: '#/components/schemas/Threshold'
+        version:
+          type: integer
+          minimum: 0
+          description: How many approved dashboard changes the rollout has had; 0 while the tenant file alone sets
+            it (ADR-0060). On PUT, the version the change was made from; a change made from an older version is
+            refused with 409 VERSION_CHANGED. A PUT changes rollout_percent, cohorts and kill_switch only; the other
+            fields, when sent, must equal the current values.
+        changed_at:
+          readOnly: true
+          description: When the change in force was approved. Absent while the tenant file alone sets the rollout.
+          allOf:
+          - $ref: '#/components/schemas/Timestamp'
     Threshold:
       type: string
       description: A face-check threshold between 0 and 1 as a decimal string, compared exactly (as in

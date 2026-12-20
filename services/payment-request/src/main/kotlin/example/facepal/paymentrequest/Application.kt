@@ -19,6 +19,7 @@ import example.facepal.paymentrequest.merchants.MerchantDirectory
 import example.facepal.paymentrequest.requests.PaymentRequests
 import example.facepal.paymentrequest.risk.HttpRiskEngine
 import example.facepal.paymentrequest.risk.RiskEngine
+import example.facepal.paymentrequest.settings.RolloutChanges
 import example.facepal.paymentrequest.settings.SdkSettings
 import example.facepal.paymentrequest.trust.HttpTrustEngine
 import example.facepal.paymentrequest.trust.TrustEngine
@@ -106,7 +107,11 @@ class Application {
     fun linkSigner(key: JwsSigner, p: PaymentRequestProperties) = LinkSigner(key, p.linkBase)
 
     @Bean
-    fun sdkSettings(key: JwsSigner, p: PaymentRequestProperties, clock: Clock) = SdkSettings(SdkSettings.load(p.tenantsDir), key, clock)
+    fun rolloutChanges(jdbc: JdbcClient, idempotency: IdempotentResponses, clock: Clock) = RolloutChanges(jdbc, idempotency, clock)
+
+    @Bean
+    fun sdkSettings(key: JwsSigner, p: PaymentRequestProperties, clock: Clock, changes: RolloutChanges) =
+        SdkSettings(SdkSettings.load(p.tenantsDir), key, clock, rollouts = changes::current)
 
     @Bean
     @ConditionalOnMissingBean

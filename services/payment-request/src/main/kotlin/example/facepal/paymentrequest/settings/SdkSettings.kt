@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import example.facepal.crypto.JwsSigner
+import example.facepal.kit.ApiProblem
+import org.springframework.http.HttpStatus
 import java.io.File
 import java.math.BigDecimal
 import java.time.Clock
@@ -42,19 +44,63 @@ class SdkSettings(
     private val lifetime: Duration = Duration.ofHours(24),
     private val reuse: Duration = Duration.ofHours(1),
     private val mapper: ObjectMapper = ObjectMapper(),
+    /** The rollout change in force from the dashboard (ADR-0060), applied over the tenant file. */
+    private val rollouts: (String) -> Rollout? = { null },
 ) {
-    private data class Signed(val jws: String, val issuedAt: Instant)
+    private data class Signed(val jws: String, val issuedAt: Instant, val source: TenantSdk)
 
     private val signed = ConcurrentHashMap<String, Signed>()
 
     /** The signed settings for [tenantId], or null for a bank FacePal does not serve. */
     fun forTenant(tenantId: String): String? {
-        val t = tenants[tenantId] ?: return null
+        val file = tenants[tenantId] ?: return null
+        val t = effective(file, rollouts(tenantId))
         val now = clock.instant()
+        // A signature is reused only for the same settings: an approved change is signed at once.
         return signed.compute(tenantId) { _, old ->
-            if (old != null && now.isBefore(old.issuedAt.plus(reuse))) old else Signed(sign(t, now), now)
+            if (old != null && old.source == t && now.isBefore(old.issuedAt.plus(reuse))) old else Signed(sign(t, now), now, t)
         }!!.jws
     }
+
+    /** The tenant file with the dashboard's change over it. The file's kill switch always wins. */
+    private fun effective(t: TenantSdk, r: Rollout?): TenantSdk =
+        if (r == null) t else t.copy(enabled = t.enabled && !r.killSwitch, rolloutPercent = r.rolloutPercent, cohorts = r.cohorts)
+
+    /**
+     * Checks a rollout change from the dashboard (gateway-v1 putSdkSettings body) against the
+     * settings in force: only rollout_percent, cohorts and kill_switch may differ; the minimum
+     * version, fallback and thresholds, when sent, must be the values in force (ADR-0060).
+     */
+    fun change(tenantId: String, body: Map<String, Any?>): RolloutChange? {
+        val now = view(tenantId) ?: return null
+        val unknown = body.keys - CHANGE_FIELDS
+        if (unknown.isNotEmpty()) throw refuse(INVALID, "unknown fields $unknown")
+        val from =
+            (body["version"] as? Int)?.takeIf { it >= 0 }
+                ?: throw refuse(INVALID, "version is required: the version the change was made from")
+        val percent =
+            (body["rollout_percent"] as? Int)?.takeIf { it in 0..100 } ?: throw refuse(INVALID, "rollout_percent must be 0 to 100")
+        val raw = body["cohorts"] ?: emptyList<String>()
+        val cohorts =
+            (raw as? List<*>)?.takeIf { l -> l.all { it is String } }?.map { it as String }
+                ?: throw refuse(INVALID, "cohorts must be a list of names")
+        if (!cohorts.all { COHORT.matches(it) } || cohorts.size != cohorts.toSet().size || cohorts.size > MAX_COHORTS) {
+            throw refuse(INVALID, "cohorts must be at most $MAX_COHORTS different lower-case names")
+        }
+        val kill = body["kill_switch"] ?: false
+        if (kill !is Boolean) throw refuse(INVALID, "kill_switch must be true or false")
+        for (field in listOf("min_version", "fallback", "face_check")) {
+            val mayLeaveOut = field != "min_version" && field !in body
+            if (!mayLeaveOut &&
+                body[field] != now[field]
+            ) {
+                throw refuse(NOT_CHANGEABLE, "$field is changed in the tenant file, through review")
+            }
+        }
+        return RolloutChange(from, percent, cohorts, kill)
+    }
+
+    private fun refuse(code: String, message: String) = ApiProblem(HttpStatus.BAD_REQUEST, code, message)
 
     /**
      * What the bank's dashboard shows of [tenantId]'s settings (gateway-v1 getSdkSettings,
@@ -62,8 +108,10 @@ class SdkSettings(
      * FacePal does not serve. Nothing here is secret; the device policy stays out of the contract.
      */
     fun view(tenantId: String): Map<String, Any?>? {
-        val t = tenants[tenantId] ?: return null
-        return linkedMapOf(
+        val file = tenants[tenantId] ?: return null
+        val r = rollouts(tenantId)
+        val t = effective(file, r)
+        val shown = linkedMapOf<String, Any?>(
             "min_version" to t.minSdkVersion,
             "rollout_percent" to t.rolloutPercent,
             "cohorts" to t.cohorts,
@@ -71,7 +119,10 @@ class SdkSettings(
             // gateway-v1 spells the bank's own confirmation with a hyphen; the signed settings with an underscore.
             "fallback" to if (t.fallback == "bank_confirmation") "bank-confirmation" else t.fallback,
             "face_check" to t.faceCheck.mapValues { it.value.toPlainString() },
+            "version" to (r?.version ?: 0),
         )
+        if (r != null) shown["changed_at"] = r.changedAt.toString()
+        return shown
     }
 
     private fun sign(t: TenantSdk, now: Instant): String {
@@ -104,6 +155,9 @@ class SdkSettings(
         private val FALLBACKS = setOf("bank_confirmation", "none")
         private val COHORT = Regex("^[a-z][a-z0-9_]{1,19}$")
         private const val MAX_COHORTS = 8
+        private const val INVALID = "INVALID_REQUEST"
+        private const val NOT_CHANGEABLE = "SETTING_NOT_CHANGEABLE"
+        private val CHANGE_FIELDS = setOf("version", "min_version", "rollout_percent", "cohorts", "kill_switch", "fallback", "face_check")
         private val DEFAULT_FACE_CHECK =
             linkedMapOf(
                 "min_match" to BigDecimal("0.90"),

@@ -22,6 +22,10 @@ Payment requests (design 4.8, ADR-0014): `createPaymentRequest`, `getPaymentRequ
   link key (ADR-0020); one signature per bank per hour.
 - `/internal/gateway/v1/sdk/settings` (gateway-v1 `getSdkSettings`, ADR-0059): the same values
   unsigned, for the bank's dashboard through gateway-api only (`contracts/callers.yaml`).
+  PUT (`putSdkSettings`, ADR-0060) records a rollout change (share, cohorts, the bank's kill
+  switch) made by an engineer and approved by a fraud manager in `sdk_rollout_changes`; it is
+  applied over the tenant file and signed at once. The file's kill switch always wins. A change
+  made from an older `version` is 409 `VERSION_CHANGED`.
 - No account reference, nonce, signature or face data in events or logs.
 
 Commands: `./gradlew :services:payment-request:test` (PostgreSQL; SoftHSM for the PKCS#11

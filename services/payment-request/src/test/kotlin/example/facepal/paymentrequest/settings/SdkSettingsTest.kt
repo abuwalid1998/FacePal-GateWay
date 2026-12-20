@@ -111,7 +111,7 @@ class SdkSettingsTest {
             mapOf("min_match" to "0.92", "min_liveness" to "0.90", "min_rppg" to "0.60", "max_deepfake" to "0.10"),
             v["face_check"],
         )
-        assertEquals(setOf("min_version", "rollout_percent", "cohorts", "kill_switch", "fallback", "face_check"), v.keys)
+        assertEquals(setOf("min_version", "rollout_percent", "cohorts", "kill_switch", "fallback", "face_check", "version"), v.keys)
     }
 
     @Test
@@ -121,5 +121,49 @@ class SdkSettingsTest {
         assertEquals("bank-confirmation", v["fallback"])
         assertEquals(true, v["kill_switch"])
         assertNull(SdkSettings(t, TestKeys.signer("settings-test"), Clock.systemUTC()).view("nosuchbank"))
+    }
+
+    private val at = Instant.parse("2026-12-20T09:00:00Z")
+
+    @Test
+    fun `IN-04 an approved dashboard change sets the share, cohorts and the bank's kill switch the phone is signed`() {
+        val t = tenants("id: bnka\nsdk:\n  rollout_percent: 0\n  cohorts: [staff]\n")
+        val change = Rollout(2, 10, listOf("staff", "branch_a"), false, at)
+        val settings = SdkSettings(t, TestKeys.signer("settings-test"), Clock.fixed(at, ZoneOffset.UTC), rollouts = { change })
+        val claims = ObjectMapper().readTree(StrictJws.parse(settings.forTenant("bnka")!!, SdkSettings.TYPE).payload)
+        assertEquals(10, claims["rollout_percent"].asInt())
+        assertEquals(listOf("staff", "branch_a"), claims["cohorts"].map { it.asText() })
+        val v = settings.view("bnka")!!
+        assertEquals(2, v["version"])
+        assertEquals("2026-12-20T09:00:00Z", v["changed_at"])
+        assertEquals(10, v["rollout_percent"])
+    }
+
+    @Test
+    fun `IN-04 the tenant file alone gives version 0, and its kill switch wins over any dashboard change`() {
+        val t = tenants("id: bnka\n")
+        assertEquals(0, SdkSettings(t, TestKeys.signer("settings-test"), Clock.systemUTC()).view("bnka")!!["version"])
+        assertFalse(SdkSettings(t, TestKeys.signer("settings-test"), Clock.systemUTC()).view("bnka")!!.containsKey("changed_at"))
+        val stopped = tenants("id: bnka\nsdk:\n  kill_switch: true\n")
+        val settings =
+            SdkSettings(stopped, TestKeys.signer("settings-test"), Clock.systemUTC(), rollouts = {
+                Rollout(1, 100, emptyList(), false, at)
+            })
+        assertEquals(true, settings.view("bnka")!!["kill_switch"])
+        val claims = ObjectMapper().readTree(StrictJws.parse(settings.forTenant("bnka")!!, SdkSettings.TYPE).payload)
+        assertFalse(claims["enabled"].asBoolean())
+    }
+
+    @Test
+    fun `IN-04 a change is signed at once, not after the hour a signature is otherwise reused`() {
+        val t = tenants("id: bnka\nsdk:\n  rollout_percent: 0\n")
+        var current: Rollout? = null
+        val settings = SdkSettings(t, TestKeys.signer("settings-test"), Clock.fixed(at, ZoneOffset.UTC), rollouts = { current })
+        val first = settings.forTenant("bnka")!!
+        assertEquals(first, settings.forTenant("bnka"))
+        current = Rollout(1, 1, emptyList(), false, at)
+        val second = settings.forTenant("bnka")!!
+        assertNotEquals(first, second)
+        assertEquals(1, ObjectMapper().readTree(StrictJws.parse(second, SdkSettings.TYPE).payload)["rollout_percent"].asInt())
     }
 }

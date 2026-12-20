@@ -38,6 +38,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
 import java.io.File
 import java.math.BigDecimal
 import java.time.Clock
@@ -309,6 +310,89 @@ class ApplicationTest(
             jsonPath("$.code") { value("TENANT_UNKNOWN") }
         }
         mvc.get("/internal/gateway/v1/sdk/settings").andExpect { status { isBadRequest() } }
+    }
+
+    private fun putRollout(
+        body: String,
+        tenant: String = "sbkc",
+        key: String = "rollout-" + System.nanoTime(),
+        actor: String? = "u_eng_1",
+        checker: String? = "u_frm_1",
+    ) = mvc.put("/internal/gateway/v1/sdk/settings") {
+        header("X-FacePal-Tenant", tenant)
+        header("Idempotency-Key", key)
+        actor?.let { header("X-FacePal-Actor-Sub", it) }
+        checker?.let { header("X-FacePal-Checker-Sub", it) }
+        contentType = MediaType.APPLICATION_JSON
+        content = body
+    }
+
+    private fun rolloutVersion(tenant: String = "sbkc") =
+        json(mvc.get("/internal/gateway/v1/sdk/settings") { header("X-FacePal-Tenant", tenant) })["version"].asInt()
+
+    @Test
+    fun `IN-04 an engineer's rollout change approved by a fraud manager reaches the signed settings, and a repeat answers the same`() {
+        val v = rolloutVersion()
+        val body = """{"version":$v,"min_version":"1.0.0","rollout_percent":10,"cohorts":["staff"],"kill_switch":false}"""
+        val key = "rollout-once-" + System.nanoTime()
+        val first = json(putRollout(body, key = key).andExpect { status { isOk() } })
+        assertEquals(v + 1, first["version"].asInt())
+        assertEquals(10, first["rollout_percent"].asInt())
+        assertEquals("staff", first["cohorts"][0].asText())
+        assertTrue(first["changed_at"].isTextual)
+        assertEquals(first, json(putRollout(body, key = key).andExpect { status { isOk() } }))
+        assertEquals(v + 1, rolloutVersion())
+        val jws = json(mvc.get("/v1/sdk-settings/sbkc"))["settings_jws"].asText()
+        assertEquals(10, mapper.readTree(StrictJws.parse(jws, "facepal-settings+jws").payload)["rollout_percent"].asInt())
+    }
+
+    @Test
+    fun `IN-04 a change made from an older version is refused, so an approval cannot undo a newer change`() {
+        val v = rolloutVersion()
+        putRollout("""{"version":$v,"min_version":"1.0.0","rollout_percent":1}""").andExpect { status { isOk() } }
+        putRollout("""{"version":$v,"min_version":"1.0.0","rollout_percent":50}""").andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("VERSION_CHANGED") }
+        }
+    }
+
+    @Test
+    fun `IN-04 a rollout change needs a maker and a different checker, and changes nothing else`() {
+        val v = rolloutVersion()
+        val ok = """{"version":$v,"min_version":"1.0.0","rollout_percent":1}"""
+        putRollout(ok, checker = null).andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("CHECKER_REQUIRED") }
+        }
+        putRollout(ok, checker = "u_eng_1").andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("MAKER_CANNOT_APPROVE") }
+        }
+        putRollout(ok, actor = null).andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("ACTOR_REQUIRED") }
+        }
+        putRollout("""{"version":$v,"min_version":"9.9.9","rollout_percent":1}""").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("SETTING_NOT_CHANGEABLE") }
+        }
+        putRollout("""{"version":$v,"min_version":"1.0.0","rollout_percent":1,"face_check":{"min_match":"0.50"}}""").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("SETTING_NOT_CHANGEABLE") }
+        }
+        for (bad in listOf(
+            """{"version":$v,"min_version":"1.0.0","rollout_percent":101}""",
+            """{"version":$v,"min_version":"1.0.0","rollout_percent":1,"cohorts":["Staff Members"]}""",
+            """{"version":$v,"min_version":"1.0.0","rollout_percent":1,"cohorts":["staff","staff"]}""",
+            """{"min_version":"1.0.0","rollout_percent":1}""",
+            """{"version":$v,"min_version":"1.0.0","rollout_percent":1,"thresholds":{"match_min":0.5}}""",
+        )) {
+            putRollout(bad).andExpect { status { isBadRequest() } }
+        }
+        putRollout("""{"version":$v,"min_version":"1.0.0","rollout_percent":1}""", tenant = "nosuchbank").andExpect {
+            status { isNotFound() }
+        }
+        assertEquals(v, rolloutVersion())
     }
 
     @Test
