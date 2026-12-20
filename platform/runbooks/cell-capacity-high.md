@@ -25,7 +25,7 @@ Nobody yet. Past the tested peak, latency and errors rise for every bank in the 
 
 ## Fix
 
-1. Steady growth: add a cell (`make cell CELL=<name>` from [cell.yaml.tmpl](../cells/cell.yaml.tmpl), stage Z.4) and move the next bank there.
+1. Steady growth: add a cell (`make cell CELL=<name>` from [cell.yaml.tmpl](../cells/cell.yaml.tmpl); steps in [docs/pilot](../../docs/pilot/README.md#a-new-cell-z4)) and put the next bank there.
 2. A one-off: scale the cell's deployments within its node group and watch.
 
 ## Escalate

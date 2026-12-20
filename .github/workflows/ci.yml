@@ -183,6 +183,8 @@ jobs:
         run: |
           curl -fsSL https://github.com/prometheus/alertmanager/releases/download/v0.27.0/alertmanager-0.27.0.linux-amd64.tar.gz | tar xz -C /tmp
           AMTOOL=/tmp/alertmanager-0.27.0.linux-amd64/amtool make test-golive
+      - name: Pilot summary, rollout policy and tenant readiness (Z)
+        run: make test-pilot
       - name: Breaking-change check against the base branch
         if: github.event_name == 'pull_request'
         run: |

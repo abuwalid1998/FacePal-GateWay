@@ -1,0 +1,34 @@
+# The pilot rollout ladder and the limits a step must keep before the next one is proposed
+# (stage Z.1, ADR-0057). Read by ops/pilot/pilot_summary.py; changing it is a reviewed change
+# signed by the founder, the fraud lead and the pilot bank. Rates are 4-decimal fractions as the
+# reports give them; money is a decimal string. Never floats.
+#
+# "staff" is rollout_percent 0: only the bank's staff, through the staff cohort (not built yet,
+# docs/stages/skipped.md, stage Z), pay with FacePal.
+ladder: [staff, 1, 10, 50, 100]
+
+# Days a step must run, counting its first day and yesterday, before the next step is proposed.
+min_days: {staff: 14, 1: 7, 10: 7, 50: 14}
+
+# Payments the step must have seen, so a rate means something.
+min_payments: {staff: 50, 1: 500, 10: 5000, 50: 25000}
+
+gates:
+  # Stage Z "done when": wrongly declined genuine payments under 0.5% (RP-17 declined / RP-01).
+  max_wrongly_declined_rate: "0.0050"
+  # Stage Z "done when": no customer funds lost (RP-16 value_lost, every currency).
+  max_value_lost: "0.00"
+  # Every integration (RP-30), the 99.99% target.
+  min_availability: "0.9999"
+  # Exceptions past their service level now (RP-05).
+  max_exceptions_past_due: 0
+
+threshold_review:
+  # When one face check step causes at least this share of the genuine customers declined,
+  # and the declined rate is over the gate, propose reviewing that step's threshold.
+  min_share_of_declines: "0.50"
+  # How far one proposal moves a threshold.
+  step: "0.02"
+
+# Device groups (RP-11) are listed when they have at least this many checks.
+min_device_checks: 100

@@ -17,7 +17,7 @@ pick up in [docs/stages/](docs/stages/README.md).
 21 of the 26 stages are built and wait for review by their named human reviewers. Stage U is
 part-built. Stage W is built locally but not done: its staging runs are
 open; finding W4-07 (High) is fixed (part 5b), and so are W4-15 (Envoy to the router) and
-W4-16 (the risk engine to its models). X, Y and Z have not started. Milestone 1 (a sandbox payment end to end, `make e2e`)
+W4-16 (the risk engine to its models). X, Y and Z are built as far as code goes (approval pack, alerts and runbooks, production layout, go-live pack, pilot summary and rollout ladder); what remains is for people. Milestone 1 (a sandbox payment end to end, `make e2e`)
 passes; milestone 2 needs people and devices (see section 3).
 
 | Stage | Name | State |
@@ -28,7 +28,7 @@ passes; milestone 2 needs people and devices (see section 3).
 | W | Hardening | Built locally in seven parts and 5b (W4-07 fixed); not done until staging runs (below) |
 | X | Approvals | Drafted (PMA pack, pen test scope, lab and bank test plans); approvals and outside tests are with people |
 | Y | Production | Built as far as code goes (ADR-0055, ADR-0056); ceremonies, production apply, smoke payment and game day for people |
-| Z | Pilot and scale | Not started |
+| Z | Pilot and scale | Tools built (ADR-0057): daily summary with proposals, rollout ladder, tenant readiness, pilot procedures; the pilot itself is for people |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
 `docs/adr/` (0001 to 0051).
@@ -211,7 +211,8 @@ an ADR for every choice):
    Then the staging column of
    [docs/evidence/W-report.md](docs/evidence/W-report.md): copy each run's outputs under
    `docs/evidence/W/` and run `make w-report`.
-4. **X, Y and Z** from their cards. X and Y depend on W.
+4. **X, Y and Z** are built as far as code goes. Their remaining items (approvals, key ceremonies,
+   production apply, smoke payment, game day, the pilot itself) are for people; see skipped.md, stages X, Y and Z.
 
 Everything set aside on purpose, with where to start on each, is in
 [docs/stages/skipped.md](docs/stages/skipped.md). It includes the gaps left in part 5c (limits

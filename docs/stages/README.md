@@ -31,7 +31,7 @@ The full plan is in [docs/design/development-plan.md](../design/development-plan
 | [W](W.md) | Hardening | V | Built locally; not done: staging runs open; W4-07 (High) fixed ([report](../evidence/W-report.md)) |
 | [X](X.md) | Approvals | R, W | Drafted: PMA pack, pen test scope, lab and bank test plans; the approvals and outside tests are with people ([skipped.md](skipped.md)) |
 | [Y](Y.md) | Production | E, F, W | Built: alerts and runbooks, production layout, paging, status notices, go-live pack; ceremonies, apply, smoke and game day for people |
-| [Z](Z.md) | Pilot and scale | X, Y | Not started |
+| [Z](Z.md) | Pilot and scale | X, Y | Tools built: daily summary and proposals, rollout ladder, tenant readiness; the pilot is for people |
 
 Milestones: **M1** sandbox payment works (after L) · **M2** phone pays in sandbox (after V) ·
 **M3** approved and tested (after X) · **M4** pilot at 100% (after Z).

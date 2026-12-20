@@ -383,6 +383,33 @@ notices, config in pods, go-live pack, ADR-0056) are built and checked by `tests
     `infra/live/production/`, the chart and `scripts/config-maps.py`, the engine's
     `StatusNotices`, Alertmanager values, then `docs/golive/`.
 
+## Stage Z: what is left (tools built, pilot not run)
+
+The daily summary, the rollout ladder, the cohort file and the tenant readiness check are built
+(ADR-0057) and tested by `tests/pilot/`. Not done:
+
+1. **No staff cohort.** The staff step is `rollout_percent: 0`, which lets nobody in. Letting
+   staff phones in needs a field in the signed settings (contracts/sdk-settings.schema.json and
+   an ADR), the Android and iOS SDKs reading it, and a way to name staff installations without
+   publishing them. Until then the pilot can start at 1%. Owner: product-owner with
+   security-lead.
+2. **Reports are exported by hand each morning.** Fetching them needs an operations read client
+   on gateway-v1; today only the bank's BFF client may call it (platform/security, red zone).
+   Owner: platform-lead with security-lead.
+3. **Operations agents (Z.3) are not built** beyond the summary's proposals: investigation
+   drafts for fraud alerts and exception repair proposals need case-level reads behind the
+   bank's approval and their own ADR. Owner: head-of-payments-operations with fraud-lead.
+4. **The rollout limits and minimum days are proposals** in `ops/pilot/rollout.yaml`; the
+   founder, the fraud lead and the pilot bank must agree them, and the "agreed observation
+   period" for the service level objectives. Owner: founder.
+5. **Customer feedback is not in the summary**; it needs the bank's complaint and app-review
+   feed. Owner: head-of-payments-operations.
+6. **The pilot has not run**: no step taken, no second bank onboarded, no new cell. The cell's
+   tested peak is still the design target (stage Y item 2). Owners: founder, pilot-bank,
+   platform-lead.
+7. **The threshold review checks the SDK floors but not the evaluation harness**; running
+   `make facereader` at a proposed value is a person's step. Owner: ml-lead.
+
 ## Housekeeping
 
 - An empty `/policy` directory was left on the build machine by a failed script during part

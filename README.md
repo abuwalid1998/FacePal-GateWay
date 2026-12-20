@@ -207,9 +207,9 @@ flowchart LR
 | H | Service template | 🟢 | U | Bank dashboard | 🟡 |
 | I | Simulators | 🟢 | V | Reconciliation | 🟢 |
 | J | Trust engine | 🟢 | W | Hardening | 🟡 |
-| K | FPID vault | 🟢 | X | Approvals | ⚪ |
-| L | Transaction engine | 🟢 | Y | Production | ⚪ |
-| M | Merchant API | 🟢 | Z | Pilot and scale | ⚪ |
+| K | FPID vault | 🟢 | X | Approvals | 🟡 |
+| L | Transaction engine | 🟢 | Y | Production | 🟡 |
+| M | Merchant API | 🟢 | Z | Pilot and scale | 🟡 |
 
 🟢 built, awaiting human review · 🟡 in progress · ⚪ not started.
 "Built" means the code and tests are in; each stage's sign-off belongs to the named human

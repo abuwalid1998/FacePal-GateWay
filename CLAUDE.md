@@ -9,7 +9,7 @@ Where things live: the transaction engine is `services/transaction-engine/` (sta
 machine in `.../state/`), the trust engine `services/trust-engine/`, payment requests
 `services/payment-request/`, the FPID vault `services/fpid-vault/`, the bank connector
 `connector/`, the phone SDKs `sdk/android/` and `sdk/ios/` (FaceReader in `sdk/facereader-core/`),
-the POS plug-in `pos/`, checkout.js `web/checkout/`, simulators in `sim/`,
+the POS plug-in `pos/`, checkout.js `web/checkout/`, simulators in `sim/`, pilot tools in `ops/pilot/`,
 contracts in `contracts/`, stage cards in `docs/stages/`, decisions in `docs/adr/`.
 
 ## Stack
