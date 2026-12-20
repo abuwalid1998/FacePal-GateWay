@@ -1,0 +1,596 @@
+/* FacePal website (ADR-0065). No dependencies.
+   Sections marked data-pin map their scroll distance to steps, data-scrub to a value, data-run
+   play once when seen. Under prefers-reduced-motion: reduce nothing is pinned or animated: the
+   page shows every step and the final state of each figure. */
+(() => {
+  "use strict";
+
+  const doc = document.documentElement;
+  doc.classList.add("js");
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const motion = !reduced.matches;
+  if (motion) doc.classList.add("motion");
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+  const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+  const barHeight = () => ($(".bar") ? $(".bar").offsetHeight : 0);
+  const css = (name) => getComputedStyle(doc).getPropertyValue(name).trim();
+
+  /* ---------------- theme ---------------- */
+
+  const THEME_KEY = "facepal-theme";
+  const themeButton = $(".theme");
+  const deviceDark = window.matchMedia("(prefers-color-scheme: dark)");
+  const themeNames = { auto: "follows your device", light: "light", dark: "dark" };
+
+  function setTheme(mode, save) {
+    if (mode === "auto") delete doc.dataset.theme;
+    else doc.dataset.theme = mode;
+    themeButton.dataset.mode = mode;
+    themeButton.setAttribute("aria-label", "Colour theme: " + themeNames[mode]);
+    themeButton.title = "Colour theme: " + themeNames[mode];
+    if (save) {
+      try {
+        if (mode === "auto") localStorage.removeItem(THEME_KEY);
+        else localStorage.setItem(THEME_KEY, mode);
+      } catch (e) { /* private mode: the choice lasts for this page only */ }
+    }
+    window.dispatchEvent(new Event("facepal-theme"));
+  }
+
+  let storedTheme = null;
+  try { storedTheme = localStorage.getItem(THEME_KEY); } catch (e) { storedTheme = null; }
+  setTheme(storedTheme === "light" || storedTheme === "dark" ? storedTheme : "auto", false);
+  themeButton.addEventListener("click", () => {
+    // The first press always changes what the reader sees.
+    const order = deviceDark.matches ? ["auto", "light", "dark"] : ["auto", "dark", "light"];
+    const next = order[(order.indexOf(themeButton.dataset.mode) + 1) % order.length];
+    setTheme(next, true);
+  });
+  deviceDark.addEventListener("change", () => window.dispatchEvent(new Event("facepal-theme")));
+
+  /* ---------------- menu and current section ---------------- */
+
+  const menuButton = $(".menu");
+  const menu = $("#menu");
+  menuButton.addEventListener("click", () => {
+    const open = menu.classList.toggle("open");
+    menuButton.setAttribute("aria-expanded", String(open));
+  });
+  menu.addEventListener("click", (e) => {
+    if (e.target.closest("a")) {
+      menu.classList.remove("open");
+      menuButton.setAttribute("aria-expanded", "false");
+    }
+  });
+
+  const navLinks = $$("#menu a");
+  const navObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      for (const a of navLinks) a.classList.toggle("here", a.getAttribute("href") === "#" + entry.target.id);
+    }
+  }, { rootMargin: "-45% 0px -50% 0px" });
+  for (const a of navLinks) {
+    const target = document.getElementById(a.getAttribute("href").slice(1));
+    if (target) navObserver.observe(target);
+  }
+
+  /* ---------------- reveal, play once, count up ---------------- */
+
+  for (const group of $$("[data-run]")) {
+    Array.from(group.children).forEach((child, i) => child.style.setProperty("--i", i));
+  }
+  for (const pre of $$(".code[data-type] code")) {
+    pre.innerHTML = pre.innerHTML.split("\n")
+      .map((line, i) => `<span class="ln" style="--i:${i}">${line || " "}</span>`).join("");
+    pre.parentElement.setAttribute("data-run", "");
+  }
+
+  const formatCount = (value, decimals) =>
+    value.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+
+  function countUp(el) {
+    const target = parseFloat(el.dataset.count);
+    const decimals = parseInt(el.dataset.decimals || "0", 10);
+    if (!motion || !(target > 0)) { el.textContent = formatCount(target, decimals); return; }
+    const start = performance.now();
+    const duration = 1400;
+    const tick = (now) => {
+      const t = clamp((now - start) / duration);
+      el.textContent = formatCount(target * easeOut(t), decimals);
+      if (t < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  const seenObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const el = entry.target;
+      seenObserver.unobserve(el);
+      if (el.hasAttribute("data-count")) countUp(el);
+      if (el.classList.contains("reveal")) el.classList.add("seen");
+      if (el.hasAttribute("data-run")) el.classList.add("run");
+    }
+  }, { rootMargin: "0px 0px -12% 0px", threshold: 0.12 });
+  for (const el of $$(".reveal, [data-run], [data-count]")) {
+    if (el.hasAttribute("data-count")) el.textContent = formatCount(parseFloat(el.dataset.count), parseInt(el.dataset.decimals || "0", 10));
+    if (motion) seenObserver.observe(el);
+    else el.classList.add("seen", "run");
+  }
+
+  /* ---------------- scroll loop ---------------- */
+
+  const onFrame = [];
+  let queued = false;
+  function frame() {
+    queued = false;
+    const vh = window.innerHeight;
+    for (const fn of onFrame) fn(vh);
+  }
+  function requestFrame() {
+    if (!queued) { queued = true; requestAnimationFrame(frame); }
+  }
+  window.addEventListener("scroll", requestFrame, { passive: true });
+  window.addEventListener("resize", requestFrame);
+
+  const progressBar = $(".progress span");
+  onFrame.push((vh) => {
+    const max = document.documentElement.scrollHeight - vh;
+    progressBar.style.setProperty("--p", max > 0 ? clamp(window.scrollY / max).toFixed(4) : 0);
+  });
+
+  /* How far a pinned section has scrolled: 0 when it sticks, 1 when it lets go. */
+  function pinProgress(section, vh) {
+    const r = section.getBoundingClientRect();
+    const bar = barHeight();
+    return clamp((bar - r.top) / Math.max(1, r.height - vh + bar));
+  }
+  /* Scroll so that a pinned section shows step i, part f of the way through it. */
+  function scrollToStep(section, i, n, f) {
+    const vh = window.innerHeight;
+    const r = section.getBoundingClientRect();
+    const bar = barHeight();
+    const p = (i + f) / n;
+    const topWanted = bar - p * (r.height - vh + bar);
+    window.scrollTo({ top: window.scrollY + r.top - topWanted, behavior: "smooth" });
+  }
+  function addTicks(host, n) {
+    const ticks = document.createElement("div");
+    ticks.className = "ticks";
+    ticks.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < n; i++) ticks.appendChild(document.createElement("i"));
+    host.appendChild(ticks);
+    return Array.from(ticks.children);
+  }
+
+  /* ---------------- the hero: a face's geometry becomes one signature ---------------- */
+
+  function heroMesh() {
+    const hero = $(".hero");
+    const canvas = $(".mesh");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let seed = 7;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const face = [];
+    const add = (x, y) => face.push([x, y]);
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * Math.PI * 2;
+      const s = Math.sin(a);
+      add(0.68 * Math.cos(a) * (1 - 0.24 * Math.max(0, s)), 0.92 * s);
+    }
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        add(side * 0.27 + 0.12 * Math.cos(a), -0.12 + 0.055 * Math.sin(a));
+      }
+      for (let i = 0; i < 5; i++) {
+        const u = i / 4;
+        add(side * (0.13 + 0.3 * u), -0.3 - 0.05 * Math.sin(u * Math.PI));
+      }
+    }
+    [[0, -0.06], [0, 0.04], [0, 0.13], [-0.07, 0.2], [0.07, 0.2], [0, 0.22]].forEach(([x, y]) => add(x, y));
+    for (let i = 0; i < 6; i++) {
+      const x = -0.22 + (0.44 * i) / 5;
+      const k = 1 - Math.pow(x / 0.22, 2);
+      add(x, 0.43 - 0.015 * k);
+      if (i > 0 && i < 5) add(x, 0.45 + 0.06 * k);
+    }
+    let guard = 0;
+    while (face.length < 112 && guard++ < 5000) {
+      const x = (rand() * 2 - 1) * 0.62;
+      const y = (rand() * 2 - 1) * 0.86;
+      if ((x * x) / 0.36 + (y * y) / 0.74 > 1) continue;
+      if (face.some(([px, py]) => Math.hypot(px - x, py - y) < 0.085)) continue;
+      add(x, y);
+    }
+
+    const edges = [];
+    const seen = new Set();
+    face.forEach(([x, y], i) => {
+      face.map(([px, py], j) => [Math.hypot(px - x, py - y), j])
+        .sort((a, b) => a[0] - b[0]).slice(1, 4)
+        .forEach(([, j]) => {
+          const key = i < j ? i + "-" + j : j + "-" + i;
+          if (!seen.has(key)) { seen.add(key); edges.push([i, j]); }
+        });
+    });
+
+    const n = face.length;
+    const cols = 16;
+    const rows = Math.ceil(n / cols);
+    const order = face.map((p, i) => i).sort((a, b) => face[a][1] - face[b][1] || face[a][0] - face[b][0]);
+    const grid = new Array(n);
+    order.forEach((pointIndex, k) => {
+      const r = Math.floor(k / cols);
+      const c = k % cols;
+      grid[pointIndex] = [(c - (cols - 1) / 2) * 0.105, (r - (rows - 1) / 2) * 0.12 - 0.12];
+    });
+    const bits = face.map(() => rand() > 0.5);
+    const scatter = face.map(() => { const a = rand() * Math.PI * 2; const d = 1.2 + rand() * 0.8; return [Math.cos(a) * d, Math.sin(a) * d]; });
+
+    const b64url = (s) => btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const jwsLines = [
+      b64url('{"alg":"ES256","typ":"facepal-approval+jws"}') + ".",
+      b64url('{"request_id":"pr_7Hq2","amount":"87.50","currency":"ILS",') + "…",
+    ];
+
+    let colours = {};
+    const readColours = () => { colours = { teal: css("--teal"), olive: css("--olive"), line: css("--line"), muted: css("--muted"), ink: css("--ink") }; };
+    readColours();
+    window.addEventListener("facepal-theme", () => { readColours(); draw(performance.now()); });
+
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    const resize = () => {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+    };
+    resize();
+
+    const born = performance.now();
+    let morph = 0;
+    let visible = true;
+
+    function draw(now) {
+      if (!width || !height) return;
+      const intro = motion ? easeInOut(clamp((now - born) / 1700)) : 1;
+      const t = easeInOut(morph);
+      const time = motion ? now / 1000 : 0;
+      const unit = Math.min(width, height * 1.05) * 0.42;
+      const cx = width / 2;
+      const cy = height / 2;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+
+      const pos = face.map(([fx, fy], i) => {
+        const breathe = motion ? Math.sin(time * 1.3 + fx * 3) * 0.006 * (1 - t) : 0;
+        let x = lerp(scatter[i][0], fx, intro);
+        let y = lerp(scatter[i][1], fy + breathe, intro);
+        x = lerp(x, grid[i][0], t);
+        y = lerp(y, grid[i][1], t);
+        return [cx + x * unit, cy + y * unit];
+      });
+
+      const lineAlpha = 0.55 * clamp(1 - t * 1.7) * intro;
+      if (lineAlpha > 0.01) {
+        ctx.strokeStyle = colours.teal;
+        ctx.globalAlpha = lineAlpha;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (const [a, b] of edges) { ctx.moveTo(pos[a][0], pos[a][1]); ctx.lineTo(pos[b][0], pos[b][1]); }
+        ctx.stroke();
+      }
+
+      const scanY = cy + (Math.sin(time * 0.9) * 0.95) * unit;
+      if (motion && t < 0.9) {
+        ctx.globalAlpha = 0.35 * (1 - t) * intro;
+        ctx.strokeStyle = colours.olive;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - unit * 0.8, scanY);
+        ctx.lineTo(cx + unit * 0.8, scanY);
+        ctx.stroke();
+      }
+
+      for (let i = 0; i < n; i++) {
+        const [x, y] = pos[i];
+        const near = motion ? clamp(1 - Math.abs(y - scanY) / 26) * (1 - t) : 0;
+        const r = 1.8 + 1.4 * t + 1.6 * near;
+        ctx.globalAlpha = intro;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        if (t > 0.55 && !bits[i]) {
+          ctx.strokeStyle = colours.teal;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = near > 0.3 ? colours.olive : colours.teal;
+          ctx.fill();
+        }
+      }
+
+      if (t > 0.5) {
+        const a = smooth(0.5, 0.95, t);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = colours.muted;
+        const size = Math.max(10, Math.min(13, unit * 0.055));
+        ctx.font = `${size}px "IBM Plex Mono", ui-monospace, monospace`;
+        ctx.textAlign = "center";
+        const maxWidth = Math.min(width - 24, unit * 2.2);
+        jwsLines.forEach((line, k) => {
+          let text = line;
+          while (ctx.measureText(text).width > maxWidth && text.length > 8) text = text.slice(0, -2) + "…";
+          ctx.fillText(text, cx, cy + (rows / 2) * 0.12 * unit + size * 1.8 * (k + 1));
+        });
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    let running = false;
+    const loop = (now) => {
+      draw(now);
+      if (motion && visible) requestAnimationFrame(loop);
+      else running = false;
+    };
+    const start = () => { if (!running) { running = true; requestAnimationFrame(loop); } };
+
+    new IntersectionObserver((entries) => {
+      visible = entries[0].isIntersecting;
+      if (visible) start();
+    }).observe(canvas);
+
+    window.addEventListener("resize", () => { resize(); draw(performance.now()); });
+    if (motion) {
+      onFrame.push((vh) => {
+        const p = pinProgress(hero, vh);
+        morph = smooth(0.18, 0.78, p);
+        hero.dataset.phase = morph > 0.5 ? "wire" : "phone";
+      });
+    }
+    start();
+    if (document.fonts) document.fonts.ready.then(() => draw(performance.now()));
+  }
+
+  /* ---------------- headline words light up as you read ---------------- */
+
+  function scrubWords() {
+    for (const h of $$(".scrub-words")) {
+      const words = h.textContent.trim().split(/\s+/);
+      h.setAttribute("aria-label", h.textContent.trim());
+      h.innerHTML = words.map((w) => `<span class="w" aria-hidden="true">${w}</span>`).join(" ");
+      if (!motion) continue;
+      const spans = $$(".w", h);
+      onFrame.push((vh) => {
+        const r = h.getBoundingClientRect();
+        const p = clamp((vh * 0.9 - r.top) / (vh * 0.55));
+        const n = spans.length;
+        spans.forEach((s, i) => s.style.setProperty("--o", (0.14 + 0.86 * clamp(p * (n + 2) - i, 0, 1)).toFixed(3)));
+      });
+    }
+  }
+
+  /* ---------------- diagrams: nodes, wires, a route and a packet ---------------- */
+
+  function makeGraph(svg, nodeSelector, overrides) {
+    const nodes = new Map();
+    for (const g of $$(nodeSelector, svg)) nodes.set(g.dataset.id, { el: g, p: [Number(g.dataset.x), Number(g.dataset.y)] });
+
+    function elbow(a, b, o) {
+      const [x1, y1] = a;
+      const [x2, y2] = b;
+      if (x1 === x2 || y1 === y2) return [a, b];
+      const mode = o.mode || (Math.abs(x2 - x1) >= Math.abs(y2 - y1) ? "h" : "v");
+      if (mode === "hv") return [a, [x2, y1], b];
+      if (mode === "vh") return [a, [x1, y2], b];
+      if (mode === "h") { const m = o.mid !== undefined ? o.mid : (x1 + x2) / 2; return [a, [m, y1], [m, y2], b]; }
+      const m = o.mid !== undefined ? o.mid : (y1 + y2) / 2;
+      return [a, [x1, m], [x2, m], b];
+    }
+    function segment(a, b) {
+      if (overrides[a + ">" + b] || !overrides[b + ">" + a]) return elbow(nodes.get(a).p, nodes.get(b).p, overrides[a + ">" + b] || {});
+      return elbow(nodes.get(b).p, nodes.get(a).p, overrides[b + ">" + a]).reverse();
+    }
+    function routePoints(ids) {
+      const points = [nodes.get(ids[0]).p];
+      for (let i = 1; i < ids.length; i++) points.push(...segment(ids[i - 1], ids[i]).slice(1));
+      return points;
+    }
+    const toPath = (points) => "M" + points.map((p) => p[0] + " " + p[1]).join("L");
+
+    function drawWires(pairs) {
+      const layer = $(".wires", svg);
+      const done = new Set();
+      for (const [a, b] of pairs) {
+        const key = [a, b].sort().join("|");
+        if (done.has(key) || !nodes.has(a) || !nodes.has(b)) continue;
+        done.add(key);
+        const path = document.createElementNS(SVG_NS, "path");
+        path.setAttribute("d", toPath(segment(a, b)));
+        layer.appendChild(path);
+      }
+    }
+
+    const trailLayer = $(".trail", svg);
+    const trail = document.createElementNS(SVG_NS, "path");
+    trailLayer.appendChild(trail);
+    const packet = $(".packet", svg);
+    let current = null;
+    let length = 0;
+
+    function show(ids, f) {
+      const key = ids.join(">");
+      if (key !== current) {
+        current = key;
+        for (const node of nodes.values()) node.el.classList.remove("lit", "here");
+        ids.forEach((id) => nodes.get(id).el.classList.add("lit"));
+        nodes.get(ids[ids.length - 1]).el.classList.add("here");
+        trail.setAttribute("d", toPath(routePoints(ids)));
+        length = ids.length > 1 ? trail.getTotalLength() : 0;
+        trail.style.strokeDasharray = String(length);
+      }
+      const travelled = length * f;
+      trail.style.strokeDashoffset = String(length - travelled);
+      const at = length ? trail.getPointAtLength(travelled) : { x: nodes.get(ids[0]).p[0], y: nodes.get(ids[0]).p[1] };
+      packet.setAttribute("transform", `translate(${at.x} ${at.y})`);
+      // The node lights up as the packet reaches it.
+      if (ids.length > 1) nodes.get(ids[ids.length - 1]).el.classList.toggle("here", f > 0.97);
+    }
+    return { nodes, drawWires, show };
+  }
+
+  function pinnedRoutes(section, svg, nodeSelector, stopSelector, routeAttr, overrides, wirePairs) {
+    const stops = $$(stopSelector, section);
+    const routes = stops.map((li) => li.getAttribute(routeAttr).split(">"));
+    const graph = makeGraph(svg, nodeSelector, overrides);
+    const pairs = wirePairs.slice();
+    for (const r of routes) for (let i = 1; i < r.length; i++) pairs.push([r[i - 1], r[i]]);
+    graph.drawWires(pairs);
+    const n = stops.length;
+    section.style.setProperty("--steps", n);
+
+    const stopFor = (id) => {
+      let i = -1;
+      routes.forEach((r, k) => { if (r[r.length - 1] === id) i = i < 0 ? k : i; });
+      if (i < 0) i = routes.findIndex((r) => r.includes(id));
+      return i;
+    };
+    for (const [id, node] of graph.nodes) {
+      const go = () => {
+        const i = stopFor(id) >= 0 ? stopFor(id) : stopFor(node.el.dataset.near || "");
+        if (i < 0) return;
+        if (motion) scrollToStep(section, i, n, 0.8);
+        else {
+          graph.show(routes[i], 1);
+          stops[i].scrollIntoView({ behavior: "auto", block: "nearest" });
+        }
+      };
+      node.el.addEventListener("click", go);
+      node.el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+    }
+
+    if (!motion) { graph.show(routes[0], 1); return; }
+    const ticks = addTicks($(".section-head, .dive-text", section), n);
+    let last = -1;
+    onFrame.push((vh) => {
+      const pos = pinProgress(section, vh) * n;
+      const i = Math.min(n - 1, Math.floor(pos));
+      const f = easeInOut(clamp((pos - i) / 0.7));
+      if (i !== last) {
+        stops.forEach((li, k) => li.classList.toggle("on", k === i));
+        ticks.forEach((t, k) => t.classList.toggle("done", k <= i));
+        last = i;
+      }
+      graph.show(routes[i], f);
+    });
+  }
+
+  function solutionDesign() {
+    const section = $("#design");
+    const svg = $("svg", section);
+    $("[data-id='app']", svg).dataset.near = "sdk";
+    $("[data-id='checkout']", svg).dataset.near = "till";
+    pinnedRoutes(section, svg, "g.node", "li[data-route]", "data-route",
+      { "edge>trust": { mid: 640 }, "txn>conn": { mid: 910 }, "notif>till": { mid: 342 } },
+      [["app", "sdk"], ["checkout", "edge"]]);
+  }
+
+  function stateMachine() {
+    const section = $("#states");
+    const svg = $("svg", section);
+    const edges = {
+      "CREATED>AUTHORISED": {}, "CREATED>HELD": { mode: "h", mid: 160 }, "CREATED>CANCELLED": {}, "CREATED>EXPIRED": {},
+      "HELD>AUTHORISED": {}, "HELD>DECLINED": {}, "AUTHORISED>SUBMITTED": {}, "SUBMITTED>SENT": {},
+      "SUBMITTED>DECLINED": {}, "SENT>CREDITED": {}, "SENT>UNKNOWN": { mode: "vh" }, "SENT>REJECTED": { mode: "vh" },
+      "UNKNOWN>CREDITED": { mode: "hv" }, "UNKNOWN>REJECTED": {}, "REJECTED>SUBMITTED": { mode: "vh" },
+      "CREDITED>FINAL": {}, "CREDITED>REFUNDED": { mode: "vh" }, "FINAL>REFUNDED": {},
+    };
+    pinnedRoutes(section, svg, "g.state", "li[data-state-route]", "data-state-route", edges,
+      Object.keys(edges).map((k) => k.split(">")));
+  }
+
+  /* ---------------- the payment journey ---------------- */
+
+  function journey() {
+    const section = $("#journey");
+    const steps = $$(".steps > li", section);
+    const n = steps.length;
+    section.style.setProperty("--steps", n);
+    const shows = $$("[data-show]", section).map((el) => ({ el, on: el.dataset.show.split(" ").map(Number) }));
+    const times = steps.map((li) => parseFloat(li.dataset.t));
+    const clock = $(".clock-n", section);
+    if (!motion) return;
+    const ticks = addTicks($(".section-head", section), n);
+    let last = -1;
+    onFrame.push((vh) => {
+      const pos = pinProgress(section, vh) * n;
+      const i = Math.min(n - 1, Math.floor(pos));
+      if (i !== last) {
+        steps.forEach((li, k) => li.classList.toggle("on", k === i));
+        shows.forEach(({ el, on }) => el.classList.toggle("on", on.includes(i)));
+        ticks.forEach((t, k) => t.classList.toggle("done", k <= i));
+        last = i;
+      }
+      const next = i < n - 1 ? times[i + 1] : times[i];
+      clock.textContent = lerp(times[i], next, clamp(pos - i)).toFixed(1);
+    });
+  }
+
+  /* ---------------- risk gauge, timeline ---------------- */
+
+  function riskGauge() {
+    const article = $("#risk");
+    const needle = $(".needle", article);
+    const score = $(".score", article);
+    const name = $(".band-name", article);
+    const bands = $$(".bands > div", article);
+    const label = (s) => (s < 40 ? [0, "Low: approve"] : s < 70 ? [1, "Medium: a second look"] : s < 90 ? [2, "High: hold for an analyst"] : [3, "Critical: decline and freeze"]);
+    const set = (s) => {
+      needle.style.setProperty("--a", (-90 + s * 1.8).toFixed(2) + "deg");
+      score.textContent = String(s);
+      const [b, text] = label(s);
+      name.textContent = text;
+      bands.forEach((el, k) => el.classList.toggle("on", k === b));
+    };
+    if (!motion) { set(23); return; }
+    set(0);
+    onFrame.push((vh) => {
+      const r = article.getBoundingClientRect();
+      const p = clamp((vh * 0.85 - r.top) / (r.height * 0.75 + vh * 0.2));
+      set(Math.round(easeInOut(p) * 97));
+    });
+  }
+
+  function timeline() {
+    const tl = $(".timeline");
+    if (!motion) return;
+    onFrame.push((vh) => {
+      const r = tl.getBoundingClientRect();
+      tl.style.setProperty("--tl", clamp((vh * 0.7 - r.top) / r.height).toFixed(3));
+    });
+  }
+
+  heroMesh();
+  scrubWords();
+  journey();
+  solutionDesign();
+  stateMachine();
+  riskGauge();
+  timeline();
+  frame();
+  // Pinned sections change height when the reduced-motion setting changes; start again from a clean page.
+  reduced.addEventListener("change", () => window.location.reload());
+})();
