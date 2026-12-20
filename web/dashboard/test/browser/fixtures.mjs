@@ -430,6 +430,20 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
       ],
       next_cursor: null,
     },
+    "/api/integrations/sdk/devices": {
+      as_of: "2027-01-12T10:00:00Z",
+      days: 30,
+      devices: 120,
+      by_settings_version: [
+        { version: 3, devices: 70 },
+        { version: 2, devices: 30 },
+      ],
+      not_reported: 20,
+      by_sdk_version: [
+        { sdk_version: "1.5.0", devices: 90 },
+        { sdk_version: "1.3.2", devices: 30 },
+      ],
+    },
     "/api/reconciliation/runs": {
       items: [
         { id: "rcr_2", business_date: "2027-01-12", status: "BREAKS", matched: 196, breaks: 1 },

@@ -86,6 +86,9 @@ bank app's rollout from gateway-v1 `getSdkSettings`, the listed fields only, wit
 `rollout_percent`, `cohorts` and `kill_switch` to gateway-v1 `putSdkSettings`; nothing else is changed.
 `GET /api/integrations/sdk/history` (IN-05, ADR-0061, same permission) is gateway-v1
 `listSdkSettingsHistory`: each version's values with who made and approved it, page by page.
+`GET /api/integrations/sdk/devices` (IN-09, ADR-0062, same permission) is gateway-v1
+`getSdkDeviceSummary`: counts of phones by rollout version and SDK version, the listed fields only;
+nothing that names a device is passed on.
 Reports (`reports/`, ADR-0030): `GET /api/reports` (the catalogue cut to what the roles may
 run), `POST /api/reports/runs` (Idempotency-Key; every report but RP-26, 27 and 29 from gateway-v1
 `getReportData`, which gateway-api routes path by path to its owner (ADR-0050): the transaction

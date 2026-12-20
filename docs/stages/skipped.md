@@ -420,9 +420,9 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
     Thresholds, the oldest SDK version and the fallback stay FacePal's (tenant file); the rest of
     IN-04's form is not built. The history and rollback (IN-05, ADR-0061) cover the rollout
     only; a rollback is a new approved change and is not marked as one in the history (its
-    reason is in the audit log). The cohort file is still a reviewed change after a dashboard step. Which devices hold
-    the new settings (`listSdkDevices`, the rest of IN-09) is not served, and the SDK's status
-    signals (active devices, error rate) are unmeasured. Not run here: the BFF to gateway-api to
+    reason is in the audit log). The cohort file is still a reviewed change after a dashboard step. How many phones hold each
+    change is shown as counts (`getSdkDeviceSummary`, ADR-0062); the per-device list
+    (`listSdkDevices`) stays unserved on purpose, and the SDK's error rate is unmeasured. Not run here: the BFF to gateway-api to
     payment-request path over workload TLS in the e2e harness, read or write; each hop is tested
     on its own. Owner: dashboard lead with the mobile lead.
 11. **The rollout card change is above 400 lines** (about 550, a third of it tests). Review order:
@@ -435,6 +435,15 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
     part 3 the pilot summary's `--rollout` and these docs.
 13. **The rollout history is two commits, about 700 lines with tests.** Review ADR-0061, the
     contract's `listSdkSettingsHistory`, then `SdkSettings.history` and the web `RolloutHistory`.
+14. **Phones per rollout version (ADR-0062) is three commits, about 900 lines with tests.** Part 1
+    (schemas, payment-request signing, both SDKs, trust engine) is a red-zone change; review
+    ADR-0062 first. Left out: `facepal.face_check.v1` (`face_check.avsc`) does not carry
+    `settings_version` yet, so the lakehouse cannot count by version; a single face check on the
+    dashboard does not show it; enrolment sends none. Release order matters: risk engine, then
+    trust engine and payment-request, then the SDKs (each reader refuses unknown fields). The
+    count comes from phones and can be lied about by a tampered one; it is a gauge, not a control.
+    The FacePal iOS target (SwiftUI screens) changed one pattern and was not compiled here; the
+    macOS CI job judges it. Owner: dashboard lead with the mobile lead.
 
 ## Housekeeping
 

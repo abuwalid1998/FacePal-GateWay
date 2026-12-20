@@ -76,5 +76,12 @@ who made and approved it, ending with FacePal's starting values (gateway-v1
 `listSdkSettingsHistory`, served by payment-request). "Roll back to change N" proposes that
 version's values again through the same approval.
 
+**Phones reached (ADR-0062).** The signed settings name the change they carry
+(`rollout_version`); each approval's evidence echoes it (`settings_version`), and the risk engine
+keeps it with the face check. Between the rollout and its history, the page says how many of the
+bank's phones that approved in the last 30 days hold the change in force, then counts by change
+and by SDK version, marking versions below the oldest allowed (gateway-v1 `getSdkDeviceSummary`).
+Counts only; no phone is named.
+
 Changed from the plan: fetching the reports automatically and the operations agents beyond the
 summary are not built (docs/stages/skipped.md, stage Z).

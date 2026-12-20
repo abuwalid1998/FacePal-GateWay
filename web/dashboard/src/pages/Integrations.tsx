@@ -13,15 +13,18 @@ import {
   cohortName,
   ICON,
   NOT_MONITORED,
+  olderThan,
   ORDER,
   parseCohorts,
   parseShare,
   percent,
   reasonText,
   serviceName,
+  shareOf,
   sorted,
   stateName,
   THRESHOLDS,
+  type SdkDeviceSummary,
   type SdkRollout,
   type SdkRolloutVersion,
 } from "../integrations";
@@ -247,6 +250,7 @@ function Rollout({ me }: { me: Me }) {
               </dl>
             </>
           )}
+          <DeviceRollout now={data} reloads={reloads} />
           <RolloutHistory
             me={me}
             now={data}
@@ -257,6 +261,116 @@ function Rollout({ me }: { me: Me }) {
               setReloads((n) => n + 1);
             }}
           />
+        </>
+      )}
+    </section>
+  );
+}
+
+/**
+ * IN-09 (ADR-0062): how far the rollout has reached the bank's phones. Counts only, from the
+ * version each phone's latest approval named; phones on an SDK too old to say are counted apart.
+ */
+function DeviceRollout({ now, reloads }: { now: SdkRollout; reloads: number }) {
+  const { t, locale } = useI18n();
+  const [data, setData] = useState<SdkDeviceSummary | null>(null);
+  const [state, setState] = useState<"loading" | "shown" | "hidden" | "failed">("loading");
+
+  useEffect(() => {
+    const ctl = new AbortController();
+    getJson<SdkDeviceSummary>("/api/integrations/sdk/devices", {}, ctl.signal)
+      .then((d) => {
+        setData(d);
+        setState("shown");
+      })
+      .catch((e: unknown) => {
+        if (ctl.signal.aborted) return;
+        setState(e instanceof ApiError && e.status === 403 ? "hidden" : "failed");
+      });
+    return () => ctl.abort();
+  }, [reloads]);
+
+  if (state === "hidden" || state === "loading") return null;
+  const inForce = now.version ?? 0;
+  const label = (v: number) => (v === 0 ? t(v === inForce ? "sdk.startInForce" : "sdk.startValues") : t(v === inForce ? "sdk.changeInForce" : "sdk.changeN", { n: v }));
+  return (
+    <section className="in-devices" aria-labelledby="devices-title">
+      <h3 id="devices-title">{t("dev.title")}</h3>
+      {state === "failed" || !data ? (
+        <p className="notice" role="status">
+          {t("dev.failed")}
+        </p>
+      ) : data.devices === 0 ? (
+        <p className="note">{t("dev.none", { days: data.days })}</p>
+      ) : (
+        <>
+          <p className="devices-reached">
+            {t(inForce === 0 ? "dev.reachedStart" : "dev.reached", {
+              n: data.by_settings_version.find((r) => r.version === inForce)?.devices ?? 0,
+              total: data.devices,
+              share: shareOf(data.by_settings_version.find((r) => r.version === inForce)?.devices ?? 0, data.devices),
+              v: inForce,
+            })}
+          </p>
+          <p className="note">{t("dev.help", { days: data.days, time: dateTime(data.as_of, locale) })}</p>
+          <table className="data devices">
+            <caption>{t("dev.byChange")}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t("sdk.changeCol")}</th>
+                <th scope="col">{t("dev.phones")}</th>
+                <th scope="col">{t("dev.shareCol")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.by_settings_version.map((r) => (
+                <tr key={r.version}>
+                  <th scope="row">{label(r.version)}</th>
+                  <td>{r.devices}</td>
+                  <td>{shareOf(r.devices, data.devices)}</td>
+                </tr>
+              ))}
+              {data.not_reported > 0 && (
+                <tr>
+                  <th scope="row">{t("dev.notReported")}</th>
+                  <td>{data.not_reported}</td>
+                  <td>{shareOf(data.not_reported, data.devices)}</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+          {data.by_sdk_version.length > 0 && (
+            <table className="data devices">
+              <caption>{t("dev.bySdk")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t("dev.sdkCol")}</th>
+                  <th scope="col">{t("dev.phones")}</th>
+                  <th scope="col">{t("dev.shareCol")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.by_sdk_version.map((r) => (
+                  <tr key={r.sdk_version}>
+                    <th scope="row">
+                      <span dir="ltr">{r.sdk_version}</span>
+                      {olderThan(r.sdk_version, now.min_version) && (
+                        <span className="below-min">
+                          {" "}
+                          <span className="state-icon" aria-hidden="true">
+                            !
+                          </span>{" "}
+                          {t("dev.belowMin", { min: now.min_version })}
+                        </span>
+                      )}
+                    </th>
+                    <td>{r.devices}</td>
+                    <td>{shareOf(r.devices, data.devices)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </>
       )}
     </section>

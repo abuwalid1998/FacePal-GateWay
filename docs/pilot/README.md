@@ -47,6 +47,8 @@ The step is changed on the dashboard (ADR-0060):
    they change) and gives the summary's proposal as the reason. The bank's fraud manager approves
    it in the approvals inbox; payment-request signs the new settings at once and phones pick them
    up at their next settings fetch.
+   "Phones reached" on the same page (ADR-0062) shows how many phones that approved in the last
+   30 days hold the change; check it the next day before taking the following step.
 2. In the same morning, open one change that sets the step and today's date in
    `ops/pilot/cohorts.yaml`, linking the summary. Founder and fraud lead sign it.
 3. Going back is "Roll back to change N" in the rollout's history (ADR-0061), approved the same

@@ -156,6 +156,17 @@ describe("accessibility", () => {
     });
   }
 
+  for (const lang of ["en", "ar"]) {
+    it(`IN-09 the phones reached by the rollout pass in ${lang}, with the old SDK marked in words`, async () => {
+      const page = await open("/integrations", { lang, waitFor: ".in-devices table" });
+      assert.equal(await page.locator(".in-devices table").count(), 2);
+      assert.equal(await page.locator(".in-devices .below-min").count(), 1);
+      assert.match(await page.locator(".devices-reached").innerText(), lang === "en" ? /70 of 120 phones \(58\.3%\) hold change 3/ : /70/);
+      assert.deepEqual(await axe(page), []);
+      await page.close();
+    });
+  }
+
   it("IN-01 every page carries the health strip, naming what is not operational", async () => {
     const page = await open("/transactions", { waitFor: ".health-strip" });
     assert.match(await page.locator(".health-strip").innerText(), /iBURAQ instant payments: Degraded, over 5% of payments rejected/);

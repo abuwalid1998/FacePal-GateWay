@@ -52,6 +52,10 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   Below it, the rollout's history (IN-05, ADR-0061, `GET /api/integrations/sdk/history`, 10 a
   page): each change with who made and approved it, ending with FacePal's starting values.
   "Roll back to change N" is the same `change_sdk_settings` proposal with that version's values.
+  Between the two, "Phones reached" (IN-09, ADR-0062, `GET /api/integrations/sdk/devices`): how
+  many phones that approved in the last 30 days hold the change in force, then tables by change and
+  by SDK version (`shareOf` in whole numbers; `olderThan` marks versions below the oldest allowed,
+  with an icon and words). Counts only: never list devices here.
 - Reports (`src/reports.ts`, `pages/Reports.tsx`, ADR-0030): the catalogue the BFF cut to the
   user's roles, grouped as the BRD groups it; a run form (`POST /api/reports/runs`, a fresh
   Idempotency-Key per form); the user's runs; one run on screen with its watermark, also at the

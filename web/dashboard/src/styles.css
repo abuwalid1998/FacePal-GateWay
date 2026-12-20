@@ -2777,3 +2777,31 @@ button.danger:not(.quiet) {
 .in-rollout label.check input {
   min-block-size: auto;
 }
+
+/* Phones reached (IN-09, ADR-0062): counts per change and per SDK version. */
+.in-devices {
+  margin-block-start: var(--space);
+}
+
+.in-devices table.devices {
+  margin-block-end: var(--space);
+}
+
+.in-devices caption {
+  text-align: start;
+  font-weight: 600;
+  padding-block-end: 0.25rem;
+}
+
+.in-devices td {
+  font-variant-numeric: tabular-nums;
+}
+
+.devices-reached {
+  font-size: var(--step-1);
+  margin: 0.25rem 0;
+}
+
+.below-min {
+  font-weight: normal;
+}

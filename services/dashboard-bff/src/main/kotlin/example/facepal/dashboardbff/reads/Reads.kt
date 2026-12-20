@@ -145,6 +145,24 @@ class Reads(
     }
 
     /**
+     * IN-09, ADR-0062: how many of the bank's phones hold each rollout version, and each SDK
+     * version, over the last 30 days. Counts only; the same people who see the rollout see this.
+     */
+    fun sdkDevices(s: Session): Map<String, Any?> {
+        allowed(s, "integrations.sdk")
+        val body = ask("/sdk/devices/summary", emptyList())
+
+        @Suppress("UNCHECKED_CAST")
+        fun rows(key: String, fields: Set<String>) =
+            (body[key] as? List<Any?>).orEmpty().filterIsInstance<Map<String, Any?>>().map { keep(it, fields) }
+        return keep(body, SDK_DEVICES) +
+            mapOf(
+                "by_settings_version" to rows("by_settings_version", setOf("version", "devices")),
+                "by_sdk_version" to rows("by_sdk_version", setOf("sdk_version", "devices")),
+            )
+    }
+
+    /**
      * ADR-0037: the bank's reconciliation runs, newest first, and one run's breaks, for the people
      * who work the exceptions queue (EX-07 comes from a break). IDs, dates, kinds and counts.
      */
@@ -268,6 +286,7 @@ class Reads(
             setOf("min_version", "rollout_percent", "cohorts", "kill_switch", "fallback", "face_check", "version", "changed_at")
         private val SDK_VERSION =
             setOf("version", "rollout_percent", "cohorts", "kill_switch", "changed_at", "changed_by", "approved_by")
+        private val SDK_DEVICES = setOf("as_of", "days", "devices", "not_reported")
         private val SDK_FACE_CHECK = setOf("min_match", "min_liveness", "min_rppg", "max_deepfake")
         private val INTEGRATION =
             setOf(

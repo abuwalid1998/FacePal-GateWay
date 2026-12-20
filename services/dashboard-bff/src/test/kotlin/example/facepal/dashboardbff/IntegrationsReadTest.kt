@@ -130,6 +130,34 @@ class IntegrationsReadTest : BffTest() {
         }
     }
 
+    private val devices =
+        """{"as_of":"2027-01-12T10:00:00Z","days":30,"devices":120,"not_reported":20,"device_id":"dev_x",
+            "by_settings_version":[{"version":3,"devices":70,"device_ids":["dev_a"]},{"version":2,"devices":30}],
+            "by_sdk_version":[{"sdk_version":"1.5.0","devices":90},{"sdk_version":"1.2.0","devices":30}]}"""
+
+    @Test
+    fun `IN-09 the engineer, the fraud manager and the auditor see how many phones hold each rollout version`() {
+        for (role in listOf("ENG", "FRM", "AUD")) {
+            gateway.answer("/sdk/devices/summary", 200, devices)
+            signIn("u_${role.lowercase()}_in09dev", role).get("/api/integrations/sdk/devices").andExpect {
+                status { isOk() }
+                jsonPath("$.devices") { value(120) }
+                jsonPath("$.days") { value(30) }
+                jsonPath("$.as_of") { value("2027-01-12T10:00:00Z") }
+                jsonPath("$.not_reported") { value(20) }
+                jsonPath("$.by_settings_version[0].version") { value(3) }
+                jsonPath("$.by_settings_version[0].devices") { value(70) }
+                jsonPath("$.by_sdk_version[1].sdk_version") { value("1.2.0") }
+                // Counts only: nothing that names a phone reaches the page.
+                jsonPath("$.device_id") { doesNotExist() }
+                jsonPath("$.by_settings_version[0].device_ids") { doesNotExist() }
+            }
+        }
+        for (role in listOf("VWR", "OPS", "CMP", "CSA")) {
+            signIn("u_${role.lowercase()}_in09devno", role).get("/api/integrations/sdk/devices").andExpect { status { isForbidden() } }
+        }
+    }
+
     @Test
     fun `IN-09 roles the BRD does not give Mobile SDK settings are refused`() {
         for (role in listOf("VWR", "OPS", "CMP", "CSA")) {

@@ -80,6 +80,37 @@ export interface SdkRolloutVersion {
   approved_by?: string;
 }
 
+/** IN-09, ADR-0062: how many phones hold each rollout version and SDK version (counts only, no phone named). */
+export interface SdkDeviceSummary {
+  as_of: string;
+  days: number;
+  devices: number;
+  by_settings_version: { version: number; devices: number }[];
+  not_reported: number;
+  by_sdk_version: { sdk_version: string; devices: number }[];
+}
+
+/** n of total as a percentage with one decimal, rounded half up, in whole-number arithmetic. */
+export function shareOf(n: number, total: number): string {
+  if (!Number.isSafeInteger(n) || !Number.isSafeInteger(total) || total <= 0 || n < 0) return "—";
+  const tenths = Math.floor((n * 2000 + total) / (2 * total));
+  return `${Math.floor(tenths / 10)}.${tenths % 10}%`;
+}
+
+const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
+
+/** Whether SDK version a is below b, part by part (1.10.0 is above 1.4.0); false when either is not x.y.z. */
+export function olderThan(a: string, b: string): boolean {
+  const x = SEMVER.exec(a);
+  const y = SEMVER.exec(b);
+  if (!x || !y) return false;
+  for (let i = 1; i <= 3; i++) {
+    const d = Number(x[i]) - Number(y[i]);
+    if (d !== 0) return d < 0;
+  }
+  return false;
+}
+
 const COHORT = /^[a-z][a-z0-9_]{1,19}$/;
 
 /** Groups typed as "staff, branch_a": the names, or null when one is not a name, repeats, or there are more than 8. */

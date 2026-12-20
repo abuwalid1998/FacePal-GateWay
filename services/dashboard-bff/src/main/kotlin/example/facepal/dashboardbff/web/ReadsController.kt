@@ -119,6 +119,9 @@ class ReadsController(
     fun sdkSettings(request: HttpServletRequest): Map<String, Any?> = reads.sdkSettings(SessionInterceptor.session(request))
 
     /** IN-05 (ADR-0061): the rollout's history, page by page. */
+    @GetMapping("/api/integrations/sdk/devices")
+    fun sdkDevices(request: HttpServletRequest): Map<String, Any?> = reads.sdkDevices(SessionInterceptor.session(request))
+
     @GetMapping("/api/integrations/sdk/history")
     fun sdkHistory(request: HttpServletRequest): Map<String, Any?> = reads.sdkHistory(SessionInterceptor.session(request), query(request))
 
