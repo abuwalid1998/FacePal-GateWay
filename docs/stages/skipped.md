@@ -466,8 +466,9 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
     lead with head-of-payments-operations.
 16. **The Windows scripts (ADR-0064) were checked with PowerShell 7 on Linux only.** No Windows
     machine was at hand. The `windows-scripts` workflow covers most of the list below on a
-    Windows runner, but it has not run yet: it starts with the first pull request that touches
-    the scripts (or on `main`). Until then, these were not tried: Windows PowerShell 5.1 itself (the syntax is
+    Windows runner. It was started by hand (run 50655071412): the Linux job and the Windows
+    PowerShell 5.1 job passed, the contracts suite included; the PowerShell 7 job was still in
+    its Kotlin database step after an hour, so its result is to be read. Not tried by any run: Windows PowerShell 5.1 itself (the syntax is
     checked by parser tokens and PSScriptAnalyzer's 5.1 rule), `cmd` running the `.bat`
     launchers (checked as text), `winget` installs, `icacls` on the secret files, the EDB
     installer's PostgreSQL for `LocalPostgres`, and a real `prepare-all`, `start-server -All`
@@ -484,6 +485,17 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
     - The bash scripts' `make` targets for the phone SDKs, POS and FaceReader have no Windows
       script; Android Studio and the C++ toolchain are set up by hand.
     Owner: platform lead.
+17. **The project website (ADR-0065) is not published yet.** `.github/workflows/pages.yml`
+    checks `site/` and deploys it, but GitHub Pages has to be switched on once by the repository
+    owner: Settings, Pages, Source: GitHub Actions. An agent's token cannot change that setting.
+    The address will then be https://abuwalid1998.github.io/FacePal-GateWay/. Also left:
+    - The browser test runs in Chromium only; Safari (iOS) and Firefox were not tried. The
+      scroll code uses `position: sticky`, `svh` units and `color-mix()`, all in current
+      Safari and Firefox.
+    - The founder's photo: the page shows a monogram. Add a photo to `site/assets/` if wanted.
+    - The CV's phone number is deliberately left off; the email, GitHub and city are shown.
+    - A custom domain (a `CNAME` file in `site/`) if FacePal gets one.
+    Owner: founder.
 
 ## Housekeeping
 

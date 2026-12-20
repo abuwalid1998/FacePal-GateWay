@@ -42,6 +42,9 @@ What was built and what changed from the plan:
 - One Go module at the root instead of a `go.work` (ADR-0002 updated).
 - CODEOWNERS uses placeholder teams (`@facepal/...`); replace them before enabling
   "Require review from Code Owners".
+- Later (ADR-0065): the project website in `site/`, a static page with scroll-driven
+  figures of the payment, the solution design and the state machine, and the founder's profile.
+  `make test-site` checks it; `.github/workflows/pages.yml` publishes it to GitHub Pages.
 - Later (ADR-0064): the same commands on Windows, for administrators and testers.
   `scripts/windows/` has PowerShell scripts with `.bat` launchers: `setup` (tools), `test`,
   `lint`, `build`, `dev-up`, `dev-check`, `dev-down`, a `prepare-<server>` for each of the 18

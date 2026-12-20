@@ -30,6 +30,8 @@ The bank keeps the money. FacePal proves who approved. Your face never leaves yo
 [Progress](#-progress) ·
 [Ground rules](#-ground-rules)
 
+**Website:** [abuwalid1998.github.io/FacePal-GateWay](https://abuwalid1998.github.io/FacePal-GateWay/), the solution design scrolled component by component (source in [`site/`](site/))
+
 </div>
 
 ---
@@ -173,6 +175,7 @@ On Windows, the same jobs are `.bat` files in [`scripts/windows/`](scripts/windo
 | `make test` | Unit and contract tests (Kotlin, Go, contracts, policies) |
 | `make lint` | Formatters and static analysis |
 | `make test-scripts` | The Windows scripts, checked with PowerShell 7 |
+| `make test-site` | The project website in `site/`, checked statically and in Chromium |
 | `make e2e` | End-to-end sandbox payments |
 | `make sdk-android` | Android SDK and sample app (needs `ANDROID_HOME`) |
 | `make sdk-ios` | iOS SDK rules and the FaceReader Swift package (Linux or macOS) |

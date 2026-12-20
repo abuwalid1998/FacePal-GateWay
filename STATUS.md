@@ -31,9 +31,20 @@ passes; milestone 2 needs people and devices (see section 3).
 | Z | Pilot and scale | Tools built (ADR-0057): daily summary with proposals, rollout ladder, tenant readiness, pilot procedures; the pilot itself is for people |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
-`docs/adr/` (0001 to 0064).
+`docs/adr/` (0001 to 0065).
 
-### The last work done (Windows scripts, ADR-0064)
+### The last work done (project website, ADR-0065)
+
+`site/` is a public page about FacePal: the idea, one payment scrolled step by step, the
+solution design with a packet travelling through every component and a detail card per
+component, deep dives (FaceReader, the signed challenge, the trust checks, the state machine,
+risk bands, ISO 20022), the targets, how the repository was built, and the founder's profile
+from their CV. Light and dark follow the device, with a toggle; under reduced motion nothing is
+pinned. `make test-site` checks its facts against the repository and scrolls it in Chromium at
+phone, tablet and desktop widths. `.github/workflows/pages.yml` publishes it once Pages is
+switched on: item 17 under stage Z in [skipped.md](docs/stages/skipped.md).
+
+### Before that: Windows scripts, ADR-0064
 
 Four commits. `scripts/windows/` gives administrators and testers on Windows one command per
 job, each a PowerShell script with a `.bat` launcher: `setup`, `test`, `lint`, `build`, `dev-up`,
@@ -42,9 +53,8 @@ job, each a PowerShell script with a `.bat` launcher: `setup`, `test`, `lint`, `
 tools are described once, in `servers.psd1` and `tools.psd1`; everything the scripts make goes
 to the git-ignored `.local/`. `make test-scripts` (24 tests) runs them with PowerShell 7 on any
 platform. `LocalPostgres` now also finds PostgreSQL on Windows. The `windows-scripts` workflow
-runs them on a Windows runner (PowerShell 7 and 5.1, `cmd`, the runner's PostgreSQL); it has
-not run yet, because it starts with a pull request: item 16 under stage Z in
-[skipped.md](docs/stages/skipped.md).
+runs them on a Windows runner (PowerShell 7 and 5.1, `cmd`, the runner's PostgreSQL): see
+item 16 under stage Z in [skipped.md](docs/stages/skipped.md).
 
 ### Before that: disputes, ADR-0063
 

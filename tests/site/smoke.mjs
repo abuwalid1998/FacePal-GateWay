@@ -1,0 +1,170 @@
+// Drives site/ in Chromium (ADR-0065): phone, tablet and desktop widths, light and dark, and with
+// reduced motion. Fails on a console error, on sideways scrolling, or when the scroll-driven
+// figures do not move. Outside requests (fonts) are blocked so the run is hermetic.
+// SITE_SHOTS=<dir> also saves screenshots and lets the fonts load.
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+
+const root = fileURLToPath(new URL("../../site/", import.meta.url));
+const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml" };
+const server = createServer(async (req, res) => {
+  const path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^([/\\])+/, "");
+  try {
+    const body = await readFile(join(root, path || "index.html"));
+    res.writeHead(200, { "content-type": types[extname(path || "index.html")] || "application/octet-stream" });
+    res.end(body);
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
+});
+await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+const base = `http://127.0.0.1:${server.address().port}/`;
+const shots = process.env.SITE_SHOTS;
+
+const failures = [];
+const fail = (where, what) => failures.push(`${where}: ${what}`);
+const browser = await chromium.launch();
+
+async function open(viewport, colorScheme, reducedMotion) {
+  const context = await browser.newContext({ viewport, colorScheme, reducedMotion, deviceScaleFactor: shots ? 2 : 1 });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (m) => { if (m.type() === "error" && !/net::ERR_FAILED|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.route("**/*", (route) => {
+    const url = route.request().url();
+    if (url.startsWith(base) || (shots && /fonts\.(googleapis|gstatic)\.com/.test(url))) return route.continue();
+    return route.abort();
+  });
+  await page.goto(base, { waitUntil: shots ? "networkidle" : "load" });
+  return { context, page, errors };
+}
+
+const overflow = (page) => page.evaluate(() => {
+  document.body.style.overflowX = "visible";
+  const wide = document.documentElement.scrollWidth - window.innerWidth;
+  document.body.style.overflowX = "";
+  return wide;
+});
+
+async function scrollTo(page, selector, fraction) {
+  await page.evaluate(([sel, f]) => {
+    const el = document.querySelector(sel);
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    const bar = document.querySelector(".bar").offsetHeight;
+    const span = el.offsetHeight - window.innerHeight + bar;
+    window.scrollTo(0, top - bar + Math.max(0, span) * f);
+  }, [selector, fraction]);
+  await page.waitForTimeout(450);
+}
+
+const sizes = [
+  ["phone", { width: 390, height: 844 }],
+  ["tablet", { width: 820, height: 1180 }],
+  ["desktop", { width: 1440, height: 900 }],
+];
+
+for (const [name, viewport] of sizes) {
+  for (const scheme of ["light", "dark"]) {
+    const where = `${name} ${scheme}`;
+    const { context, page, errors } = await open(viewport, scheme, "no-preference");
+    if (!(await page.evaluate(() => document.documentElement.classList.contains("motion")))) fail(where, "motion is off");
+    if (shots) {
+      await page.waitForTimeout(1900);
+      await page.screenshot({ path: `${shots}/${name}-${scheme}-hero.png` });
+    }
+
+    // The face becomes a signature as the hero scrolls.
+    await scrollTo(page, ".hero", 0.9);
+    if ((await page.getAttribute(".hero", "data-phase")) !== "wire") fail(where, "hero did not turn into a signature");
+
+    // The journey moves through its steps.
+    const seenSteps = new Set();
+    for (const f of [0.02, 0.4, 0.98]) {
+      await scrollTo(page, "#journey", f);
+      seenSteps.add(await page.evaluate(() => [...document.querySelectorAll("#journey .steps > li")].findIndex((li) => li.classList.contains("on"))));
+      if (shots && f === 0.4) await page.screenshot({ path: `${shots}/${name}-${scheme}-journey.png` });
+    }
+    if (seenSteps.size !== 3 || seenSteps.has(-1)) fail(where, `journey steps ${[...seenSteps]}`);
+
+    // The packet travels the solution design and one stop is shown at a time.
+    const packets = new Set();
+    for (const f of [0.03, 0.33, 0.66, 0.97]) {
+      await scrollTo(page, "#design", f);
+      const state = await page.evaluate(() => ({
+        on: document.querySelectorAll("#design .stops > li.on").length,
+        packet: document.querySelector("#design .packet").getAttribute("transform"),
+        wires: document.querySelectorAll("#design .wires path").length,
+      }));
+      if (state.on !== 1) fail(where, `design shows ${state.on} stops at ${f}`);
+      if (state.wires < 15) fail(where, `design has ${state.wires} wires`);
+      packets.add(state.packet);
+      if (shots && f === 0.66) await page.screenshot({ path: `${shots}/${name}-${scheme}-design.png` });
+    }
+    if (packets.size < 4) fail(where, "the packet did not move");
+
+    await scrollTo(page, "#states", 0.6);
+    if (shots) await page.screenshot({ path: `${shots}/${name}-${scheme}-states.png` });
+    if ((await page.locator("#states .state.lit").count()) < 2) fail(where, "the state walk shows no route");
+
+    await page.locator("#risk").scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollBy(0, 200));
+    await page.waitForTimeout(400);
+    if ((await page.textContent("#risk .score")) === "0") fail(where, "risk gauge did not move");
+    if (shots) await page.screenshot({ path: `${shots}/${name}-${scheme}-risk.png` });
+
+    for (const id of ["#facereader", "#trust", "#targets", "#build", "#founder"]) {
+      await page.locator(id).scrollIntoViewIfNeeded();
+      await page.waitForTimeout(900);
+      if (shots) await page.screenshot({ path: `${shots}/${name}-${scheme}-${id.slice(1)}.png` });
+    }
+    const wide = await overflow(page);
+    if (wide > 0) fail(where, `page is ${wide}px wider than the screen`);
+
+    // The theme button changes what is shown and remembers it.
+    const before = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    await page.click(".theme");
+    await page.waitForTimeout(500);
+    const after = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    if (before === after) fail(where, "theme button changed nothing");
+    if (!(await page.evaluate(() => localStorage.getItem("facepal-theme")))) fail(where, "theme not remembered");
+
+    if (errors.length) fail(where, errors.join(" | "));
+    await context.close();
+  }
+}
+
+// Reduced motion: nothing pinned, every step and stop readable, figures in their final state.
+{
+  const { context, page, errors } = await open({ width: 1440, height: 900 }, "light", "reduce");
+  const state = await page.evaluate(() => ({
+    motion: document.documentElement.classList.contains("motion"),
+    pinned: getComputedStyle(document.querySelector("#design .pin")).position,
+    stops: [...document.querySelectorAll("#design .stops > li")].filter((li) => getComputedStyle(li).visibility === "visible" && getComputedStyle(li).opacity === "1").length,
+    total: document.querySelectorAll("#design .stops > li").length,
+    checks: getComputedStyle(document.querySelector(".checks li"), "::before").content,
+  }));
+  if (state.motion) fail("reduced motion", "motion class set");
+  if (state.pinned === "sticky") fail("reduced motion", "design is pinned");
+  if (state.stops !== state.total) fail("reduced motion", `${state.stops} of ${state.total} stops visible`);
+  if (!state.checks.includes("✓")) fail("reduced motion", "trust checks not in their final state");
+  if (await overflow(page) > 0) fail("reduced motion", "sideways scrolling");
+  if (shots) await page.screenshot({ path: `${shots}/reduced-motion-full.png`, fullPage: true });
+  if (errors.length) fail("reduced motion", errors.join(" | "));
+  await context.close();
+}
+
+await browser.close();
+server.close();
+if (failures.length) {
+  console.error(failures.join("\n"));
+  process.exit(1);
+}
+console.log("site smoke: 6 size and theme runs and the reduced-motion run passed");

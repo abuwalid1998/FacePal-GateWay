@@ -13,8 +13,8 @@ help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-18s %s\n", $$1, $$2}'
 
 ## ---- everyday --------------------------------------------------------------
-.PHONY: test test-kotlin test-go test-contracts test-policies test-load-lib test-evidence test-runbooks test-golive test-pilot test-scripts
-test: test-kotlin test-go test-contracts test-policies test-load-lib test-evidence test-runbooks test-golive test-pilot test-scripts ## Unit, contract and policy tests
+.PHONY: test test-kotlin test-go test-contracts test-policies test-load-lib test-evidence test-runbooks test-golive test-pilot test-scripts test-site
+test: test-kotlin test-go test-contracts test-policies test-load-lib test-evidence test-runbooks test-golive test-pilot test-scripts test-site ## Unit, contract and policy tests
 
 test-kotlin: ## Kotlin unit and slice tests
 	$(GRADLE) test
@@ -44,6 +44,9 @@ test-evidence: ## The stage W report is current; the approval pack and plans hol
 
 test-scripts: ## The Windows admin and test scripts, run with PowerShell 7 (PWSH; skipped without it; PSSA_MODULE for PSScriptAnalyzer)
 	python3 -m pytest -q tests/scripts
+
+test-site: ## The project website in site/: links, facts, privacy; scrolls it in Chromium when Playwright is there (ADR-0065)
+	python3 -m pytest -q tests/site
 
 test-policies: ## Rego (opa) and Kyverno policy tests (each skipped when its CLI is absent)
 	./scripts/policies.sh test
