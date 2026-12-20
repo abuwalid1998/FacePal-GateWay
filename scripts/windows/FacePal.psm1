@@ -63,8 +63,21 @@ function Split-FacePalList {
 
 # ---- catalogues ---------------------------------------------------------------------------------
 
-function Get-FacePalToolCatalogue { Import-PowerShellDataFile (Join-Path $PSScriptRoot 'tools.psd1') }
-function Get-FacePalServerCatalogue { Import-PowerShellDataFile (Join-Path $PSScriptRoot 'servers.psd1') }
+function Import-FacePalDataFile {
+    # Reads a .psd1 data file the way Import-PowerShellDataFile does (constants only, nothing runs),
+    # without that cmdlet: Windows PowerShell 5.1 does not find it when started from PowerShell 7.
+    param([Parameter(Mandatory)][string]$Path)
+    $tokens = $null
+    $errors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$tokens, [ref]$errors)
+    if ($errors.Count -gt 0) { throw ("{0}: {1}" -f $Path, $errors[0].Message) }
+    $table = $ast.Find({ param($a) $a -is [System.Management.Automation.Language.HashtableAst] }, $false)
+    if (-not $table) { throw "$Path holds no data" }
+    return $table.SafeGetValue()
+}
+
+function Get-FacePalToolCatalogue { Import-FacePalDataFile (Join-Path $PSScriptRoot 'tools.psd1') }
+function Get-FacePalServerCatalogue { Import-FacePalDataFile (Join-Path $PSScriptRoot 'servers.psd1') }
 
 function Get-FacePalServer {
     param([string]$Name)
@@ -903,7 +916,9 @@ function ConvertFrom-FacePalComposeStatus {
     if (-not $text) { return @() }
     $items = @()
     if ($text.StartsWith('[')) {
-        $items = @($text | ConvertFrom-Json)
+        # Windows PowerShell 5.1 returns a JSON array as one object: unwrap it here.
+        $parsed = ConvertFrom-Json -InputObject $text
+        $items = @($parsed)
     } else {
         $items = @($text -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
     }

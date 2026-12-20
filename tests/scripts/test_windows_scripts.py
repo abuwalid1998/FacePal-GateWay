@@ -28,6 +28,10 @@ pytestmark = pytest.mark.skipif(not PWSH, reason="PowerShell (pwsh) not installe
 def pwsh(*args, cwd=ROOT, timeout=300):
     """Runs pwsh; returns (exit code, output without colour codes)."""
     env = dict(os.environ, NO_COLOR="1", FACEPAL_NO_PAUSE="1")
+    if Path(PWSH).stem.lower() == "powershell":
+        # Started from PowerShell 7 (a CI step), Windows PowerShell inherits 7's module path and
+        # loads the wrong modules; a launcher started from cmd or Explorer has its own.
+        env.pop("PSModulePath", None)
     p = subprocess.run([PWSH, "-NoLogo", "-NoProfile", "-NonInteractive", *args], cwd=cwd, env=env,
                        capture_output=True, text=True, timeout=timeout)
     return p.returncode, ANSI.sub("", p.stdout + p.stderr)
@@ -228,7 +232,8 @@ def test_B1_a_dry_run_plans_every_kind_and_changes_nothing():
     after = sorted(local.rglob("*")) if local.exists() else None
     assert before == after
     assert "18 planned (dry run), 0 passed, 0 failed, 0 skipped" in out, out
-    for plan in [":services:transaction-engine:bootJar", "go build -o", "-m venv", "npm ci", "facepal-connector",
+    assert re.search(r"npm(\.cmd)? ci --no-audit", out), out
+    for plan in [":services:transaction-engine:bootJar", "go build -o", "-m venv", "facepal-connector",
                  "make secret vault-token", "write .local\\servers\\transaction-engine\\env.ps1"]:
         assert plan in out, plan
 
