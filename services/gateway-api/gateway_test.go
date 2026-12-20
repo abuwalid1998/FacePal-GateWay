@@ -495,6 +495,32 @@ func TestMerchantsReachTheMerchantAPI(t *testing.T) {
 	}
 }
 
+// ADR-0059 (IN-09): the bank's SDK rollout comes from the payment-request service, which signs
+// the same settings for the phone. Changing them has no owner: the tenant file changes through review.
+func TestSdkSettingsReachThePaymentRequestService(t *testing.T) {
+	ups, err := loadUpstreams()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := ups["getSdkSettings"]; u.Service != "payment-request" || u.Prefix != "/internal/gateway" {
+		t.Fatalf("getSdkSettings is owned by %+v", u)
+	}
+	if _, ok := ups["putSdkSettings"]; ok {
+		t.Fatal("putSdkSettings has no owner until a reviewed change of the tenant file can be made from the dashboard")
+	}
+	r := newRig(t)
+	r.gw.Upstreams["getSdkSettings"] = ups["getSdkSettings"]
+	if w := r.do(call{method: "GET", path: "/v1/sdk/settings", op: "getSdkSettings"}); w.Code != 201 {
+		t.Fatalf("getSdkSettings: got %d %s", w.Code, w.Body)
+	}
+	if u := r.got[0].URL; u.Path != "/internal/gateway/v1/sdk/settings" || u.RawQuery != "" {
+		t.Fatalf("getSdkSettings: forwarded %s", u)
+	}
+	if r.got[0].Header.Get("X-FacePal-Tenant") == "" {
+		t.Fatal("the owner learns the bank from X-FacePal-Tenant")
+	}
+}
+
 // ADR-0039: RP-21 to RP-24 go to the reconciliation service; ADR-0050: the face reports to the
 // risk engine; every other report to the transaction engine.
 // Only exact paths move: a look-alike stays with the engine, which knows no such report.

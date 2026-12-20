@@ -115,6 +115,22 @@ class Reads(
     }
 
     /**
+     * IN-09, ADR-0059: the SDK rollout the bank's app is signed (minimum version, rollout share,
+     * cohorts such as staff, kill switch, fallback and face-check thresholds as decimal strings),
+     * for the roles the BRD gives Mobile SDK settings. The listed fields only; nothing secret.
+     */
+    fun sdkSettings(s: Session): Map<String, Any?> {
+        allowed(s, "integrations.sdk")
+        val body = ask("/sdk/settings", emptyList())
+        val kept = keep(body, SDK)
+        val face = (body["face_check"] as? Map<*, *>)?.entries?.filter { it.key in SDK_FACE_CHECK }?.associate {
+            it.key.toString() to
+                it.value
+        }
+        return if (face == null) kept - "face_check" else kept + ("face_check" to face)
+    }
+
+    /**
      * ADR-0037: the bank's reconciliation runs, newest first, and one run's breaks, for the people
      * who work the exceptions queue (EX-07 comes from a break). IDs, dates, kinds and counts.
      */
@@ -234,6 +250,8 @@ class Reads(
         private val STATS_QUERY = listOf("period", "from", "to", "time_zone")
         private val PAGE_QUERY = listOf("limit", "cursor")
         private val SERVICE = Regex("^[a-z_]{1,30}$")
+        private val SDK = setOf("min_version", "rollout_percent", "cohorts", "kill_switch", "fallback", "face_check")
+        private val SDK_FACE_CHECK = setOf("min_match", "min_liveness", "min_rppg", "max_deepfake")
         private val INTEGRATION =
             setOf(
                 "service",

@@ -56,6 +56,24 @@ class SdkSettings(
         }!!.jws
     }
 
+    /**
+     * What the bank's dashboard shows of [tenantId]'s settings (gateway-v1 getSdkSettings,
+     * ADR-0059): the same values the phone is signed, without a signature, or null for a bank
+     * FacePal does not serve. Nothing here is secret; the device policy stays out of the contract.
+     */
+    fun view(tenantId: String): Map<String, Any?>? {
+        val t = tenants[tenantId] ?: return null
+        return linkedMapOf(
+            "min_version" to t.minSdkVersion,
+            "rollout_percent" to t.rolloutPercent,
+            "cohorts" to t.cohorts,
+            "kill_switch" to !t.enabled,
+            // gateway-v1 spells the bank's own confirmation with a hyphen; the signed settings with an underscore.
+            "fallback" to if (t.fallback == "bank_confirmation") "bank-confirmation" else t.fallback,
+            "face_check" to t.faceCheck.mapValues { it.value.toPlainString() },
+        )
+    }
+
     private fun sign(t: TenantSdk, now: Instant): String {
         val payload =
             linkedMapOf(

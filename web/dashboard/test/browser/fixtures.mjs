@@ -411,6 +411,14 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     "/api/events": liveEvents,
     "/api/exceptions": { items: exceptions, next_cursor: null },
     "/api/integrations/status": { reported: true, items: integrations },
+    "/api/integrations/sdk": {
+      min_version: "1.4.0",
+      rollout_percent: 0,
+      cohorts: ["staff"],
+      kill_switch: false,
+      fallback: "bank-confirmation",
+      face_check: { min_match: "0.90", min_liveness: "0.90", min_rppg: "0.60", max_deepfake: "0.10" },
+    },
     "/api/reconciliation/runs": {
       items: [
         { id: "rcr_2", business_date: "2027-01-12", status: "BREAKS", matched: 196, breaks: 1 },

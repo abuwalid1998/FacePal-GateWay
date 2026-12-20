@@ -115,6 +115,9 @@ class ReadsController(
     @GetMapping("/api/integrations/status")
     fun integrations(request: HttpServletRequest): Map<String, Any?> = reads.integrations(SessionInterceptor.session(request))
 
+    @GetMapping("/api/integrations/sdk")
+    fun sdkSettings(request: HttpServletRequest): Map<String, Any?> = reads.sdkSettings(SessionInterceptor.session(request))
+
     /** LM-01: the live stream (Server-Sent Events); the browser reconnects with Last-Event-ID. */
     @GetMapping("/api/events")
     fun events(

@@ -90,3 +90,6 @@ createRefundForPayment: { service: transaction-engine, prefix: /internal/gateway
 requestRecall: { service: transaction-engine, prefix: /internal/gateway }
 getRecall: { service: transaction-engine, prefix: /internal/gateway }
 retryTechnicalReject: { service: transaction-engine, prefix: /internal/gateway }
+# The bank's SDK rollout as its app is signed it (IN-09, ADR-0059), from the payment-request service,
+# which signs the settings from the tenant file. putSdkSettings has no owner: the file changes through review.
+getSdkSettings: { service: payment-request, prefix: /internal/gateway }

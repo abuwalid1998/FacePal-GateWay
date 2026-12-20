@@ -1,21 +1,26 @@
 // Integrations (BRD "Integration settings and status", IN-01, IN-08): one status page for the
 // gateway, iBURAQ and the bank connector, refreshed every 30 seconds, and the planned maintenance
 // windows (ADR-0045): inside one a service shows the window beside what was measured, and nothing
-// is raised for it. Settings forms come with IN-04.
+// is raised for it. The bank app's rollout (IN-09, ADR-0059) is shown read only to the roles the
+// BRD gives Mobile SDK settings; the BFF decides, and a refusal hides the card. Forms come with IN-04.
 import { useEffect, useState } from "react";
-import { getJson, type Me } from "../api";
+import { ApiError, getJson, type Me } from "../api";
 import { localToIso, windowProblem, type MaintenancePage, type MaintenanceWindow } from "../administration";
 import { ActionForm } from "../components/ActionForm";
 import { dateTime, shortTime, timeOfDay } from "../format";
 import { duration, useI18n, type Key } from "../i18n";
-import { ICON, NOT_MONITORED, ORDER, percent, reasonText, serviceName, sorted, stateName } from "../integrations";
+import { cohortName, ICON, NOT_MONITORED, ORDER, percent, reasonText, serviceName, sorted, stateName, THRESHOLDS, type SdkRollout } from "../integrations";
 import { useStatus } from "../useStatus";
 
 export function Integrations({ me }: { me: Me }) {
   const { t, locale } = useI18n();
   const { page, stale, reload } = useStatus(true);
   const items = page ? sorted(page.items) : [];
-  const checked = items.map((i) => i.checked_at).filter(Boolean).sort().at(-1);
+  const checked = items
+    .map((i) => i.checked_at)
+    .filter(Boolean)
+    .sort()
+    .at(-1);
 
   return (
     <div className="page integrations">
@@ -101,6 +106,7 @@ export function Integrations({ me }: { me: Me }) {
           </li>
         ))}
       </ul>
+      <Rollout />
       <section className="not-monitored" aria-labelledby="not-monitored-title">
         <h2 id="not-monitored-title">{t("in.notMonitored")}</h2>
         <p className="note">{t("in.notMonitoredHelp")}</p>
@@ -112,6 +118,87 @@ export function Integrations({ me }: { me: Me }) {
       </section>
       <Windows me={me} />
     </div>
+  );
+}
+
+/** IN-09: the rollout the bank's app is signed. Nothing here is changed from the page. */
+function Rollout() {
+  const { t } = useI18n();
+  const [data, setData] = useState<SdkRollout | null>(null);
+  const [state, setState] = useState<"loading" | "shown" | "hidden" | "failed">("loading");
+
+  useEffect(() => {
+    const ctl = new AbortController();
+    getJson<SdkRollout>("/api/integrations/sdk", undefined, ctl.signal)
+      .then((d) => {
+        setData(d);
+        setState("shown");
+      })
+      .catch((e: unknown) => {
+        if (ctl.signal.aborted) return;
+        setState(e instanceof ApiError && e.status === 403 ? "hidden" : "failed");
+      });
+    return () => ctl.abort();
+  }, []);
+
+  if (state === "hidden" || state === "loading") return null;
+  const cohorts = data?.cohorts ?? [];
+  return (
+    <section className="in-rollout" aria-labelledby="rollout-title">
+      <h2 id="rollout-title">{t("sdk.title")}</h2>
+      <p className="note">{t("sdk.help")}</p>
+      {state === "failed" || !data ? (
+        <p className="notice" role="status">
+          {t("sdk.failed")}
+        </p>
+      ) : (
+        <>
+          <p className={`rollout-state ${data.kill_switch ? "rollout-off" : "rollout-on"}`}>
+            <span className="state-icon" aria-hidden="true">
+              {data.kill_switch ? "×" : "✓"}
+            </span>{" "}
+            <strong>{t(data.kill_switch ? "sdk.off" : "sdk.on")}</strong>
+          </p>
+          <dl className="fields">
+            <div>
+              <dt>{t("sdk.share")}</dt>
+              <dd>{t("sdk.shareValue", { n: data.rollout_percent })}</dd>
+            </div>
+            <div>
+              <dt>{t("sdk.cohorts")}</dt>
+              <dd>{cohorts.length ? cohorts.map((c) => cohortName(t, c)).join(", ") : t("sdk.noCohorts")}</dd>
+            </div>
+            <div>
+              <dt>{t("sdk.minVersion")}</dt>
+              <dd>
+                <span dir="ltr">{data.min_version}</span>
+              </dd>
+            </div>
+            {data.fallback && (
+              <div>
+                <dt>{t("sdk.fallback")}</dt>
+                <dd>{t(`sdk.fallback.${data.fallback}` as Key)}</dd>
+              </div>
+            )}
+          </dl>
+          {THRESHOLDS.some((k) => data.face_check?.[k]) && (
+            <>
+              <h3>{t("sdk.thresholds")}</h3>
+              <dl className="fields">
+                {THRESHOLDS.filter((k) => data.face_check?.[k]).map((k) => (
+                  <div key={k}>
+                    <dt>{t(`sdk.${k}` as Key)}</dt>
+                    <dd>
+                      <span dir="ltr">{data.face_check?.[k]}</span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 

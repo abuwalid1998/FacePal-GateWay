@@ -1223,6 +1223,26 @@ select:invalid:focus {
   white-space: nowrap;
 }
 
+/* The bank app's rollout (IN-09, ADR-0059): read only, beside the measured connections. */
+.in-rollout {
+  margin-block-start: calc(var(--space) * 2);
+  max-inline-size: 40rem;
+}
+
+.in-rollout h3 {
+  font-size: var(--step-0);
+  margin: var(--space) 0 0.25rem;
+}
+
+.rollout-state {
+  margin: 0 0 var(--space);
+  font-size: var(--step-1);
+}
+
+.rollout-off {
+  color: var(--red);
+}
+
 .not-monitored {
   margin-block-start: calc(var(--space) * 2);
 }

@@ -295,6 +295,23 @@ class ApplicationTest(
     }
 
     @Test
+    fun `IN-09 gateway-api reads the bank's SDK rollout for the dashboard, and only its own bank's`() {
+        mvc.get("/internal/gateway/v1/sdk/settings") { header("X-FacePal-Tenant", "sbka") }.andExpect {
+            status { isOk() }
+            jsonPath("$.rollout_percent") { isNumber() }
+            jsonPath("$.cohorts") { isArray() }
+            jsonPath("$.kill_switch") { value(false) }
+            jsonPath("$.fallback") { value("bank-confirmation") }
+            jsonPath("$.face_check.min_match") { value("0.90") }
+        }
+        mvc.get("/internal/gateway/v1/sdk/settings") { header("X-FacePal-Tenant", "nosuchbank") }.andExpect {
+            status { isNotFound() }
+            jsonPath("$.code") { value("TENANT_UNKNOWN") }
+        }
+        mvc.get("/internal/gateway/v1/sdk/settings").andExpect { status { isBadRequest() } }
+    }
+
+    @Test
     fun `a repeated create returns the first request, a different body with the same key is a conflict`() {
         val first = json(create(key = "pos-04-0001"))
         val again = json(create(key = "pos-04-0001").andExpect { status { isCreated() } })

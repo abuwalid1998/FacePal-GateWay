@@ -20,6 +20,8 @@ Payment requests (design 4.8, ADR-0014): `createPaymentRequest`, `getPaymentRequ
   commit together, and a repeat gets the first answer, refusals included.
 - `getSdkSettings` serves each bank's `sdk`/`face_check` tenant blocks as a JWS signed with the
   link key (ADR-0020); one signature per bank per hour.
+- `/internal/gateway/v1/sdk/settings` (gateway-v1 `getSdkSettings`, ADR-0059): the same values
+  unsigned, for the bank's dashboard through gateway-api only (`contracts/callers.yaml`).
 - No account reference, nonce, signature or face data in events or logs.
 
 Commands: `./gradlew :services:payment-request:test` (PostgreSQL; SoftHSM for the PKCS#11

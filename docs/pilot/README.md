@@ -32,6 +32,8 @@ the staff step, raise `sdk.min_version` to the SDK release that reads cohorts; k
 list on later steps. A step is proposed when it
 has run its minimum days, seen its minimum payments, and kept every limit: genuine customers
 declined under 0.5%, no customer funds lost, every integration at 99.99%, no exception past due.
+The bank's fraud manager, engineer and auditor can check which step the app is on, cohorts
+included, on the dashboard's Integrations page, under "Bank app rollout" (ADR-0059).
 
 1. Open one change that sets `sdk.rollout_percent` in `tenants/<id>.yaml` and the step and
    today's date in `ops/pilot/cohorts.yaml`, with the summary that proposed it.

@@ -57,5 +57,11 @@ minimum version still apply. Contract, payment-request, both SDKs (shared cases 
 `contracts/examples/sdk-rollout.vectors.json`), the summary and the readiness check changed
 together. FacePal holds no staff list.
 
+**Rollout on the dashboard (ADR-0059).** The Integrations page shows the bank app's rollout read
+only to the fraud manager, engineer and auditor: on or switched off, the share offered, cohorts,
+the oldest SDK allowed, the fallback and the face-check thresholds. payment-request serves the
+same values it signs; gateway-api routes `getSdkSettings` to it; gateway-v1 gained `cohorts` and
+decimal-string `face_check` without a breaking change.
+
 Changed from the plan: fetching the reports automatically and the operations agents beyond the
 summary are not built (docs/stages/skipped.md, stage Z).

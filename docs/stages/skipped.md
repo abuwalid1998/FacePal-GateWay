@@ -393,7 +393,7 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
    release that reads cohorts before `sdk.min_version` is raised for the staff step. Not checked
    here: the Android `facepal` library and the iOS UIKit layer that carry `setCohort` (no Android
    SDK here; UIKit does not build on Linux); the rules under them are tested on both. The
-   dashboard's Integrations page does not show cohorts. Owner: mobile lead with the pilot bank.
+   Integrations page shows cohorts read only (ADR-0059). Owner: mobile lead with the pilot bank.
 2. **Reports are exported by hand each morning.** Fetching them needs an operations read client
    on gateway-v1; today only the bank's BFF client may call it (platform/security, red zone).
    Owner: platform-lead with security-lead.
@@ -416,6 +416,17 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
 9. **The staff cohort change is above 400 lines** (about 530). Review order: ADR-0058,
    `contracts/sdk-settings.schema.json` and the vectors, payment-request `SdkSettings`, the Android
    then iOS `Settings` and `Session`/`Core`, then the pilot tools and docs.
+10. **The rollout on the dashboard is read only (ADR-0059).** `putSdkSettings` has no owner: a
+    rollout step is still a reviewed change of `tenants/<bank>.yaml`. Changing it from the page
+    needs IN-04's form, IN-05's history and rollback, and a way for an approved change to reach
+    the tenant file. Which devices hold the new settings (`listSdkDevices`, the rest of IN-09) is
+    not served. The SDK's status signals (active devices, error rate) are still unmeasured. Not
+    run here: the BFF to gateway-api to payment-request path over workload TLS in the e2e harness;
+    each hop is tested on its own. Owner: dashboard lead with the mobile lead.
+11. **The rollout card change is above 400 lines** (about 550, a third of it tests). Review order:
+    ADR-0059, `contracts/openapi/gateway-v1.yaml` and `contracts/callers.yaml`, payment-request
+    `SdkSettings.view` and `GatewaySdkController`, gateway-api `upstreams.yaml`, the BFF
+    `Reads.sdkSettings`, then the web `Rollout` section.
 
 ## Housekeeping
 

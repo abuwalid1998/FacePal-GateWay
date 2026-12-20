@@ -94,4 +94,32 @@ class SdkSettingsTest {
         assertEquals(now.epochSecond, claims["iat"].asLong())
         assertNull(s.forTenant("nobody"))
     }
+
+    @Test
+    fun `IN-09 the dashboard sees the rollout the phone is signed, with thresholds as decimal strings`() {
+        val t =
+            tenants(
+                "id: bnka\nsdk:\n  rollout_percent: 0\n  cohorts: [staff]\n  fallback: none\n  min_version: 1.4.0\nface_check:\n  min_match: 0.92\n",
+            )
+        val v = SdkSettings(t, TestKeys.signer("settings-test"), Clock.systemUTC()).view("bnka")!!
+        assertEquals("1.4.0", v["min_version"])
+        assertEquals(0, v["rollout_percent"])
+        assertEquals(listOf("staff"), v["cohorts"])
+        assertEquals(false, v["kill_switch"])
+        assertEquals("none", v["fallback"])
+        assertEquals(
+            mapOf("min_match" to "0.92", "min_liveness" to "0.90", "min_rppg" to "0.60", "max_deepfake" to "0.10"),
+            v["face_check"],
+        )
+        assertEquals(setOf("min_version", "rollout_percent", "cohorts", "kill_switch", "fallback", "face_check"), v.keys)
+    }
+
+    @Test
+    fun `IN-09 the contract spells the bank's fallback with a hyphen and shows the kill switch`() {
+        val t = tenants("id: bnka\nsdk:\n  kill_switch: true\n")
+        val v = SdkSettings(t, TestKeys.signer("settings-test"), Clock.systemUTC()).view("bnka")!!
+        assertEquals("bank-confirmation", v["fallback"])
+        assertEquals(true, v["kill_switch"])
+        assertNull(SdkSettings(t, TestKeys.signer("settings-test"), Clock.systemUTC()).view("nosuchbank"))
+    }
 }

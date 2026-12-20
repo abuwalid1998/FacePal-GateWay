@@ -54,3 +54,20 @@ export function percent(rate: string): string {
 export const serviceName = (t: I18n["t"], service: string) => (ORDER.includes(service) || NOT_MONITORED.includes(service) ? t(`svc.${service}` as Key) : service);
 export const stateName = (t: I18n["t"], s: IntegrationStatus) => t(`ist.${s.state}` as Key);
 export const reasonText = (t: I18n["t"], s: IntegrationStatus) => (s.state_reason ? t(`isr.${s.state_reason}` as Key) : "");
+
+/** IN-09, ADR-0059: what the bank's app is signed (gateway-v1 SdkSettings as the BFF keeps it). Thresholds are decimal strings. */
+export interface SdkRollout {
+  min_version: string;
+  rollout_percent: number;
+  cohorts?: string[];
+  kill_switch?: boolean;
+  fallback?: "bank-confirmation" | "none";
+  face_check?: Partial<Record<(typeof THRESHOLDS)[number], string>>;
+}
+
+/** The face-check thresholds in the order the page lists them. */
+export const THRESHOLDS = ["min_match", "min_liveness", "min_rppg", "max_deepfake"] as const;
+
+/** Cohorts the page has words for; any other name the bank's app uses is shown as it is. */
+const KNOWN_COHORTS = ["staff"];
+export const cohortName = (t: I18n["t"], c: string) => (KNOWN_COHORTS.includes(c) ? t(`sdk.cohort.${c}` as Key) : c);
