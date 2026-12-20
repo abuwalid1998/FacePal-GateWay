@@ -49,6 +49,9 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   `allowed_actions` has `change_sdk_settings` (IN-04, ADR-0060), "Change rollout" opens an
   `ActionForm` for the share (whole number 0 to 100), the groups (`parseCohorts`) and the kill switch,
   sent with the `version` on screen so a change made meanwhile is refused, never overwritten.
+  Below it, the rollout's history (IN-05, ADR-0061, `GET /api/integrations/sdk/history`, 10 a
+  page): each change with who made and approved it, ending with FacePal's starting values.
+  "Roll back to change N" is the same `change_sdk_settings` proposal with that version's values.
 - Reports (`src/reports.ts`, `pages/Reports.tsx`, ADR-0030): the catalogue the BFF cut to the
   user's roles, grouped as the BRD groups it; a run form (`POST /api/reports/runs`, a fresh
   Idempotency-Key per form); the user's runs; one run on screen with its watermark, also at the

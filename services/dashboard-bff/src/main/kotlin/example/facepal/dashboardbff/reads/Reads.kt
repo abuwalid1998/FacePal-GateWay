@@ -135,6 +135,16 @@ class Reads(
     }
 
     /**
+     * IN-05, ADR-0061: the rollout's versions newest first, with who made and approved each, and
+     * last version 0, the tenant file's values. The same people who see the rollout see this.
+     */
+    fun sdkHistory(s: Session, query: Map<String, String?>): Map<String, Any?> {
+        allowed(s, "integrations.sdk")
+        val body = ask("/sdk/settings/history", pick(query, PAGE_QUERY))
+        return mapOf("items" to items(body).map { keep(it, SDK_VERSION) }, "next_cursor" to body["next_cursor"])
+    }
+
+    /**
      * ADR-0037: the bank's reconciliation runs, newest first, and one run's breaks, for the people
      * who work the exceptions queue (EX-07 comes from a break). IDs, dates, kinds and counts.
      */
@@ -256,6 +266,8 @@ class Reads(
         private val SERVICE = Regex("^[a-z_]{1,30}$")
         private val SDK =
             setOf("min_version", "rollout_percent", "cohorts", "kill_switch", "fallback", "face_check", "version", "changed_at")
+        private val SDK_VERSION =
+            setOf("version", "rollout_percent", "cohorts", "kill_switch", "changed_at", "changed_by", "approved_by")
         private val SDK_FACE_CHECK = setOf("min_match", "min_liveness", "min_rppg", "max_deepfake")
         private val INTEGRATION =
             setOf(

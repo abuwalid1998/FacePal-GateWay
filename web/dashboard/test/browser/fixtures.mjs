@@ -422,6 +422,14 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
       fallback: "bank-confirmation",
       face_check: { min_match: "0.90", min_liveness: "0.90", min_rppg: "0.60", max_deepfake: "0.10" },
     },
+    "/api/integrations/sdk/history": {
+      items: [
+        { version: 3, rollout_percent: 0, cohorts: ["staff"], kill_switch: false, changed_at: "2027-01-12T09:15:00Z", changed_by: "u_eng_2", approved_by: "u_frm_1" },
+        { version: 2, rollout_percent: 1, cohorts: ["staff"], kill_switch: false, changed_at: "2027-01-05T09:15:00Z", changed_by: "u_eng_1", approved_by: "u_frm_1" },
+        { version: 0, rollout_percent: 0, cohorts: [], kill_switch: false },
+      ],
+      next_cursor: null,
+    },
     "/api/reconciliation/runs": {
       items: [
         { id: "rcr_2", business_date: "2027-01-12", status: "BREAKS", matched: 196, breaks: 1 },

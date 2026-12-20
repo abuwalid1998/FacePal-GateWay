@@ -84,6 +84,8 @@ the cell reports; with no answer from the gateway it still answers, `reported: f
 bank app's rollout from gateway-v1 `getSdkSettings`, the listed fields only, with `allowed_actions`.
 `change_sdk_settings` (IN-04, ADR-0060; ENG proposes, FRM approves) sends `version`, `min_version`,
 `rollout_percent`, `cohorts` and `kill_switch` to gateway-v1 `putSdkSettings`; nothing else is changed.
+`GET /api/integrations/sdk/history` (IN-05, ADR-0061, same permission) is gateway-v1
+`listSdkSettingsHistory`: each version's values with who made and approved it, page by page.
 Reports (`reports/`, ADR-0030): `GET /api/reports` (the catalogue cut to what the roles may
 run), `POST /api/reports/runs` (Idempotency-Key; every report but RP-26, 27 and 29 from gateway-v1
 `getReportData`, which gateway-api routes path by path to its owner (ADR-0050): the transaction

@@ -418,9 +418,9 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
    then iOS `Settings` and `Session`/`Core`, then the pilot tools and docs.
 10. **The rollout form changes only the share, the groups and the kill switch (ADR-0060).**
     Thresholds, the oldest SDK version and the fallback stay FacePal's (tenant file); the rest of
-    IN-04's form is not built. IN-05's history view and one-click rollback are not built: every
-    version is kept in `sdk_rollout_changes`, and a rollback is a new change to the earlier
-    values. The cohort file is still a reviewed change after a dashboard step. Which devices hold
+    IN-04's form is not built. The history and rollback (IN-05, ADR-0061) cover the rollout
+    only; a rollback is a new approved change and is not marked as one in the history (its
+    reason is in the audit log). The cohort file is still a reviewed change after a dashboard step. Which devices hold
     the new settings (`listSdkDevices`, the rest of IN-09) is not served, and the SDK's status
     signals (active devices, error rate) are unmeasured. Not run here: the BFF to gateway-api to
     payment-request path over workload TLS in the e2e harness, read or write; each hop is tested
@@ -433,6 +433,8 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
     payment-request store, gateway-api owner) is about 480 lines; review ADR-0060 first, then
     `RolloutChanges.kt` and `SdkSettings.change`. Part 2 is the BFF action and the web form;
     part 3 the pilot summary's `--rollout` and these docs.
+13. **The rollout history is two commits, about 700 lines with tests.** Review ADR-0061, the
+    contract's `listSdkSettingsHistory`, then `SdkSettings.history` and the web `RolloutHistory`.
 
 ## Housekeeping
 

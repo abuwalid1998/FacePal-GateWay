@@ -49,7 +49,8 @@ The step is changed on the dashboard (ADR-0060):
    up at their next settings fetch.
 2. In the same morning, open one change that sets the step and today's date in
    `ops/pilot/cohorts.yaml`, linking the summary. Founder and fraud lead sign it.
-3. Going back is the same change in reverse. "Switch FacePal off for every customer" on the same
+3. Going back is "Roll back to change N" in the rollout's history (ADR-0061), approved the same
+   way, with the cohort file changed back. "Switch FacePal off for every customer" on the same
    form stops the bank's customers in one approved change; FacePal's own kill switch in the tenant
    file (`sdk.enabled: false`) always wins over it. The other ways back are in
    [rollback.md](../runbooks/rollback.md).

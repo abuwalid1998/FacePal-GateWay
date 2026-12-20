@@ -69,6 +69,17 @@ export interface SdkRollout {
   allowed_actions?: string[];
 }
 
+/** One version of the rollout (IN-05, ADR-0061); version 0 is FacePal's starting values and names nobody. */
+export interface SdkRolloutVersion {
+  version: number;
+  rollout_percent: number;
+  cohorts: string[];
+  kill_switch: boolean;
+  changed_at?: string;
+  changed_by?: string;
+  approved_by?: string;
+}
+
 const COHORT = /^[a-z][a-z0-9_]{1,19}$/;
 
 /** Groups typed as "staff, branch_a": the names, or null when one is not a name, repeats, or there are more than 8. */

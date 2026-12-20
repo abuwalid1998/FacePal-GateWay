@@ -100,6 +100,36 @@ class IntegrationsReadTest : BffTest() {
         assert(gateway.calls.all { it.path == "/sdk/settings" })
     }
 
+    private val history =
+        """{"items":[
+             {"version":2,"rollout_percent":10,"cohorts":["staff"],"kill_switch":false,"changed_at":"2027-01-12T09:15:00Z",
+              "changed_by":"u_eng_1","approved_by":"u_frm_1","note":"x"},
+             {"version":1,"rollout_percent":1,"cohorts":["staff"],"kill_switch":false,"changed_at":"2027-01-05T09:15:00Z",
+              "changed_by":"u_eng_1","approved_by":"u_frm_2"}
+           ],"next_cursor":"1"}"""
+
+    @Test
+    fun `IN-05 the engineer, the fraud manager and the auditor see the rollout's history page by page`() {
+        for (role in listOf("ENG", "FRM", "AUD")) {
+            gateway.answer("/sdk/settings/history", 200, history)
+            signIn("u_${role.lowercase()}_in05", role).get("/api/integrations/sdk/history?limit=2&cursor=3&other=x").andExpect {
+                status { isOk() }
+                jsonPath("$.items[0].version") { value(2) }
+                jsonPath("$.items[0].rollout_percent") { value(10) }
+                jsonPath("$.items[0].cohorts[0]") { value("staff") }
+                jsonPath("$.items[0].changed_by") { value("u_eng_1") }
+                jsonPath("$.items[0].approved_by") { value("u_frm_1") }
+                jsonPath("$.items[0].changed_at") { value("2027-01-12T09:15:00Z") }
+                jsonPath("$.items[0].note") { doesNotExist() }
+                jsonPath("$.next_cursor") { value("1") }
+            }
+            org.junit.jupiter.api.Assertions.assertEquals("limit=2&cursor=3", gateway.calls.last().query)
+        }
+        for (role in listOf("VWR", "OPS", "CMP", "CSA")) {
+            signIn("u_${role.lowercase()}_in05no", role).get("/api/integrations/sdk/history").andExpect { status { isForbidden() } }
+        }
+    }
+
     @Test
     fun `IN-09 roles the BRD does not give Mobile SDK settings are refused`() {
         for (role in listOf("VWR", "OPS", "CMP", "CSA")) {

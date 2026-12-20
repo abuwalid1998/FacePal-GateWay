@@ -118,6 +118,10 @@ class ReadsController(
     @GetMapping("/api/integrations/sdk")
     fun sdkSettings(request: HttpServletRequest): Map<String, Any?> = reads.sdkSettings(SessionInterceptor.session(request))
 
+    /** IN-05 (ADR-0061): the rollout's history, page by page. */
+    @GetMapping("/api/integrations/sdk/history")
+    fun sdkHistory(request: HttpServletRequest): Map<String, Any?> = reads.sdkHistory(SessionInterceptor.session(request), query(request))
+
     /** LM-01: the live stream (Server-Sent Events); the browser reconnects with Last-Event-ID. */
     @GetMapping("/api/events")
     fun events(

@@ -23,6 +23,7 @@ import {
   stateName,
   THRESHOLDS,
   type SdkRollout,
+  type SdkRolloutVersion,
 } from "../integrations";
 import { useStatus } from "../useStatus";
 
@@ -246,9 +247,139 @@ function Rollout({ me }: { me: Me }) {
               </dl>
             </>
           )}
+          <RolloutHistory
+            me={me}
+            now={data}
+            mayChange={mayChange}
+            reloads={reloads}
+            done={(msg) => {
+              setOutcome(msg);
+              setReloads((n) => n + 1);
+            }}
+          />
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * IN-05 (ADR-0061): every approved change, newest first, with who made and approved it, ending
+ * with FacePal's starting values. "Roll back" proposes that version's values again, from the
+ * version in force, through the same approval as any change.
+ */
+function RolloutHistory({ me, now, mayChange, reloads, done }: { me: Me; now: SdkRollout; mayChange: boolean; reloads: number; done: (m: string) => void }) {
+  const { t, locale } = useI18n();
+  const [items, setItems] = useState<SdkRolloutVersion[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [state, setState] = useState<"loading" | "shown" | "hidden" | "failed">("loading");
+  const [back, setBack] = useState<SdkRolloutVersion | null>(null);
+
+  const load = (cursor: string | undefined, signal?: AbortSignal) =>
+    getJson<{ items: SdkRolloutVersion[]; next_cursor?: string | null }>("/api/integrations/sdk/history", { limit: "10", cursor }, signal)
+      .then((page) => {
+        setItems((before) => (cursor ? [...before, ...page.items] : page.items));
+        setNext(page.next_cursor ?? null);
+        setState("shown");
+      })
+      .catch((e: unknown) => {
+        if (signal?.aborted) return;
+        setState(e instanceof ApiError && e.status === 403 ? "hidden" : "failed");
+      });
+
+  useEffect(() => {
+    const ctl = new AbortController();
+    setBack(null);
+    void load(undefined, ctl.signal);
+    return () => ctl.abort();
+  }, [reloads]);
+
+  if (state === "hidden" || state === "loading") return null;
+  const inForce = now.version ?? 0;
+  const title = (v: SdkRolloutVersion) => (v.version === 0 ? t("sdk.backToStart") : t("sdk.rollBack", { n: v.version }));
+  return (
+    <div className="in-history">
+      <h3 id="rollout-history-title">{t("sdk.history")}</h3>
+      {state === "failed" ? (
+        <p className="notice" role="status">
+          {t("sdk.historyFailed")}
+        </p>
+      ) : (
+        <>
+          <div className="table-scroll" tabIndex={0} role="region" aria-labelledby="rollout-history-title">
+            <table className="data">
+              <thead>
+                <tr>
+                  <th scope="col">{t("sdk.changeCol")}</th>
+                  <th scope="col">{t("sdk.approvedCol")}</th>
+                  <th scope="col">{t("sdk.share")}</th>
+                  <th scope="col">{t("sdk.cohorts")}</th>
+                  <th scope="col">{t("sdk.stateCol")}</th>
+                  <th scope="col">{t("sdk.madeBy")}</th>
+                  <th scope="col">{t("sdk.approvedBy")}</th>
+                  {mayChange && (
+                    <th scope="col">
+                      <span className="visually-hidden">{t("sdk.rollBackCol")}</span>
+                    </th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((v) => (
+                  <tr key={v.version}>
+                    <th scope="row">{v.version === 0 ? t("sdk.startValues") : t(v.version === inForce ? "sdk.changeInForce" : "sdk.changeN", { n: v.version })}</th>
+                    <td>{v.changed_at ? <time dateTime={v.changed_at}>{dateTime(v.changed_at, locale)}</time> : "—"}</td>
+                    <td>{t("sdk.shareValue", { n: v.rollout_percent })}</td>
+                    <td>{v.cohorts.length ? v.cohorts.map((c) => cohortName(t, c)).join(", ") : t("sdk.noCohorts")}</td>
+                    <td>{t(v.kill_switch ? "sdk.off" : "sdk.on")}</td>
+                    <td>{v.changed_by ? <bdi>{v.changed_by}</bdi> : "—"}</td>
+                    <td>{v.approved_by ? <bdi>{v.approved_by}</bdi> : "—"}</td>
+                    {mayChange && (
+                      <td>
+                        {v.version !== inForce && (
+                          <button type="button" className="quiet" onClick={() => setBack(v)}>
+                            {title(v)}
+                          </button>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {next && (
+            <button type="button" className="quiet" onClick={() => void load(next)}>
+              {t("sdk.showEarlier")}
+            </button>
+          )}
+        </>
+      )}
+      {back && (
+        <ActionForm
+          key={`rollback-${back.version}`}
+          me={me}
+          action="change_sdk_settings"
+          target="sdk"
+          params={{ version: inForce, min_version: now.min_version, rollout_percent: back.rollout_percent, cohorts: back.cohorts, kill_switch: back.kill_switch }}
+          title={title(back)}
+          submit={t("sdk.propose")}
+          doneText={t("sdk.changed")}
+          done={done}
+          cancel={() => setBack(null)}
+        >
+          {() => (
+            <p className="muted">
+              {t("sdk.rollBackHelp", {
+                share: back.rollout_percent,
+                groups: back.cohorts.length ? back.cohorts.map((c) => cohortName(t, c)).join(", ") : t("sdk.noCohorts"),
+                state: t(back.kill_switch ? "sdk.off" : "sdk.on"),
+              })}
+            </p>
+          )}
+        </ActionForm>
+      )}
+    </div>
   );
 }
 

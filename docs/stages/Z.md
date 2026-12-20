@@ -71,5 +71,10 @@ approved it, and signs the new settings at once. FacePal's own kill switch in th
 always wins; thresholds and the oldest SDK version stay FacePal's. The pilot summary takes the live
 rollout (`--rollout`) and proposes the step as a dashboard change.
 
+**Rollout history (ADR-0061).** Under the rollout, the page lists every approved change with
+who made and approved it, ending with FacePal's starting values (gateway-v1
+`listSdkSettingsHistory`, served by payment-request). "Roll back to change N" proposes that
+version's values again through the same approval.
+
 Changed from the plan: fetching the reports automatically and the operations agents beyond the
 summary are not built (docs/stages/skipped.md, stage Z).
