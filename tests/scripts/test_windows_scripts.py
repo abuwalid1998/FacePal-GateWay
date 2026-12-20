@@ -128,7 +128,7 @@ def test_B1_every_script_has_a_launcher_that_matches_it():
 
 
 def test_B1_a_launcher_passes_arguments_keeps_the_exit_code_and_pauses_only_when_double_clicked():
-    text = (WIN / "test.bat").read_text()
+    text = (WIN / "test.bat").read_text(encoding="utf-8")
     assert '-ExecutionPolicy Bypass -File "%~dp0test.ps1" %*' in text
     assert "where pwsh >nul 2>nul || set \"FACEPAL_PS=powershell\"" in text
     assert "exit /b %FACEPAL_CODE%" in text
@@ -137,7 +137,7 @@ def test_B1_a_launcher_passes_arguments_keeps_the_exit_code_and_pauses_only_when
 
 def test_B1_launcher_comments_hold_nothing_cmd_would_expand():
     for bat in WIN.rglob("*.bat"):
-        for line in bat.read_text().splitlines():
+        for line in bat.read_text(encoding="utf-8").splitlines():
             if line.startswith("rem "):
                 assert not re.search(r"[%!^]", line), f"{bat.name}: {line}"
 
@@ -157,7 +157,7 @@ def test_B1_every_server_has_its_prepare_script():
     prepared = {p.stem.removeprefix("prepare-") for p in (WIN / "prepare").glob("prepare-*.ps1")}
     assert prepared == set(names) | {"all"}
     for n in names:
-        text = (WIN / "prepare" / f"prepare-{n}.ps1").read_text()
+        text = (WIN / "prepare" / f"prepare-{n}.ps1").read_text(encoding="utf-8")
         assert f"Invoke-FacePalPrepare -Name '{n}' @PSBoundParameters" in text
         assert "[ValidateSet('local', 'sandbox', 'production')]" in text
 
@@ -202,7 +202,7 @@ def test_B1_every_placeholder_resolves():
 
 
 def test_B1_server_ports_match_the_end_to_end_run():
-    run = (ROOT / "tests" / "e2e" / "run.sh").read_text()
+    run = (ROOT / "tests" / "e2e" / "run.sh").read_text(encoding="utf-8")
     ports = dict(re.findall(r"\b([A-Z_]+_PORT)=(\d+)", run))
     expected = {}
     for name, var, mgmt in re.findall(r'"([a-z-]+)\|\$s:\$([A-Z_]+)\|\$h:(\d+)\|', run):
@@ -257,26 +257,26 @@ def test_B1_secrets_are_made_once_kept_private_and_never_printed(sandbox_root):
     values = {}
     for name in ["oidc-client-secret", "keycloak-admin-secret", "gateway-client-secret"]:
         f = secrets / name
-        values[name] = f.read_text()
+        values[name] = f.read_text(encoding="utf-8")
         assert re.fullmatch(r"[0-9a-f]{48}", values[name])
         if os.name != "nt":
             assert stat.S_IMODE(f.stat().st_mode) == 0o600
     settings = sandbox_root / ".local" / "servers" / "signin-sim"
-    written = "".join(p.read_text() for p in settings.iterdir())
+    written = "".join(p.read_text(encoding="utf-8") for p in settings.iterdir())
     for v in values.values():
         assert v not in out and v not in written
-    assert "$env:PORT = '8105'" in (settings / "env.ps1").read_text()
+    assert "$env:PORT = '8105'" in (settings / "env.ps1").read_text(encoding="utf-8")
     assert (settings / "env.cmd").read_bytes().count(b"\r\n") >= 2
     # A second run keeps them.
     code, out = script("prepare/prepare-signin-sim.ps1", *args, root=sandbox_root)
     assert code == 0, out
-    assert {n: (secrets / n).read_text() for n in values} == values
+    assert {n: (secrets / n).read_text(encoding="utf-8") for n in values} == values
     assert "secret oidc-client-secret exists" in out
 
 
 def test_B1_missing_tools_stop_prepare_with_how_to_get_them(sandbox_root):
     tools = sandbox_root / "scripts" / "windows" / "tools.psd1"
-    tools.write_text(tools.read_text().replace("Command = 'go'", "Command = 'no-such-go-facepal'"))
+    tools.write_text(tools.read_text(encoding="utf-8").replace("Command = 'go'", "Command = 'no-such-go-facepal'"))
     code, out = script("prepare/prepare-bank-sim.ps1", "-SkipBuild", root=sandbox_root)
     assert code == 2, out
     assert "go not found" in out and "winget install --exact --id GoLang.Go" in out

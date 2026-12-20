@@ -35,14 +35,16 @@ Every stage card in `docs/stages/` ends with a write-up of what was built. Decis
 
 ### The last work done (Windows scripts, ADR-0064)
 
-Three commits. `scripts/windows/` gives administrators and testers on Windows one command per
+Four commits. `scripts/windows/` gives administrators and testers on Windows one command per
 job, each a PowerShell script with a `.bat` launcher: `setup`, `test`, `lint`, `build`, `dev-up`,
 `dev-check`, `dev-down`, a `prepare-<server>` for each of the 18 servers and `prepare-all`,
 `start-server`, `stop-server`, `status`, `logs`, `clean` and `e2e` (through WSL). Servers and
 tools are described once, in `servers.psd1` and `tools.psd1`; everything the scripts make goes
 to the git-ignored `.local/`. `make test-scripts` (24 tests) runs them with PowerShell 7 on any
-platform. `LocalPostgres` now also finds PostgreSQL on Windows. Not tried on a real Windows
-machine or in `cmd`: item 16 under stage Z in [skipped.md](docs/stages/skipped.md).
+platform. `LocalPostgres` now also finds PostgreSQL on Windows. The `windows-scripts` workflow
+runs them on a Windows runner (PowerShell 7 and 5.1, `cmd`, the runner's PostgreSQL); it has
+not run yet, because it starts with a pull request: item 16 under stage Z in
+[skipped.md](docs/stages/skipped.md).
 
 ### Before that: disputes, ADR-0063
 

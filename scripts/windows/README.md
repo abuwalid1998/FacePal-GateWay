@@ -109,3 +109,4 @@ mutual TLS as production does.
   `FacePal.psm1`, then run `update-launchers.bat`. Keep it plain ASCII and Windows PowerShell 5.1
   syntax (no `??`, `?.`, `&&` or `||`).
 - Check: `make test-scripts` (or `test.bat -Suite scripts`) and `lint.bat -Suite powershell,launchers`.
+  CI runs the same tests on Windows with both PowerShells (`.github/workflows/windows-scripts.yml`).

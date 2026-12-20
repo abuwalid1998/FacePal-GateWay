@@ -80,5 +80,7 @@ learning the Makefile first.
   builds the binary and checks the tools, and the install is done on the bank's Linux server.
 - `make e2e`, the load runs and the chaos drill need WSL on Windows. `e2e.ps1` says so when WSL
   is missing.
-- Nothing here runs `cmd` or Windows PowerShell 5.1 in CI. A Windows runner in
-  `.github/workflows` can run `tests/scripts` with both when one is added (docs/stages/skipped.md).
+- `.github/workflows/windows-scripts.yml` runs `tests/scripts` on Linux with PowerShell 7 and on
+  a Windows runner with PowerShell 7 and Windows PowerShell 5.1; there it also runs the `.bat`
+  launchers through `cmd`, `setup.bat`, `test.bat -Suite contracts`, and the Kotlin database
+  tests with the runner's PostgreSQL. It runs on pull requests that touch the scripts.
