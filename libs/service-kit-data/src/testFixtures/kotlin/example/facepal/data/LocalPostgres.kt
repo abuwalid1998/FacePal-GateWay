@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * A real PostgreSQL for tests, started once per JVM from the binaries installed on the machine
- * (Ubuntu's postgresql package, Homebrew, or PG_BIN). No Docker needed. Each caller gets its own
+ * (Ubuntu's postgresql package, Homebrew, the Windows installer, or PG_BIN). No Docker needed. Each caller gets its own
  * database. When no binaries are found the test is skipped, unless FACEPAL_REQUIRE_POSTGRES=1
  * (set in CI), which turns the skip into a failure.
  *
@@ -21,6 +21,11 @@ object LocalPostgres {
     private val server: Server? by lazy { start() }
 
     private class Server(val port: Int, val bin: File)
+
+    private val windows = System.getProperty("os.name").startsWith("Windows")
+
+    /** A PostgreSQL program in [bin]: pg_ctl.exe on Windows (ADR-0064), pg_ctl elsewhere. */
+    private fun program(bin: File, name: String): String = File(bin, if (windows) "$name.exe" else name).path
 
     /** Registers spring.datasource.* for a fresh database named after [name]. */
     fun register(registry: DynamicPropertyRegistry, name: String) {
@@ -53,7 +58,7 @@ object LocalPostgres {
         require(Regex("^[a-z][a-z0-9_]{0,40}$").matches(name)) { "database name: $name" }
         val p =
             ProcessBuilder(
-                "${srv.bin.path}/pg_dump", "-h", "127.0.0.1", "-p", "${srv.port}", "-U", USER,
+                program(srv.bin, "pg_dump"), "-h", "127.0.0.1", "-p", "${srv.port}", "-U", USER,
                 "--no-owner", "--inserts", name,
             ).start()
         val out = p.inputStream.bufferedReader().readText()
@@ -70,35 +75,46 @@ object LocalPostgres {
     }
 
     private fun binDir(): File? {
-        System.getenv("PG_BIN")?.let { return File(it).takeIf { d -> File(d, "pg_ctl").canExecute() } }
+        fun usable(d: File) = File(program(d, "pg_ctl")).canExecute() && File(program(d, "initdb")).canExecute()
+        System.getenv("PG_BIN")?.let { return File(it).takeIf { d -> usable(d) } }
+        if (windows) {
+            // The EDB installer: C:\Program Files\PostgreSQL\<major>\bin; the newest major wins.
+            val base = File(System.getenv("ProgramFiles") ?: "C:\\Program Files", "PostgreSQL")
+            return (base.listFiles() ?: emptyArray())
+                .map { File(it, "bin") }
+                .filter { usable(it) }
+                .maxByOrNull { it.parentFile.name.substringBefore('.').toIntOrNull() ?: -1 }
+        }
         val candidates =
             (File("/usr/lib/postgresql").listFiles()?.map { File(it, "bin") } ?: emptyList()) +
                 listOf(File("/opt/homebrew/bin"), File("/usr/local/bin"), File("/usr/bin"))
         return candidates
-            .filter { File(it, "pg_ctl").canExecute() && File(it, "initdb").canExecute() }
+            .filter { usable(it) }
             .maxByOrNull { it.path }
     }
 
     private fun start(): Server? {
         val bin = binDir() ?: return null
-        val root = System.getProperty("user.name") == "root"
+        val root = !windows && System.getProperty("user.name") == "root"
         val dir = Files.createTempDirectory("facepal-pg").toFile()
         val data = File(dir, "data")
         val port = ServerSocket(0).use { it.localPort }
         // PostgreSQL refuses to run as root; in root containers run it as nobody.
         val asUser = if (root) listOf("runuser", "-u", "nobody", "--") else emptyList()
         if (root) run(listOf("chmod", "777", dir.path))
-        run(asUser + listOf("${bin.path}/initdb", "-D", data.path, "-U", USER, "--auth=trust", "-E", "UTF8", "--no-sync"))
+        run(asUser + listOf(program(bin, "initdb"), "-D", data.path, "-U", USER, "--auth=trust", "-E", "UTF8", "--no-sync"))
+        // The socket goes in the test's own folder; Windows uses TCP only (its temp path may hold spaces).
+        val socket = if (windows) "" else " -k ${dir.path}"
         run(
             asUser +
                 listOf(
-                    "${bin.path}/pg_ctl", "-D", data.path, "-w", "-l", File(dir, "log").path, "start",
-                    "-o", "-p $port -k ${dir.path} -c listen_addresses=127.0.0.1 -c fsync=off -c max_connections=200",
+                    program(bin, "pg_ctl"), "-D", data.path, "-w", "-l", File(dir, "log").path, "start",
+                    "-o", "-p $port$socket -c listen_addresses=127.0.0.1 -c fsync=off -c max_connections=200",
                 ),
         )
         Runtime.getRuntime().addShutdownHook(
             Thread {
-                runCatching { run(asUser + listOf("${bin.path}/pg_ctl", "-D", data.path, "-m", "immediate", "stop")) }
+                runCatching { run(asUser + listOf(program(bin, "pg_ctl"), "-D", data.path, "-m", "immediate", "stop")) }
                 dir.deleteRecursively()
             },
         )

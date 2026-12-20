@@ -28,6 +28,8 @@ softhsm/tokens/
 *.tfstate
 *.tfstate.*
 .e2e/
+# scripts/windows: settings, throwaway secrets, builds and logs of this machine (ADR-0064)
+.local/
 # terraform working files (modules carry no lock file; live stacks generate backend/provider)
 .terraform.lock.hcl
 .terragrunt-cache/

@@ -1,0 +1,6 @@
+# Line ends that must not depend on core.autocrlf (ADR-0064).
+# cmd reads .bat and .cmd files with CRLF line ends.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+# Shell scripts keep LF, so a Windows checkout still runs them in WSL (scripts/windows/e2e.bat).
+*.sh text eol=lf
