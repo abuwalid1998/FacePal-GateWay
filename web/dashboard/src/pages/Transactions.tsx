@@ -1,8 +1,9 @@
 // Transactions (BRD TX-01 to TX-04): search by a single key or filters, a sortable list, saved
 // filters per user, and the payment's detail with its status history and journey replay.
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { ApiError, getJson, withQuery, type Page, type PaymentDetail, type PaymentSummary } from "../api";
+import { ApiError, getJson, withQuery, type Me, type Page, type PaymentDetail, type PaymentSummary } from "../api";
 import { JourneyReplay } from "../components/JourneyReplay";
+import { OpenDispute } from "../components/OpenDispute";
 import { PaymentLinks } from "../components/PaymentLinks";
 import { compareAmounts, dateTime, shortTime } from "../format";
 import { useI18n, type Key } from "../i18n";
@@ -37,7 +38,7 @@ const toLocal = (iso?: string) => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
 
-export function Transactions({ userId, paymentId, customers = false }: { userId: string; paymentId?: string; customers?: boolean }) {
+export function Transactions({ userId, paymentId, customers = false, me }: { userId: string; paymentId?: string; customers?: boolean; me?: Me }) {
   const { t, locale } = useI18n();
   const { search } = useLocation();
   const applied = useMemo(() => filtersFrom(search), [search]);
@@ -222,7 +223,7 @@ export function Transactions({ userId, paymentId, customers = false }: { userId:
             </button>
           )}
         </div>
-        {paymentId && <Detail id={paymentId} back={withQuery("/transactions", applied)} customers={customers} />}
+        {paymentId && <Detail id={paymentId} back={withQuery("/transactions", applied)} customers={customers} me={me} />}
       </div>
     </div>
   );
@@ -238,7 +239,7 @@ function NotPermittedNote() {
   );
 }
 
-function Detail({ id, back, customers }: { id: string; back: string; customers: boolean }) {
+function Detail({ id, back, customers, me }: { id: string; back: string; customers: boolean; me?: Me }) {
   const { t, locale } = useI18n();
   const [p, setP] = useState<PaymentDetail | null>(null);
   const [events, setEvents] = useState<JourneyEvent[]>([]);
@@ -329,6 +330,7 @@ function Detail({ id, back, customers }: { id: string; back: string; customers: 
         </p>
       )}
       <PaymentLinks payment={p} />
+      {me && p.allowed_actions?.includes("open_dispute") && <OpenDispute key={p.id} me={me} payment={p} />}
       <RiskPanel paymentId={p.id} />
       <JourneyReplay paymentId={p.id} amountLabel={amount} events={events} reasonCode={p.reason_code} />
       <h3>{t("history")}</h3>

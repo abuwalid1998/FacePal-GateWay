@@ -37,6 +37,7 @@ const items = (): ExceptionItem[] => [
     currency: "ILS",
     history: [],
     allowed_actions: ["request_recall", "request_refund", "update_exception"],
+    dispute: { kind: "unauthorised", channel: "call_centre", scheme_reference: "CB-77" },
   },
 ];
 
@@ -143,6 +144,24 @@ describe("exceptions queue", () => {
 });
 
 describe("approvals inbox", () => {
+  it("EX-08 a dispute shows what the customer reported, and is resolved only with an outcome", async () => {
+    routes["POST /api/actions"] = (c) => ({ status: 201, body: { ...pending("act_2", "update_exception"), status: "EXECUTED", params: (c.body as { params: object }).params } });
+    go("/exceptions/ex_2");
+    render(<App />);
+    const detail = await screen.findByRole("complementary");
+    expect(await within(detail).findByText("Not authorised by the customer, call centre")).toBeInTheDocument();
+    expect(within(detail).getByText("CB-77")).toBeInTheDocument();
+    await userEvent.click(within(detail).getByRole("button", { name: "Mark resolved" }));
+    await userEvent.type(within(detail).getByRole("textbox", { name: /Reason/ }), "merchant refunded the customer");
+    await userEvent.click(within(detail).getByRole("button", { name: "Send" }));
+    expect(within(detail).getByText("Choose how the dispute ended.")).toBeInTheDocument();
+    expect(posts("/api/actions")).toHaveLength(0);
+    await userEvent.selectOptions(within(detail).getByRole("combobox", { name: "Outcome" }), "refunded");
+    await userEvent.click(within(detail).getByRole("button", { name: "Send" }));
+    await within(detail).findByText("Done. The change is in the history.");
+    expect(posts("/api/actions")[0]!.body).toMatchObject({ action: "update_exception", target: "ex_2", params: { status: "RESOLVED", outcome: "refunded" } });
+  });
+
   it("RS-05 shows what the reader may decide, approves one kind at a time in bulk", async () => {
     routes["/api/actions"] = {
       body: [

@@ -22,6 +22,7 @@ import {
   type ExceptionItem,
   type Fix,
 } from "../exceptions";
+import { DISPUTE_OUTCOMES, outcomeNeeded } from "../disputes";
 import { useI18n, type Key } from "../i18n";
 import { formatAmount } from "../money";
 import { navigate, useLocation } from "../router";
@@ -239,6 +240,10 @@ function Detail({ e, me, now, back, changed }: { e: ExceptionItem; me: Me; now: 
     ["ex.paymentStatus", e.payment_status],
     ["reason", e.payment_reason_code ?? e.reason],
     ["ex.raised", e.raised_at ? dateTime(e.raised_at, locale, true) : undefined],
+    // EX-08 (ADR-0063): what the customer reported, and how the case ended.
+    ["dsp.fact", e.dispute ? t("dsp.kindChannel", { kind: t(`dk.${e.dispute.kind}` as Key), channel: t(`dc.${e.dispute.channel}` as Key) }) : undefined],
+    ["dsp.schemeFact", e.dispute?.scheme_reference],
+    ["dsp.outcome", e.dispute?.outcome ? t(`do.${e.dispute.outcome}` as Key) : undefined],
   ];
   const paymentLink = `/transactions/${encodeURIComponent(e.payment_id)}`;
 
@@ -328,11 +333,13 @@ function Detail({ e, me, now, back, changed }: { e: ExceptionItem; me: Me; now: 
 function FixForm({ fix, e, me, done, cancel }: { fix: Fix; e: ExceptionItem; me: Me; done: (msg: string) => void; cancel: () => void }) {
   const { t } = useI18n();
   const fields = FIX_FIELDS[fixAction(fix)] ?? [];
-  const [form, setForm] = useState({ reason: "", reason_code: "", amount: fields.includes("amount") ? (e.amount ?? "") : undefined } as {
+  const [form, setForm] = useState({ reason: "", reason_code: "", outcome: "", amount: fields.includes("amount") ? (e.amount ?? "") : undefined } as {
     reason: string;
     reason_code: string;
+    outcome: string;
     amount?: string;
   });
+  const needsOutcome = outcomeNeeded(fix, e);
   const [key] = useState(newKey);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -341,7 +348,7 @@ function FixForm({ fix, e, me, done, cancel }: { fix: Fix; e: ExceptionItem; me:
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
     setTried(true);
-    if (!ready(fix, form)) return;
+    if (!ready(fix, form, e)) return;
     setBusy(true);
     setError(null);
     try {
@@ -360,6 +367,7 @@ function FixForm({ fix, e, me, done, cancel }: { fix: Fix; e: ExceptionItem; me:
   };
 
   const reasonMissing = tried && !form.reason.trim();
+  const outcomeMissing = tried && needsOutcome && !form.outcome;
   return (
     <form className="fix-form" onSubmit={(ev) => void submit(ev)} noValidate aria-labelledby="fix-title">
       <h4 id="fix-title">{t(`fix.${fix}` as Key)}</h4>
@@ -381,6 +389,30 @@ function FixForm({ fix, e, me, done, cancel }: { fix: Fix; e: ExceptionItem; me:
           {t("ex.refundAmount", { currency: e.currency ?? "ILS" })}
           <input inputMode="decimal" required value={form.amount ?? ""} pattern="^(0|[1-9][0-9]{0,14})\.[0-9]{2}$" onChange={(ev) => setForm((f) => ({ ...f, amount: ev.target.value.trim() }))} />
         </label>
+      )}
+      {needsOutcome && (
+        <label>
+          {t("dsp.outcome")}
+          <select
+            required
+            value={form.outcome}
+            aria-invalid={outcomeMissing || undefined}
+            aria-describedby={outcomeMissing ? "outcome-error" : undefined}
+            onChange={(ev) => setForm((f) => ({ ...f, outcome: ev.target.value }))}
+          >
+            <option value="">{t("ex.choose")}</option>
+            {DISPUTE_OUTCOMES.map((o) => (
+              <option key={o} value={o}>
+                {t(`do.${o}` as Key)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {outcomeMissing && (
+        <p id="outcome-error" className="field-error">
+          {t("dsp.outcomeRequired")}
+        </p>
       )}
       <label>
         {t("ex.reason")}

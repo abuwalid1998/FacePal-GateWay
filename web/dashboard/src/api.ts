@@ -63,6 +63,8 @@ export interface PaymentDetail extends PaymentSummary {
   recalls?: PaymentRecall[];
   refunds?: PaymentRefund[];
   masked: boolean;
+  /** What this user may start on the payment: `open_dispute` (EX-08, ADR-0063). */
+  allowed_actions?: string[];
 }
 
 export interface PaymentRecall {

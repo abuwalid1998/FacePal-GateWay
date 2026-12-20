@@ -167,6 +167,19 @@ describe("accessibility", () => {
     });
   }
 
+  for (const lang of ["en", "ar"]) {
+    it(`EX-08 the open dispute form on a payment passes in ${lang}, with its missing fields named`, async () => {
+      const page = await open("/transactions/pay_01JHX4C2Q8", { lang, waitFor: ".detail h2" });
+      await page.getByRole("button", { name: lang === "en" ? "Open a dispute" : "فتح نزاع" }).click();
+      const form = page.locator(".detail form.fd-form");
+      await form.locator('button[type="submit"]').click();
+      await form.locator(".field-error").first().waitFor();
+      assert.equal(await form.locator("select").count(), 2);
+      assert.deepEqual(await axe(page), []);
+      await page.close();
+    });
+  }
+
   it("IN-01 every page carries the health strip, naming what is not operational", async () => {
     const page = await open("/transactions", { waitFor: ".health-strip" });
     assert.match(await page.locator(".health-strip").innerText(), /iBURAQ instant payments: Degraded, over 5% of payments rejected/);

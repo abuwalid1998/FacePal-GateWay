@@ -88,7 +88,7 @@ export function App() {
   else if (current.id === "live_monitor") page = <Live />;
   else if (current.id === "transactions") {
     const id = path.split("/")[2];
-    page = <Transactions userId={me.user_id} paymentId={id ? decodeURIComponent(id) : undefined} customers={me.modules.includes("customers")} />;
+    page = <Transactions userId={me.user_id} paymentId={id ? decodeURIComponent(id) : undefined} customers={me.modules.includes("customers")} me={me} />;
   } else if (current.id === "face_recognition") page = <FaceChecks me={me} path={path} />;
   else if (current.id === "fraud_centre") page = <Fraud me={me} path={path} />;
   else if (current.id === "customers") page = <Customers me={me} path={path} />;
@@ -207,4 +207,3 @@ function NotBuilt({ title }: { title: string }) {
     </div>
   );
 }
-

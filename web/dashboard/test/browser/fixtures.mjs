@@ -55,6 +55,8 @@ const exceptions = [
   type,
   payment_id,
   status,
+  // EX-08 (ADR-0063): what the customer reported.
+  ...(type === "EX-08" ? { dispute: { kind: "goods_not_received", channel: "bank_app" } } : {}),
   ...(owner ? { owner } : {}),
   due_at: inMinutes(due),
   raised_at: inMinutes(-90),
@@ -404,7 +406,7 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     "/api/stats": { period: "today", totals: { count: 203, approved: 196, declined: 7, value: "12871.50", currency: "ILS" }, series },
     "/api/payments": { items: payments, next_cursor: null, masked: false },
     "/api/payments/pay_01JHX4C2Q8": { ...payments[0], terminal_id: "term_001_01", funding_source_type: "account", station: "settled", masked: false,
-      recall_until: "2099-01-01T00:00:00Z",
+      recall_until: "2099-01-01T00:00:00Z", allowed_actions: ["open_dispute"],
       recalls: [{ id: "rcl_01JHX5A1", payment_id: "pay_01JHX4C2Q8", status: "REJECTED", reason_code: "DUPL", answer_code: "CUST", requested_at: "2027-01-12T08:00:00Z" }],
       refunds: [{ id: "rfd_01JHX5B2", payment_id: "pay_01JHX4C2Q8", status: "COMPLETED", amount: "23.40", currency: "ILS" }] },
     "/api/payments/pay_01JHX4C2Q8/journey": { items: journey, next_cursor: null },

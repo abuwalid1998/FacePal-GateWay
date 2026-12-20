@@ -1,6 +1,7 @@
 // The Exceptions module's rules (BRD "Problem resolution", RS-02 to RS-08, ADR-0028), kept out of
 // the page so they can be tested alone. The BFF decides which fixes a user may start
 // (`allowed_actions`); this file only turns them into buttons and requests.
+import { outcomeNeeded, type Dispute } from "./disputes";
 import type { I18n } from "./i18n";
 
 export interface ExceptionChange {
@@ -31,6 +32,8 @@ export interface ExceptionItem {
   payment_reason_code?: string;
   history?: ExceptionChange[];
   allowed_actions: string[];
+  /** EX-08 only (ADR-0063). */
+  dispute?: Dispute;
 }
 
 export interface ActionView {
@@ -111,13 +114,14 @@ export interface Proposal {
 }
 
 /** RS-08: every fix carries a reason; assigning records who took it. */
-export function proposal(f: Fix, e: ExceptionItem, userId: string, form: { reason: string; reason_code?: string; amount?: string }): Proposal {
+export function proposal(f: Fix, e: ExceptionItem, userId: string, form: { reason: string; reason_code?: string; amount?: string; outcome?: string }): Proposal {
   const action = fixAction(f);
   const target = ON_PAYMENT.has(action) ? e.payment_id : e.id;
   const params: Record<string, string> = {};
   if (f === "assign") params.owner = userId;
   if (f === "start") params.status = "IN_PROGRESS";
   if (f === "resolve") params.status = "RESOLVED";
+  if (outcomeNeeded(f, e) && form.outcome) params.outcome = form.outcome;
   if (action === "request_recall" && form.reason_code) params.reason_code = form.reason_code;
   if (action === "request_refund") {
     params.amount = form.amount || e.amount || "";
@@ -127,8 +131,9 @@ export function proposal(f: Fix, e: ExceptionItem, userId: string, form: { reaso
 }
 
 /** A fix may be sent once it has a reason and the fields it needs; amounts are decimal strings. */
-export function ready(f: Fix, form: { reason: string; reason_code?: string; amount?: string }): boolean {
+export function ready(f: Fix, form: { reason: string; reason_code?: string; amount?: string; outcome?: string }, e?: Pick<ExceptionItem, "type">): boolean {
   if (!form.reason.trim() || form.reason.length > 500) return false;
+  if (e && outcomeNeeded(f, e) && !form.outcome) return false;
   const fields = FIX_FIELDS[fixAction(f)] ?? [];
   if (fields.includes("reason_code") && !form.reason_code) return false;
   if (fields.includes("amount") && form.amount !== undefined && !/^(0|[1-9]\d{0,14})\.\d{2}$/.test(form.amount)) return false;
