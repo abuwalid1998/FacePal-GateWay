@@ -61,9 +61,10 @@ func TestTheTableMatchesTheBRD(t *testing.T) {
 	// 48 from the BRD's API table, plus getFaceCheckStats for FC-04 (ADR-0040) and the Fraud
 	// centre's listHeldPayments, listFraudCases, addFraudCaseEntry, referFraudCase and
 	// getFraudStats (ADR-0041), and the Merchants module's listMerchantPayments and
-	// listMerchantActivity (ADR-0044), and the rollout's history listSdkSettingsHistory (ADR-0061).
-	if len(ops) != 57 {
-		t.Fatalf("gateway-v1 has 57 operations, table has %d", len(ops))
+	// listMerchantActivity (ADR-0044), the rollout's history listSdkSettingsHistory (ADR-0061)
+	// and the phones per rollout version getSdkDeviceSummary (ADR-0062).
+	if len(ops) != 58 {
+		t.Fatalf("gateway-v1 has 58 operations, table has %d", len(ops))
 	}
 	// ME-03, ADR-0044: reinstating a merchant is made and checked as suspending it is.
 	for _, id := range []string{"suspendMerchant", "reinstateMerchant"} {
@@ -666,5 +667,27 @@ func TestAnOptionalCheckerIsCheckedWhenSentAndRequiredWhereEveryActionHasOne(t *
 		actor: r.sign(actor.ActorType, "u_fra", "FRA", "proposeRuleChange", nil), checker: checker(r, "u_frm", "FRM", "proposeRuleChange", rule)})
 	if w.Code != 201 {
 		t.Fatalf("approved: %d %s", w.Code, w.Body)
+	}
+}
+
+// ADR-0062 (IN-09): the phones per rollout version are counted where the face checks are kept.
+func TestIN09ThePhonesPerRolloutVersionAreCountedByTheRiskEngine(t *testing.T) {
+	ups, err := loadUpstreams()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := ups["getSdkDeviceSummary"]; u.Service != "risk-engine" || u.Prefix != "/internal/gateway" {
+		t.Fatalf("getSdkDeviceSummary is owned by %+v", u)
+	}
+	r := newRig(t)
+	r.gw.Upstreams["getSdkDeviceSummary"] = ups["getSdkDeviceSummary"]
+	if w := r.do(call{method: "GET", path: "/v1/sdk/devices/summary", op: "getSdkDeviceSummary"}); w.Code != 201 {
+		t.Fatalf("getSdkDeviceSummary: got %d %s", w.Code, w.Body)
+	}
+	if u := r.got[0].URL; u.Path != "/internal/gateway/v1/sdk/devices/summary" {
+		t.Fatalf("getSdkDeviceSummary: forwarded %s", u)
+	}
+	if r.got[0].Header.Get("X-FacePal-Tenant") == "" {
+		t.Fatal("the owner learns the bank from X-FacePal-Tenant")
 	}
 }

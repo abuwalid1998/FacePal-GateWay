@@ -99,6 +99,10 @@ class FaceCheckController(private val checks: FaceChecks, mapper: ObjectMapper) 
         @RequestParam(required = false) to: String?,
     ): Map<String, Any?> = checks.stats(tenant, instant(from, "from"), instant(to, "to"))
 
+    /** gateway-v1 `getSdkDeviceSummary` (IN-09, ADR-0062): phones per rollout version, counts only. */
+    @GetMapping("/sdk/devices/summary")
+    fun deviceSummary(@RequestHeader(TENANT) tenant: String): Map<String, Any?> = checks.deviceSummary(tenant)
+
     private fun csv(v: String?): List<String> = v?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
 
     private fun score(v: String, field: String): Double = v.toDoubleOrNull()?.takeIf { it in 0.0..1.0 } ?: throw invalid(field)

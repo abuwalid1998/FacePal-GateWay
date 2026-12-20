@@ -90,6 +90,7 @@ class ScriptedTrustEngine : TrustEngine {
                     attestation = "passed",
                     rooted = false,
                     durationsMs = mapOf("capture" to 400L, "match" to 120L),
+                    settingsVersion = 3,
                 ),
             )
         }
@@ -688,6 +689,8 @@ class ApplicationTest(
         assertEquals(BigDecimal("0.99"), asked.faceCheck.livenessScore)
         assertEquals("Pixel 9", asked.faceCheck.deviceModel)
         assertEquals(400L, asked.faceCheck.durationsMs!!["capture"])
+        // IN-09 (ADR-0062): the rollout version the phone held, so the dashboard can count phones per version.
+        assertEquals(3, asked.faceCheck.settingsVersion)
         val verdict = engine.handoffs.single().risk!!
         assertEquals("APPROVE", verdict.action)
         assertEquals(12, verdict.score)

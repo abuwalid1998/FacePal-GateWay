@@ -53,11 +53,14 @@ reached its customers. IN-09 asks to see the rollout per device.
 
 ## Consequences
 
-- Release order: the trust engine refuses unknown evidence fields, so it ships before any SDK that
-  sends `settings_version`. SDKs ignore unknown settings fields, so older phones accept the new
-  signed field.
+- Release order: the risk engine (migration V9; risk-v1 `FaceCheckContext.settings_version`) first,
+  then the trust engine and payment-request, then the SDKs. Each reader refuses unknown fields,
+  and payment-request sends the field only when a phone reported it. SDKs ignore unknown
+  settings fields, so older phones accept the new signed `rollout_version`.
 - A phone that has not approved within 30 days is not counted; the page says so.
 - The version is not secret and comes from a phone, so a tampered phone can lie about it; the
   count is a rollout gauge, never a control. The settings themselves stay signed and enforced.
+- gateway-v1 grows to 58 operations; the risk engine already admits gateway-api on
+  `/internal/gateway/v1/**`, so `contracts/callers.yaml` is unchanged.
 - `listSdkDevices` stays unserved, and `facepal.face_check.v1` does not carry the version yet
   (docs/stages/skipped.md).

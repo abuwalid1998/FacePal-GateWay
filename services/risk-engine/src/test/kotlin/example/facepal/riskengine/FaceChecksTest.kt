@@ -57,12 +57,20 @@ class FaceChecksTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClien
 
     private fun device() = "dev_f" + UUID.randomUUID().toString().replace("-", "").take(20)
 
-    private fun context(match: Double = 0.96, model: String = "Pixel 9", sdk: String = "1.0.0") =
-        """{"match_score":$match,"deepfake_score":0.01,"liveness_score":0.98,"rppg_score":0.8,"rppg_pulse":true,
+    private fun context(match: Double = 0.96, model: String = "Pixel 9", sdk: String = "1.0.0", settings: Any? = null) =
+        """{${settings?.let {
+            "\"settings_version\":$it,"
+        } ?: ""}"match_score":$match,"deepfake_score":0.01,"liveness_score":0.98,"rppg_score":0.8,"rppg_pulse":true,
         "camera_integrity":"real","attestation":"passed","rooted":false,"model_version":"facereader-2026.11",
         "sdk_version":"$sdk","device_model":"$model","os_version":"15","durations_ms":{"capture":400,"match":120}}"""
 
-    private fun assess(probability: Double, device: String = device(), model: String = "Pixel 9"): String {
+    private fun assess(
+        probability: Double,
+        device: String = device(),
+        model: String = "Pixel 9",
+        sdk: String = "1.0.0",
+        settings: Int? = null,
+    ): String {
         live.probability = probability
         val pay = "pay_" + Ids.ulid()
         mvc.post("/internal/v1/risk/assessments") {
@@ -70,7 +78,7 @@ class FaceChecksTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClien
             contentType = MediaType.APPLICATION_JSON
             content = """{"payment_id":"$pay","tenant_id":"sbka","merchant_id":"M-12345","amount":"40.00","currency":"ILS",
                 "channel":"pos_nfc_qr","fpid":"fp_f${UUID.randomUUID().toString().take(8)}","device_id":"$device","step_up":false,
-                "face_check":${context(model = model)}}"""
+                "face_check":${context(model = model, sdk = sdk, settings = settings)}}"""
         }.andExpect { status { isCreated() } }
         Thread.sleep(3) // newest first is by time; keep the checks a few milliseconds apart
         return pay
@@ -275,5 +283,53 @@ class FaceChecksTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClien
             content = """{"label":"genuine"}"""
         }.andExpect { status { isNotFound() } }
         assertNull(read("$GW/face-checks/${items()[0]["id"].asText()}")["label"])
+    }
+
+    @Test
+    fun `IN-09 phones are counted once by the rollout version of their latest check, older SDKs apart`() {
+        val a = device()
+        val b = device()
+        val c = device()
+        val old = device()
+        assess(0.05, device = a, sdk = "1.4.0", settings = 2)
+        assess(0.05, device = a, sdk = "1.5.0", settings = 3) // a's latest: version 3
+        assess(0.05, device = b, sdk = "1.5.0", settings = 3)
+        fail("EVIDENCE_MATCH_LOW", context(match = 0.41, sdk = "1.5.0", settings = 2), device = c)
+        fail("EVIDENCE_MALFORMED", device = c) // nothing read: c stays on version 2
+        assess(0.05, device = old, sdk = "1.2.0")
+        val stored = jdbc.sql("SELECT settings_version FROM face_checks WHERE device_id = :d ORDER BY created_at DESC LIMIT 1")
+            .param("d", a).query(Int::class.java).single()
+        assertEquals(3, stored)
+        // More than 30 days ago: not counted.
+        jdbc.sql(
+            "UPDATE face_checks SET created_at = now() - interval '31 days' WHERE id = (SELECT id FROM face_checks ORDER BY created_at LIMIT 1)",
+        ).update()
+        assess(0.05, sdk = "1.5.0", settings = 1, device = device())
+        jdbc.sql(
+            "UPDATE face_checks SET created_at = now() - interval '31 days' WHERE id = (SELECT id FROM face_checks ORDER BY created_at DESC LIMIT 1)",
+        ).update()
+
+        val s = read("$GW/sdk/devices/summary")
+        assertEquals(30, s["days"].asInt())
+        assertEquals(4, s["devices"].asInt())
+        assertEquals(listOf(3 to 2, 2 to 1), s["by_settings_version"].map { it["version"].asInt() to it["devices"].asInt() })
+        assertEquals(1, s["not_reported"].asInt())
+        assertEquals(listOf("1.5.0" to 3, "1.2.0" to 1), s["by_sdk_version"].map { it["sdk_version"].asText() to it["devices"].asInt() })
+        assertTrue(s.has("as_of"))
+        // Another bank sees none of them.
+        assertEquals(0, read("$GW/sdk/devices/summary", tenant = "sbkb")["devices"].asInt())
+    }
+
+    @Test
+    fun `IN-09 a settings version that is not a whole number from 0 is refused`() {
+        for (bad in listOf("-1", "\"3\"", "1.5")) {
+            mvc.post("/internal/v1/risk/assessments") {
+                header("Idempotency-Key", UUID.randomUUID().toString())
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"payment_id":"pay_${Ids.ulid()}","tenant_id":"sbka","merchant_id":"M-12345","amount":"40.00","currency":"ILS",
+                    "channel":"pos_nfc_qr","fpid":"fp_f1","device_id":"${device()}","step_up":false,
+                    "face_check":${context(settings = bad)}}"""
+            }.andExpect { status { isBadRequest() } }
+        }
     }
 }

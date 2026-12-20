@@ -1,6 +1,7 @@
 package example.facepal.riskengine.api
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize
 import example.facepal.common.Ids
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
@@ -53,6 +54,9 @@ data class FaceCheckScores(
     val deviceModel: String? = null,
     val osVersion: String? = null,
     val durationsMs: Map<String, Long>? = null,
+    /** ADR-0062: the rollout version the phone held; a JSON whole number only, never "3" or 1.5. */
+    @JsonDeserialize(using = WholeNumber::class)
+    val settingsVersion: Int? = null,
 ) {
     /** The contract's limits on each member; a record outside them is refused. */
     fun valid(): Boolean = listOfNotNull(matchScore, deepfakeScore, livenessScore, rppgScore).all { it in 0.0..1.0 } &&
@@ -62,6 +66,7 @@ data class FaceCheckScores(
         (sdkVersion?.length ?: 0) <= 20 &&
         (deviceModel?.length ?: 0) <= 64 &&
         (osVersion?.length ?: 0) <= 20 &&
+        (settingsVersion ?: 0) >= 0 &&
         (durationsMs ?: emptyMap()).all { (k, v) -> k in STEPS && v >= 0 }
 
     companion object {
@@ -467,4 +472,16 @@ class Assessments(
         "decline_code" to decline, "hold_until" to hold?.toString(), "device_blocked_until" to blocked?.toString(), "fraud_type" to ff,
         "model_version" to model, "rules_version" to rules, "reasons" to reasons, "assessed_at" to at.toString(),
     ).filterValues { it != null }
+}
+
+/** An integer the way JSON writes one: a string, a fraction or a value past Int is refused. */
+class WholeNumber : com.fasterxml.jackson.databind.JsonDeserializer<Int>() {
+    override fun deserialize(p: com.fasterxml.jackson.core.JsonParser, ctxt: com.fasterxml.jackson.databind.DeserializationContext): Int {
+        if (p.currentToken != com.fasterxml.jackson.core.JsonToken.VALUE_NUMBER_INT ||
+            p.numberType != com.fasterxml.jackson.core.JsonParser.NumberType.INT
+        ) {
+            return ctxt.handleUnexpectedToken(Int::class.java, p) as Int
+        }
+        return p.intValue
+    }
 }

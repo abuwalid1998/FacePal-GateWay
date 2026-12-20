@@ -185,6 +185,12 @@
     "actor": false,
     "checker": false
   },
+  "getSdkDeviceSummary": {
+    "method": "GET",
+    "path": "/sdk/devices/summary",
+    "actor": false,
+    "checker": false
+  },
   "getSdkSettings": {
     "method": "GET",
     "path": "/sdk/settings",

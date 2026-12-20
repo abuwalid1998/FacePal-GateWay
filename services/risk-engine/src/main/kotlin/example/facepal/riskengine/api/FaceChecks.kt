@@ -212,6 +212,39 @@ class FaceChecks(
         )
     }
 
+    /**
+     * IN-09 (ADR-0062): the bank's phones with a check FacePal could read in the last [DEVICE_DAYS]
+     * days, each counted once by its latest such check. Counts only: no device is named.
+     */
+    fun deviceSummary(tenant: String): Map<String, Any?> {
+        val now = clock.instant()
+        val latest =
+            """
+            SELECT DISTINCT ON (device_id) device_id, settings_version, sdk_version FROM face_checks
+            WHERE tenant_id = :t AND created_at >= :since AND match_score IS NOT NULL
+            ORDER BY device_id, created_at DESC, id DESC
+            """.trimIndent()
+
+        fun q(sql: String) = jdbc.sql(sql).param("t", tenant).param("since", Timestamp.from(now.minus(Duration.ofDays(DEVICE_DAYS))))
+        val bySettings = q(
+            "SELECT settings_version, count(*) FROM ($latest) l WHERE settings_version IS NOT NULL GROUP BY 1 ORDER BY 1 DESC LIMIT 50",
+        ).query { rs, _ -> mapOf("version" to rs.getInt(1), "devices" to rs.getLong(2)) }.list()
+        val bySdk = q(
+            "SELECT sdk_version, count(*) FROM ($latest) l WHERE sdk_version IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1 DESC LIMIT 50",
+        ).query { rs, _ -> mapOf("sdk_version" to rs.getString(1), "devices" to rs.getLong(2)) }.list()
+        val (devices, unreported) = q(
+            "SELECT count(*), count(*) FILTER (WHERE settings_version IS NULL) FROM ($latest) l",
+        ).query { rs, _ -> rs.getLong(1) to rs.getLong(2) }.single()
+        return linkedMapOf(
+            "as_of" to now.toString(),
+            "days" to DEVICE_DAYS,
+            "devices" to devices,
+            "by_settings_version" to bySettings,
+            "not_reported" to unreported,
+            "by_sdk_version" to bySdk,
+        )
+    }
+
     private fun insert(
         tenant: String,
         paymentId: String?,
@@ -227,9 +260,9 @@ class FaceChecks(
             """
             INSERT INTO face_checks (id, tenant_id, payment_id, device_id, created_at, result, reason_code, failed_step, fraud_type,
               match_score, liveness_score, rppg_score, deepfake_score, rppg_pulse, camera_integrity, attestation, rooted,
-              model_version, sdk_version, device_model, os_version, durations_ms)
+              model_version, sdk_version, device_model, os_version, durations_ms, settings_version)
             VALUES (:id, :t, :p, :d, :at, :result, :reason, :step, :ff, :match, :liveness, :rppg, :deepfake, :pulse, :camera,
-              :attestation, :rooted, :model, :sdk, :device_model, :os, :durations)
+              :attestation, :rooted, :model, :sdk, :device_model, :os, :durations, :settings)
             """.trimIndent(),
         ).param("id", Ids.new("fc", now)).param("t", tenant).param("p", paymentId).param("d", deviceId)
             .param("at", Timestamp.from(now)).param("result", result).param("reason", reason).param("step", step)
@@ -238,6 +271,7 @@ class FaceChecks(
             .param("attestation", fc?.attestation).param("rooted", fc?.rooted).param("model", fc?.modelVersion)
             .param("sdk", fc?.sdkVersion).param("device_model", fc?.deviceModel).param("os", fc?.osVersion)
             .param("durations", fc?.durationsMs?.let { mapper.writeValueAsString(it) })
+            .param("settings", fc?.settingsVersion)
             .update()
     }
 
@@ -285,6 +319,7 @@ class FaceChecks(
     private fun invalid(field: String) = ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "$field does not follow the contract")
 
     companion object {
+        const val DEVICE_DAYS = 30L
         val RESULTS = setOf("passed", "step_up", "failed", "blocked")
         val FRAUD_TYPES = (1..9).map { "FF-0$it" }.toSet()
         val LABELS = setOf("genuine", "confirmed_fraud")

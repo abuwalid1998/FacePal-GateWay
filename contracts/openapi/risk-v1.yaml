@@ -227,6 +227,13 @@ components:
         sdk_version: { type: string, maxLength: 20 }
         device_model: { type: string, maxLength: 64 }
         os_version: { type: string, maxLength: 20 }
+        settings_version:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          description: >-
+            The rollout version of the signed settings the phone applied, as its evidence named it
+            (ADR-0062). Absent from SDKs before it.
         durations_ms:
           type: object
           additionalProperties: false

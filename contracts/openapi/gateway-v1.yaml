@@ -2147,6 +2147,27 @@ paths:
           $ref: '#/components/responses/Problem'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /sdk/devices/summary:
+    get:
+      tags:
+      - Integrations
+      operationId: getSdkDeviceSummary
+      summary: Phones per rollout version
+      description: 'How far the rollout has reached the bank''s phones (IN-09, ADR-0062): phones with a face check
+        FacePal read in the last 30 days, each counted once by its latest such check, by the rollout version of the
+        signed settings it held and by SDK version. Phones whose SDK reports no version are counted apart.
+        Counts only: no device is named. Used by the dashboard''s Integrations module (BRD).'
+      parameters:
+      - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: The counts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SdkDeviceSummary'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /sdk/devices:
     get:
       tags:
@@ -4405,6 +4426,67 @@ components:
       pattern: ^(0\.[0-9]{2,4}|1\.0{2,4})$
       examples:
       - '0.90'
+    SdkDeviceSummary:
+      type: object
+      additionalProperties: false
+      description: Phones per rollout version (IN-09, ADR-0062). Counts only; a phone that has not approved within
+        `days` is not counted.
+      required:
+      - as_of
+      - days
+      - devices
+      - by_settings_version
+      - not_reported
+      - by_sdk_version
+      properties:
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        days:
+          type: integer
+          minimum: 1
+          description: The window counted, ending at as_of.
+        devices:
+          type: integer
+          minimum: 0
+        by_settings_version:
+          type: array
+          maxItems: 50
+          description: Newest version first.
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - version
+            - devices
+            properties:
+              version:
+                type: integer
+                minimum: 0
+                description: The rollout version (SdkRolloutVersion.version) of the settings the phone held.
+              devices:
+                type: integer
+                minimum: 0
+        not_reported:
+          type: integer
+          minimum: 0
+          description: Phones whose SDK predates ADR-0062 and so names no version.
+        by_sdk_version:
+          type: array
+          maxItems: 50
+          description: Most phones first.
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - sdk_version
+            - devices
+            properties:
+              sdk_version:
+                type: string
+                maxLength: 20
+              devices:
+                type: integer
+                minimum: 0
     SdkDevice:
       type: object
       properties:

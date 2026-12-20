@@ -41,6 +41,8 @@ data class FaceCheckSummary(
     val attestation: String? = null,
     val rooted: Boolean? = null,
     val durationsMs: Map<String, Long>? = null,
+    /** ADR-0062: the rollout version the phone held; absent from older SDKs. */
+    val settingsVersion: Int? = null,
 )
 
 /** risk-v1 `CustomerLimits`: decimal strings, never floats. */

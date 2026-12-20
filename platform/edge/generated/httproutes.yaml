@@ -66,6 +66,7 @@ spec:
         - { method: POST, path: { type: Exact, value: "/v1/refunds" } }  # createRefundForPayment
         - { method: GET, path: { type: RegularExpression, value: "^/v1/reports/[A-Za-z0-9_.~-]+$" } }  # getReportData
         - { method: GET, path: { type: Exact, value: "/v1/sdk/devices" } }  # listSdkDevices
+        - { method: GET, path: { type: Exact, value: "/v1/sdk/devices/summary" } }  # getSdkDeviceSummary
         - { method: GET, path: { type: Exact, value: "/v1/sdk/settings" } }  # getSdkSettings
         - { method: PUT, path: { type: Exact, value: "/v1/sdk/settings" } }  # putSdkSettings
         - { method: GET, path: { type: Exact, value: "/v1/sdk/settings/history" } }  # listSdkSettingsHistory

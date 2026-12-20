@@ -44,6 +44,7 @@ data class FaceCheckContext(
     val deviceModel: String? = null,
     val osVersion: String? = null,
     val durationsMs: Map<String, Long>? = null,
+    val settingsVersion: Int? = null,
 ) {
     companion object {
         fun of(fc: FaceCheckSummary) = FaceCheckContext(
@@ -60,6 +61,7 @@ data class FaceCheckContext(
             deviceModel = fc.deviceModel,
             osVersion = fc.osVersion,
             durationsMs = fc.durationsMs,
+            settingsVersion = fc.settingsVersion,
         )
     }
 }

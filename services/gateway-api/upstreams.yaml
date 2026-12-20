@@ -96,3 +96,4 @@ retryTechnicalReject: { service: transaction-engine, prefix: /internal/gateway }
 getSdkSettings: { service: payment-request, prefix: /internal/gateway }
 putSdkSettings: { service: payment-request, prefix: /internal/gateway }
 listSdkSettingsHistory: { service: payment-request, prefix: /internal/gateway }
+getSdkDeviceSummary: { service: risk-engine, prefix: /internal/gateway }
