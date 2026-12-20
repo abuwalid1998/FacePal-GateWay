@@ -72,6 +72,11 @@ class CatalogTest {
                 "proposed_value" to "35",
                 "per_payment" to "500.00",
                 "per_day" to "2000.00",
+                "version" to 0,
+                "min_version" to "1.0.0",
+                "rollout_percent" to 1,
+                "cohorts" to listOf("staff"),
+                "kill_switch" to false,
             )
             val spec = Catalog.build(action, "id_1", Catalog.required(action).associateWith { samples.getValue(it) }, "r")
             val (method, path, _) = operations[spec.operationId] ?: error("${spec.operationId} is not in gateway-v1")

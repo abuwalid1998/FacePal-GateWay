@@ -37,6 +37,22 @@ object Catalog {
 
     private val anObject: (Any?) -> Boolean = { it is Map<*, *> }
 
+    private val VERSION = Regex("^[0-9]+\\.[0-9]+\\.[0-9]+$")
+    private val COHORT = Regex("^[a-z][a-z0-9_]{1,19}$")
+
+    /** A whole number as the request (Int) or the stored action (Long) carries it. */
+    private fun whole(v: Any?): Long? = if (v is Int || v is Long) (v as Number).toLong() else null
+
+    /** ADR-0060: the parameters of a rollout change, as contracts/sdk-settings.schema.json allows them. */
+    private val ROLLOUT: Map<String, (Any?) -> Boolean> =
+        mapOf(
+            "version" to { whole(it)?.let { n -> n in 0..Int.MAX_VALUE } == true },
+            "min_version" to { it is String && VERSION.matches(it) },
+            "rollout_percent" to { whole(it)?.let { n -> n in 0..100 } == true },
+            "cohorts" to { v -> v is List<*> && v.size <= 8 && v.toSet().size == v.size && v.all { it is String && COHORT.matches(it) } },
+            "kill_switch" to { it is Boolean },
+        )
+
     private val AMOUNT = Regex("^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,2})?$")
     private val SHA256 = Regex("^[0-9a-f]{64}$")
 
@@ -342,14 +358,16 @@ object Catalog {
                     params = mapOf("suspension_id" to { it is String && ID.matches(it) }),
                     required = setOf("suspension_id"),
                 ),
+            // ADR-0060: the rollout only (share, cohorts, the bank's kill switch), from the version
+            // the engineer saw; the minimum version is sent unchanged so the owner can check it.
             "change_sdk_settings" to
                 Spec(
                     "putSdkSettings",
                     "PUT",
                     { _, _ -> "/sdk/settings" },
-                    params = mapOf("settings" to anObject),
-                    required = setOf("settings"),
-                    body = { _, p, _ -> p["settings"]!! },
+                    params = ROLLOUT,
+                    required = ROLLOUT.keys,
+                    body = { _, p, _ -> ROLLOUT.keys.associateWith { k -> whole(p[k])?.toInt() ?: p[k] } },
                 ),
             "change_integration" to
                 Spec(
@@ -383,6 +401,9 @@ object Catalog {
     const val CHANGE_BANK_SETTINGS = "change_bank_settings"
     const val SCHEDULE_MAINTENANCE = "schedule_maintenance"
     const val CANCEL_MAINTENANCE = "cancel_maintenance"
+
+    /** IN-04, ADR-0060: a rollout change on the Integrations page. */
+    const val CHANGE_SDK_SETTINGS = "change_sdk_settings"
 
     /** NT-02: the routes to the bank's email, SMS and chat relay (notify/, ADR-0046). */
     const val CHANGE_NOTIFICATION_ROUTES = "change_notification_routes"

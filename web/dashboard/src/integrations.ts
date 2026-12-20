@@ -63,6 +63,28 @@ export interface SdkRollout {
   kill_switch?: boolean;
   fallback?: "bank-confirmation" | "none";
   face_check?: Partial<Record<(typeof THRESHOLDS)[number], string>>;
+  /** ADR-0060: approved dashboard changes so far; 0 while FacePal's tenant file alone sets the rollout. */
+  version?: number;
+  changed_at?: string;
+  allowed_actions?: string[];
+}
+
+const COHORT = /^[a-z][a-z0-9_]{1,19}$/;
+
+/** Groups typed as "staff, branch_a": the names, or null when one is not a name, repeats, or there are more than 8. */
+export function parseCohorts(text: string): string[] | null {
+  const names = text
+    .split(",")
+    .map((n) => n.trim())
+    .filter(Boolean);
+  if (names.length > 8 || new Set(names).size !== names.length || !names.every((n) => COHORT.test(n))) return null;
+  return names;
+}
+
+/** A share typed in the form: a whole number from 0 to 100, or null. */
+export function parseShare(text: string): number | null {
+  if (!/^(0|[1-9][0-9]?|100)$/.test(text.trim())) return null;
+  return Number(text.trim());
 }
 
 /** The face-check thresholds in the order the page lists them. */

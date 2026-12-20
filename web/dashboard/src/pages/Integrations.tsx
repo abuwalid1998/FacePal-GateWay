@@ -9,7 +9,21 @@ import { localToIso, windowProblem, type MaintenancePage, type MaintenanceWindow
 import { ActionForm } from "../components/ActionForm";
 import { dateTime, shortTime, timeOfDay } from "../format";
 import { duration, useI18n, type Key } from "../i18n";
-import { cohortName, ICON, NOT_MONITORED, ORDER, percent, reasonText, serviceName, sorted, stateName, THRESHOLDS, type SdkRollout } from "../integrations";
+import {
+  cohortName,
+  ICON,
+  NOT_MONITORED,
+  ORDER,
+  parseCohorts,
+  parseShare,
+  percent,
+  reasonText,
+  serviceName,
+  sorted,
+  stateName,
+  THRESHOLDS,
+  type SdkRollout,
+} from "../integrations";
 import { useStatus } from "../useStatus";
 
 export function Integrations({ me }: { me: Me }) {
@@ -106,7 +120,7 @@ export function Integrations({ me }: { me: Me }) {
           </li>
         ))}
       </ul>
-      <Rollout />
+      <Rollout me={me} />
       <section className="not-monitored" aria-labelledby="not-monitored-title">
         <h2 id="not-monitored-title">{t("in.notMonitored")}</h2>
         <p className="note">{t("in.notMonitoredHelp")}</p>
@@ -121,11 +135,18 @@ export function Integrations({ me }: { me: Me }) {
   );
 }
 
-/** IN-09: the rollout the bank's app is signed. Nothing here is changed from the page. */
-function Rollout() {
-  const { t } = useI18n();
+/**
+ * IN-09: the rollout the bank's app is signed. IN-04 (ADR-0060): an engineer proposes a change of
+ * the share, the groups or the bank's kill switch, from the version on screen; a fraud manager
+ * approves it. Thresholds and the oldest SDK version are not changed here.
+ */
+function Rollout({ me }: { me: Me }) {
+  const { t, locale } = useI18n();
   const [data, setData] = useState<SdkRollout | null>(null);
   const [state, setState] = useState<"loading" | "shown" | "hidden" | "failed">("loading");
+  const [changing, setChanging] = useState(false);
+  const [outcome, setOutcome] = useState<string | null>(null);
+  const [reloads, setReloads] = useState(0);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -139,14 +160,27 @@ function Rollout() {
         setState(e instanceof ApiError && e.status === 403 ? "hidden" : "failed");
       });
     return () => ctl.abort();
-  }, []);
+  }, [reloads]);
 
   if (state === "hidden" || state === "loading") return null;
   const cohorts = data?.cohorts ?? [];
+  const mayChange = data?.allowed_actions?.includes("change_sdk_settings") ?? false;
   return (
     <section className="in-rollout" aria-labelledby="rollout-title">
-      <h2 id="rollout-title">{t("sdk.title")}</h2>
+      <div className="section-head">
+        <h2 id="rollout-title">{t("sdk.title")}</h2>
+        {mayChange && !changing && (
+          <button type="button" onClick={() => setChanging(true)}>
+            {t("sdk.change")}
+          </button>
+        )}
+      </div>
       <p className="note">{t("sdk.help")}</p>
+      {outcome && (
+        <p className="outcome" role="status">
+          {outcome}
+        </p>
+      )}
       {state === "failed" || !data ? (
         <p className="notice" role="status">
           {t("sdk.failed")}
@@ -180,7 +214,23 @@ function Rollout() {
                 <dd>{t(`sdk.fallback.${data.fallback}` as Key)}</dd>
               </div>
             )}
+            <div>
+              <dt>{t("sdk.lastChange")}</dt>
+              <dd>{data.version && data.changed_at ? t("sdk.changedAt", { time: dateTime(data.changed_at, locale), n: data.version }) : t("sdk.fromFile")}</dd>
+            </div>
           </dl>
+          {changing && (
+            <RolloutForm
+              me={me}
+              now={data}
+              done={(msg) => {
+                setOutcome(msg);
+                setChanging(false);
+                setReloads((n) => n + 1);
+              }}
+              cancel={() => setChanging(false)}
+            />
+          )}
           {THRESHOLDS.some((k) => data.face_check?.[k]) && (
             <>
               <h3>{t("sdk.thresholds")}</h3>
@@ -199,6 +249,59 @@ function Rollout() {
         </>
       )}
     </section>
+  );
+}
+
+/** IN-04: the new share, groups and kill switch; checked here before anyone is asked to approve. */
+function RolloutForm({ me, now, done, cancel }: { me: Me; now: SdkRollout; done: (m: string) => void; cancel: () => void }) {
+  const { t } = useI18n();
+  const [share, setShare] = useState(String(now.rollout_percent));
+  const [groups, setGroups] = useState((now.cohorts ?? []).join(", "));
+  const [kill, setKill] = useState(now.kill_switch ?? false);
+  const percent = parseShare(share);
+  const cohorts = parseCohorts(groups);
+  const params = percent === null || cohorts === null ? null : { version: now.version ?? 0, min_version: now.min_version, rollout_percent: percent, cohorts, kill_switch: kill };
+  return (
+    <ActionForm
+      me={me}
+      action="change_sdk_settings"
+      target="sdk"
+      params={params}
+      title={t("sdk.changeTitle")}
+      submit={t("sdk.propose")}
+      doneText={t("sdk.changed")}
+      done={done}
+      cancel={cancel}
+    >
+      {(tried) => (
+        <>
+          <p className="muted">{t("sdk.changeHelp", { n: now.version ?? 0 })}</p>
+          <label>
+            {t("sdk.sharePercent")}
+            <input type="number" min={0} max={100} step={1} inputMode="numeric" value={share} onChange={(e) => setShare(e.target.value)} aria-invalid={tried && percent === null} />
+          </label>
+          {tried && percent === null && <p className="field-error">{t("sdk.shareBad")}</p>}
+          <label>
+            {t("sdk.groups")}
+            <input
+              type="text"
+              dir="ltr"
+              value={groups}
+              onChange={(e) => setGroups(e.target.value)}
+              aria-invalid={tried && cohorts === null}
+              aria-describedby="rollout-groups-help"
+            />
+          </label>
+          <p className="muted" id="rollout-groups-help">
+            {t("sdk.groupsHelp")}
+          </p>
+          {tried && cohorts === null && <p className="field-error">{t("sdk.groupsBad")}</p>}
+          <label className="check">
+            <input type="checkbox" checked={kill} onChange={(e) => setKill(e.target.checked)} /> {t("sdk.killLabel")}
+          </label>
+        </>
+      )}
+    </ActionForm>
   );
 }
 

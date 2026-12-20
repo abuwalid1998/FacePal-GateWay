@@ -2765,3 +2765,15 @@ button.danger:not(.quiet) {
   padding: 0.5rem 0.8rem;
   border: 1px solid var(--rule);
 }
+
+.in-rollout .fd-form label.check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink);
+}
+
+.in-rollout label.check input {
+  min-block-size: auto;
+}

@@ -1,5 +1,6 @@
 package example.facepal.dashboardbff.reads
 
+import example.facepal.dashboardbff.actions.Catalog
 import example.facepal.dashboardbff.actions.GatewayClient
 import example.facepal.dashboardbff.admin.Maintenance
 import example.facepal.dashboardbff.audit.AuditLog
@@ -127,7 +128,10 @@ class Reads(
             it.key.toString() to
                 it.value
         }
-        return if (face == null) kept - "face_check" else kept + ("face_check" to face)
+        // ADR-0060: the engineer may propose a rollout change; a fraud manager approves it.
+        val offered = listOf(Catalog.CHANGE_SDK_SETTINGS).filter { policy.act(customRoles.user(s), it).allow }
+        val shown = if (face == null) kept - "face_check" else kept + ("face_check" to face)
+        return shown + ("allowed_actions" to offered)
     }
 
     /**
@@ -250,7 +254,8 @@ class Reads(
         private val STATS_QUERY = listOf("period", "from", "to", "time_zone")
         private val PAGE_QUERY = listOf("limit", "cursor")
         private val SERVICE = Regex("^[a-z_]{1,30}$")
-        private val SDK = setOf("min_version", "rollout_percent", "cohorts", "kill_switch", "fallback", "face_check")
+        private val SDK =
+            setOf("min_version", "rollout_percent", "cohorts", "kill_switch", "fallback", "face_check", "version", "changed_at")
         private val SDK_FACE_CHECK = setOf("min_match", "min_liveness", "min_rppg", "max_deepfake")
         private val INTEGRATION =
             setOf(

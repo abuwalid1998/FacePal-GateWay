@@ -81,7 +81,9 @@ are actions (`update_exception`, `match_reconciliation`, `adjust_fee`, `write_of
 BFF's own gateway calls (`reads/GatewayHealth.kt`, the last 5 minutes, in memory), then what
 the cell reports; with no answer from the gateway it still answers, `reported: false`.
 `GET /api/integrations/sdk` (IN-09, ADR-0059, permission `integrations.sdk`: FRM, ENG, AUD) is the
-bank app's rollout from gateway-v1 `getSdkSettings`, the listed fields only; read only.
+bank app's rollout from gateway-v1 `getSdkSettings`, the listed fields only, with `allowed_actions`.
+`change_sdk_settings` (IN-04, ADR-0060; ENG proposes, FRM approves) sends `version`, `min_version`,
+`rollout_percent`, `cohorts` and `kill_switch` to gateway-v1 `putSdkSettings`; nothing else is changed.
 Reports (`reports/`, ADR-0030): `GET /api/reports` (the catalogue cut to what the roles may
 run), `POST /api/reports/runs` (Idempotency-Key; every report but RP-26, 27 and 29 from gateway-v1
 `getReportData`, which gateway-api routes path by path to its owner (ADR-0050): the transaction

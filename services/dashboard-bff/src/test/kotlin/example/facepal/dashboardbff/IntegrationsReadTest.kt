@@ -8,6 +8,8 @@ import java.time.Duration
 
 /** The integration status page and health strip (BRD IN-01, ADR-0029) as the BFF serves them. */
 class IntegrationsReadTest : BffTest() {
+    private val mapper = com.fasterxml.jackson.databind.ObjectMapper()
+
     private val cell =
         """{"items":[
              {"service":"connector","state":"OPERATIONAL","since":"2026-12-01T08:00:00Z","checked_at":"2026-12-01T09:00:00Z",
@@ -76,7 +78,7 @@ class IntegrationsReadTest : BffTest() {
     private val sdk =
         """{"min_version":"1.4.0","rollout_percent":0,"cohorts":["staff"],"kill_switch":false,"fallback":"bank-confirmation",
             "face_check":{"min_match":"0.90","min_liveness":"0.90","min_rppg":"0.60","max_deepfake":"0.10","note":"x"},
-            "thresholds":{"match_min":0.9},"sdk_key_ref":"vault:kv/sdk"}"""
+            "thresholds":{"match_min":0.9},"sdk_key_ref":"vault:kv/sdk","version":3,"changed_at":"2026-12-19T10:00:00Z"}"""
 
     @Test
     fun `IN-09 the engineer, the fraud manager and the auditor see the SDK rollout the bank's app is signed`() {
@@ -113,5 +115,62 @@ class IntegrationsReadTest : BffTest() {
             status { isBadGateway() }
             jsonPath("$.code") { value("GATEWAY_UNAVAILABLE") }
         }
+    }
+
+    @Test
+    fun `IN-04 the engineer is offered the rollout change, the fraud manager and the auditor are not`() {
+        for ((role, offered) in listOf("ENG" to 1, "FRM" to 0, "AUD" to 0)) {
+            gateway.answer("/sdk/settings", 200, sdk)
+            signIn("u_${role.lowercase()}_in04", role).get("/api/integrations/sdk").andExpect {
+                status { isOk() }
+                jsonPath("$.version") { value(3) }
+                jsonPath("$.changed_at") { value("2026-12-19T10:00:00Z") }
+                jsonPath("$.allowed_actions.length()") { value(offered) }
+            }
+        }
+    }
+
+    private val change =
+        """{"action":"change_sdk_settings","target":"sdk","reason":"staff step passed its gates",
+            "params":{"version":3,"min_version":"1.4.0","rollout_percent":1,"cohorts":["staff"],"kill_switch":false}}"""
+
+    @Test
+    fun `IN-04 an engineer's rollout change waits for a fraud manager, then reaches the gateway as a PUT with the rollout only`() {
+        val id = mapper.readTree(
+            signIn("u_eng_in04a", "ENG").post("/api/actions", change).andExpect {
+                status { isCreated() }
+                jsonPath("$.status") { value("PENDING") }
+            }.andReturn().response.contentAsString,
+        )["id"].asText()
+        assert(gateway.calls.none { it.method == "PUT" }) { "nothing is sent before approval" }
+        signIn("u_eng_in04b", "ENG").post("/api/actions/$id/approve").andExpect { status { isForbidden() } }
+        gateway.answer("/sdk/settings", 200, sdk)
+        signIn("u_frm_in04", "FRM").post("/api/actions/$id/approve").andExpect { jsonPath("$.status") { value("DONE") } }
+        val call = gateway.calls.last()
+        assert(call.method == "PUT" && call.path == "/sdk/settings") { call }
+        val body = mapper.readTree(call.body)
+        assert(body.fieldNames().asSequence().toSet() == setOf("version", "min_version", "rollout_percent", "cohorts", "kill_switch")) {
+            call.body
+        }
+        assert(body["rollout_percent"].asInt() == 1 && body["cohorts"][0].asText() == "staff" && body["version"].asInt() == 3)
+        assert(call.headers.keys.any { it.equals("X-FacePal-Checker", ignoreCase = true) })
+    }
+
+    @Test
+    fun `IN-04 a rollout change outside the rules is refused before anyone is asked to approve`() {
+        val user = signIn("u_eng_in04c", "ENG")
+        for (params in listOf(
+            """{"version":3,"min_version":"1.4.0","rollout_percent":120,"cohorts":[],"kill_switch":false}""",
+            """{"version":3,"min_version":"1.4.0","rollout_percent":1,"cohorts":["Bank Staff"],"kill_switch":false}""",
+            """{"version":3,"min_version":"1.4.0","rollout_percent":1,"cohorts":["staff","staff"],"kill_switch":false}""",
+            """{"min_version":"1.4.0","rollout_percent":1,"cohorts":[],"kill_switch":false}""",
+            """{"version":3,"min_version":"1.4.0","rollout_percent":1,"cohorts":[],"kill_switch":"no"}""",
+            """{"version":3,"min_version":"1.4.0","rollout_percent":1,"cohorts":[],"kill_switch":false,"face_check":{"min_match":"0.50"}}""",
+        )) {
+            user.post("/api/actions", """{"action":"change_sdk_settings","target":"sdk","reason":"x","params":$params}""").andExpect {
+                status { isBadRequest() }
+            }
+        }
+        signIn("u_aud_in04", "AUD").post("/api/actions", change).andExpect { status { isForbidden() } }
     }
 }

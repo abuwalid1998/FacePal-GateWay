@@ -43,9 +43,12 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   Planned maintenance (IN-08, ADR-0045) is a section of the same page: the windows, a form to
   plan one (at most 72 hours) and a button to end or drop one, through `ActionForm`. A service
   inside a window says so on its card, and the health strip raises nothing for it.
-  The bank app's rollout (IN-09, ADR-0059) is a read-only section from `GET /api/integrations/sdk`:
-  on or switched off, the share offered, cohorts such as staff, the oldest SDK allowed, the fallback
-  and the thresholds. A 403 hides it; the BFF's policy decides who sees it.
+  The bank app's rollout (IN-09, ADR-0059) is a section from `GET /api/integrations/sdk`: on or
+  switched off, the share offered, cohorts such as staff, the oldest SDK allowed, the fallback, the
+  thresholds and the last change. A 403 hides it; the BFF's policy decides who sees it. When
+  `allowed_actions` has `change_sdk_settings` (IN-04, ADR-0060), "Change rollout" opens an
+  `ActionForm` for the share (whole number 0 to 100), the groups (`parseCohorts`) and the kill switch,
+  sent with the `version` on screen so a change made meanwhile is refused, never overwritten.
 - Reports (`src/reports.ts`, `pages/Reports.tsx`, ADR-0030): the catalogue the BFF cut to the
   user's roles, grouped as the BRD groups it; a run form (`POST /api/reports/runs`, a fresh
   Idempotency-Key per form); the user's runs; one run on screen with its watermark, also at the

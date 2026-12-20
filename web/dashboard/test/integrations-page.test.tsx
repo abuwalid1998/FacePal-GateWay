@@ -99,7 +99,7 @@ describe("integrations", () => {
     expect(card).toHaveTextContent("When the face check cannot runThe bank's own confirmation");
     expect(card).toHaveTextContent("Face match at least0.90");
     expect(card).toHaveTextContent("Deepfake score at most0.10");
-    expect(card).toHaveTextContent("Read only here");
+    expect(card).toHaveTextContent("with a fraud manager's approval; FacePal sets the rest");
   });
 
   it("IN-09 the kill switch is shown as off for every customer, and a cohort the page does not know keeps its name", async () => {

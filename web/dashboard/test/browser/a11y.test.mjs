@@ -126,6 +126,22 @@ describe("accessibility", () => {
     await page.close();
   });
 
+  for (const lang of ["en", "ar"]) {
+    it(`IN-04 the open rollout form with its errors passes in ${lang}, and is reached by keyboard`, async () => {
+      const page = await open("/integrations", { lang, waitFor: ".in-rollout dl" });
+      await page.locator(".in-rollout .section-head button").focus();
+      await page.keyboard.press("Enter");
+      const form = page.locator(".in-rollout form");
+      await form.waitFor();
+      await form.locator('input[type="number"]').fill("250");
+      await form.locator('input[type="text"]').fill("Staff");
+      await form.locator('button[type="submit"]').click();
+      await form.locator(".field-error").nth(1).waitFor();
+      assert.deepEqual(await axe(page), []);
+      await page.close();
+    });
+  }
+
   it("IN-01 every page carries the health strip, naming what is not operational", async () => {
     const page = await open("/transactions", { waitFor: ".health-strip" });
     assert.match(await page.locator(".health-strip").innerText(), /iBURAQ instant payments: Degraded, over 5% of payments rejected/);
