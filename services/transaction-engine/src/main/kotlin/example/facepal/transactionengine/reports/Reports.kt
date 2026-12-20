@@ -42,6 +42,7 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock, props: Eng
                 "RP-06" -> resolutions(tenant, period)
                 "RP-07" -> channelMix(tenant, period, merchantId)
                 "RP-25" -> recallsAndRefunds(tenant, period, merchantId)
+                "RP-29" -> disputes(tenant, period)
                 "RP-30" -> integrationHealth(tenant, period, now)
                 else -> throw ApiProblem(HttpStatus.NOT_FOUND, "NOT_FOUND", "no such report")
             }
@@ -441,6 +442,42 @@ class Reports(private val jdbc: JdbcClient, private val clock: Clock, props: Eng
                     )
                 }.list()
         return listOf("service", "incidents", "open_now", "minutes_affected", "availability") to rows
+    }
+
+    /**
+     * RP-29 (ADR-0063): customer disputes opened in the period, per kind, channel and outcome
+     * (`open` until closed, `written_off` when two supervisors wrote it off): how many, how many
+     * are closed, how many closed by the due time EX-08 carries (3 days), and the median whole
+     * hours to close. Counts only, for compliance and executives.
+     */
+    private fun disputes(tenant: String, p: ReportPeriod): Pair<List<String>, List<List<String?>>> {
+        val rows =
+            jdbc
+                .sql(
+                    """
+                    SELECT d.kind, d.channel,
+                           COALESCE(d.outcome, CASE WHEN e.status = 'WRITTEN_OFF' THEN 'written_off' ELSE 'open' END) AS outcome,
+                           count(*) AS n, count(d.closed_at) AS closed,
+                           count(*) FILTER (WHERE d.closed_at <= e.due_at) AS in_time,
+                           percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM d.closed_at - d.opened_at)) AS median_s
+                    FROM disputes d JOIN exceptions e ON e.id = d.exception_id
+                    WHERE d.tenant_id = :tenant AND d.opened_at >= :start AND d.opened_at < :end
+                    GROUP BY 1, 2, 3 ORDER BY 1, 2, 3
+                    """.trimIndent(),
+                ).params(params(tenant, p, null))
+                .query { rs, _ ->
+                    val median = rs.getDouble("median_s").takeUnless { rs.wasNull() }
+                    listOf(
+                        rs.getString("kind"),
+                        rs.getString("channel"),
+                        rs.getString("outcome"),
+                        rs.getLong("n").toString(),
+                        rs.getLong("closed").toString(),
+                        rs.getLong("in_time").toString(),
+                        median?.let { (it / 3600).toLong().toString() },
+                    )
+                }.list()
+        return listOf("kind", "channel", "outcome", "disputes", "closed", "closed_in_time", "median_hours_to_close") to rows
     }
 
     private fun params(tenant: String, p: ReportPeriod, merchant: String?): Map<String, Any?> = mapOf(

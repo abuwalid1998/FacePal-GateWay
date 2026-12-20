@@ -21,7 +21,15 @@ import java.util.Base64
 /** Who acts, as gateway-api verified them (ADR-0026): bank user IDs and standard roles. */
 data class Signer(val sub: String, val base: String?)
 
-data class ExceptionUpdate(val owner: String? = null, val status: String? = null, val reason: String? = null)
+data class ExceptionUpdate(val owner: String? = null, val status: String? = null, val reason: String? = null, val outcome: String? = null)
+
+/** gateway-v1 `DisputeOpen` (EX-08, ADR-0063). */
+data class DisputeOpen(
+    val kind: String? = null,
+    val channel: String? = null,
+    @com.fasterxml.jackson.annotation.JsonProperty("scheme_reference") val schemeReference: String? = null,
+    val note: String? = null,
+)
 
 data class ExceptionFixRequest(val fix: String? = null, val reason: String? = null)
 
@@ -63,6 +71,15 @@ class Exceptions(
         private val FIX_TYPES = mapOf("match_reconciliation" to setOf("EX-07"), "adjust_fee" to setOf("EX-09"), "write_off" to TYPES)
 
         private val USER = Regex("^[A-Za-z0-9_.:@-]{1,80}$")
+
+        /** gateway-v1 DisputeKind, DisputeChannel and DisputeOutcome (ADR-0063). */
+        val DISPUTE_KINDS = setOf("unauthorised", "goods_not_received", "other")
+        val DISPUTE_CHANNELS = setOf("call_centre", "branch", "bank_app", "written")
+        val DISPUTE_OUTCOMES = setOf("recalled", "refunded", "chargeback", "not_upheld", "withdrawn")
+        private val SCHEME_REFERENCE = Regex("^[A-Za-z0-9-]{1,40}$")
+
+        /** Payments that took the customer's money (ADR-0063). */
+        val DISPUTABLE = setOf("CREDITED", "FINAL", "REFUNDED")
         private val PAYMENT_ID = Regex("^[A-Za-z0-9_]{1,64}$")
 
         fun dueAfter(type: String): Duration = DUE[type] ?: DEFAULT_DUE
@@ -73,6 +90,10 @@ class Exceptions(
         private fun bad(code: String, detail: String): Nothing = throw ApiProblem(HttpStatus.BAD_REQUEST, code, detail)
 
         private fun conflict(code: String, detail: String): Nothing = throw ApiProblem(HttpStatus.CONFLICT, code, detail)
+
+        private const val DISPUTE_COLUMNS =
+            "d.kind AS dispute_kind, d.channel AS dispute_channel, d.scheme_reference AS dispute_scheme_reference, " +
+                "d.outcome AS dispute_outcome, d.closed_at AS dispute_closed_at"
     }
 
     /**
@@ -80,7 +101,7 @@ class Exceptions(
      * [reason]: a code kept on the exception, never customer data (ADR-0034: a reconciliation
      * break's kind). Without one, the history records the payment's reason code.
      */
-    fun raise(p: Payment, type: String, reason: String? = null): String? {
+    fun raise(p: Payment, type: String, reason: String? = null, actor: Signer? = null, key: String? = null): String? {
         require(type in TYPES)
         val now = clock.instant()
         val id = Ids.new("ex", now)
@@ -101,9 +122,58 @@ class Exceptions(
                 .param("due", Timestamp.from(now + dueAfter(type)))
                 .update()
         if (inserted == 0) return null
-        change(id, now, null, "OPEN", owner = null, fix = null, reason = reason ?: p.reasonCode, actor = null, checker = null, key = null)
+        change(
+            id, now, null, "OPEN", owner = null, fix = null, reason = reason ?: p.reasonCode,
+            actor = actor?.sub, checker = null, key = key,
+        )
         return id
     }
+
+    /**
+     * Checks a gateway-v1 `DisputeOpen` for a payment on [rail]; throws a 400 naming what is wrong.
+     * A scheme reference is the card scheme's case number, so only a card payment has one.
+     */
+    fun checkDispute(d: DisputeOpen, rail: String) {
+        if (d.kind !in DISPUTE_KINDS) bad("INVALID_REQUEST", "kind")
+        if (d.channel !in DISPUTE_CHANNELS) bad("INVALID_REQUEST", "channel")
+        if (d.note.isNullOrBlank() || d.note.length > 500) bad("INVALID_REQUEST", "note: 1 to 500 characters")
+        if (d.schemeReference != null) {
+            if (!SCHEME_REFERENCE.matches(d.schemeReference)) bad("INVALID_REQUEST", "scheme_reference")
+            if (rail != "card") bad("SCHEME_REFERENCE_NOT_CARD", "only a card payment has a scheme reference")
+        }
+    }
+
+    /** The EX-08 [paymentId] already has, if [key] opened it: the repeat of an earlier call. */
+    fun disputeOpenedWith(tenant: String, paymentId: String, key: String): Map<String, Any?>? {
+        val id = idOf(paymentId, "EX-08") ?: return null
+        return if (replayed(id, key)) load(tenant, id) else null
+    }
+
+    /**
+     * In the payment's transaction (`Payments.openDispute`): the EX-08 and its dispute, with
+     * [actor] and the note as the first change. Null if the payment already has an EX-08.
+     */
+    fun openDispute(p: Payment, d: DisputeOpen, actor: Signer, key: String): String? {
+        val id = raise(p, "EX-08", d.note, actor, key) ?: return null
+        jdbc
+            .sql(
+                """
+                INSERT INTO disputes (exception_id, tenant_id, payment_id, kind, channel, scheme_reference, opened_at)
+                VALUES (:id, :tenant, :payment, :kind, :channel, :scheme, :now)
+                """.trimIndent(),
+            ).param("id", id)
+            .param("tenant", p.tenantId)
+            .param("payment", p.id)
+            .param("kind", d.kind)
+            .param("channel", d.channel)
+            .param("scheme", d.schemeReference, java.sql.Types.VARCHAR)
+            .param("now", Timestamp.from(clock.instant()))
+            .update()
+        return id
+    }
+
+    /** The exception as gateway-v1 `ExceptionItem` gives it. */
+    fun get(tenant: String, id: String): Map<String, Any?> = load(tenant, id)
 
     /**
      * In the caller's transaction: closes [paymentId]'s open exception of [type] because the engine
@@ -157,8 +227,9 @@ class Exceptions(
         val after = cursor?.let { decode(it) }
         val wanted = statuses.ifEmpty { ACTIVE }
         var sql =
-            "SELECT e.*, p.amount, p.currency, p.status AS payment_status, p.reason_code AS payment_reason " +
-                "FROM exceptions e JOIN payments p ON p.id = e.payment_id WHERE e.tenant_id = :tenant AND e.status IN (:statuses)"
+            "SELECT e.*, p.amount, p.currency, p.status AS payment_status, p.reason_code AS payment_reason, $DISPUTE_COLUMNS " +
+                "FROM exceptions e JOIN payments p ON p.id = e.payment_id LEFT JOIN disputes d ON d.exception_id = e.id " +
+                "WHERE e.tenant_id = :tenant AND e.status IN (:statuses)"
         if (types.isNotEmpty()) sql += " AND e.type IN (:types)"
         if (paymentId != null) sql += " AND e.payment_id = :payment"
         if (after != null) sql += " AND (e.due_at, e.id) > (:afterDue, :afterId)"
@@ -183,7 +254,17 @@ class Exceptions(
         if (u.owner != null && !USER.matches(u.owner)) bad("INVALID_REQUEST", "owner")
         if (u.reason != null && u.reason.length > 500) bad("INVALID_REQUEST", "reason")
         if (u.owner == null && u.status == null) bad("INVALID_REQUEST", "nothing to change")
+        // ADR-0063: an outcome closes a dispute; only resolving an EX-08 takes one, and it must.
+        if (u.outcome != null && (u.outcome !in DISPUTE_OUTCOMES || e.type != "EX-08" || u.status != "RESOLVED")) {
+            bad("INVALID_REQUEST", "outcome")
+        }
         if (e.status == "RESOLVED" || e.status == "WRITTEN_OFF") conflict("EXCEPTION_CLOSED", "the exception is closed")
+        if (e.type == "EX-08" &&
+            u.status == "RESOLVED" &&
+            u.outcome == null
+        ) {
+            bad("OUTCOME_REQUIRED", "a dispute is resolved with an outcome")
+        }
         val status = u.status ?: e.status
         if (status != e.status && u.reason.isNullOrBlank()) bad("REASON_REQUIRED", "a status change needs a reason (RS-08)")
         save(
@@ -191,7 +272,7 @@ class Exceptions(
             u.reason?.takeIf {
                 it.isNotBlank()
             } ?: e.reason,
-            fix = null, actor, checker = null, key,
+            fix = null, actor, checker = null, key, outcome = u.outcome,
         )
         load(tenant, id)
     }!!
@@ -245,6 +326,7 @@ class Exceptions(
         val currency: String?,
         val paymentStatus: String?,
         val paymentReason: String?,
+        val dispute: Map<String, Any?>?,
     ) {
         fun json(history: List<Map<String, Any?>>): Map<String, Any?> = linkedMapOf(
             "id" to id,
@@ -262,6 +344,7 @@ class Exceptions(
             "payment_status" to paymentStatus,
             "payment_reason_code" to paymentReason,
             "history" to history,
+            "dispute" to dispute,
         ).filterValues { it != null }
     }
 
@@ -280,11 +363,28 @@ class Exceptions(
         currency = rs.getString("currency"),
         paymentStatus = rs.getString("payment_status"),
         paymentReason = rs.getString("payment_reason"),
+        dispute = rs.getString("dispute_kind")?.let { disputeJson(rs) },
     )
+
+    private fun disputeJson(rs: ResultSet): Map<String, Any?> = linkedMapOf(
+        "kind" to rs.getString("dispute_kind"),
+        "channel" to rs.getString("dispute_channel"),
+        "scheme_reference" to rs.getString("dispute_scheme_reference"),
+        "outcome" to rs.getString("dispute_outcome"),
+        "closed_at" to rs.getTimestamp("dispute_closed_at")?.toInstant()?.toString(),
+    ).filterValues { it != null }
+
+    /** The dispute of EX-08 [exceptionId], as `ExceptionItem.dispute` gives it. */
+    private fun disputeOf(exceptionId: String): Map<String, Any?>? = jdbc
+        .sql("SELECT $DISPUTE_COLUMNS FROM disputes d WHERE d.exception_id = :id")
+        .param("id", exceptionId)
+        .query { rs, _ -> disputeJson(rs) }
+        .optional()
+        .orElse(null)
 
     private fun lock(tenant: String, id: String): Row = jdbc
         .sql(
-            "SELECT e.*, NULL AS amount, NULL AS currency, NULL AS payment_status, NULL AS payment_reason " +
+            "SELECT e.*, NULL AS amount, NULL AS currency, NULL AS payment_status, NULL AS payment_reason, NULL AS dispute_kind " +
                 "FROM exceptions e WHERE e.id = :id AND e.tenant_id = :tenant FOR UPDATE",
         ).param("id", id)
         .param("tenant", tenant)
@@ -296,8 +396,9 @@ class Exceptions(
         val r =
             jdbc
                 .sql(
-                    "SELECT e.*, p.amount, p.currency, p.status AS payment_status, p.reason_code AS payment_reason " +
-                        "FROM exceptions e JOIN payments p ON p.id = e.payment_id WHERE e.id = :id AND e.tenant_id = :tenant",
+                    "SELECT e.*, p.amount, p.currency, p.status AS payment_status, p.reason_code AS payment_reason, $DISPUTE_COLUMNS " +
+                        "FROM exceptions e JOIN payments p ON p.id = e.payment_id LEFT JOIN disputes d ON d.exception_id = e.id " +
+                        "WHERE e.id = :id AND e.tenant_id = :tenant",
                 ).param("id", id)
                 .param("tenant", tenant)
                 .query { rs, _ -> row(rs) }
@@ -322,9 +423,19 @@ class Exceptions(
         actor: Signer,
         checker: Signer?,
         key: String,
+        outcome: String? = null,
     ) {
         val now = clock.instant()
         val fixes = if (fix == null) e.fixes else e.fixes + fix
+        if (e.type == "EX-08" && (status == "RESOLVED" || status == "WRITTEN_OFF")) {
+            jdbc
+                .sql("UPDATE disputes SET outcome = :outcome, closed_at = :now WHERE exception_id = :id")
+                .param("outcome", outcome, java.sql.Types.VARCHAR)
+                .param("now", Timestamp.from(now))
+                .param("id", e.id)
+                .update()
+        }
+        val dispute = if (e.type == "EX-08") disputeOf(e.id) else null
         jdbc
             .sql(
                 "UPDATE exceptions SET status = :status, owner = :owner, reason = :reason, fixes_applied = :fixes, " +
@@ -349,6 +460,8 @@ class Exceptions(
                 "exception_type" to e.type,
                 "exception_status" to status,
                 "owner" to owner,
+                "dispute_kind" to dispute?.get("kind"),
+                "dispute_outcome" to dispute?.get("outcome"),
             )
         outbox.write(OutboxEvent("facepal.exception.v1", tenant, e.paymentId, "EXCEPTION_UPDATED", mapper.writeValueAsString(payload)))
     }

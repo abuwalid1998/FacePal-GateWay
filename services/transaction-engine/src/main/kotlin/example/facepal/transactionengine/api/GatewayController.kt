@@ -8,6 +8,7 @@ import example.facepal.data.IdempotentResponses
 import example.facepal.data.StoredResponse
 import example.facepal.kit.ApiProblem
 import example.facepal.transactionengine.api.PaymentController.Companion.TENANT
+import example.facepal.transactionengine.exceptions.DisputeOpen
 import example.facepal.transactionengine.exceptions.ExceptionFixRequest
 import example.facepal.transactionengine.exceptions.ExceptionUpdate
 import example.facepal.transactionengine.exceptions.Exceptions
@@ -275,6 +276,26 @@ class GatewayController(
         @RequestParam(required = false) to: String?,
         @RequestParam(name = "time_zone", required = false, defaultValue = "Asia/Hebron") timeZone: String,
     ): Map<String, Any?> = reads.stats(tenant, period, from, to, timeZone)
+
+    /** gateway-v1 `openDispute` (EX-08, ADR-0063): one person opens a customer dispute; it moves no money. */
+    @PostMapping("/payments/{id}/disputes")
+    fun openDispute(
+        @RequestHeader(TENANT) tenant: String,
+        @PathVariable id: String,
+        @RequestHeader(name = "Idempotency-Key", required = false) key: String?,
+        @RequestHeader(name = ACTOR_SUB, required = false) actorSub: String?,
+        @RequestHeader(name = ACTOR_BASE, required = false) actorBase: String?,
+        @RequestBody raw: String,
+    ): ResponseEntity<Map<String, Any?>> {
+        val maker = actor(actorSub, actorBase)
+        val idem = key(key)
+        val body = try {
+            strict.readValue<DisputeOpen>(raw)
+        } catch (e: Exception) {
+            throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "request body does not follow the contract")
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(payments.openDispute(tenant, id, body, maker, idem))
+    }
 
     @GetMapping("/exceptions")
     fun listExceptions(

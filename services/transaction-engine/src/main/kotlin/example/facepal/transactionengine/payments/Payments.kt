@@ -18,6 +18,7 @@ import example.facepal.transactionengine.bank.CardContext
 import example.facepal.transactionengine.bank.CardRail
 import example.facepal.transactionengine.billing.Bill
 import example.facepal.transactionengine.billing.Billing
+import example.facepal.transactionengine.exceptions.DisputeOpen
 import example.facepal.transactionengine.exceptions.Exceptions
 import example.facepal.transactionengine.exceptions.Signer
 import example.facepal.transactionengine.notify.MerchantNotifications
@@ -662,6 +663,43 @@ class Payments(
         raiseException(p, "EX-07", kind)
         exceptions.idOf(p.id, "EX-07")
     }
+
+    /**
+     * gateway-v1 `openDispute` (EX-08, ADR-0063): a person opens a customer dispute on a payment
+     * of [tenant] that took the customer's money. The same [key] answers the same dispute; a
+     * payment has one dispute, open or closed. Published as `exception.raised` with its kind; the
+     * note stays in the RS-08 history.
+     */
+    fun openDispute(tenant: String, id: String, d: DisputeOpen, actor: Signer, key: String): Map<String, Any?> = tx.execute {
+        val p =
+            load(id, lock = true)?.takeIf { it.tenantId == tenant }
+                ?: throw ApiProblem(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "no such payment")
+        exceptions.disputeOpenedWith(tenant, p.id, key)?.let { return@execute it }
+        exceptions.checkDispute(d, p.rail)
+        if (p.status.name !in Exceptions.DISPUTABLE) {
+            throw ApiProblem(HttpStatus.CONFLICT, "PAYMENT_NOT_DISPUTABLE", "only a payment that took the customer's money")
+        }
+        val exId =
+            exceptions.openDispute(p, d, actor, key)
+                ?: throw ApiProblem(HttpStatus.CONFLICT, "DISPUTE_EXISTS", "the payment already has a dispute")
+        jdbc.sql("UPDATE payments SET exception_raised = TRUE WHERE id = :id").param("id", p.id).update()
+        event(
+            "facepal.exception.v1",
+            p,
+            "EXCEPTION_RAISED",
+            mapOf(
+                "exception_id" to exId,
+                "exception_type" to "EX-08",
+                "exception_status" to "OPEN",
+                "owner" to null,
+                "dispute_kind" to d.kind,
+                "dispute_outcome" to null,
+            ),
+            station = "bank",
+        )
+        log.info("dispute opened payment_id={} exception_id={} kind={}", p.id, exId, d.kind)
+        exceptions.get(tenant, exId)
+    }!!
 
     /** Kept in the exceptions queue (ADR-0028) and published, once per payment and type. */
     private fun raiseException(p: Payment, type: String, reason: String? = null) {
