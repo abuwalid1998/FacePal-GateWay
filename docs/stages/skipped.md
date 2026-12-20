@@ -467,8 +467,11 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
 16. **The Windows scripts (ADR-0064) were checked with PowerShell 7 on Linux only.** No Windows
     machine was at hand. The `windows-scripts` workflow covers most of the list below on a
     Windows runner. It was started by hand (run 50655071412): the Linux job and the Windows
-    PowerShell 5.1 job passed, the contracts suite included; the PowerShell 7 job was still in
-    its Kotlin database step after an hour, so its result is to be read. Not tried by any run: Windows PowerShell 5.1 itself (the syntax is
+    PowerShell 5.1 job passed, the contracts suite included. The PowerShell 7 job hung in its
+    Kotlin database step: on Windows the postgres server kept `pg_ctl`'s output pipe open, so
+    `LocalPostgres` waited for it forever. It now sends that output to a file, and the Windows
+    jobs have a 45-minute limit; the next run will show whether the step passes. Not tried by
+    any run: Windows PowerShell 5.1 itself (the syntax is
     checked by parser tokens and PSScriptAnalyzer's 5.1 rule), `cmd` running the `.bat`
     launchers (checked as text), `winget` installs, `icacls` on the secret files, the EDB
     installer's PostgreSQL for `LocalPostgres`, and a real `prepare-all`, `start-server -All`

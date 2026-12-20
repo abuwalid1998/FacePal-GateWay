@@ -71,7 +71,8 @@ learning the Makefile first.
   docs/golive/checklist.md, never by a script (`scripts/env.sh`, `person_only`).
 - Kotlin tests find PostgreSQL on Windows: `LocalPostgres` looks for `pg_ctl.exe` and
   `initdb.exe`, also under `C:\Program Files\PostgreSQL\<version>\bin`, and starts without a
-  Unix socket directory there.
+  Unix socket directory there. Its commands write to a file rather than a pipe, because on
+  Windows the server `pg_ctl start` leaves running inherits the pipe and the read never ends.
 
 ## Consequences
 

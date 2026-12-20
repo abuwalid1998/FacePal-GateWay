@@ -121,9 +121,20 @@ object LocalPostgres {
         return Server(port, bin)
     }
 
+    /*
+     * Output goes to a file, not a pipe: on Windows the postgres server that `pg_ctl start`
+     * leaves running inherits pg_ctl's output handles, so reading a pipe to its end never ends
+     * (ADR-0064).
+     */
     private fun run(cmd: List<String>) {
-        val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
-        val out = p.inputStream.bufferedReader().readText()
-        check(p.waitFor(60, TimeUnit.SECONDS) && p.exitValue() == 0) { "${cmd.joinToString(" ")} failed: $out" }
+        val log = File.createTempFile("facepal-pg-", ".out")
+        try {
+            val p = ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log).start()
+            val done = p.waitFor(60, TimeUnit.SECONDS)
+            if (!done) p.destroyForcibly()
+            check(done && p.exitValue() == 0) { "${cmd.joinToString(" ")} failed: ${log.readText()}" }
+        } finally {
+            log.delete()
+        }
     }
 }
