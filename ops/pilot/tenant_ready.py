@@ -67,6 +67,8 @@ def problems(t: dict, root: Path = ROOT) -> list:
     sdk = t.get("sdk") or {}
     if sdk.get("rollout_percent") != 0:
         out.append("sdk.rollout_percent must start at 0 (staff) for a new bank (ops/pilot/rollout.yaml)")
+    if "staff" not in (sdk.get("cohorts") or []):
+        out.append("sdk.cohorts must list staff, so the bank's staff pay first while the rollout is 0 (ADR-0058)")
     if sdk.get("fallback", "bank_confirmation") != "bank_confirmation":
         out.append("sdk.fallback must be bank_confirmation during the pilot")
     face = t.get("face_check") or {}

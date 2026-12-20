@@ -168,6 +168,52 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(SemVer.compare("1.10.0", "1.9.0"), 1)
     }
 
+    func testCohortsAreReadAndSettingsWithoutThemNameNone() throws {
+        XCTAssertEqual(try verify(Samples.settings(Samples.settingsClaims(cohorts: "[\"staff\"]"))).cohorts, ["staff"])
+        XCTAssertEqual(try verify(Samples.settings(Samples.settingsClaims())).cohorts, [])
+    }
+
+    func testCohortsThatAreNotAListOfNamesAreRefused() {
+        let nine = "[" + (1...9).map { "\"c\($0)a\"" }.joined(separator: ",") + "]"
+        for bad in ["\"staff\"", "[\"Staff Members\"]", "[1]", "[\"staff\",\"staff\"]", nine] {
+            XCTAssertThrowsError(try verify(Samples.settings(Samples.settingsClaims(cohorts: bad))), bad)
+        }
+    }
+
+    func testACohortLetsTheInstallationInAtRolloutZeroAndTheKillSwitchStillWins() throws {
+        func of(_ claims: String, _ cohort: String?) throws -> Availability {
+            Availability.of(try verify(Samples.settings(claims)), now: now, sdkVersion: "1.0.0", installId: "install-1",
+                            floors: FacePalEnvironment.productionFloors, cohort: cohort)
+        }
+        let staffOnly = Samples.settingsClaims(rollout: 0, cohorts: "[\"staff\"]")
+        guard case .available = try of(staffOnly, "staff") else { return XCTFail("staff should be in") }
+        XCTAssertEqual(try of(staffOnly, nil), .unavailable(.notInRollout, .bankConfirmation))
+        XCTAssertEqual(try of(staffOnly, "friends"), .unavailable(.notInRollout, .bankConfirmation))
+        XCTAssertEqual(try of(Samples.settingsClaims(enabled: false, rollout: 0, cohorts: "[\"staff\"]"), "staff"),
+                       .unavailable(.switchedOff, .bankConfirmation))
+    }
+
+    func testCohortAvailabilityMatchesTheSharedCases() throws {
+        let v = json(try Data(contentsOf: contracts.appendingPathComponent("examples/sdk-rollout.vectors.json")))
+        let cases = v["cohort_cases"] as! [[String: Any]]
+        XCTAssertEqual(cases.count, 8)
+        for o in cases {
+            let tenant = o["tenant_id"] as! String
+            let names = (o["cohorts"] as! [String]).map { "\"\($0)\"" }.joined(separator: ",")
+            let claims = Samples.settingsClaims(tenant: tenant, enabled: o["enabled"] as! Bool, rollout: o["rollout_percent"] as! Int,
+                                                cohorts: "[\(names)]")
+            let s = try SdkSettings.verify(Samples.settings(claims), tenantId: tenant, keys: FacePalKeys.source, now: now, held: nil)
+            let a = Availability.of(s, now: now, sdkVersion: "1.0.0", installId: o["install_id"] as! String,
+                                    floors: FacePalEnvironment.productionFloors, cohort: o["host_cohort"] as? String)
+            if case .available = a { XCTAssertTrue(o["available"] as! Bool, "\(o)") } else { XCTAssertFalse(o["available"] as! Bool, "\(o)") }
+        }
+    }
+
+    func testTheAppMayNameOnlyACohortThatLooksLikeOne() {
+        XCTAssertTrue(Cohort.isValid("staff"))
+        XCTAssertFalse(Cohort.isValid("Staff"))
+    }
+
     func testPublishedEnvironmentsNeedPins() {
         XCTAssertThrowsError(try FacePalEnvironment.production())
         XCTAssertThrowsError(try FacePalEnvironment.sandbox())

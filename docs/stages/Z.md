@@ -10,7 +10,7 @@ Build: Rollout through the SDK settings: staff, then 1%, 10%, 50% and 100% of th
 
 Tasks:
 
-- [ ] Z.1 Rollout staff, 1%, 10%, 50%, 100% through SDK settings (ladder, gates and cohort file built; the staff cohort and the steps themselves are not)
+- [ ] Z.1 Rollout staff, 1%, 10%, 50%, 100% through SDK settings (ladder, gates, cohort file and the staff cohort built, ADR-0058; the steps themselves are for people)
 - [x] Z.2 Daily pilot summary (propose, never apply): `ops/pilot/pilot_summary.py`
 - [ ] Z.3 Operations agents behind approval (only the summary's proposals; investigation drafts and repair proposals not built)
 - [ ] Z.4 Second bank from its tenant file; new cell at 60% of peak (readiness check, procedures and the capacity alert built; no second bank yet)
@@ -50,5 +50,12 @@ Built (ADR-0057); the pilot itself has not run.
   and a new cell; the cell capacity runbook points to it.
 - Tests: `tests/pilot/` (20, `make test-pilot`, in CI).
 
-Changed from the plan: the staff cohort, fetching the reports automatically and the operations
-agents beyond the summary are not built (docs/stages/skipped.md, stage Z).
+**Staff cohort (ADR-0058).** The signed settings carry `cohorts` (from `sdk.cohorts` in the
+tenant file); the bank's app names its signed-in customer's cohort with `FacePal.setCohort`, kept
+in memory only. A listed cohort gets FacePal whatever `rollout_percent` says; the kill switch and
+minimum version still apply. Contract, payment-request, both SDKs (shared cases in
+`contracts/examples/sdk-rollout.vectors.json`), the summary and the readiness check changed
+together. FacePal holds no staff list.
+
+Changed from the plan: fetching the reports automatically and the operations agents beyond the
+summary are not built (docs/stages/skipped.md, stage Z).

@@ -5,6 +5,7 @@
   "exp": 1765447200,
   "enabled": true,
   "rollout_percent": 100,
+  "cohorts": ["staff"],
   "min_sdk_version": "1.0.0",
   "fallback": "bank_confirmation",
   "device_policy": { "block_rooted": true, "require_attestation": true, "block_emulators": true },

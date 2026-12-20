@@ -44,6 +44,8 @@ data class SdkSettings(
     val expiresAt: Long,
     val enabled: Boolean,
     val rolloutPercent: Int,
+    /** Cohorts offered FacePal whatever [rolloutPercent] says (ADR-0058); empty when the settings name none. */
+    val cohorts: Set<String>,
     val minSdkVersion: String,
     val fallback: Fallback,
     val devicePolicy: DevicePolicy,
@@ -84,12 +86,14 @@ data class SdkSettings(
                     ?: throw SettingsRefused("threshold $k is not a decimal string between 0 and 1")
             val rollout = c.long("rollout_percent")?.toInt()?.takeIf { it in 0..100 } ?: throw SettingsRefused("bad rollout")
             val min = c.str("min_sdk_version")?.takeIf { SemVer.PATTERN.matches(it) } ?: throw SettingsRefused("bad minimum version")
+            val cohorts = cohorts(c["cohorts"])
             return SdkSettings(
                 tenantId = tenantId,
                 issuedAt = iat,
                 expiresAt = exp,
                 enabled = c.bool("enabled") ?: throw SettingsRefused("no kill switch"),
                 rolloutPercent = rollout,
+                cohorts = cohorts,
                 minSdkVersion = min,
                 fallback = when (c.str("fallback")) {
                     "bank_confirmation" -> Fallback.BANK_CONFIRMATION
@@ -108,6 +112,35 @@ data class SdkSettings(
     }
 }
 
+/** Absent or null names no cohort; anything but a short list of distinct cohort names is refused. */
+private fun cohorts(e: kotlinx.serialization.json.JsonElement?): Set<String> {
+    if (e == null || e is kotlinx.serialization.json.JsonNull) return emptySet()
+    val list = (e as? kotlinx.serialization.json.JsonArray)?.map {
+        (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content?.takeIf(Cohort::valid)
+            ?: throw SettingsRefused("cohorts must be names")
+    } ?: throw SettingsRefused("cohorts must be a list")
+    if (list.size > Cohort.MAX ||
+        list.toSet().size != list.size
+    ) {
+        throw SettingsRefused("cohorts must be at most ${Cohort.MAX} different names")
+    }
+    return list.toSet()
+}
+
+/** A cohort the bank's app names for its signed-in customer, such as staff (ADR-0058). */
+object Cohort {
+    const val MAX = 8
+    private val NAME = Regex("^[a-z][a-z0-9_]{1,19}$")
+
+    fun valid(name: String) = NAME.matches(name)
+
+    /** The name unchanged, or an error for the bank's developer: a name that can never match. */
+    fun check(name: String?): String? {
+        require(name == null || valid(name)) { "a cohort is a lower-case name like staff" }
+        return name
+    }
+}
+
 class SettingsRefused(message: String) : RuntimeException(message)
 
 /** Whether FacePal may run on this installation now, and if not, why (the app then falls back). */
@@ -121,16 +154,26 @@ sealed interface Availability {
     companion object {
         /**
          * [installId] is a random ID made once per installation; its hash places the installation
-         * in a rollout bucket, so the same phone stays in or out as the percentage grows.
+         * in a rollout bucket, so the same phone stays in or out as the percentage grows. [cohort]
+         * is what the bank's app names for its signed-in customer; one the settings list lets the
+         * installation in whatever the percentage (ADR-0058).
          */
-        fun of(settings: SdkSettings?, now: Long, sdkVersion: String, installId: String, floors: Floors): Availability {
+        fun of(
+            settings: SdkSettings?,
+            now: Long,
+            sdkVersion: String,
+            installId: String,
+            floors: Floors,
+            cohort: String? = null,
+        ): Availability {
             settings ?: return Unavailable(Reason.NO_SETTINGS, SdkSettings.Fallback.BANK_CONFIRMATION)
             val fb = settings.fallback
             return when {
                 now >= settings.expiresAt -> Unavailable(Reason.SETTINGS_EXPIRED, fb)
                 !settings.enabled -> Unavailable(Reason.SWITCHED_OFF, fb)
                 SemVer.compare(sdkVersion, settings.minSdkVersion) < 0 -> Unavailable(Reason.SDK_TOO_OLD, fb)
-                bucket(settings.tenantId, installId) >= settings.rolloutPercent -> Unavailable(Reason.NOT_IN_ROLLOUT, fb)
+                bucket(settings.tenantId, installId) >= settings.rolloutPercent && cohort !in settings.cohorts ->
+                    Unavailable(Reason.NOT_IN_ROLLOUT, fb)
                 else -> Available(settings.thresholds.atLeast(floors.thresholds), settings.devicePolicy.atLeast(floors.devicePolicy))
             }
         }

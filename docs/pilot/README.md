@@ -25,7 +25,11 @@ disagree, or a report covers the wrong period.
 
 ## Moving a rollout step (Z.1)
 
-The ladder is staff, 1%, 10%, 50%, 100% (`ops/pilot/rollout.yaml`). A step is proposed when it
+The ladder is staff, 1%, 10%, 50%, 100% (`ops/pilot/rollout.yaml`). The staff step is
+`sdk.rollout_percent: 0` with `sdk.cohorts: [staff]`: the bank's app calls
+`FacePal.setCohort("staff")` for staff after they sign in, so only they pay (ADR-0058). Before
+the staff step, raise `sdk.min_version` to the SDK release that reads cohorts; keep `staff` in the
+list on later steps. A step is proposed when it
 has run its minimum days, seen its minimum payments, and kept every limit: genuine customers
 declined under 0.5%, no customer funds lost, every integration at 99.99%, no exception past due.
 
@@ -50,7 +54,8 @@ fraud lead and the bank sign the change to `face_check` in the tenant file.
 
 1. The bank's tenant file is written from the onboarding pack: connector address and
    certificate subject, OAuth client IDs (secrets in Vault), apps as attestations name them,
-   the dashboard BFF's public actor keys, a cell and site, `sdk.rollout_percent: 0`.
+   the dashboard BFF's public actor keys, a cell and site, `sdk.rollout_percent: 0` and
+   `sdk.cohorts: [staff]`, and the bank's app calls `setCohort` for its staff (ADR-0058).
 2. Check it:
 
    ```bash

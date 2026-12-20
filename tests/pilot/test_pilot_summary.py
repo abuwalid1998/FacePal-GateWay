@@ -170,6 +170,25 @@ def test_Z1_the_cohort_file_and_the_tenant_file_must_agree(pilot):
     assert proc.returncode != 0 and "rollout_percent" in proc.stderr
 
 
+def test_Z1_the_staff_step_needs_the_staff_cohort_open_in_the_tenant_file(pilot):
+    tmp_path, tenants, cohorts = pilot
+    tenant = yaml.safe_load((tenants / "sbka.yaml").read_text())
+    tenant["sdk"]["rollout_percent"] = 0
+    (tenants / "sbka.yaml").write_text(yaml.safe_dump(tenant, sort_keys=False))
+    cohorts.write_text(yaml.safe_dump({"banks": {"sbka": {"step": "staff", "since": SINCE}}}))
+    write_reports(tmp_path / "reports", healthy(), healthy())
+    args = [sys.executable, str(TOOL), "--bank", "sbka", "--day", DAY, "--reports", str(tmp_path / "reports"),
+            "--tenants", str(tenants), "--cohorts", str(cohorts), "--policy", str(ROOT / "ops/pilot/rollout.yaml"),
+            "--out", str(tmp_path / "out")]
+    proc = subprocess.run(args, capture_output=True, text=True, check=False)
+    assert proc.returncode != 0 and "sdk.cohorts" in proc.stderr
+    tenant["sdk"]["cohorts"] = ["staff"]
+    (tenants / "sbka.yaml").write_text(yaml.safe_dump(tenant, sort_keys=False))
+    proc = subprocess.run(args, capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr
+    assert "Stay at staff" in (tmp_path / f"out/sbka-{DAY}.md").read_text(), "10 of the 14 days staff must run"
+
+
 def test_Z2_a_report_for_the_wrong_period_is_refused(pilot):
     tmp_path = pilot[0]
     write_reports(tmp_path / "reports", healthy(), healthy())

@@ -1,6 +1,6 @@
 # ADR-0057: The pilot summary reads the dashboard's reports, the rollout ladder is a reviewed file, and proposals are never applied
 
-- Status: accepted
+- Status: accepted; the staff cohort it left open is decided in ADR-0058
 - Date: 2026-12-20
 - Deciders: founder, fraud lead, head of payments operations, platform lead
 - Stage: Z (Z.1, Z.2, Z.4)

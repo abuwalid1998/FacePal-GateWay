@@ -19,6 +19,8 @@ data class TenantSdk(
     val tenantId: String,
     val enabled: Boolean,
     val rolloutPercent: Int,
+    /** Cohorts offered FacePal whatever [rolloutPercent] says, such as staff (ADR-0058). */
+    val cohorts: List<String>,
     val minSdkVersion: String,
     val fallback: String,
     val blockRooted: Boolean,
@@ -63,6 +65,7 @@ class SdkSettings(
                 "exp" to now.plus(lifetime).epochSecond,
                 "enabled" to t.enabled,
                 "rollout_percent" to t.rolloutPercent,
+                "cohorts" to t.cohorts,
                 "min_sdk_version" to t.minSdkVersion,
                 "fallback" to t.fallback,
                 "device_policy" to linkedMapOf(
@@ -81,6 +84,8 @@ class SdkSettings(
         private val ID = Regex("^[a-z][a-z0-9]{1,39}$")
         private val VERSION = Regex("^[0-9]+\\.[0-9]+\\.[0-9]+$")
         private val FALLBACKS = setOf("bank_confirmation", "none")
+        private val COHORT = Regex("^[a-z][a-z0-9_]{1,19}$")
+        private const val MAX_COHORTS = 8
         private val DEFAULT_FACE_CHECK =
             linkedMapOf(
                 "min_match" to BigDecimal("0.90"),
@@ -108,6 +113,13 @@ class SdkSettings(
             require(VERSION.matches(min)) { "$id: sdk.min_version must be MAJOR.MINOR.PATCH" }
             val fallback = sdk.path("fallback").asText("bank_confirmation")
             require(fallback in FALLBACKS) { "$id: sdk.fallback must be one of $FALLBACKS" }
+            val cohortsNode = sdk.path("cohorts")
+            require(cohortsNode.isMissingNode || cohortsNode.isNull || cohortsNode.isArray) { "$id: sdk.cohorts must be a list" }
+            val cohorts = cohortsNode.map { it.asText() }
+            require(cohorts.all { COHORT.matches(it) }) { "$id: sdk.cohorts must be lower-case names like staff" }
+            require(cohorts.size == cohorts.toSet().size && cohorts.size <= MAX_COHORTS) {
+                "$id: sdk.cohorts must hold at most $MAX_COHORTS different names"
+            }
             val policy = sdk.path("device_policy")
             val thresholds =
                 DEFAULT_FACE_CHECK.mapValues { (k, d) ->
@@ -122,6 +134,7 @@ class SdkSettings(
                 tenantId = id,
                 enabled = sdk.path("enabled").asBoolean(true) && !sdk.path("kill_switch").asBoolean(false),
                 rolloutPercent = rollout,
+                cohorts = cohorts,
                 minSdkVersion = min,
                 fallback = fallback,
                 blockRooted = policy.path("block_rooted").asBoolean(true),

@@ -20,6 +20,7 @@ public final class FacePalSession: KeySource {
     private let lock = NSLock()
     private var jwks: JWKS?
     private var jwksFetchedAt: Int64 = 0
+    private var cohortName: String?
 
     static let installIdName = "install_id", settingsName = "settings_jws", deviceIdName = "device_id", fpidName = "fpid", accountsName = "accounts"
 
@@ -70,8 +71,24 @@ public final class FacePalSession: KeySource {
         return fresh
     }
 
+    /// The cohort the bank's app names for the customer signed in now, such as staff; nil for none.
+    /// Kept in memory only, so it never outlives the bank's own sign-in (ADR-0058).
+    public var cohort: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return cohortName
+    }
+
+    public func setCohort(_ name: String?) throws {
+        if let name, !Cohort.isValid(name) { throw CohortInvalid(name: name) }
+        lock.lock()
+        cohortName = name
+        lock.unlock()
+    }
+
     public func availability() -> Availability {
-        Availability.of(settings(), now: now(), sdkVersion: sdkVersion, installId: installId, floors: env.floors)
+        let c = cohort
+        return Availability.of(settings(), now: now(), sdkVersion: sdkVersion, installId: installId, floors: env.floors, cohort: c)
     }
 
     public func links() -> LinkVerifier { LinkVerifier(linkHost: env.linkHost, keys: self, now: now) }

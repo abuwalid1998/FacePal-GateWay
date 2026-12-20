@@ -40,6 +40,14 @@ facepal.handle(userActivity: activity, from: viewController)
   Published environments refuse to start with fewer than two pins.
 - The store is the Keychain, this device only; no reference, token or signature is logged.
 
+## Cohorts (ADR-0058)
+
+After each sign-in the bank's app calls `try FacePal.shared?.setCohort("staff")` for a customer it
+knows is staff, and `setCohort(nil)` on sign-out. A cohort the signed settings list gets FacePal
+whatever the rollout percentage; the kill switch and minimum version still apply. The name stays
+in memory only; FacePal never learns who is in a cohort. A name that is not lower-case letters,
+digits and underscores throws `CohortInvalid`.
+
 ## Build
 
 ```bash

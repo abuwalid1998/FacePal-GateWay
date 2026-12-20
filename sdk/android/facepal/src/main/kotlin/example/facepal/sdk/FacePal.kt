@@ -113,6 +113,15 @@ object FacePal {
     /** Whether FacePal may run now; call off the main thread (it may read the Keystore-sealed store). */
     fun availability(): Availability = current.core.availability()
 
+    /**
+     * Names the cohort of the customer signed in to the bank's app, such as "staff" during the
+     * pilot, or null when they sign out. A cohort the bank's settings list gets FacePal whatever
+     * the rollout percentage (ADR-0058). Kept in memory only: set it after each sign-in.
+     */
+    fun setCohort(name: String?) {
+        current.core.cohort = name
+    }
+
     /** Fetches the bank's signed settings now (P.6); the SDK also does so at init. */
     fun refreshSettings(done: (Availability) -> Unit = {}) = worker.execute {
         current.core.refreshSettings()

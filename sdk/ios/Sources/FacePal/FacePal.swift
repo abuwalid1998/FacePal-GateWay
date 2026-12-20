@@ -89,6 +89,11 @@ public final class FacePal {
 
     public var accounts: [AccountLink] { session.accounts }
 
+    /// Names the cohort of the customer signed in to the bank's app, such as "staff" during the pilot,
+    /// or nil when they sign out. A cohort the bank's settings list gets FacePal whatever the rollout
+    /// percentage (ADR-0058). Kept in memory only: set it after each sign-in.
+    public func setCohort(_ name: String?) throws { try session.setCohort(name) }
+
     /// Fetches the bank's signed settings now (P.6).
     public func refreshSettings(_ done: @escaping (Availability) -> Void = { _ in }) {
         queue.async { [session] in

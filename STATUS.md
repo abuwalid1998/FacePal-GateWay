@@ -261,7 +261,7 @@ for on PATH or through variables:
 | `terraform`, `helm`, `kyverno`, `cosign` | 1.9.8, 3.16, 1.13.2, 2.4.1 | `infra/` and `platform/` checks |
 | PostgreSQL binaries | 16 | Kotlin service tests (embedded) |
 | `redis-server` (`FACEPAL_REQUIRE_REDIS=1`) | 7 | Trust engine and risk engine tests |
-| Swift | not installed here | `make sdk-ios` |
+| Swift | 6.0.3 (toolchain from download.swift.org) | `make sdk-ios` |
 | Android SDK (`ANDROID_HOME`) | | `make sdk-android`, `make pos` |
 | `k6` | 1.4.2 | `make load`, `make chaos-drill`, `make db-drills`, `make load-risk` |
 | PyYAML and pytest | | `make test-evidence`, `scripts/*.py` |

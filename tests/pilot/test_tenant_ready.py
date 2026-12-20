@@ -27,7 +27,7 @@ def live(**changes):
     t["clients"] = {"mtls_subjects": ["CN=connector.pbank.facepal.example"], "oauth_client_ids": ["pbank-dashboard", "pbank-connector"]}
     t["dashboard"] = {"client_id": "pbank-dashboard", "actor_keys": [{"kid": "dashboard-bff-pbank-1", "x": "public-half"}]}
     t["apps"] = {"android": {"package": "ps.example.pbank", "signing_cert_sha256": ["ab" * 32]}}
-    t["sdk"] = {**t["sdk"], "rollout_percent": 0}
+    t["sdk"] = {**t["sdk"], "rollout_percent": 0, "cohorts": ["staff"]}
     t.update(changes)
     return t
 
@@ -40,6 +40,12 @@ def test_Z4_a_sandbox_tenant_is_not_ready_and_every_reason_is_named():
     found = "\n".join(tr.problems(SBKA, ROOT))
     for reason in ("synthetic", "connector.url", "actor_keys", "apps", "rollout_percent"):
         assert reason in found
+
+
+def test_Z4_a_new_bank_opens_the_staff_cohort_so_its_staff_can_pay_first():
+    t = live()
+    t["sdk"]["cohorts"] = []
+    assert any("sdk.cohorts" in p for p in tr.problems(t, ROOT))
 
 
 def test_Z4_the_bank_must_live_in_a_cell_that_exists():

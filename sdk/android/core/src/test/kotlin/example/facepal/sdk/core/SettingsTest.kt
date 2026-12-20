@@ -116,6 +116,65 @@ class SettingsTest {
     }
 
     @Test
+    fun `cohorts are read from the settings and settings without them name none`() {
+        assertEquals(setOf("staff"), verify(Samples.settings(Samples.settingsClaims(cohorts = """["staff"]"""))).cohorts)
+        assertEquals(emptySet<String>(), verify(Samples.settings(Samples.settingsClaims())).cohorts)
+    }
+
+    @Test
+    fun `cohorts that are not a list of names are refused`() {
+        listOf(
+            """"staff"""",
+            """["Staff Members"]""",
+            """[1]""",
+            """["staff","staff"]""",
+            (1..9).joinToString(",", "[", "]") {
+                "\"c${it}a\""
+            },
+        )
+            .forEach { assertThrows<SettingsRefused>(it) { verify(Samples.settings(Samples.settingsClaims(cohorts = it))) } }
+    }
+
+    @Test
+    fun `a cohort the app names lets the installation in at rollout zero, the kill switch still wins`() {
+        fun of(claims: String, cohort: String?) =
+            Availability.of(verify(Samples.settings(claims)), now, "1.0.0", "install-1", FacePalEnvironment.PRODUCTION_FLOORS, cohort)
+        val staffOnly = Samples.settingsClaims(rollout = 0, cohorts = """["staff"]""")
+        assertInstanceOf(Availability.Available::class.java, of(staffOnly, "staff"))
+        assertEquals(Availability.Reason.NOT_IN_ROLLOUT, (of(staffOnly, null) as Availability.Unavailable).reason)
+        assertEquals(Availability.Reason.NOT_IN_ROLLOUT, (of(staffOnly, "friends") as Availability.Unavailable).reason)
+        val off = Samples.settingsClaims(rollout = 0, cohorts = """["staff"]""", enabled = false)
+        assertEquals(Availability.Reason.SWITCHED_OFF, (of(off, "staff") as Availability.Unavailable).reason)
+    }
+
+    @Test
+    fun `cohort availability matches the cases the iOS SDK shares`() {
+        val file = File(System.getProperty("facepal.contracts")!!, "examples/sdk-rollout.vectors.json")
+        val v = kotlinx.serialization.json.Json.parseToJsonElement(file.readText()) as kotlinx.serialization.json.JsonObject
+        val cases = v["cohort_cases"] as kotlinx.serialization.json.JsonArray
+        cases.forEach {
+            val o = it as kotlinx.serialization.json.JsonObject
+            val claims = Samples.settingsClaims(
+                tenant = o.str("tenant_id")!!,
+                enabled = o.bool("enabled")!!,
+                rollout = o.long("rollout_percent")!!.toInt(),
+                cohorts = o["cohorts"].toString(),
+            )
+            val s = SdkSettings.verify(Samples.settings(claims), o.str("tenant_id")!!, FacePalKeys.source(), now, null)
+            val a = Availability.of(s, now, "1.0.0", o.str("install_id")!!, FacePalEnvironment.PRODUCTION_FLOORS, o.str("host_cohort"))
+            assertEquals(o.bool("available"), a is Availability.Available, o.toString())
+        }
+        assertEquals(8, cases.size)
+    }
+
+    @Test
+    fun `the app may name only a cohort that looks like one`() {
+        assertEquals("staff", Cohort.check("staff"))
+        assertEquals(null, Cohort.check(null))
+        assertThrows<IllegalArgumentException> { Cohort.check("Staff") }
+    }
+
+    @Test
     fun `published environments refuse to start without at least two pins`() {
         // This module's pins.properties is empty until release: both published environments fail closed.
         assertThrows<IllegalStateException> { FacePalEnvironment.production() }

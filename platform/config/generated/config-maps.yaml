@@ -50,6 +50,9 @@ data:
     sdk:
       enabled: true              # false is the kill switch: every app falls back at once
       rollout_percent: 100
+      # Cohorts offered FacePal whatever rollout_percent says; the bank's app names its signed-in
+      # customer's cohort (FacePal.setCohort, ADR-0058). The pilot starts at 0 with [staff].
+      cohorts: []
       min_version: 1.0.0
       fallback: bank_confirmation
       device_policy:
@@ -127,6 +130,9 @@ data:
     sdk:
       enabled: true              # false is the kill switch: every app falls back at once
       rollout_percent: 100
+      # Cohorts offered FacePal whatever rollout_percent says; the bank's app names its signed-in
+      # customer's cohort (FacePal.setCohort, ADR-0058). The pilot starts at 0 with [staff].
+      cohorts: []
       min_version: 1.0.0
       fallback: bank_confirmation
       device_policy:
@@ -196,6 +202,9 @@ data:
     sdk:
       enabled: true              # false is the kill switch: every app falls back at once
       rollout_percent: 100
+      # Cohorts offered FacePal whatever rollout_percent says; the bank's app names its signed-in
+      # customer's cohort (FacePal.setCohort, ADR-0058). The pilot starts at 0 with [staff].
+      cohorts: []
       min_version: 1.0.0
       fallback: bank_confirmation
       device_policy:

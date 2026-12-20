@@ -1,6 +1,7 @@
 # Each pilot bank's rollout step and the day it began (stage Z.1, ADR-0057). People change this
 # file in the same reviewed change as the bank's sdk.rollout_percent in tenants/<id>.yaml; the
-# daily summary refuses to run when the two disagree. "staff" is rollout_percent 0.
+# daily summary refuses to run when the two disagree. "staff" is rollout_percent 0 with
+# sdk.cohorts listing staff (ADR-0058).
 #
 # banks:
 #   <tenant id>: { step: staff | 1 | 10 | 50 | 100, since: YYYY-MM-DD }

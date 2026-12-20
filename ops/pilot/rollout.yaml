@@ -3,8 +3,9 @@
 # signed by the founder, the fraud lead and the pilot bank. Rates are 4-decimal fractions as the
 # reports give them; money is a decimal string. Never floats.
 #
-# "staff" is rollout_percent 0: only the bank's staff, through the staff cohort (not built yet,
-# docs/stages/skipped.md, stage Z), pay with FacePal.
+# "staff" is rollout_percent 0 with `cohorts: [staff]` in the tenant's sdk block: only customers
+# the bank's app names as staff (FacePal.setCohort, ADR-0058) pay with FacePal. Keep staff in the
+# cohorts list on later steps so staff never drop out of the rollout bucket.
 ladder: [staff, 1, 10, 50, 100]
 
 # Days a step must run, counting its first day and yesterday, before the next step is proposed.

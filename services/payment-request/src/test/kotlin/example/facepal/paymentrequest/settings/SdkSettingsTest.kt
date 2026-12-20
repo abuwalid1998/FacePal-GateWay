@@ -50,6 +50,30 @@ class SdkSettingsTest {
     }
 
     @Test
+    fun `cohorts from the tenant file are signed into the settings`() {
+        val t = tenants("id: bnka\nsdk:\n  rollout_percent: 0\n  cohorts: [staff]\n")
+        assertEquals(listOf("staff"), t["bnka"]!!.cohorts)
+        val clock = Clock.fixed(Instant.parse("2026-12-10T10:00:00Z"), ZoneOffset.UTC)
+        val jws = SdkSettings(t, TestKeys.signer("settings-test"), clock).forTenant("bnka")!!
+        val claims = ObjectMapper().readTree(StrictJws.parse(jws, SdkSettings.TYPE).payload)
+        assertEquals(0, claims["rollout_percent"].asInt())
+        assertEquals(listOf("staff"), claims["cohorts"].map { it.asText() })
+    }
+
+    @Test
+    fun `a bank without cohorts signs an empty list`() {
+        assertEquals(emptyList<String>(), tenants("id: bnka\n")["bnka"]!!.cohorts)
+    }
+
+    @Test
+    fun `cohorts that are not names, repeated or too many are refused at start`() {
+        assertThrows<IllegalArgumentException> { tenants("id: bnka\nsdk:\n  cohorts: [Staff Members]\n") }
+        assertThrows<IllegalArgumentException> { tenants("id: bnka\nsdk:\n  cohorts: [staff, staff]\n") }
+        assertThrows<IllegalArgumentException> { tenants("id: bnka\nsdk:\n  cohorts: [c1a, c2a, c3a, c4a, c5a, c6a, c7a, c8a, c9a]\n") }
+        assertThrows<IllegalArgumentException> { tenants("id: bnka\nsdk:\n  cohorts: staff\n") }
+    }
+
+    @Test
     fun `a new signature is made once the reuse period is over`() {
         var now = Instant.parse("2026-12-10T10:00:00Z")
         val clock = object : Clock() {

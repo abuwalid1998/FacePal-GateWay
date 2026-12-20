@@ -388,11 +388,12 @@ notices, config in pods, go-live pack, ADR-0056) are built and checked by `tests
 The daily summary, the rollout ladder, the cohort file and the tenant readiness check are built
 (ADR-0057) and tested by `tests/pilot/`. Not done:
 
-1. **No staff cohort.** The staff step is `rollout_percent: 0`, which lets nobody in. Letting
-   staff phones in needs a field in the signed settings (contracts/sdk-settings.schema.json and
-   an ADR), the Android and iOS SDKs reading it, and a way to name staff installations without
-   publishing them. Until then the pilot can start at 1%. Owner: product-owner with
-   security-lead.
+1. **The staff cohort is built (ADR-0058) but untried in a bank's app.** The pilot bank's app
+   must call `setCohort("staff")` after its sign-in and clear it on sign-out, and ship the SDK
+   release that reads cohorts before `sdk.min_version` is raised for the staff step. Not checked
+   here: the Android `facepal` library and the iOS UIKit layer that carry `setCohort` (no Android
+   SDK here; UIKit does not build on Linux); the rules under them are tested on both. The
+   dashboard's Integrations page does not show cohorts. Owner: mobile lead with the pilot bank.
 2. **Reports are exported by hand each morning.** Fetching them needs an operations read client
    on gateway-v1; today only the bank's BFF client may call it (platform/security, red zone).
    Owner: platform-lead with security-lead.

@@ -307,6 +307,19 @@ func TestSdkSettingsSchema(t *testing.T) {
 		"missing kill switch":   func(m map[string]any) { delete(m, "enabled") },
 		"missing device policy": func(m map[string]any) { delete(m, "device_policy") },
 		"extra field":           func(m map[string]any) { m["pins"] = []string{"sha256/x"} },
+		"cohort not a name":     func(m map[string]any) { m["cohorts"] = []string{"Staff Members"} },
+		"cohort repeated":       func(m map[string]any) { m["cohorts"] = []string{"staff", "staff"} },
+		"too many cohorts": func(m map[string]any) {
+			m["cohorts"] = []string{"c1a", "c2a", "c3a", "c4a", "c5a", "c6a", "c7a", "c8a", "c9a"}
+		},
+	}
+	// Settings from a server that names no cohort stay valid (ADR-0058): the field is optional.
+	b, _ := json.Marshal(valid)
+	var older map[string]any
+	_ = json.Unmarshal(b, &older)
+	delete(older, "cohorts")
+	if err := s.Validate(older); err != nil {
+		t.Errorf("settings without cohorts refused: %v", err)
 	}
 	for name, mutate := range mutations {
 		b, _ := json.Marshal(valid)

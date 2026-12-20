@@ -13,6 +13,13 @@
     "exp": { "type": "integer", "description": "Expiry; past it the SDK falls back until it gets fresh settings." },
     "enabled": { "type": "boolean", "description": "False is the kill switch: every app of this bank falls back at once." },
     "rollout_percent": { "type": "integer", "minimum": 0, "maximum": 100, "description": "Share of installations offered FacePal, by a stable hash of the installation." },
+    "cohorts": {
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,19}$" },
+      "description": "Cohorts offered FacePal whatever rollout_percent says (ADR-0058), such as staff during the pilot. The bank's app names the cohort of its signed-in customer; FacePal never learns who is in one. The kill switch and min_sdk_version still apply. Absent means none."
+    },
     "min_sdk_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
     "fallback": { "enum": ["bank_confirmation", "none"], "description": "What the app does when the face check cannot run: the bank's own confirmation, or nothing." },
     "device_policy": {

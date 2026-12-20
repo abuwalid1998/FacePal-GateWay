@@ -57,6 +57,8 @@ public struct SdkSettings: Equatable {
     public let expiresAt: Int64
     public let enabled: Bool
     public let rolloutPercent: Int
+    /// Cohorts offered FacePal whatever `rolloutPercent` says (ADR-0058); empty when the settings name none.
+    public let cohorts: Set<String>
     public let minSdkVersion: String
     public let fallback: Fallback
     public let devicePolicy: DevicePolicy
@@ -86,6 +88,7 @@ public struct SdkSettings: Equatable {
         guard let rollout = c.int("rollout_percent"), (0...100).contains(rollout) else { throw SettingsRefused(reason: "bad rollout") }
         guard let min = c.str("min_sdk_version"), SemVer.parse(min) != nil else { throw SettingsRefused(reason: "bad minimum version") }
         guard let enabled = c.bool("enabled") else { throw SettingsRefused(reason: "no kill switch") }
+        let cohorts = try readCohorts(c.raw["cohorts"])
         let fallback: Fallback
         switch c.str("fallback") {
         case "bank_confirmation": fallback = .bankConfirmation
@@ -93,7 +96,7 @@ public struct SdkSettings: Equatable {
         default: throw SettingsRefused(reason: "unknown fallback")
         }
         return SdkSettings(
-            tenantId: tenantId, issuedAt: iat, expiresAt: exp, enabled: enabled, rolloutPercent: Int(rollout), minSdkVersion: min,
+            tenantId: tenantId, issuedAt: iat, expiresAt: exp, enabled: enabled, rolloutPercent: Int(rollout), cohorts: cohorts, minSdkVersion: min,
             fallback: fallback,
             devicePolicy: DevicePolicy(blockRooted: policy.bool("block_rooted") ?? true, requireAttestation: policy.bool("require_attestation") ?? true,
                                        blockEmulators: policy.bool("block_emulators") ?? true),
@@ -103,6 +106,34 @@ public struct SdkSettings: Equatable {
         )
     }
 }
+
+extension SdkSettings {
+    /// Absent or null names no cohort; anything but a short list of distinct cohort names is refused.
+    static func readCohorts(_ value: Any?) throws -> Set<String> {
+        if value == nil || value is NSNull { return [] }
+        guard let list = value as? [Any] else { throw SettingsRefused(reason: "cohorts must be a list") }
+        let names = try list.map { item -> String in
+            guard let s = item as? String, Cohort.isValid(s) else { throw SettingsRefused(reason: "cohorts must be names") }
+            return s
+        }
+        guard names.count <= Cohort.maxCount, Set(names).count == names.count else {
+            throw SettingsRefused(reason: "cohorts must be at most \(Cohort.maxCount) different names")
+        }
+        return Set(names)
+    }
+}
+
+/// A cohort the bank's app names for its signed-in customer, such as staff (ADR-0058).
+public enum Cohort {
+    public static let maxCount = 8
+
+    public static func isValid(_ name: String) -> Bool {
+        name.range(of: "^[a-z][a-z0-9_]{1,19}$", options: .regularExpression) != nil
+    }
+}
+
+/// The bank's app named something that can never be a cohort: a mistake for its developer.
+public struct CohortInvalid: Error, Equatable { public let name: String }
 
 /// The minimums built into this build of the SDK, per environment.
 public struct Floors: Equatable {
@@ -118,12 +149,16 @@ public enum Availability: Equatable {
     case available(Thresholds, DevicePolicy)
     case unavailable(Reason, SdkSettings.Fallback)
 
-    public static func of(_ settings: SdkSettings?, now: Int64, sdkVersion: String, installId: String, floors: Floors) -> Availability {
+    /// `cohort` is what the bank's app names for its signed-in customer; one the settings list lets
+    /// the installation in whatever the percentage (ADR-0058). The kill switch and version still apply.
+    public static func of(_ settings: SdkSettings?, now: Int64, sdkVersion: String, installId: String, floors: Floors,
+                          cohort: String? = nil) -> Availability {
         guard let s = settings else { return .unavailable(.noSettings, .bankConfirmation) }
         if now >= s.expiresAt { return .unavailable(.settingsExpired, s.fallback) }
         if !s.enabled { return .unavailable(.switchedOff, s.fallback) }
         if SemVer.compare(sdkVersion, s.minSdkVersion) < 0 { return .unavailable(.sdkTooOld, s.fallback) }
-        if bucket(tenantId: s.tenantId, installId: installId) >= s.rolloutPercent { return .unavailable(.notInRollout, s.fallback) }
+        let inCohort = cohort.map { s.cohorts.contains($0) } ?? false
+        if bucket(tenantId: s.tenantId, installId: installId) >= s.rolloutPercent && !inCohort { return .unavailable(.notInRollout, s.fallback) }
         return .available(s.thresholds.atLeast(floors.thresholds), s.devicePolicy.atLeast(floors.devicePolicy))
     }
 

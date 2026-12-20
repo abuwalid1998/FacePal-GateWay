@@ -71,7 +71,16 @@ class FacePalCore(
         }
     }
 
-    fun availability(): Availability = Availability.of(settings(), now(), sdkVersion, installId, env.floors)
+    /**
+     * The cohort the bank's app names for the customer signed in now, such as staff; null for
+     * none. Kept in memory only, so it never outlives the bank's own sign-in (ADR-0058).
+     */
+    @Volatile var cohort: String? = null
+        set(v) {
+            field = Cohort.check(v)
+        }
+
+    fun availability(): Availability = Availability.of(settings(), now(), sdkVersion, installId, env.floors, cohort)
 
     fun links() = LinkVerifier(env.linkHost, keys, now)
 

@@ -243,6 +243,8 @@ def main(argv=None) -> int:
         if tenant["sdk"]["rollout_percent"] != percent(step):
             raise Refused(f"{a.bank}: tenants file says sdk.rollout_percent {tenant['sdk']['rollout_percent']}, "
                           f"cohorts file says step {step}; fix one in a reviewed change")
+        if step == "staff" and "staff" not in (tenant["sdk"].get("cohorts") or []):
+            raise Refused(f"{a.bank}: the staff step needs sdk.cohorts to list staff (ADR-0058); nobody can pay otherwise")
         day_r = load_reports(a.reports / "day", a.day, a.day)
         step_r = load_reports(a.reports / "step", since, a.day)
         ev = evidence(step_r, policy)

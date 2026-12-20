@@ -48,8 +48,9 @@ enum Samples {
 
     static func settingsClaims(tenant: String = "sbka", iat: Int64? = nil, exp: Int64? = nil, enabled: Bool = true, rollout: Int = 100,
                                min: String = "1.0.0", fallback: String = "bank_confirmation", minMatch: String = "0.90", minRppg: String = "0.60",
-                               policy: String = "{\"block_rooted\":true,\"require_attestation\":true,\"block_emulators\":true}") -> String {
-        "{\"ver\":1,\"tenant_id\":\"\(tenant)\",\"iat\":\(iat ?? nowSeconds),\"exp\":\(exp ?? nowSeconds + 86400),\"enabled\":\(enabled),\"rollout_percent\":\(rollout),\"min_sdk_version\":\"\(min)\",\"fallback\":\"\(fallback)\",\"device_policy\":\(policy),\"face_check\":{\"min_match\":\"\(minMatch)\",\"min_liveness\":\"0.90\",\"min_rppg\":\"\(minRppg)\",\"max_deepfake\":\"0.10\"}}"
+                               policy: String = "{\"block_rooted\":true,\"require_attestation\":true,\"block_emulators\":true}",
+                               cohorts: String? = nil) -> String {
+        "{\"ver\":1,\"tenant_id\":\"\(tenant)\",\"iat\":\(iat ?? nowSeconds),\"exp\":\(exp ?? nowSeconds + 86400),\"enabled\":\(enabled),\"rollout_percent\":\(rollout),\(cohorts.map { "\"cohorts\":\($0)," } ?? "")\"min_sdk_version\":\"\(min)\",\"fallback\":\"\(fallback)\",\"device_policy\":\(policy),\"face_check\":{\"min_match\":\"\(minMatch)\",\"min_liveness\":\"0.90\",\"min_rppg\":\"\(minRppg)\",\"max_deepfake\":\"0.10\"}}"
     }
 
     static func settings(_ claims: String = settingsClaims()) -> String { FacePalKeys.sign(SdkSettings.type, claims) }
