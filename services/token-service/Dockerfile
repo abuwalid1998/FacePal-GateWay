@@ -3,6 +3,7 @@ FROM golang:1.24 AS build
 WORKDIR /src
 COPY go.mod go.sum* ./
 COPY libs/go libs/go
+COPY contracts/callers.go contracts/callers.yaml ./contracts/
 COPY services/token-service services/token-service
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/app ./services/token-service
 

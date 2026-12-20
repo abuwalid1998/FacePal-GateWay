@@ -46,6 +46,18 @@ class CallersTest {
         assertFalse(callers.allows(tokens, "/internal/v1/cards", id("default", "fpid-vault")))
     }
 
+    // W4-16 (ADR-0054): the ml namespace's models answer the risk engine of any cell only.
+    @Test
+    fun `ASVS 1_2_2 the ml zone answers the risk engine of any cell`() {
+        val model = id("ml", "risk-model")
+        assertEquals("ml", callers.zone("risk-model"))
+        assertTrue(callers.allows(model, "/v2/models/facepal-risk/infer", id("cell-01", "risk-engine")))
+        assertTrue(callers.allows(model, "/v2/models/facepal-risk/infer", id("cell-07", "risk-engine")))
+        assertFalse(callers.allows(model, "/v2/models/facepal-risk/infer", id("cell-01", "payment-request")))
+        assertFalse(callers.allows(model, "/v2/models/facepal-risk/infer", id("ml", "risk-engine")))
+        assertTrue(callers.allows(id("ml", "feast-feature-server"), "/get-online-features", id("cell-02", "risk-engine")))
+    }
+
     @Test
     fun `ASVS 1_2_2 a path not in the file is refused for every caller`() {
         assertFalse(callers.allows(engine, "/internal/v1/unknown", id("cell-01", "payment-request")))

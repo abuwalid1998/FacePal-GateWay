@@ -89,6 +89,36 @@ func TestASVS1_2_2CallersAreNamedByZoneAndCell(t *testing.T) {
 	}
 }
 
+// W4-16 (ADR-0054): the risk models and the feature server run in the ml namespace and answer
+// the risk engine of any cell, and nothing else; the engine names them by the ml namespace.
+func TestASVS1_2_2TheMLZoneAnswersTheRiskEngineOfAnyCell(t *testing.T) {
+	c := callers(t)
+	model := id(t, td+"/ns/ml/sa/risk-model")
+	for _, tc := range []struct {
+		path, caller string
+		want         bool
+	}{
+		{"/v2/models/facepal-risk/infer", td + "/ns/cell-01/sa/risk-engine", true},
+		{"/v2/models/facepal-risk/infer", td + "/ns/cell-07/sa/risk-engine", true},
+		{"/v2/models/facepal-risk", td + "/ns/cell-01/sa/risk-engine", true},
+		{"/v2/models/facepal-risk/infer", td + "/ns/cell-01/sa/payment-request", false},
+		{"/v2/models/facepal-risk/infer", td + "/ns/ml/sa/risk-engine", false},
+		{"/v2/repository/models/facepal-risk/load", td + "/ns/cell-01/sa/risk-engine", false},
+	} {
+		if got := c.Allows(model, tc.path, id(t, tc.caller)); got != tc.want {
+			t.Errorf("%s from %s: %v, want %v", tc.path, tc.caller, got, tc.want)
+		}
+	}
+	feast := id(t, td+"/ns/ml/sa/feast-feature-server")
+	if !c.Allows(feast, "/get-online-features", id(t, td+"/ns/cell-02/sa/risk-engine")) {
+		t.Error("the feature server refuses a cell's risk engine")
+	}
+	w := &workload.Workload{Self: id(t, td+"/ns/cell-03/sa/risk-engine"), Callers: c}
+	if got, err := w.IDFor("risk-model"); err != nil || got.String() != td+"/ns/ml/sa/risk-model" {
+		t.Errorf("IDFor(risk-model) = %v, %v", got, err)
+	}
+}
+
 func TestASVS1_2_2PathsMatchBySegment(t *testing.T) {
 	for _, tc := range []struct {
 		p, path string

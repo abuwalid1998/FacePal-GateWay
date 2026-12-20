@@ -30,7 +30,7 @@ var (
 	name     = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,61}[a-z0-9])?$`)
 	cellNS   = regexp.MustCompile(`^cell-[0-9]{2,}$`)
 	entryRe  = regexp.MustCompile(`^(cell|pci|edge)/[a-z0-9-]+$`)
-	zoneList = map[string]bool{"cell": true, "pci": true, "edge": true}
+	zoneList = map[string]bool{"cell": true, "pci": true, "edge": true, "ml": true} // ml answers only (ADR-0054)
 )
 
 // ParseID reads a SPIFFE ID of FacePal's form; anything else is refused.
@@ -110,7 +110,7 @@ func ParseCallers(b []byte) (*Callers, error) {
 	return c, nil
 }
 
-// Zone is the service's zone (cell, pci or edge).
+// Zone is the service's zone (cell, pci, edge or ml).
 func (c *Callers) Zone(svc string) (string, bool) {
 	s, ok := c.services[svc]
 	return s.zone, ok

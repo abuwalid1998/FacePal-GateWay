@@ -12,6 +12,9 @@
 #   edge/x  the edge namespace (the cell router, ADR-0012); edge/envoy is the Envoy of the edge's
 #           Gateway, which SPIRE names spiffe://<td>/ns/edge/sa/envoy (ADR-0053)
 #
+# A service's zone is cell, pci, edge or ml. The ml namespace (the risk models and the feature
+# server, ADR-0054) only answers: nothing there calls a FacePal service.
+#
 # Paths: a literal path, `*` for one segment, `/**` at the end for anything below. A request is
 # answered when its path matches an entry that lists the caller. `[]` keeps the path in the file,
 # with no workload allowed: such paths serve operators and tests in the local trust domain only.
@@ -100,6 +103,21 @@ services:
     paths:
       /v1/**: [edge/envoy]
       /.well-known/jwks.json: [edge/envoy]
+
+  # The risk models (KServe, ml/risk/facepal_risk/server.py behind platform/images/workload-proxy):
+  # live, canary and shadow share the service account. The engine reads the metadata (feature
+  # set, canary share) and scores; the KServe model repository API is for no one.
+  risk-model:
+    zone: ml
+    paths:
+      /v2/models/facepal-risk: [cell/risk-engine]
+      /v2/models/facepal-risk/infer: [cell/risk-engine]
+
+  # Feast's feature server (behind platform/images/workload-proxy): the daily merchant features.
+  feast-feature-server:
+    zone: ml
+    paths:
+      /get-online-features: [cell/risk-engine]
 
   token-service:
     zone: pci

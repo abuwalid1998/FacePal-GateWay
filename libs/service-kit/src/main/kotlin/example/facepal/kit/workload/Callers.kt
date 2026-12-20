@@ -70,7 +70,7 @@ class Callers(private val services: Map<String, Service>) {
 
     companion object {
         val CELL = Regex("^cell-[0-9]{2,}$")
-        private val ZONES = setOf("cell", "pci", "edge")
+        private val ZONES = setOf("cell", "pci", "edge", "ml") // ml answers only (ADR-0054)
         private val ENTRY = Regex("^(cell|pci|edge)/[a-z0-9-]+$")
 
         fun matches(pattern: String, path: String): Boolean {

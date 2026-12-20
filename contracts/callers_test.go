@@ -2,6 +2,7 @@ package contracts
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -87,9 +88,12 @@ func (c callersFile) allows(service, path, caller string) bool {
 
 // platformWorkloads are callers that are not FacePal services: they run from platform charts,
 // outside the zones' namespaces, with an ID SPIRE gives them by name (ADR-0053). Each maps to the
-// file that deploys it. The admission policy does not cover them; their pods are not in a zone.
+// file that deploys it. The FacePal-chart admission policy does not cover them: Envoy's pods are
+// in envoy-gateway-system, the models' and the feature server's in ml.
 var platformWorkloads = map[string]string{
-	"envoy": "../platform/edge/manifests/gateway.yaml",
+	"envoy":                "../platform/edge/manifests/gateway.yaml",
+	"risk-model":           "../platform/charts/risk-model/templates/inferenceservice.yaml",
+	"feast-feature-server": "../platform/images/workload-proxy/Dockerfile",
 }
 
 // workloads are the service accounts that exist: one per service folder, plus the cell router.
@@ -117,11 +121,11 @@ func workloads(t *testing.T) map[string]bool {
 func TestW4_07EveryCallerAndServiceInTheCallersFileExists(t *testing.T) {
 	c, known := loadCallers(t), workloads(t)
 	for name, s := range c.Services {
-		if _, platform := platformWorkloads[name]; !known[name] || platform {
+		if _, platform := platformWorkloads[name]; !known[name] || platform && s.Zone != "ml" {
 			t.Errorf("callers.yaml names service %s, which has no folder in services/", name)
 		}
-		if s.Zone != "cell" && s.Zone != "pci" && s.Zone != "edge" {
-			t.Errorf("%s: zone %q is not cell, pci or edge", name, s.Zone)
+		if s.Zone != "cell" && s.Zone != "pci" && s.Zone != "edge" && s.Zone != "ml" {
+			t.Errorf("%s: zone %q is not cell, pci, edge or ml", name, s.Zone)
 		}
 		for p, list := range s.Paths {
 			if !strings.HasPrefix(p, "/") || strings.Contains(p, "//") || strings.Contains(p, "**/") {
@@ -237,7 +241,9 @@ func TestW4_07TheAdmissionPolicyCoversEveryWorkloadInTheCallersFile(t *testing.T
 	c := loadCallers(t)
 	want := map[string]bool{}
 	for name, s := range c.Services {
-		want[name] = true
+		if _, platform := platformWorkloads[name]; !platform {
+			want[name] = true
+		}
 		for _, list := range s.Paths {
 			for _, caller := range list {
 				_, svc, _ := strings.Cut(caller, "/")
@@ -305,5 +311,52 @@ func TestW4_15TheRouterAnswersOnlyTheEdgesEnvoyOnEveryRoutedPath(t *testing.T) {
 		if !c.allows("cell-router", path, "edge/envoy") {
 			t.Errorf("Envoy routes %s (%s) to the router, which callers.yaml does not allow", m[2], path)
 		}
+	}
+}
+
+// libs/go/workload embeds this folder's callers.yaml through callers.go, so a Go image that
+// builds a workload-TLS binary must copy both into its build stage, or it does not build.
+func TestW4_07EveryGoImageWithWorkloadTLSCarriesTheCallersFile(t *testing.T) {
+	const lib = `"github.com/abuwalid1998/facepal-gateway/libs/go/workload"`
+	dockerfiles, _ := filepath.Glob("../*/*/Dockerfile")
+	more, _ := filepath.Glob("../platform/images/*/Dockerfile")
+	dockerfiles = append(dockerfiles, more...)
+	checked := 0
+	for _, df := range dockerfiles {
+		dir := filepath.Dir(df)
+		sources, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+		uses := false
+		for _, src := range sources {
+			if strings.HasSuffix(src, "_test.go") {
+				continue
+			}
+			b, err := os.ReadFile(src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(b), lib) {
+				uses = true
+			}
+		}
+		if !uses {
+			continue
+		}
+		checked++
+		b, err := os.ReadFile(df)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stages := regexp.MustCompile(`(?m)^FROM `).Split(string(b), -1)
+		if len(stages) < 3 {
+			t.Errorf("%s has no separate build stage", df)
+			continue
+		}
+		build := stages[1] // the build stage
+		if !regexp.MustCompile(`(?m)^COPY contracts/callers\.go contracts/callers\.yaml \./contracts/$`).MatchString(build) {
+			t.Errorf("%s builds with libs/go/workload but does not copy contracts/callers.go and callers.yaml into its build stage", df)
+		}
+	}
+	if checked < 5 {
+		t.Fatalf("only %d Go images with workload TLS found; the search is broken", checked)
 	}
 }

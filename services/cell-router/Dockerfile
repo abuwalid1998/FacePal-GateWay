@@ -5,6 +5,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY libs/go ./libs/go
+COPY contracts/callers.go contracts/callers.yaml ./contracts/
 COPY services/cell-router ./services/cell-router
 RUN CGO_ENABLED=0 go build -trimpath -o /cell-router ./services/cell-router
 

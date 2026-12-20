@@ -106,6 +106,9 @@ No real fraud labels exist yet, and the bank keeps the customer data.
   then live. The canary pull request is the one approval: the fraud lead owns the file in
   CODEOWNERS. Completing the canary or rolling it back needs no further approval. The engine
   scores shadow asynchronously, after answering, and logs both scores for the shadow report.
+  *Amended by ADR-0054 (stage W, W4-16):* the canary is a separate InferenceService and the risk
+  engine sends it its share, read from the canary's metadata; the models run as RawDeployment
+  behind mutual TLS. `models.yaml` stays the one approval.
 - **9(b).** The baseline is trained on synthetic data only, marked `NOT_EVIDENCE`, like the
   FaceReader harness. The public datasets (card fraud, PaySim) have none of FacePal's signals:
   device age, face check margins, payee novelty. Several are also licensed for research or

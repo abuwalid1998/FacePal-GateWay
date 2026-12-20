@@ -130,8 +130,8 @@ Kyverno test `poses-as-envoy`, and `make e2e`, which now runs this hop over mutu
 server in the `ml` namespace over plain HTTP, and `ml` is not in SPIRE's zones. A foothold that
 the ml NetworkPolicy lets in could answer or read risk scores. A score only bands a payment;
 the bank still authorises it and the trust engine still verifies the customer's approval.
-Owner: ML platform, with the KServe upgrade in stage X. Fix: SVIDs for the `ml` namespace and
-mutual TLS on the predictors.
+Owner: ML platform. Fix (ADR-0054, in progress; part 5b.7a added the `ml` zone and the
+workload proxy): SVIDs for the `ml` namespace and mutual TLS on the predictors.
 
 **W4-17 BFF to Keycloak (Low).** The BFF reaches the bank's Keycloak with a client secret from
 Vault, over TLS, not mutual TLS (V2.2.5). Keycloak is the bank's, outside SPIRE's trust domain.
