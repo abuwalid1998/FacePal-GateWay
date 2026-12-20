@@ -50,8 +50,10 @@ learning the Makefile first.
   it without a byte order mark. Each `.bat` file is a launcher only, with CRLF line ends, written
   by `update-launchers.ps1` from its script's synopsis. A launcher pauses when double-clicked, so
   the window stays open, unless `FACEPAL_NO_PAUSE` is set (scheduled tasks, `cmd /c`).
-  `.gitattributes` pins `*.bat` to CRLF and `*.sh` to LF, so `core.autocrlf` breaks neither cmd
-  nor the bash scripts run in WSL.
+  `.gitattributes` checks every text file out with LF, on Windows too, and only `*.bat` and
+  `*.cmd` with CRLF, so `core.autocrlf` breaks neither cmd, nor the bash scripts run in WSL, nor
+  the tests that read YAML and Dockerfiles line by line (the first Windows CI run failed
+  `contracts/callers_test.go` on CRLF checkouts).
 - A launcher runs its script with `-File`, which passes `-Suite go,contracts` as one string, not
   a list; list parameters are split and checked by `Split-FacePalList` instead of `ValidateSet`.
 - `test` and `lint` print one table: PASS, FAIL, SKIP (the tool is not installed: never counted

@@ -1,4 +1,7 @@
 # Line ends that must not depend on core.autocrlf (ADR-0064).
+# Every text file is LF in a Windows checkout too: tests read YAML, Dockerfiles and SQL
+# line by line, and the bash scripts run in WSL. Only cmd's own files are CRLF.
+* text=auto eol=lf
 # cmd reads .bat and .cmd files with CRLF line ends.
 *.bat text eol=crlf
 *.cmd text eol=crlf
