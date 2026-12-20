@@ -413,6 +413,9 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
 8. **Stage Z is above 400 lines** (about 870). Review order: ADR-0057, `ops/pilot/rollout.yaml`,
    `ops/pilot/pilot_summary.py` with `tests/pilot/test_pilot_summary.py`, `ops/pilot/tenant_ready.py`,
    then `docs/pilot/README.md`.
+9. **The staff cohort change is above 400 lines** (about 530). Review order: ADR-0058,
+   `contracts/sdk-settings.schema.json` and the vectors, payment-request `SdkSettings`, the Android
+   then iOS `Settings` and `Session`/`Core`, then the pilot tools and docs.
 
 ## Housekeeping
 
