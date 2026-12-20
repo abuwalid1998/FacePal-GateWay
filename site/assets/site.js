@@ -755,13 +755,18 @@
     }
   }
 
-  /* ---------------- apply: write the email, send nothing from here ---------------- */
+  /* ---------------- apply: every application is emailed to the founder (ADR-0067) ---------------- */
 
   function applyForm() {
     const form = $(".apply-form");
     if (!form) return;
     const error = $(".form-error", form);
-    const to = form.getAttribute("action").replace(/^mailto:/, "");
+    const done = $(".form-done", form);
+    const button = $("button[type=submit]", form);
+    const action = form.getAttribute("action");
+    // FormSubmit answers JSON on /ajax/<address>; the plain address is the no-JavaScript fallback.
+    const endpoint = action.replace("https://formsubmit.co/", "https://formsubmit.co/ajax/");
+    const inbox = action.slice(action.lastIndexOf("/") + 1);
     const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     /* The apply tabs choose a sensible role in the form. */
     const roleFor = { "tab-bank": "Bank", "tab-merchant": "Online merchant", "tab-customer": "Customer" };
@@ -769,9 +774,19 @@
       const tab = document.getElementById(id);
       if (tab) tab.addEventListener("click", () => { form.elements.role.value = role; });
     }
-    form.addEventListener("submit", (e) => {
+    const thanks = (name) => {
+      done.textContent = `Thank you${name ? ", " + name : ""}. Your application has been sent; expect a reply by email.`;
+      done.focus();
+    };
+    // Back from the no-JavaScript route (FormSubmit's _next): say it arrived.
+    if (new URLSearchParams(window.location.search).get("applied") === "1") thanks("");
+
+    let sending = false;
+    form.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (sending) return;
       const f = form.elements;
+      done.textContent = "";
       const customer = f.role.value === "Customer";
       const missing = [];
       if (!f.name.value.trim()) missing.push(f.name);
@@ -786,20 +801,58 @@
         missing[0].focus();
         return;
       }
+      if (f._honey.value) return; // a bot filled the hidden field
       error.textContent = "";
+
       const org = f.organisation.value.trim();
-      const subject = `FacePal application: ${f.role.value}${org ? ", " + org : ""}`;
-      const lines = [
-        `Applying as: ${f.role.value}`,
-        `Organisation: ${org || "-"}`,
-        `Name: ${f.name.value.trim()}`,
-        `Email: ${f.email.value.trim()}`,
-        `City or country: ${f.place.value.trim() || "-"}`,
-        `Payments a month: ${f.volume.value.trim() || "-"}`,
-        "",
-        f.message.value.trim(),
-      ];
-      window.location.href = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\n"))}`;
+      const name = f.name.value.trim();
+      const track = $(".tracks [aria-selected='true']");
+      // One row per detail in the email FormSubmit sends. "email" also becomes its Reply-To.
+      const details = {
+        _subject: `FacePal application: ${f.role.value}${org ? ", " + org : ""}`,
+        _template: "table",
+        _captcha: "false",
+        "Applying as": f.role.value,
+        Organisation: org || "-",
+        Name: name,
+        email: f.email.value.trim(),
+        "City or country": f.place.value.trim() || "-",
+        "Payments a month": f.volume.value.trim() || "-",
+        Message: f.message.value.trim() || "-",
+        "Path they were reading": track ? track.textContent.trim() : "-",
+        "Sent from": window.location.origin + window.location.pathname,
+        "Sent at (UTC)": new Date().toISOString().replace("T", " ").slice(0, 19),
+      };
+
+      sending = true;
+      button.disabled = true;
+      const label = button.textContent;
+      button.textContent = "Sending…";
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify(details),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || String(body.success) !== "true") throw new Error(body.message || `status ${res.status}`);
+        form.reset();
+        thanks(name);
+      } catch (err) {
+        // Not delivered: offer the reader's own email app with the same details.
+        const text = Object.entries(details).filter(([k]) => !k.startsWith("_"))
+          .map(([k, v]) => `${k === "email" ? "Email" : k}: ${v}`).join("\n");
+        const mailto = `mailto:${inbox}?subject=${encodeURIComponent(details._subject)}&body=${encodeURIComponent(text)}`;
+        error.textContent = "The application could not be sent just now. ";
+        const link = document.createElement("a");
+        link.href = mailto;
+        link.textContent = "Send it from your email app instead.";
+        error.appendChild(link);
+      } finally {
+        sending = false;
+        button.disabled = false;
+        button.textContent = label;
+      }
     });
   }
 

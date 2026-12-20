@@ -31,9 +31,17 @@ passes; milestone 2 needs people and devices (see section 3).
 | Z | Pilot and scale | Tools built (ADR-0057): daily summary with proposals, rollout ladder, tenant readiness, pilot procedures; the pilot itself is for people |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
-`docs/adr/` (0001 to 0066).
+`docs/adr/` (0001 to 0067).
 
-### The last work done (website redesign, ADR-0066)
+### The last work done (applications by email, ADR-0067)
+
+The website's apply form now emails every application to the founder through FormSubmit, one
+table row per detail (role, organisation, name, email, place, volume, message, the path being
+read, the time), with Reply-To set to the applicant. If delivery fails the page offers the
+reader's own email app with the same details. FormSubmit needs a one-time activation from the
+founder's inbox: item 17 under stage Z in [skipped.md](docs/stages/skipped.md).
+
+### Before that: website redesign, ADR-0066
 
 The website now uses the brand of the solution design document: its blue gradient and its
 smiling mark, redrawn as SVG for the bar, the hero (where it draws itself), the footer and the

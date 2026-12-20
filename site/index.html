@@ -589,9 +589,15 @@
     <p class="track-note">If your bank does not offer FacePal yet, tell it you want it, or send us its name below.</p>
   </div>
 
-  <form class="apply-form reveal" action="mailto:AmjadKhaliliah1998@gmail.com" method="post" enctype="text/plain" novalidate>
+  <form class="apply-form reveal" action="https://formsubmit.co/amjadkhaliliah1998@gmail.com" method="post" novalidate>
     <h3>Send an application</h3>
-    <p class="form-note">This opens your email app with the application written out. Nothing is sent from this page and nothing is stored.</p>
+    <p class="form-note">Your application goes straight to the FacePal founder's inbox, who replies
+      to the email you give. It is delivered by FormSubmit, an email forwarding service, and is
+      not stored on this site.</p>
+    <input type="hidden" name="_subject" value="FacePal application">
+    <input type="hidden" name="_template" value="table">
+    <input type="hidden" name="_next" value="https://abuwalid1998.github.io/FacePal-GateWay/?applied=1#apply">
+    <p class="trap" aria-hidden="true"><label>Leave this empty <input name="_honey" tabindex="-1" autocomplete="off"></label></p>
     <div class="form-grid">
       <label>I am applying as
         <select name="role" required>
@@ -610,7 +616,8 @@
       <label class="wide">What would you like FacePal to do for you? <textarea name="message" rows="4"></textarea></label>
     </div>
     <p class="form-error" role="alert"></p>
-    <button class="button" type="submit">Write the application email</button>
+    <p class="form-done" role="status" tabindex="-1"></p>
+    <button class="button" type="submit">Send application</button>
   </form>
 </section>
 
@@ -717,7 +724,7 @@ facepal.approve(from: viewController, start: .link(url)) { result <span class="k
   </header>
   <div class="build-facts reveal">
     <p><b data-fact="stages" data-count="26">26</b> stages, A to Z</p>
-    <p><b data-fact="adrs" data-count="66">66</b> recorded decisions</p>
+    <p><b data-fact="adrs" data-count="67">67</b> recorded decisions</p>
     <p><b>8</b> languages: Kotlin, Go, Swift, C++17, TypeScript, Python, SQL, PowerShell</p>
   </div>
   <ol class="alphabet" data-run>

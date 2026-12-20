@@ -497,8 +497,12 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
     - The founder's photo: the page shows a monogram. Add a photo to `site/assets/` if wanted.
     - The CV's phone number is deliberately left off; the email, GitHub and city are shown.
     - A custom domain (a `CNAME` file in `site/`) if FacePal gets one.
-    - Applications go by email from the reader's own email app (ADR-0066). A stored intake with
-      consent and spam control, or a booking link, needs a backend and its own ADR.
+    - **Activate the apply form (ADR-0067).** FormSubmit emails the founder an activation link
+      after the first application; press "Activate Form" once, or no application is delivered
+      (the page meanwhile offers the reader's email app). Optionally put FormSubmit's random
+      alias in the form's `action` to keep the address out of the page source.
+    - Applications are emailed, not stored. A stored intake with consent, retention and a CRM
+      needs a backend and its own ADR.
     - The plans show the fee rates only; volume thresholds for each plan, and any monthly or
       set-up fees, are not defined in the repository yet.
     Owner: founder.
