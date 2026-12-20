@@ -73,7 +73,9 @@ def test_B1_scripts_are_files_and_outside_hosts_are_few():
         if tag == "script":
             assert a.get("src", "").startswith("assets/"), "no inline or outside scripts"
     hosts = set(re.findall(r"https://([a-z0-9.-]+)", all_text()))
-    assert hosts <= {"fonts.googleapis.com", "fonts.gstatic.com", "github.com", "www.w3.org"}, hosts
+    allowed = {"fonts.googleapis.com", "fonts.gstatic.com", "github.com", "www.w3.org",
+               "formsubmit.co", "abuwalid1998.github.io"}  # ADR-0067: the apply form's delivery
+    assert hosts <= allowed, hosts
 
 
 def test_B1_the_founder_profile_has_no_phone_number():
@@ -164,13 +166,23 @@ def test_B1_the_plans_are_the_billing_fee_plans():
     assert inputs["share"] == share
 
 
-def test_B1_the_apply_form_only_writes_an_email():
-    # No form service and no server: the reader's own email app sends it (ADR-0066).
-    forms = [a for t, a in page().tags if t == "form"]
+def test_B1_every_application_is_emailed_to_the_founder():
+    # ADR-0067: FormSubmit emails each application, every field in a table, to the founder.
+    p = page()
+    forms = [a for t, a in p.tags if t == "form"]
     apply = [a for a in forms if "apply-form" in a.get("class", "")]
-    assert len(apply) == 1 and apply[0]["action"] == "mailto:AmjadKhaliliah1998@gmail.com"
+    assert len(apply) == 1
+    assert apply[0]["action"] == "https://formsubmit.co/amjadkhaliliah1998@gmail.com"
+    assert apply[0]["method"] == "post"
+    hidden = {a["name"]: a.get("value") for t, a in p.tags if t == "input" and a.get("type") == "hidden"}
+    assert hidden["_template"] == "table"
+    assert hidden["_next"].startswith("https://abuwalid1998.github.io/FacePal-GateWay/")
+    names = {a.get("name") for t, a in p.tags if t in ("input", "select", "textarea")}
+    assert {"role", "organisation", "name", "email", "place", "volume", "message", "_honey"} <= names
+    # No other form sends anything anywhere.
     for a in forms:
-        assert not a.get("action", "").startswith(("http:", "https:", "//")), a
+        if a is not apply[0]:
+            assert not a.get("action", "").startswith(("http:", "https:", "//")), a
 
 
 def test_B1_reduced_motion_is_honoured():

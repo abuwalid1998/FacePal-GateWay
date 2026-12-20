@@ -140,9 +140,47 @@ for (const [name, viewport] of sizes) {
     await page.click("#tab-merchant");
     if (await page.isVisible("#track-bank") || !(await page.isVisible("#track-merchant"))) fail(where, "apply tabs did not switch");
     if ((await page.inputValue(".apply-form select[name=role]")) !== "Online merchant") fail(where, "the tab did not pick the role");
+    const posts = [];
+    let deliver = true;
+    await page.route("https://formsubmit.co/**", (route) => {
+      posts.push({ url: route.request().url(), body: route.request().postDataJSON() });
+      return deliver
+        ? route.fulfill({ status: 200, contentType: "application/json", body: '{"success":"true","message":"The form was submitted successfully."}' })
+        : route.fulfill({ status: 200, contentType: "application/json", body: '{"success":"false","message":"This form needs Activation."}' });
+    });
     await page.click(".apply-form button[type=submit]");
     if (!(await page.textContent(".apply-form .form-error"))) fail(where, "the empty application was not stopped");
-    if (page.url() !== base) fail(where, `the empty application left the page for ${page.url()}`);
+    if (posts.length) fail(where, "the empty application was sent");
+
+    // A complete application is emailed with every detail (ADR-0067).
+    await page.fill(".apply-form input[name=organisation]", "Test Bank");
+    await page.fill(".apply-form input[name=name]", "Test Person");
+    await page.fill(".apply-form input[name=email]", "test@example.com");
+    await page.fill(".apply-form input[name=volume]", "1000");
+    await page.fill(".apply-form textarea[name=message]", "A pilot, please.");
+    await page.click(".apply-form button[type=submit]");
+    await page.waitForSelector(".apply-form .form-done:not(:empty)", { timeout: 3000 }).catch(() => {});
+    const sent = posts[0];
+    if (!sent) fail(where, "the application was not sent");
+    else {
+      if (sent.url !== "https://formsubmit.co/ajax/amjadkhaliliah1998@gmail.com") fail(where, `sent to ${sent.url}`);
+      const want = { "Applying as": "Online merchant", Organisation: "Test Bank", Name: "Test Person", email: "test@example.com", "Payments a month": "1000", Message: "A pilot, please.", _template: "table" };
+      for (const [k, v] of Object.entries(want)) if (sent.body[k] !== v) fail(where, `the email's ${k} is ${sent.body[k]}`);
+      if (!/^FacePal application: Online merchant, Test Bank$/.test(sent.body._subject)) fail(where, `subject ${sent.body._subject}`);
+    }
+    if (!/Thank you, Test Person/.test(await page.textContent(".apply-form .form-done"))) fail(where, "no thank-you after sending");
+    if (await page.inputValue(".apply-form input[name=name]")) fail(where, "the form was not cleared after sending");
+
+    // When delivery fails, the reader is offered their own email app with the same details.
+    deliver = false;
+    await page.fill(".apply-form input[name=organisation]", "Test Bank");
+    await page.fill(".apply-form input[name=name]", "Test Person");
+    await page.fill(".apply-form input[name=email]", "test@example.com");
+    await page.click(".apply-form button[type=submit]");
+    await page.waitForSelector(".apply-form .form-error a", { timeout: 3000 }).catch(() => {});
+    const fallback = await page.getAttribute(".apply-form .form-error a", "href").catch(() => null);
+    if (!fallback || !fallback.startsWith("mailto:amjadkhaliliah1998@gmail.com?subject=") || !fallback.includes("Test%20Person")) fail(where, `no email fallback: ${fallback}`);
+    await page.unroute("https://formsubmit.co/**");
 
     // The code examples switch with the arrow keys.
     await page.focus("#snip-web");

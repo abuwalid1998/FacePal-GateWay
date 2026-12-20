@@ -1,6 +1,6 @@
 # ADR-0066: The website takes the document's brand and adds business, apply and docs sections
 
-- Status: accepted
+- Status: accepted; applying (option 2) changed by ADR-0067
 - Date: 2026-12-20
 - Deciders: product owner (founder)
 - Stage: tooling (follows ADR-0065)
