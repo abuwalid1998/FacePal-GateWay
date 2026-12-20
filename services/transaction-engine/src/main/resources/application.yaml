@@ -24,6 +24,7 @@ transaction-engine:
   # FacePal's fee plans (ADR-0036): platform/billing/fee-plans.yaml.
   fee-plans-file: ${FEE_PLANS_FILE:/etc/facepal/fee-plans.yaml}
   tenants-dir: ${FACEPAL_TENANTS_DIR:/etc/facepal/tenants}
+  status-notices-file: ${FACEPAL_STATUS_NOTICES_FILE:}   # platform/status/notices.yaml (ADR-0056)
   # connector: signed instructions to each bank's connector over mTLS (ADR-0019); sim: the bank simulator.
   bank-mode: ${BANK_MODE:connector}
   bank-url: ${BANK_URL:http://bank-sim:8091}

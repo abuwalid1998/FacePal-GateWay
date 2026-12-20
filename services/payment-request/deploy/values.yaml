@@ -26,6 +26,9 @@ env:
   PKCS11_PIN_FILE: /vault/secrets/hsm-pin
   LINK_KEY_ALIAS: link-key-1
   LINK_KEY_CREATE: "false"
+# Files read at the paths above, from the ConfigMaps scripts/config-maps.py generates (stage Y).
+configFiles:
+  - { configMap: facepal-tenants, mountPath: /etc/facepal/tenants }
 vault:
   database: { enabled: true, path: database/creds/payment-request }
   secrets:

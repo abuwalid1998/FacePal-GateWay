@@ -336,8 +336,9 @@ be done by a coding agent; each item names its owner role, and the matching `TOD
 
 ## Stage Y: what is left
 
-Part 1 (alert rules and runbooks, ADR-0055) is built and checked by `tests/runbooks/` and
-promtool. Not done in it:
+Part 1 (alert rules and runbooks, ADR-0055) and part 2 (production layout, paging, status
+notices, config in pods, go-live pack, ADR-0056) are built and checked by `tests/runbooks/`,
+`tests/golive/`, promtool and amtool. Not done:
 
 1. **The rules have not run against a cluster.** On the first cluster: that the collector's
    `namespace` and `service_name` labels arrive on Go services' metrics, that kube-state-metrics
@@ -354,6 +355,33 @@ promtool. Not done in it:
    `platform/observability/rules/facepal-alerts.yaml` and ADR-0055 first, then service-kit's
    `MetricsDefaults` (every Spring meter changes), the engine's `PaymentStates`, the collector
    values, then the runbooks.
+6. **Site A is not built.** Its hardware, rack and network are not chosen;
+   `infra/live/production/site-a/README.md` lists what is needed. `make` targets are ready to
+   reuse once the hardware is known. Owner: platform-lead.
+7. **Every Kubernetes node group is tainted** (edge, cell, pci) in the k8s module, so add-ons,
+   data services and the `ml` zone have no node to land on in production. Add an untainted
+   system group (or tolerations) in the module before the first apply; it is a red-zone change.
+   Owner: platform-lead.
+8. **No operator renders platform Secrets from Vault.** `alertmanager-receivers` and
+   `grafana-oauth` are named in values but nothing creates them (External Secrets or the Vault
+   agent). Owner: platform-lead with security-lead.
+9. **The on-call tool is not chosen.** Receivers are webhooks with URLs in a Secret; the
+   operations team picks the product and fills the Secret. Owner: head-of-payments-operations.
+10. **Production merchants must not come from the simulator seed** (`sim/seed/data/merchants.yaml`); they are
+    loaded through merchant onboarding from the pilot bank's list before go-live. Owner: head-of-payments-operations.
+11. **Status notices are manual.** A notice is a reviewed commit; no alert raises one, and a
+    notice takes a review and an Argo CD sync (minutes). Owner: platform-lead.
+12. **The config ApplicationSet for edge and pci is not run on a cluster**, nor are the
+    generated ConfigMaps mounted in a real pod. Owner: platform-lead.
+13. **Key ceremonies (Y.2) are for people only.** `docs/golive/key-ceremony.md` is the script;
+    nothing was generated. Owner: security-lead with the bank's key custodians.
+14. **The production apply, the smoke payment and the game day (Y.5) are not done.** They need
+    the hardware, the bank's private links and staff accounts; `docs/golive/` has the
+    procedures and the checklist. The retention for the audit bucket (3,650 days) waits for
+    legal counsel. Owners: platform-lead, head-of-payments-operations, legal-counsel.
+15. **Part 2 is above 400 lines** (about 1,300). Review order: ADR-0056, `scripts/env.sh`,
+    `infra/live/production/`, the chart and `scripts/config-maps.py`, the engine's
+    `StatusNotices`, Alertmanager values, then `docs/golive/`.
 
 ## Housekeeping
 

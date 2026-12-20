@@ -25,7 +25,7 @@ Payments stay pending, then UNKNOWN; customers and merchants see pending payment
 
 ## Fix
 
-1. iBURAQ down: nothing to fix on FacePal's side; inquiries continue. Tell banks and merchants through the status feed.
+1. iBURAQ down: nothing to fix on FacePal's side; inquiries continue. Tell banks and merchants with a status notice (platform/status/notices.yaml) and a call.
 2. One bank only: the bank checks its iBURAQ link and connector.
 3. When answers return, watch `FacePalUnknownStatusStuck` clear.
 

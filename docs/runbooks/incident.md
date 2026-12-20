@@ -17,7 +17,7 @@ costs less than missing a big one.
 
 - **Incident commander** (on-call lead): owns the incident, decides, keeps the timeline.
 - **Technical lead**: the owner role named in the alert's runbook; fixes.
-- **Communications**: head of payments operations; talks to the bank, posts on the status feed.
+- **Communications**: head of payments operations; talks to the bank, posts the status notice (platform/status/notices.yaml).
 - **Security lead**: joins every security event and every suspected data exposure.
 
 ## Steps
@@ -25,8 +25,11 @@ costs less than missing a big one.
 1. Open the incident record with the time, the alert or report that started it, and a severity.
 2. Follow the alert's runbook ([platform/runbooks/](../../platform/runbooks/README.md)). Stop the
    harm first with the smallest rollback ([rollback.md](rollback.md)); find the cause after.
-3. Post on the status feed for the affected banks (what customers see, not internal detail) and
-   update it at least every 30 minutes until resolved.
+3. Post a status notice for the affected banks: a reviewed commit to
+   [platform/status/notices.yaml](../../platform/status/notices.yaml) (state, start, banks; codes
+   only), then `scripts/config-maps.py`; it shows on each bank's Integrations page once Argo CD
+   syncs. Call the bank's desk as well; the notice does not replace the call. Remove or end the
+   notice when resolved.
 4. Keep evidence: trace IDs, alert times, Argo CD revisions. Never copy tokens, signatures,
    account references or customer data into the record or a chat.
 5. Resolve when the alert clears and payments flow; check UNKNOWN payments drained and the next

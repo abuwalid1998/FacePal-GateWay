@@ -9,6 +9,7 @@ import example.facepal.transactionengine.integrations.HealthProbe
 import example.facepal.transactionengine.integrations.IntegrationMonitor
 import example.facepal.transactionengine.integrations.Probe
 import example.facepal.transactionengine.payments.Payments
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
@@ -28,6 +29,8 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
 import java.time.Duration
 import java.util.UUID
 
@@ -79,7 +82,11 @@ class IntegrationsTest(
             val root = System.getProperty("facepal.root")
             registry.add("transaction-engine.tenants-dir") { File(root, "tenants").path }
             registry.add("transaction-engine.merchants-file") { File(root, "sim/seed/data/merchants.yaml").path }
+            registry.add("transaction-engine.status-notices-file") { NOTICES.toString() }
         }
+
+        /** FacePal's own status notices (platform/status/notices.yaml in a cluster). */
+        val NOTICES: Path = Files.createTempFile("notices", ".yaml")
     }
 
     @BeforeEach
@@ -233,6 +240,23 @@ class IntegrationsTest(
         assertEquals("OPERATIONAL", s["iburaq"]!!["state"])
         assertEquals(0, s["iburaq"]!!["answers"])
         assertEquals("0.0000", s["iburaq"]!!["error_rate"])
+    }
+
+    @Test
+    fun `IN-01 a FacePal status notice for the bank is on its integration status page beside what was measured`() {
+        Files.writeString(NOTICES, "notices: []")
+        assertThat(status("sbka")).doesNotContainKey("facepal")
+        val since = clock.instant().minusSeconds(60)
+        Files.writeString(
+            NOTICES,
+            "notices:\n  - { id: ntc-it, state: DEGRADED, since: $since, banks: [sbka] }\n",
+        )
+        val row = status("sbka")["facepal"]!!
+        assertThat(row["state"]).isEqualTo("DEGRADED")
+        assertThat(row["since"]).isEqualTo(since.toString())
+        assertThat(status("sbkb")).doesNotContainKey("facepal")
+        assertThat(status("sbka")).containsKey("iburaq")
+        Files.writeString(NOTICES, "notices: []")
     }
 
     @Test

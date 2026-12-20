@@ -22,6 +22,7 @@ import example.facepal.transactionengine.integrations.HealthProbe
 import example.facepal.transactionengine.integrations.HttpHealthProbe
 import example.facepal.transactionengine.integrations.IntegrationMonitor
 import example.facepal.transactionengine.integrations.IntegrationMonitorJob
+import example.facepal.transactionengine.integrations.StatusNotices
 import example.facepal.transactionengine.notify.HttpMerchantEvents
 import example.facepal.transactionengine.notify.MerchantEvents
 import example.facepal.transactionengine.notify.MerchantNotifications
@@ -53,6 +54,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.client.RestClient
 import java.net.URI
 import java.net.http.HttpClient
+import java.nio.file.Path
 import java.time.Clock
 import java.time.Duration
 
@@ -62,6 +64,8 @@ data class EngineProperties(
     /** FacePal's fee plans (platform/billing/fee-plans.yaml, ADR-0036). */
     val feePlansFile: String = "/etc/facepal/fee-plans.yaml",
     val tenantsDir: String = "/etc/facepal/tenants",
+    /** FacePal's status notices for banks (platform/status/notices.yaml, ADR-0056); empty: none. */
+    val statusNoticesFile: String = "",
     /** `connector` (signed instructions to each bank's connector, ADR-0019) or `sim` (the bank simulator, tests). */
     val bankMode: String = "connector",
     val bankUrl: String = "http://bank-sim:8091",
@@ -184,7 +188,14 @@ class Application {
 
     @Bean
     fun integrationMonitor(jdbc: JdbcClient, tx: TransactionTemplate, clock: Clock, probe: HealthProbe, p: EngineProperties) =
-        IntegrationMonitor(jdbc, tx, clock, probe, HttpHealthProbe.tenantIds(p.tenantsDir))
+        IntegrationMonitor(
+            jdbc,
+            tx,
+            clock,
+            probe,
+            HttpHealthProbe.tenantIds(p.tenantsDir),
+            StatusNotices(p.statusNoticesFile.takeIf { it.isNotBlank() }?.let { Path.of(it) }),
+        )
 
     @Bean
     fun paymentStates(jdbc: JdbcClient, meters: MeterRegistry, clock: Clock) = PaymentStates(jdbc, meters, clock)

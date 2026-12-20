@@ -16,6 +16,9 @@ env:
   REDIS_HOST: redis.data.svc.cluster.local
   FPID_VAULT_URL: https://fpid-vault:8080
   FACEPAL_TENANTS_DIR: /etc/facepal/tenants
+# Files read at the paths above, from the ConfigMaps scripts/config-maps.py generates (stage Y).
+configFiles:
+  - { configMap: facepal-tenants, mountPath: /etc/facepal/tenants }
 vault:
   database: { enabled: false }
 networkPolicy:

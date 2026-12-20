@@ -38,7 +38,8 @@ Choose the smallest rollback that stops the harm, in this order.
    bank's own confirmation (`sdk.fallback`); in-store terminals show the fallback.
 2. Payments already sent finish normally; inquiries and reconciliation continue. Nothing is
    cancelled by switching off.
-3. Tell the bank (the head of payments operations) and post on the status feed.
+3. Tell the bank (the head of payments operations) and post a status notice
+   ([platform/status/notices.yaml](../../platform/status/notices.yaml)).
 4. Switching back on is a new change, approved by the bank and the platform lead.
 
 ## 5. Infrastructure

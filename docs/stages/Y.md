@@ -1,6 +1,6 @@
 # Stage Y: Production build and go-live readiness
 
-Status: Part 1 built (alerts and runbooks); part 2 next
+Status: Built as far as code can go (ADR-0055, ADR-0056); the ceremonies, production apply, smoke payment and game day wait for people
 
 Goal: Production at both sites, run by people who know what to do when an alert fires
 
@@ -10,11 +10,11 @@ Build: Site A racked and built with the same make targets; production at both si
 
 Tasks:
 
-- [ ] Y.1 Site A built with the same make targets
-- [ ] Y.2 Key ceremonies (humans only)
+- [ ] Y.1 Site A built with the same make targets (Site B laid out in `infra/live/production`; Site A waits for its hardware)
+- [ ] Y.2 Key ceremonies (humans only; script in `docs/golive/key-ceremony.md`)
 - [x] Y.3 Runbook per alert from platform/runbooks/_template.md (part 1, ADR-0055)
-- [ ] Y.4 Go-live checklist with owners
-- [ ] Y.5 Production smoke payment and game day
+- [x] Y.4 Go-live checklist with owners (`docs/golive/checklist.md`, part 2)
+- [ ] Y.5 Production smoke payment and game day (procedures in `docs/golive/`; people run them)
 
 Agent prompt:
 
@@ -52,3 +52,32 @@ What was built and what changed from the plan:
 - `tests/runbooks/` (37 tests, `make test-runbooks`, in CI): every alert has its runbook and
   every runbook its alert, sections follow the template, owner and severity agree; promtool
   checks the rules and runs 6 rule unit tests (`platform/observability/rules/tests/`).
+
+**Part 2: production layout, paging, status notices, config in pods, go-live pack (ADR-0056).**
+
+- `infra/live/production/`: `env.hcl` and Site B with the stacks sandbox has (network
+  10.30.0.0/16 with a NAT per zone, Kubernetes with three nodes per group, a registry that takes
+  production images only, storage with object lock, two HSM links). Site A is a README with
+  named open items: its hardware is not chosen. Nothing was applied.
+- `scripts/env.sh`: production `site`, `gitops` and `vault` refuse to run without a terminal;
+  `site` shows the plan and asks before the apply; `vault` writes the encrypted recovery shares
+  to `VAULT_INIT_OUT` (a new file outside the repository, mode 600). Before, they went to
+  `/dev/null`. `smoke production` refuses and points to the written procedure.
+- Paging: Alertmanager routes `page` to on-call, `ticket` to the ticket queue and Watchdog to a
+  dead man's switch, with three inhibitions. Receivers are webhooks whose URLs come from a
+  Secret (`url_file`), so the on-call tool stays the operations team's choice. Loki keeps logs
+  90 days.
+- Status feed: `platform/status/notices.yaml`, reviewed notices (state, start, end, banks; codes
+  only) that the engine shows as a `FacePal service status` row first on each bank's
+  Integrations page, in English and Arabic.
+- Config files in pods: services read tenant, fee-plan and notice files by path, but the chart
+  mounted nothing. `scripts/config-maps.py` generates ConfigMaps (checked with `--check`), an
+  ApplicationSet syncs them to every cell and to edge and pci, and the chart mounts them read-only
+  from a `configFiles` list in each service's values.
+- `docs/golive/`: the checklist (35 tasks, each with an owner role), the smoke payment, the game
+  day and the key ceremony. People run all four; no result is claimed.
+- Tests: `tests/golive/` (27, `make test-golive`, in CI with amtool), the engine's
+  `StatusNoticesTest` (5) and a new Integrations test, and a dashboard test for the `facepal` row.
+
+Left for people or for later: see `docs/stages/skipped.md`, stage Y.
+

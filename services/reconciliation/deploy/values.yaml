@@ -20,6 +20,9 @@ env:
   RECONCILIATION_LAKEHOUSE_URL: jdbc:trino://trino.data:8443/iceberg?SSL=true
   RECONCILIATION_LAKEHOUSE_USER: reconciliation
   RECONCILIATION_LAKEHOUSE_PASSWORD_FILE: /vault/secrets/lakehouse
+# Files read at the paths above, from the ConfigMaps scripts/config-maps.py generates (stage Y).
+configFiles:
+  - { configMap: facepal-tenants, mountPath: /etc/facepal/tenants }
 vault:
   database: { enabled: true, path: database/creds/reconciliation }
   secrets:

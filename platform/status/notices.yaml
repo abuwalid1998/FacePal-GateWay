@@ -1,0 +1,11 @@
+# FacePal's status for banks (stage Y, ADR-0056). Each notice shows as "FacePal service status"
+# on the Integrations page of the banks it names, from `since` until `until` (or until removed).
+# Codes only, never text: id (ntc-...), state (DOWN, DEGRADED or MAINTENANCE), since and until
+# (UTC timestamps), banks (tenant IDs or all). The engine refuses any other field.
+# Owner: head-of-payments-operations; post during incidents (docs/runbooks/incident.md) and for
+# planned maintenance, through a reviewed commit; run scripts/config-maps.py after editing.
+#
+# Example:
+#   notices:
+#     - { id: ntc-2027-01-15-upgrade, state: MAINTENANCE, since: 2027-01-15T22:00:00Z, until: 2027-01-16T00:00:00Z, banks: [all] }
+notices: []

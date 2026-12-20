@@ -179,6 +179,10 @@ jobs:
         run: |
           curl -fsSL https://github.com/prometheus/prometheus/releases/download/v2.55.1/prometheus-2.55.1.linux-amd64.tar.gz | tar xz -C /tmp
           PROMTOOL=/tmp/prometheus-2.55.1.linux-amd64/promtool make test-runbooks
+      - name: Go-live pack, config mounts and Alertmanager routes (Y.4)
+        run: |
+          curl -fsSL https://github.com/prometheus/alertmanager/releases/download/v0.27.0/alertmanager-0.27.0.linux-amd64.tar.gz | tar xz -C /tmp
+          AMTOOL=/tmp/alertmanager-0.27.0.linux-amd64/amtool make test-golive
       - name: Breaking-change check against the base branch
         if: github.event_name == 'pull_request'
         run: |

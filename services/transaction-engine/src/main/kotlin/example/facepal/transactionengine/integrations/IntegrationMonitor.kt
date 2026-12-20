@@ -23,6 +23,7 @@ class IntegrationMonitor(
     private val clock: Clock,
     private val probe: HealthProbe,
     private val banks: Set<String>,
+    private val notices: StatusNotices = StatusNotices(null),
 ) {
     data class Status(
         val service: String,
@@ -60,10 +61,10 @@ class IntegrationMonitor(
         tx.executeWithoutResult { found.forEach { store(bank, it, now) } }
     }
 
-    /** The bank's rows; evaluated now if the monitor has not run for it yet. */
+    /** The bank's rows; evaluated now if the monitor has not run for it yet. FacePal's own notices first. */
     fun list(bank: String): List<Map<String, Any?>> {
         if (rows(bank).isEmpty()) evaluate(bank)
-        return rows(bank)
+        return notices.rows(bank, clock.instant()) + rows(bank)
     }
 
     /** Null until the first heartbeat: a bank is not Down before anyone has looked. */

@@ -19,7 +19,8 @@ env:
   FACEPAL_TENANTS_DIR: /etc/facepal/tenants
   TOKEN_SERVICE_URL: https://token-service.pci:8080
   MERCHANTS_FILE: /etc/facepal/merchants.yaml
-  FEE_PLANS_FILE: /etc/facepal/fee-plans.yaml   # platform/billing/fee-plans.yaml (ADR-0036)
+  FEE_PLANS_FILE: /etc/facepal/fee-plans/fee-plans.yaml   # platform/billing/fee-plans.yaml (ADR-0036)
+  FACEPAL_STATUS_NOTICES_FILE: /etc/facepal/status/notices.yaml   # platform/status/notices.yaml (ADR-0056)
   # Signed instructions to each bank's connector over mTLS (stage O, ADR-0019). Addresses come
   # from `connector.url` in the tenant files; results arrive through the edge (submitBankResult).
   BANK_MODE: connector
@@ -30,6 +31,11 @@ env:
   PKCS11_PIN_FILE: /vault/secrets/hsm-pin
   INSTRUCTION_KEY_ALIAS: instruction-key-1                         # made at the key ceremony
   MERCHANT_API_URL: https://merchant-api:8080   # payment facts for webhooks and long-poll (ADR-0017)
+# Files read at the paths above, from the ConfigMaps scripts/config-maps.py generates (stage Y).
+configFiles:
+  - { configMap: facepal-tenants, mountPath: /etc/facepal/tenants }
+  - { configMap: facepal-fee-plans, mountPath: /etc/facepal/fee-plans }
+  - { configMap: facepal-status, mountPath: /etc/facepal/status }
 vault:
   token: true                       # Transit encrypt and decrypt (policy service.hcl.tmpl)
   database: { enabled: true, path: database/creds/transaction-engine }

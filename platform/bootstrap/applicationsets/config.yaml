@@ -1,0 +1,44 @@
+# The files services read (stage Y): the ConfigMaps scripts/config-maps.py generates from
+# tenants/, platform/billing and platform/status, in every cell and in edge and pci, so each
+# service's `configFiles` mount finds them. A change to a tenant file or a status notice is a
+# reviewed commit; Argo CD syncs it and running pods see it (directory mounts).
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: config
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    # Every cell, on its cluster.
+    - git:
+        repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
+        revision: main
+        files:
+          - path: platform/cells/*.yaml
+    # edge (cell router) and pci (token service) on every site cluster.
+    - matrix:
+        generators:
+          - clusters:
+              selector:
+                matchExpressions:
+                  - { key: facepal.io/site, operator: Exists }
+          - list:
+              elements:
+                - { namespace: edge }
+                - { namespace: pci }
+  template:
+    metadata:
+      name: '{{ if hasKey . "cell" }}{{ .cell }}{{ else }}{{ .name }}-{{ .namespace }}{{ end }}-config'
+      labels: { facepal.io/component: config }
+    spec:
+      project: platform
+      source:
+        repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
+        targetRevision: main
+        path: platform/config/generated
+      destination:
+        name: '{{ if hasKey . "cell" }}{{ .cluster }}{{ else }}{{ .name }}{{ end }}'
+        namespace: '{{ if hasKey . "cell" }}{{ .cell }}{{ else }}{{ .namespace }}{{ end }}'
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }

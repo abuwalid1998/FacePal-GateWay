@@ -3,6 +3,55 @@ prometheus:
     retention: 15d
     serviceMonitorSelectorNilUsesHelmValues: false   # pick up every service's ServiceMonitor
     enableRemoteWriteReceiver: true                   # the collector writes OTLP metrics here
+# Paging (stage Y, ADR-0056). Severity `page` wakes on-call; `ticket` goes to the owning team's
+# queue; Watchdog proves the path works end to end (the on-call tool pages when it stops). The
+# receivers are webhooks whose URLs, which carry the tool's keys, are read from files in the
+# Secret `alertmanager-receivers` (rendered from Vault kv/facepal/platform/alertmanager), never
+# written here. Runbooks: platform/runbooks/.
+alertmanager:
+  alertmanagerSpec:
+    secrets: [alertmanager-receivers]   # mounted at /etc/alertmanager/secrets/alertmanager-receivers/
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      receiver: tickets
+      group_by: [alertname, namespace, service]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+      routes:
+        - matchers: ['alertname="Watchdog"']
+          receiver: watchdog
+          repeat_interval: 1m
+        - matchers: ['severity="page"']
+          receiver: on-call
+          repeat_interval: 1h
+        - matchers: ['severity="ticket"']
+          receiver: tickets
+    # A link that is down says more than the slowness it causes; a fast burn covers the slow one.
+    inhibit_rules:
+      - source_matchers: ['alertname=~"FacePalConnectorDown|FacePalIburaqDown"']
+        target_matchers: ['alertname="FacePalIntegrationDegraded"']
+        equal: [namespace]
+      - source_matchers: ['alertname="FacePalErrorBudgetBurnFast"']
+        target_matchers: ['alertname="FacePalErrorBudgetBurnSlow"']
+        equal: [namespace, service]
+      - source_matchers: ['alertname="FacePalDeploymentUnavailable"']
+        target_matchers: ['alertname=~"FacePalErrorBudgetBurn.*"']
+        equal: [namespace]
+    receivers:
+      - name: on-call
+        webhook_configs:
+          - url_file: /etc/alertmanager/secrets/alertmanager-receivers/on-call-url
+            send_resolved: true
+      - name: tickets
+        webhook_configs:
+          - url_file: /etc/alertmanager/secrets/alertmanager-receivers/tickets-url
+            send_resolved: true
+      - name: watchdog
+        webhook_configs:
+          - url_file: /etc/alertmanager/secrets/alertmanager-receivers/watchdog-url
 grafana:
   adminPassword: ""            # no local admin: sign-in through Keycloak (facepal-staff)
   grafana.ini:

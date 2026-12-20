@@ -9,6 +9,7 @@ resources:
   - projects.yaml
   - applicationsets/platform.yaml
   - applicationsets/services.yaml
+  - applicationsets/config.yaml
   - applicationsets/risk-models.yaml
   - applicationsets/pci.yaml
   - applicationsets/dashboards.yaml

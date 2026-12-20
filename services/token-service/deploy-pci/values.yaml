@@ -39,6 +39,9 @@ env:
   SCHEME_KEY_FILE: /vault/secrets/scheme-tls.key
   ACQUIRER_CERT_FILE: /vault/secrets/acquirer-tls.crt
   ACQUIRER_KEY_FILE: /vault/secrets/acquirer-tls.key
+# Files read at the paths above, from the ConfigMaps scripts/config-maps.py generates (stage Y).
+configFiles:
+  - { configMap: facepal-tenants, mountPath: /etc/facepal/tenants }
 vault:
   token: true             # Transit: the schemes' token references (key transit/keys/token-service)
   database: { enabled: true, path: database/creds/token-service }

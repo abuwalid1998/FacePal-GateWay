@@ -30,7 +30,7 @@ The full plan is in [docs/design/development-plan.md](../design/development-plan
 | [V](V.md) | Reconciliation | I, L, U | Built, awaiting review; milestone 2 to run ([runbook](../evidence/milestone-2.md)) |
 | [W](W.md) | Hardening | V | Built locally; not done: staging runs open; W4-07 (High) fixed ([report](../evidence/W-report.md)) |
 | [X](X.md) | Approvals | R, W | Drafted: PMA pack, pen test scope, lab and bank test plans; the approvals and outside tests are with people ([skipped.md](skipped.md)) |
-| [Y](Y.md) | Production | E, F, W | Part 1 built: alert rules and a runbook per alert; part 2 next |
+| [Y](Y.md) | Production | E, F, W | Built: alerts and runbooks, production layout, paging, status notices, go-live pack; ceremonies, apply, smoke and game day for people |
 | [Z](Z.md) | Pilot and scale | X, Y | Not started |
 
 Milestones: **M1** sandbox payment works (after L) · **M2** phone pays in sandbox (after V) ·

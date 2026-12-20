@@ -114,11 +114,17 @@ spec:
             capabilities: { drop: [ALL] }
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
+            {{- range $i, $f := .Values.configFiles }}
+            - { name: config-{{ $i }}, mountPath: {{ required "configFiles[].mountPath is required" $f.mountPath | quote }}, readOnly: true }
+            {{- end }}
             {{- if .Values.workloadTLS.enabled }}
             - { name: svid, mountPath: {{ .Values.workloadTLS.dir }}, readOnly: true }
             {{- end }}
       volumes:
         - { name: tmp, emptyDir: {} }
+        {{- range $i, $f := .Values.configFiles }}
+        - { name: config-{{ $i }}, configMap: { name: {{ required "configFiles[].configMap is required" $f.configMap | quote }} } }
+        {{- end }}
         {{- if .Values.workloadTLS.enabled }}
         - { name: spiffe-workload-api, csi: { driver: csi.spiffe.io, readOnly: true } }
         - { name: spiffe-helper-config, configMap: { name: {{ include "svc.name" . }}-spiffe-helper } }

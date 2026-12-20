@@ -11,8 +11,8 @@ Audit logs are kept, unchangeable, for the period the PMA sets.
 ## How FacePal meets it
 
 Audit logs are copied to write-once storage (object lock in the storage module); searchable logs
-are kept in Loki. Loki's retention is 30 days in its values today, under the 90 days the design
-names.
+are kept in Loki for 90 days (the design's figure), with compactor retention on. Production's audit
+bucket keeps objects under object lock for 3,650 days until legal counsel confirms the period.
 
 ## Evidence
 
@@ -23,5 +23,5 @@ names.
 ## Gaps
 
 - TODO(legal-counsel): confirm the PMA retention period for audit logs.
-- TODO(platform-lead): set Loki to 90 days and the audit bucket's retention to the confirmed
-  period.
+- TODO(platform-lead): set the audit bucket's retention to the confirmed period
+  (infra/live/production/site-b/storage).

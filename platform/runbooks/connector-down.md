@@ -32,7 +32,7 @@ Every payment from that bank's customers fails or waits; the bank's dashboard sh
 
 ## Escalate
 
-The head of payments operations tells the bank's incident desk at once. Open an incident after 5 minutes; the status feed shows the bank's customers' payments as unavailable.
+The head of payments operations tells the bank's incident desk at once. Open an incident after 5 minutes; a status notice (platform/status/notices.yaml) shows the bank's customers' payments as unavailable.
 
 ## Afterwards
 

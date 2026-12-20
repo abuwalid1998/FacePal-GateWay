@@ -22,8 +22,8 @@ export interface StatusPage {
   reported: boolean;
 }
 
-/** The order of the page: what the bank's staff depend on first. */
-export const ORDER = ["gateway", "iburaq", "connector"];
+/** The order of the page: FacePal's own status notice (ADR-0056), then what the bank's staff depend on first. */
+export const ORDER = ["facepal", "gateway", "iburaq", "connector"];
 
 /** Services the BRD lists that nothing measures yet (ADR-0029): named, never given a state. */
 export const NOT_MONITORED = ["iburaq_reconciliation", "buraq_rtgs", "idplus", "ffu_channel", "sdk"];
