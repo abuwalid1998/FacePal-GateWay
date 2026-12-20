@@ -68,6 +68,7 @@ spec:
         - { method: GET, path: { type: Exact, value: "/v1/sdk/devices" } }  # listSdkDevices
         - { method: GET, path: { type: Exact, value: "/v1/sdk/settings" } }  # getSdkSettings
         - { method: PUT, path: { type: Exact, value: "/v1/sdk/settings" } }  # putSdkSettings
+        - { method: GET, path: { type: Exact, value: "/v1/sdk/settings/history" } }  # listSdkSettingsHistory
         - { method: GET, path: { type: Exact, value: "/v1/stats" } }  # getStats
       filters:
         - type: RequestHeaderModifier
