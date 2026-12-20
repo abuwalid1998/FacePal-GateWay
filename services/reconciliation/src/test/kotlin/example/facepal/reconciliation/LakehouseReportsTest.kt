@@ -55,12 +55,13 @@ class LakehouseReportsTest {
               ('sbka', date '2026-11-01', 'ILS', 1, 5.00, 0.05, 0.01, 0.04);
             create table reports.rpt_merchant_activity (merchant_id varchar, merchant_tenant_id varchar, statement_month date,
               currency varchar, payments integer, payment_value decimal(18, 2), refunds integer, refund_value decimal(18, 2),
-              fees decimal(18, 2), net decimal(18, 2), refund_rate_e4 bigint, risk_level varchar);
+              fees decimal(18, 2), net decimal(18, 2), refund_rate_e4 bigint, risk_level varchar,
+              disputes integer, dispute_rate_e4 bigint);
             insert into reports.rpt_merchant_activity values
-              ('mer_001', 'sbka', date '2026-11-01', 'ILS', 3, 300.00, 1, 50.00, 2.70, 247.30, 3333, 'high'),
-              ('mer_001', 'sbka', date '2026-12-01', 'ILS', 4, 80.00, 0, 0.00, 0.72, 79.28, 0, 'low'),
-              ('mer_002', 'sbka', date '2026-11-01', 'ILS', 0, 0.00, 1, 10.00, 0.00, -10.00, null, null),
-              ('mer_777', 'sbkb', date '2026-11-01', 'ILS', 1, 5.00, 0, 0.00, 0.05, 4.95, 0, 'low');
+              ('mer_001', 'sbka', date '2026-11-01', 'ILS', 3, 300.00, 1, 50.00, 2.70, 247.30, 3333, 'high', 1, 3333),
+              ('mer_001', 'sbka', date '2026-12-01', 'ILS', 4, 80.00, 0, 0.00, 0.72, 79.28, 0, 'low', 0, 0),
+              ('mer_002', 'sbka', date '2026-11-01', 'ILS', 0, 0.00, 1, 10.00, 0.00, -10.00, null, null, 1, null),
+              ('mer_777', 'sbkb', date '2026-11-01', 'ILS', 1, 5.00, 0, 0.00, 0.05, 4.95, 0, 'low', 0, 0);
             """.trimIndent().split(";").filter {
                 it.isNotBlank()
             }.forEach { s.execute(it) }
@@ -123,17 +124,18 @@ class LakehouseReportsTest {
     }
 
     @Test
-    fun `RP-08 merchant activity per month, from the month of from, net as written, cut to one merchant`() {
+    fun `RP-08 merchant activity per month, from the month of from, net as written, disputes, cut to one merchant`() {
         val r = run("sbka", "RP-08", "2026-11-20", "2026-12-31")
         assertEquals(
-            listOf("statement_month", "merchant_id", "currency", "payments", "payment_value", "refunds", "refund_value", "fees", "net"),
+            listOf("statement_month", "merchant_id", "currency", "payments", "payment_value") +
+                listOf("refunds", "refund_value", "fees", "net", "disputes"),
             r["columns"],
         )
         assertEquals(
             listOf(
-                listOf("2026-11-01", "mer_001", "ILS", "3", "300.00", "1", "50.00", "2.70", "247.30"),
-                listOf("2026-11-01", "mer_002", "ILS", "0", "0.00", "1", "10.00", "0.00", "-10.00"),
-                listOf("2026-12-01", "mer_001", "ILS", "4", "80.00", "0", "0.00", "0.72", "79.28"),
+                listOf("2026-11-01", "mer_001", "ILS", "3", "300.00", "1", "50.00", "2.70", "247.30", "1"),
+                listOf("2026-11-01", "mer_002", "ILS", "0", "0.00", "1", "10.00", "0.00", "-10.00", "1"),
+                listOf("2026-12-01", "mer_001", "ILS", "4", "80.00", "0", "0.00", "0.72", "79.28", "0"),
             ),
             rows(r),
         )
@@ -142,13 +144,17 @@ class LakehouseReportsTest {
     }
 
     @Test
-    fun `RP-19 merchant risk, the refund rate as a four-digit decimal and none for a month without payments`() {
+    fun `RP-19 merchant risk, the refund and dispute rates as four-digit decimals and none for a month without payments`() {
         val r = run("sbka", "RP-19", "2026-11-01", "2026-11-30")
-        assertEquals(listOf("statement_month", "merchant_id", "currency", "payments", "refunds", "refund_rate", "risk_level"), r["columns"])
+        assertEquals(
+            listOf("statement_month", "merchant_id", "currency", "payments", "refunds") +
+                listOf("refund_rate", "risk_level", "disputes", "dispute_rate"),
+            r["columns"],
+        )
         assertEquals(
             listOf(
-                listOf("2026-11-01", "mer_001", "ILS", "3", "1", "0.3333", "high"),
-                listOf("2026-11-01", "mer_002", "ILS", "0", "1", null, null),
+                listOf("2026-11-01", "mer_001", "ILS", "3", "1", "0.3333", "high", "1", "0.3333"),
+                listOf("2026-11-01", "mer_002", "ILS", "0", "1", null, null, "1", null),
             ),
             rows(r),
         )

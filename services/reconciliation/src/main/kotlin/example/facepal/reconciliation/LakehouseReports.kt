@@ -82,7 +82,7 @@ class LakehouseReports(private val source: () -> DataSource?, private val tenant
      * ME-01 (ADR-0044): gateway-v1 `listMerchantActivity`, one billing month of the bank's merchants
      * from dbt's rpt_merchant_activity (the merchant statement's lines). Counts are integers, money
      * decimal strings, the refund rate a four-digit decimal; no rate or level for a month without
-     * payments.
+     * payments. ME-02 (ADR-0063): the EX-08 disputes opened in the month, and their rate the same way.
      */
     fun merchantActivity(tenant: String, month: String): Map<String, Any?> {
         if (!MONTH.matches(month)) bad("month is like 2026-12")
@@ -109,6 +109,8 @@ class LakehouseReports(private val source: () -> DataSource?, private val tenant
                                 "net" to cell(rs.getObject("net")),
                                 "refund_rate" to rs.getObject("refund_rate_e4")?.let(::e4),
                                 "risk_level" to rs.getString("risk_level"),
+                                "disputes" to (rs.getObject("disputes") as Number).toInt(),
+                                "dispute_rate" to rs.getObject("dispute_rate_e4")?.let(::e4),
                             ).filterValues { it != null }
                     }
                     return mapOf("month" to month, "generated_at" to builtAt.truncatedTo(ChronoUnit.SECONDS).toString(), "items" to items)

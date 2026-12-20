@@ -13,6 +13,12 @@ models:
     columns:
       - name: exception_id
         data_tests: [unique, not_null]
+  - name: stg_disputes
+    columns:
+      - name: exception_id
+        data_tests: [unique, not_null]
+      - name: payment_id
+        data_tests: [unique, not_null]
   - name: stg_reconciliation_runs
     columns:
       - name: run_id

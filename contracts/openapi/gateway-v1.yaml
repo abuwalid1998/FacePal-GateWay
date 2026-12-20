@@ -4245,6 +4245,14 @@ components:
           - low
           - medium
           - high
+        disputes:
+          type: integer
+          minimum: 0
+          description: EX-08 disputes opened in the month on the merchant's payments in this currency (ME-02, ADR-0063).
+        dispute_rate:
+          type: string
+          description: Disputes per payment, by count, four fraction digits; absent in a month without payments.
+          pattern: ^[0-9]+\.[0-9]{4}$
     SuspensionRequest:
       type: object
       additionalProperties: false

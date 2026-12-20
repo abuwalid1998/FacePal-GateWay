@@ -16,6 +16,8 @@ seeds:
         exception_type: varchar
         exception_status: varchar
         owner: varchar
+        dispute_kind: varchar
+        dispute_outcome: varchar
   - name: payment_events
     config:
       column_types:
@@ -115,6 +117,8 @@ seeds:
         net: varchar
         refund_rate_e4: varchar
         risk_level: varchar
+        disputes: varchar
+        dispute_rate_e4: varchar
   - name: expected_merchant_statement
     config:
       column_types:

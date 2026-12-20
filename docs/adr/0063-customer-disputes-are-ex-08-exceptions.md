@@ -71,6 +71,13 @@ have no data.
   - how many were closed by their due time
   - the median whole hours to close
   These are counts only, so executives can read it.
+- The lakehouse counts a dispute in the month its `exception.raised` event was opened, against the
+  merchant and currency of its payment (dbt `stg_disputes`, `rpt_merchant_activity`). A month
+  with disputes and no statement line gets a line of its own with no money in it, so the
+  statement's totals still hold. RP-08 gains `disputes`; RP-19 gains `disputes` and
+  `dispute_rate` (disputes per payment, by count, four decimals, none without payments); and
+  gateway-v1 `MerchantActivityLine` gains both as optional fields for ME-02. The risk level stays
+  on the refund rate (ADR-0044) until the fraud lead sets dispute bands.
 
 ## Consequences
 
