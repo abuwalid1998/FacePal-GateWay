@@ -40,7 +40,7 @@ function list(over: Partial<MerchantList> = {}): MerchantList {
         onboarded_at: "2026-01-05T08:00:00Z",
         terminals: 3,
         activity: [
-          line("mer_001", { refunds: 3, refund_rate: "0.0750", risk_level: "high" }),
+          line("mer_001", { refunds: 3, refund_rate: "0.0750", risk_level: "high", disputes: 2, dispute_rate: "0.0500" }),
           line("mer_001", {
             currency: "USD",
             payments: 2,
@@ -51,6 +51,8 @@ function list(over: Partial<MerchantList> = {}): MerchantList {
             net: "79.36",
             refund_rate: "0.0000",
             risk_level: "low",
+            disputes: 0,
+            dispute_rate: "0.0000",
           }),
         ],
         risk_level: "high",
@@ -58,7 +60,7 @@ function list(over: Partial<MerchantList> = {}): MerchantList {
       { id: "mer_002", name: "Pharmacy Nablus", masked_account: "…9876", category_code: "5912", fee_plan: "standard", status: "SUSPENDED", terminals: 1 },
     ],
     totals: [
-      { currency: "ILS", payments: 40, payment_value: "12000.00", refunds: 3, refund_value: "150.00", fees: "96.00", net: "11754.00" },
+      { currency: "ILS", payments: 40, payment_value: "12000.00", refunds: 3, refund_value: "150.00", fees: "96.00", net: "11754.00", disputes: 2 },
       { currency: "USD", payments: 2, payment_value: "80.00", refunds: 0, refund_value: "0.00", fees: "0.64", net: "79.36" },
     ],
     next_cursor: null,
@@ -140,7 +142,7 @@ describe("merchants", () => {
     expect(rows[1]).toHaveTextContent("No payments this month");
 
     const totals = screen.getByRole("table", { name: "December 2026 totals by currency, as on the merchant statement" });
-    expect(within(totals).getByRole("row", { name: /ILS/ })).toHaveTextContent("4012,000.00 ILS3150.00 ILS96.00 ILS11,754.00 ILS");
+    expect(within(totals).getByRole("row", { name: /ILS/ })).toHaveTextContent("4012,000.00 ILS3150.00 ILS96.00 ILS11,754.00 ILS2");
     expect(within(totals).getByRole("row", { name: /USD/ })).toHaveTextContent("79.36 USD");
     expect(screen.getByText(/Figures as of/)).toBeInTheDocument();
     expect(screen.getByText(/bands are provisional/)).toBeInTheDocument();
@@ -212,6 +214,19 @@ describe("merchants", () => {
     expect(gets("/api/merchants/mer_001/payments")).toEqual(["/api/merchants/mer_001/payments?status=CREDITED&limit=50"]);
     expect(within(pays).getByRole("link", { name: "pay_1" })).toHaveAttribute("href", "/transactions/pay_1");
     expect(screen.getByLabelText("Status")).toHaveValue("CREDITED");
+  });
+
+  it("ME-02 the month's figures name the disputes opened on the merchant and their rate", async () => {
+    window.history.replaceState(null, "", "/merchants/mer_001?month=2026-12");
+    render(<App />);
+    const figures = await screen.findByRole("table", { name: "Figures for December 2026" });
+    const head = within(figures).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(head).toContain("Disputes");
+    expect(head).toContain("Dispute rate");
+    const [, ils, usd] = within(figures).getAllByRole("row");
+    expect(within(ils!).getByRole("cell", { name: "2" })).toBeInTheDocument();
+    expect(ils).toHaveTextContent("5.00%");
+    expect(usd).toHaveTextContent("0.00%");
   });
 
   it("ME-02 an unknown merchant says so", async () => {

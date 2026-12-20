@@ -354,6 +354,9 @@ function TotalsTable({ month, totals }: { month: string; totals: MerchantList["t
           <th scope="col" className="num">
             {t("me.net")}
           </th>
+          <th scope="col" className="num">
+            {t("me.disputes")}
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -376,6 +379,7 @@ function TotalsTable({ month, totals }: { month: string; totals: MerchantList["t
             <td className="num me-net">
               <bdi>{formatAmount(x.net, x.currency, locale)}</bdi>
             </td>
+            <td className="num">{x.disputes ?? "–"}</td>
           </tr>
         ))}
       </tbody>
@@ -582,6 +586,12 @@ function Overview({ me, m }: { me: Me; m: MerchantDetail }) {
                     {t("me.refundRate")}
                   </th>
                   <th scope="col">{t("me.risk")}</th>
+                  <th scope="col" className="num">
+                    {t("me.disputes")}
+                  </th>
+                  <th scope="col" className="num">
+                    {t("me.disputeRate")}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -608,6 +618,8 @@ function Overview({ me, m }: { me: Me; m: MerchantDetail }) {
                     <td>
                       <RiskMark level={l.risk_level} />
                     </td>
+                    <td className="num">{l.disputes ?? "–"}</td>
+                    <td className="num">{l.dispute_rate ? ratePercent(l.dispute_rate) : "–"}</td>
                   </tr>
                 ))}
               </tbody>

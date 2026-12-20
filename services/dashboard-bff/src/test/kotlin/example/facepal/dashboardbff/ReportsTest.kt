@@ -176,6 +176,27 @@ class ReportsTest : BffTest() {
     }
 
     @Test
+    fun `RP-19 merchant risk carries the month's disputes and dispute rate from the lakehouse (ADR-0063)`() {
+        gateway.answer(
+            "/reports/RP-19",
+            200,
+            """{"report_id":"RP-19","from":"2026-11-01","to":"2026-12-31","time_zone":"UTC","generated_at":"2026-12-12T03:00:07Z",
+                "columns":["statement_month","merchant_id","currency","payments","refunds","refund_rate","risk_level","disputes","dispute_rate"],
+                "rows":[["2026-12-01","mer_001","ILS","2","2","1.0000","high","1","0.5000"],
+                        ["2026-12-01","mer_002","ILS","0","0",null,null,"1",null]]}""",
+        )
+        signIn("u_frm_rp19", "FRM").post("/api/reports/runs", body("RP-19", from = "2026-11-01", to = "2026-12-31"), key = "rp19-key")
+            .andExpect {
+                status { isCreated() }
+                jsonPath("$.columns[7]") { value("disputes") }
+                jsonPath("$.columns[8]") { value("dispute_rate") }
+                jsonPath("$.rows[0][8]") { value("0.5000") }
+                jsonPath("$.rows[1][7]") { value("1") }
+                jsonPath("$.rows[1][8]") { value(null) }
+            }
+    }
+
+    @Test
     fun `RP-F1 refusals - a planned report, a regulatory one without the role, a bad period`() {
         val ops = signIn("u_ops_rpno", "OPS")
         signIn("u_cmp_rpno", "CMP").post("/api/reports/runs", body("RP-26")).andExpect {

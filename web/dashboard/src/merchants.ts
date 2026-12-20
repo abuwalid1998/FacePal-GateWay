@@ -37,6 +37,9 @@ export interface ActivityLine {
   net: string;
   refund_rate?: string;
   risk_level?: RiskLevel;
+  /** EX-08 disputes opened in the month on the merchant's payments (ME-02, ADR-0063). */
+  disputes?: number;
+  dispute_rate?: string;
 }
 
 export interface Totals {
@@ -47,6 +50,7 @@ export interface Totals {
   refund_value: string;
   fees: string;
   net: string;
+  disputes?: number;
 }
 
 export interface Merchant {

@@ -27,11 +27,11 @@ class MerchantsReadTest : BffTest() {
     private val activity =
         """{"month":"2026-12","generated_at":"2026-12-12T03:00:07Z","items":[
            {"merchant_id":"mer_001","currency":"ILS","payments":2,"payment_value":"137.50","refunds":2,"refund_value":"50.00",
-            "fees":"1.38","net":"86.12","refund_rate":"1.0000","risk_level":"high"},
+            "fees":"1.38","net":"86.12","refund_rate":"1.0000","risk_level":"high","disputes":1,"dispute_rate":"0.5000"},
            {"merchant_id":"mer_004","currency":"ILS","payments":1,"payment_value":"200.00","refunds":0,"refund_value":"0.00",
-            "fees":"1.80","net":"198.20","refund_rate":"0.0000","risk_level":"low"},
+            "fees":"1.80","net":"198.20","refund_rate":"0.0000","risk_level":"low","disputes":0,"dispute_rate":"0.0000"},
            {"merchant_id":"mer_009","currency":"ILS","payments":0,"payment_value":"0.00","refunds":1,"refund_value":"5.00",
-            "fees":"0.00","net":"-5.00"}]}"""
+            "fees":"0.00","net":"-5.00","disputes":2}]}"""
 
     @Test
     fun `ME-01 the list joins the month's figures from the statement model, with totals that match it`() {
@@ -58,6 +58,8 @@ class MerchantsReadTest : BffTest() {
             jsonPath("$.totals[0].refund_value") { value("55.00") }
             jsonPath("$.totals[0].fees") { value("3.18") }
             jsonPath("$.totals[0].net") { value("279.32") }
+            // ME-02 (ADR-0063): the month's disputes, every merchant's, beside the money.
+            jsonPath("$.totals[0].disputes") { value(3) }
             jsonPath("$.next_cursor") { value("bmV4dA") }
         }
         val calls = gateway.calls.takeLast(2)
@@ -86,7 +88,7 @@ class MerchantsReadTest : BffTest() {
     }
 
     @Test
-    fun `ME-02 the detail has the account, plan, counts, refunds, the month's figures and the bank's alerts on it`() {
+    fun `ME-02 the detail has the account, plan, counts, refunds, disputes, the month's figures and the bank's alerts on it`() {
         gateway.answer("/merchants/mer_001", 200, detail)
         gateway.answer("/merchant-activity", 200, activity)
         gateway.answer(
@@ -106,6 +108,8 @@ class MerchantsReadTest : BffTest() {
             jsonPath("$.recent_refunds[0].customer_fpid") { doesNotExist() }
             jsonPath("$.suspensions[0].lifted_by") { value("u_cmp_1") }
             jsonPath("$.activity[0].net") { value("86.12") }
+            jsonPath("$.activity[0].disputes") { value(1) }
+            jsonPath("$.activity[0].dispute_rate") { value("0.5000") }
             jsonPath("$.risk_level") { value("high") }
             jsonPath("$.fraud_alerts[0].id") { value("fal_1") }
             jsonPath("$.fraud_alerts[0].fpid") { doesNotExist() }

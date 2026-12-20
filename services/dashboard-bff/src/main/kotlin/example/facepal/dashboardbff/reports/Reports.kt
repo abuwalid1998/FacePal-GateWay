@@ -385,7 +385,7 @@ class Reports(
                         "reports.run",
                         "gateway",
                         gw("statement_month", "merchant_id", "currency", "payments", "payment_value") +
-                            gw("refunds", "refund_value", "fees", "net"),
+                            gw("refunds", "refund_value", "fees", "net", "disputes"),
                     ),
                 ) +
                 // RP-09 to RP-11 and RP-13 from the risk engine (ADR-0050).
@@ -453,7 +453,8 @@ class Reports(
                         "fraud",
                         "reports.run",
                         "gateway",
-                        gw("statement_month", "merchant_id", "currency", "payments", "refunds", "refund_rate", "risk_level"),
+                        gw("statement_month", "merchant_id", "currency", "payments", "refunds", "refund_rate", "risk_level") +
+                            gw("disputes", "dispute_rate"),
                     ),
                     ReportDef(
                         "RP-20",

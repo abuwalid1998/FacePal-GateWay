@@ -52,7 +52,7 @@ export const SNAPSHOT = new Set(["RP-05"]);
 
 export const ZONES = ["Asia/Hebron", "UTC"] as const;
 
-const RATE = new Set(["refund_rate", "success_rate", "share_of_all", "availability", "capacity_used", "share_of_month", "pass_rate", "step_up_rate", "fail_rate"]);
+const RATE = new Set(["refund_rate", "dispute_rate", "success_rate", "share_of_all", "availability", "capacity_used", "share_of_month", "pass_rate", "step_up_rate", "fail_rate"]);
 const MONEY = new Set([
   "credited_value",
   "amount",

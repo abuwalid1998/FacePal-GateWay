@@ -98,7 +98,7 @@ class MerchantReads(
         return mapOf("activity" to lines, "risk_level" to risk).filterValues { it != null }
     }
 
-    /** ME-01: the month's totals over every line of the statement model, decimal by decimal. */
+    /** ME-01: the month's totals over every line of the statement model, decimal by decimal; ME-02: its disputes (ADR-0063). */
     private fun totals(lines: List<Map<String, Any?>>): List<Map<String, Any?>> = lines.groupBy { it["currency"] as? String }
         .filterKeys { it != null }
         .toSortedMap(compareBy { it })
@@ -115,6 +115,7 @@ class MerchantReads(
                 "refund_value" to sum("refund_value"),
                 "fees" to sum("fees"),
                 "net" to sum("net"),
+                "disputes" to count("disputes"),
             )
         }
 
@@ -152,7 +153,7 @@ class MerchantReads(
         private val LINE =
             setOf(
                 "merchant_id", "currency", "payments", "payment_value", "refunds", "refund_value", "fees", "net", "refund_rate",
-                "risk_level",
+                "risk_level", "disputes", "dispute_rate",
             )
         private val SUSPENSION = setOf("id", "merchant_id", "reason", "created_at", "created_by", "approved_by", "lifted_at", "lifted_by")
         private val REFUND = setOf("refund_id", "payment_id", "amount", "currency", "status", "created_at")
