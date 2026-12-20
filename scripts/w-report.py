@@ -86,7 +86,7 @@ def load_run(path):
     risk = None
     metrics_file = path / "risk-engine-metrics.txt"
     if metrics_file.exists():
-        m = re.search(r'facepal_risk_assessment_seconds\{quantile="0.95"\} (\S+)',
+        m = re.search(r'facepal_risk_assessment_seconds\{[^}]*quantile="0.95"[^}]*\} (\S+)',
                       metrics_file.read_text())
         if m and float(m.group(1)) > 0:
             risk = float(m.group(1)) * 1000

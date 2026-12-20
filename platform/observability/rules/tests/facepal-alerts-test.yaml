@@ -1,0 +1,107 @@
+# promtool unit tests for facepal-alerts.yaml. tests/runbooks/test_runbooks.py writes the rule
+# groups (the PrometheusRule's spec) to facepal-alerts.rules.yaml next to this file and runs
+# `promtool test rules`.
+rule_files: [facepal-alerts.rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: one in a hundred approvals failing burns the budget fast and pages
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{application="payment-request",namespace="cell-01",status="200"}'
+        values: '0+594x90'
+      - series: 'http_server_requests_seconds_count{application="payment-request",namespace="cell-01",status="503"}'
+        values: '0+6x90'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: FacePalErrorBudgetBurnFast
+        exp_alerts:
+          - exp_labels: { severity: page, owner: platform-lead, namespace: cell-01, service: payment-request }
+            exp_annotations:
+              summary: payment-request in cell-01 is spending the monthly error budget 14 times too fast
+              description: 5xx share 1% over the last hour; at this rate the month's 99.99% budget is gone in two days.
+              runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/error-budget-burn-fast.md
+
+  - name: Go services count too, and a clean hour does not page
+    interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{service_name="gateway-api",namespace="cell-01",http_response_status_code="200"}'
+        values: '0+600x90'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: FacePalErrorBudgetBurnFast
+        exp_alerts: []
+    promql_expr_test:
+      - expr: facepal:http_requests:rate5m
+        eval_time: 70m
+        exp_samples:
+          - labels: 'facepal:http_requests:rate5m{namespace="cell-01",service="gateway-api"}'
+            value: 10
+
+  - name: a payment unknown for six minutes pages; one unknown for a minute does not
+    interval: 1m
+    input_series:
+      - series: 'facepal_payments_oldest_unknown_seconds{application="transaction-engine",namespace="cell-01",pod="a"}'
+        values: '0 60 120 180 240 300 360 420 480'
+      - series: 'facepal_payments_oldest_unknown_seconds{application="transaction-engine",namespace="cell-02",pod="b"}'
+        values: '0 60 0 60 0 60 0 60 0'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: FacePalUnknownStatusStuck
+        exp_alerts:
+          - exp_labels: { severity: page, owner: head-of-payments-operations, namespace: cell-01 }
+            exp_annotations:
+              summary: A payment in cell-01 has had no iBURAQ status for 8m 0s
+              description: Unknown status should resolve within 60 s for 99% of payments; this one has waited over five minutes.
+              runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/unknown-status-stuck.md
+
+  - name: a bank connector down for two minutes pages, counted once across engine replicas
+    interval: 1m
+    input_series:
+      - series: 'facepal_integrations_in_state{application="transaction-engine",namespace="cell-01",pod="a",service="connector",state="DOWN"}'
+        values: '0 1 1 1 1'
+      - series: 'facepal_integrations_in_state{application="transaction-engine",namespace="cell-01",pod="b",service="connector",state="DOWN"}'
+        values: '0 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: FacePalConnectorDown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: FacePalConnectorDown
+        exp_alerts:
+          - exp_labels: { severity: page, owner: head-of-payments-operations, namespace: cell-01 }
+            exp_annotations:
+              summary: 1 bank connector(s) served by cell-01 missed every heartbeat for a minute
+              description: Payments for that bank cannot be instructed. The dashboard's Integrations page names the bank.
+              runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/connector-down.md
+
+  - name: a cell at 70% of its tested peak for half an hour asks for a new cell
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{application="transaction-engine",namespace="cell-01",method="POST",uri="/internal/v1/payments",status="202"}'
+        values: '0+42000x60'
+      - series: 'http_server_requests_seconds_count{application="transaction-engine",namespace="cell-02",method="POST",uri="/internal/v1/payments",status="202"}'
+        values: '0+6000x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: FacePalCellCapacityHigh
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: platform-lead, namespace: cell-01 }
+            exp_annotations:
+              summary: cell-01 runs at 70% of its tested peak
+              description: "Over 60% of the tested peak for half an hour: add a cell (stage Z.4)."
+              runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/cell-capacity-high.md
+
+  - name: risk decisions over 100 ms at p95 for ten minutes page the ML lead
+    interval: 1m
+    input_series:
+      - series: 'facepal_risk_assessment_seconds{application="risk-engine",namespace="cell-01",pod="a",quantile="0.95"}'
+        values: '0.02 0.15x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: FacePalRiskDecisionSlow
+        exp_alerts:
+          - exp_labels: { severity: page, owner: ml-lead, namespace: cell-01 }
+            exp_annotations:
+              summary: Risk decision p95 in cell-01 is 150ms, over 100 ms
+              description: The risk engine is slower than its 100 ms p95 target.
+              runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/risk-decision-slow.md

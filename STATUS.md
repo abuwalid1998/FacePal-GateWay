@@ -27,7 +27,7 @@ passes; milestone 2 needs people and devices (see section 3).
 | V | Reconciliation | Built, awaiting review; milestone 2 still to run |
 | W | Hardening | Built locally in seven parts and 5b (W4-07 fixed); not done until staging runs (below) |
 | X | Approvals | Drafted (PMA pack, pen test scope, lab and bank test plans); approvals and outside tests are with people |
-| Y | Production | Not started |
+| Y | Production | Part 1 built (alert rules, a runbook per alert); part 2 next |
 | Z | Pilot and scale | Not started |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in

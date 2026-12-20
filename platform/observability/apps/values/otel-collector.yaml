@@ -4,6 +4,11 @@ mode: deployment
 replicaCount: 2
 image:
   repository: otel/opentelemetry-collector-contrib
+# The pod's namespace on every signal (the k8sattributes processor and its RBAC), so the alert
+# rules in platform/observability/rules can group Go services' metrics by cell.
+presets:
+  kubernetesAttributes:
+    enabled: true
 config:
   receivers:
     otlp:
@@ -12,6 +17,10 @@ config:
         http: { endpoint: "0.0.0.0:4318" }
   processors:
     batch: {}
+    # Prometheus label `namespace`, as on scraped metrics (k8s.namespace.name comes from the preset).
+    resource/namespace:
+      attributes:
+        - { key: namespace, from_attribute: k8s.namespace.name, action: upsert }
     attributes/mask:
       actions:
         - { key: approval_jws, action: delete }
@@ -20,12 +29,17 @@ config:
         - { key: nonce, action: delete }
   exporters:
     otlp/tempo: { endpoint: "tempo-distributor.observability:4317", tls: { insecure: true } }
-    prometheusremotewrite: { endpoint: "http://kube-prometheus-stack-prometheus.observability:9090/api/v1/write" }
+    # Resource attributes become labels: service.name -> service_name (the dashboard and the alert
+    # rules select on it) and namespace. Never a payment, customer or account field: services do
+    # not put those in resource attributes, and attributes/mask drops them from spans and logs.
+    prometheusremotewrite:
+      endpoint: "http://kube-prometheus-stack-prometheus.observability:9090/api/v1/write"
+      resource_to_telemetry_conversion: { enabled: true }
     otlphttp/loki: { endpoint: "http://loki-gateway.observability/otlp" }
   service:
     pipelines:
       traces: { receivers: [otlp], processors: [attributes/mask, batch], exporters: [otlp/tempo] }
-      metrics: { receivers: [otlp], processors: [batch], exporters: [prometheusremotewrite] }
+      metrics: { receivers: [otlp], processors: [k8sattributes, resource/namespace, batch], exporters: [prometheusremotewrite] }
       logs: { receivers: [otlp], processors: [attributes/mask, batch], exporters: [otlphttp/loki] }
 resources:
   requests: { cpu: 200m, memory: 256Mi }

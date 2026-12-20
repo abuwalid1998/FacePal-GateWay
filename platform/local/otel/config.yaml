@@ -13,7 +13,7 @@ processors:
       - { key: iban, action: delete }
       - { key: nonce, action: delete }
 exporters:
-  prometheus: { endpoint: 0.0.0.0:8889 }
+  prometheus: { endpoint: 0.0.0.0:8889, resource_to_telemetry_conversion: { enabled: true } }   # service_name label, as in the cluster
   otlp/tempo: { endpoint: tempo:4317, tls: { insecure: true } }
   debug: { verbosity: basic }
 extensions:

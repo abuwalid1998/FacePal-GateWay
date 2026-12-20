@@ -173,8 +173,12 @@ jobs:
         run: make test-load-lib
       - name: Mock servers answer every endpoint (Prism)
         run: pip install pyyaml && ./scripts/contracts.sh mock-check
-      - name: The stage W report is current with its evidence (ADR-0051, W.5)
+      - name: The stage W report is current; the approval pack holds together (W.5, X)
         run: pip install pyyaml pytest && make test-evidence
+      - name: Every alert has a runbook; promtool checks and unit-tests the rules (Y.3)
+        run: |
+          curl -fsSL https://github.com/prometheus/prometheus/releases/download/v2.55.1/prometheus-2.55.1.linux-amd64.tar.gz | tar xz -C /tmp
+          PROMTOOL=/tmp/prometheus-2.55.1.linux-amd64/promtool make test-runbooks
       - name: Breaking-change check against the base branch
         if: github.event_name == 'pull_request'
         run: |

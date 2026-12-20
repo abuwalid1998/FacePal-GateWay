@@ -170,7 +170,8 @@ class ApplicationTest(@Autowired val mvc: MockMvc) {
         verify(body("a.b.c", "e30"), key = "metrics").andExpect { jsonPath("$.code") { value("APPROVAL_MALFORMED") } }
         mvc.get("/actuator/prometheus").andExpect {
             status { isOk() }
-            content { string(org.hamcrest.Matchers.containsString("facepal_trust_verifications_total{code=\"APPROVAL_MALFORMED\"")) }
+            val metric = "facepal_trust_verifications_total{application=\"trust-engine\",code=\"APPROVAL_MALFORMED\""
+            content { string(org.hamcrest.Matchers.containsString(metric)) }
         }
     }
 }

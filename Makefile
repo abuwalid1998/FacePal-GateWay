@@ -13,8 +13,8 @@ help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-18s %s\n", $$1, $$2}'
 
 ## ---- everyday --------------------------------------------------------------
-.PHONY: test test-kotlin test-go test-contracts test-policies test-load-lib test-evidence
-test: test-kotlin test-go test-contracts test-policies test-load-lib test-evidence ## Unit, contract and policy tests
+.PHONY: test test-kotlin test-go test-contracts test-policies test-load-lib test-evidence test-runbooks
+test: test-kotlin test-go test-contracts test-policies test-load-lib test-evidence test-runbooks ## Unit, contract and policy tests
 
 test-kotlin: ## Kotlin unit and slice tests
 	$(GRADLE) test
@@ -27,6 +27,9 @@ test-contracts: ## Contract checks (schemas parse, examples validate)
 
 test-load-lib: ## The k6 load tests' phone library (Node 22 test runner; skipped without node)
 	@if command -v node >/dev/null 2>&1; then node --test 'tests/load/lib/*.test.js'; else echo "node not found: tests/load/lib skipped"; fi
+
+test-runbooks: ## Every alert has a runbook; promtool checks and unit-tests the rules when installed
+	python3 -m pytest -q tests/runbooks
 
 test-evidence: ## The stage W report is current; the approval pack and plans hold together (pip install pyyaml pytest)
 	python3 -m pytest -q tests/evidence tests/approvals

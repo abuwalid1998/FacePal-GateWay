@@ -334,6 +334,27 @@ be done by a coding agent; each item names its owner role, and the matching `TOD
 10. **Log retention is 30 days, the design says 90** (`platform/observability/apps/values/loki.yaml`,
    PMA-13). Fixed in stage Y if this change lands there; otherwise still open.
 
+## Stage Y: what is left
+
+Part 1 (alert rules and runbooks, ADR-0055) is built and checked by `tests/runbooks/` and
+promtool. Not done in it:
+
+1. **The rules have not run against a cluster.** On the first cluster: that the collector's
+   `namespace` and `service_name` labels arrive on Go services' metrics, that kube-state-metrics
+   and cert-manager publish the series `FacePalDeploymentUnavailable` and
+   `FacePalCertificateExpiringSoon` read, and how noisy each threshold is with real traffic.
+   Tune thresholds with evidence, never to silence a page. Owner: platform-lead.
+2. **The cell's tested peak is the design target** (1,000 payments a second) in
+   `facepal:cell_tested_peak_payments_per_second` until the staging load run measures it.
+   Owner: platform-lead.
+3. **No alert for the SPIRE server, Vault, Kafka or YugabyteDB themselves**; their charts bring
+   their own rules, which need reviewing and a runbook each before go-live. Owner: platform-lead.
+4. **The local stack's Prometheus loads no rules**; the rules are tested with promtool only.
+5. **Part 1 is above 400 lines** (about 1,500, most of it the 16 runbooks): review
+   `platform/observability/rules/facepal-alerts.yaml` and ADR-0055 first, then service-kit's
+   `MetricsDefaults` (every Spring meter changes), the engine's `PaymentStates`, the collector
+   values, then the runbooks.
+
 ## Housekeeping
 
 - An empty `/policy` directory was left on the build machine by a failed script during part

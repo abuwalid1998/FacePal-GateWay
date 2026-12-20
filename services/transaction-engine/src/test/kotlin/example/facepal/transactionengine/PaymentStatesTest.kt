@@ -127,8 +127,10 @@ class PaymentStatesTest(
         assertThat(meters.find("facepal_payments_oldest_unknown_seconds").gauge()?.value()).isEqualTo(90.0)
 
         val text = mvc.get("/actuator/prometheus").andReturn().response.contentAsString
-        assertThat(text).contains("facepal_payments_in_state{state=\"UNKNOWN\"} 1.0")
-        assertThat(text).contains("facepal_payments_oldest_unknown_seconds 90.0")
+        assertThat(text).contains("facepal_payments_in_state{application=\"transaction-engine\",state=\"UNKNOWN\"} 1.0")
+        assertThat(text).contains("facepal_payments_oldest_unknown_seconds{application=\"transaction-engine\"} 90.0")
+        // The p95 alert rules read request histograms; service-kit turns them on (MetricsDefaults).
+        assertThat(text).contains("http_server_requests_seconds_bucket{application=\"transaction-engine\"")
     }
 
     @Test
@@ -137,5 +139,43 @@ class PaymentStatesTest(
         states.refresh()
         assertThat(gauge("UNKNOWN")).isEqualTo(0.0)
         assertThat(meters.find("facepal_payments_oldest_unknown_seconds").gauge()?.value()).isEqualTo(0.0)
+    }
+
+    private fun integration(bank: String, service: String, state: String) = jdbc
+        .sql(
+            """
+            INSERT INTO integration_status (tenant_id, service, state, since, error_rate, answers, checked_at)
+            VALUES (:t, :s, :st, :at, '0.0000', 0, :at)
+            ON CONFLICT (tenant_id, service) DO UPDATE SET state = :st
+            """.trimIndent(),
+        ).param("t", bank)
+        .param("s", service)
+        .param("st", state)
+        .param("at", Timestamp.from(clock.instant()))
+        .update()
+
+    private fun integrations(service: String, state: String): Double? =
+        meters.find("facepal_integrations_in_state").tag("service", service).tag("state", state).gauge()?.value()
+
+    @Test
+    fun `IN-01 the number of banks whose connector or iBURAQ is down or degraded is published for alerting, without naming a bank`() {
+        jdbc.sql("DELETE FROM integration_status").update()
+        integration("sbka", "connector", "DOWN")
+        integration("sbkb", "connector", "OPERATIONAL")
+        integration("sbka", "iburaq", "DEGRADED")
+        integration("sbkb", "iburaq", "DEGRADED")
+
+        states.refresh()
+
+        assertThat(integrations("connector", "DOWN")).isEqualTo(1.0)
+        assertThat(integrations("connector", "DEGRADED")).isEqualTo(0.0)
+        assertThat(integrations("iburaq", "DEGRADED")).isEqualTo(2.0)
+        assertThat(integrations("iburaq", "DOWN")).isEqualTo(0.0)
+        // Operational is the absence of trouble: not published. No bank is named in a label.
+        assertThat(meters.find("facepal_integrations_in_state").tag("state", "OPERATIONAL").gauge()).isNull()
+        val text = mvc.get("/actuator/prometheus").andReturn().response.contentAsString
+        val down = "facepal_integrations_in_state{application=\"transaction-engine\",service=\"connector\",state=\"DOWN\"}"
+        assertThat(text).contains("$down 1.0")
+        assertThat(text.lines().filter { it.startsWith("facepal_integrations_in_state") }).noneMatch { it.contains("sbk") }
     }
 }

@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicLong
 class PaymentStates(private val jdbc: JdbcClient, meters: MeterRegistry, private val clock: Clock) {
     private val counts = IN_FLIGHT.associateWith { AtomicLong() }
     private val oldestUnknownSeconds = AtomicLong()
+    private val integrations = INTEGRATIONS.flatMap { svc -> TROUBLE.map { svc to it } }.associateWith { AtomicLong() }
 
     init {
         for ((state, value) in counts) {
@@ -34,6 +35,16 @@ class PaymentStates(private val jdbc: JdbcClient, meters: MeterRegistry, private
             .builder("facepal_payments_oldest_unknown_seconds", oldestUnknownSeconds) { it.get().toDouble() }
             .description("Seconds the oldest payment now UNKNOWN has been unknown; 0 when none is")
             .register(meters)
+        // Banks whose connector or iBURAQ link is in trouble (ADR-0029's states), for the alert
+        // rules in platform/observability/rules. A count per service and state: no bank is named.
+        for ((key, value) in integrations) {
+            Gauge
+                .builder("facepal_integrations_in_state", value) { it.get().toDouble() }
+                .description("Banks whose connection is in this state (integration_status; same on every replica)")
+                .tag("service", key.first)
+                .tag("state", key.second)
+                .register(meters)
+        }
     }
 
     @Scheduled(fixedDelayString = "\${transaction-engine.state-gauges-every:15s}")
@@ -59,10 +70,19 @@ class PaymentStates(private val jdbc: JdbcClient, meters: MeterRegistry, private
                 ).query { rs, _ -> rs.getTimestamp(1)?.toInstant() }
                 .list()
                 .firstOrNull()
+        val troubled = mutableMapOf<Pair<String, String>, Long>()
+        jdbc
+            .sql("SELECT service, state, count(*) AS n FROM integration_status WHERE state IN (:states) GROUP BY service, state")
+            .param("states", TROUBLE)
+            .query { rs, _ -> troubled[rs.getString("service") to rs.getString("state")] = rs.getLong("n") }
+            .list()
+        for ((key, value) in integrations) value.set(troubled[key] ?: 0)
         oldestUnknownSeconds.set(since?.let { Duration.between(it, clock.instant()).seconds.coerceAtLeast(0) } ?: 0)
     }
 
     companion object {
+        val INTEGRATIONS = listOf("connector", "iburaq")
+        val TROUBLE = listOf("DEGRADED", "DOWN")
         val IN_FLIGHT = listOf(State.CREATED, State.AUTHORISED, State.HELD, State.SUBMITTED, State.SENT, State.UNKNOWN)
     }
 }

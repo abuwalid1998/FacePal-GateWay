@@ -50,8 +50,8 @@ real systems. The expected outcome is what the code does today, with the file th
 | BK-03 | `daily-limit` | the day's spending plus this amount is over the daily limit | declined with a daily-limit reason | TODO(head-of-payments-operations) |
 | BK-04 | `over-facepal-limit` | amount over the FacePal limit the bank set | the bank asks for step-up; after the customer confirms on the phone the payment is sent; without it, it expires | TODO(head-of-payments-operations) |
 | BK-05 | `timeout` | the bank's core never answers | the engine stops waiting, the payment fails with the bank-unavailable reason and nothing is debited; a later retry with the same Idempotency-Key gives the same answer | TODO(head-of-payments-operations) |
-| BK-06 | `slow` | the bank's core answers slowly | the payment completes; the latency shows on the dashboard health strip and, past the SLO, raises the bank-latency alert | TODO(head-of-payments-operations) |
-| BK-07 | `unavailable` | the bank's core returns 503 | payment fails with bank unavailable; the Integrations page turns red; the bank-unavailable alert fires | TODO(head-of-payments-operations) |
+| BK-06 | `slow` | the bank's core answers slowly | the payment completes, slower; past 300 ms at p95 for ten minutes `FacePalPaymentLatencyHigh` fires | TODO(head-of-payments-operations) |
+| BK-07 | `unavailable` | the bank's core returns 503 | the engine retries on its timer and the payment fails with bank unavailable if the bank stays down; nothing is debited; 5xx answers count against the error budget (`FacePalErrorBudgetBurnFast`) | TODO(head-of-payments-operations) |
 
 ## Day-after checks
 
