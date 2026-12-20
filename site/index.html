@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>FacePal: pay with a look</title>
+  <meta name="description" content="FacePal lets a customer approve a payment by looking at their own phone. The bank moves the money over iBURAQ; the face never leaves the phone. The solution design, component by component, and its founder, Amjad Khaliliah.">
+  <meta property="og:title" content="FacePal: pay with a look">
+  <meta property="og:description" content="Face-approved payments for Palestinian banks. Follow one payment through every component.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans+Arabic:wght@500;600&amp;family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&amp;display=swap">
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="progress" aria-hidden="true"><span></span></div>
+
+<header class="bar">
+  <a class="brand" href="#top" aria-label="FacePal, back to the top">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13"/><circle cx="11.5" cy="13" r="1.6"/><circle cx="20.5" cy="13" r="1.6"/><path d="M10.5 19.5c3 3.4 8 3.4 11 0"/></svg>
+    <span>FacePal</span>
+  </a>
+  <nav aria-label="Sections">
+    <button class="menu" type="button" aria-expanded="false" aria-controls="menu">Menu</button>
+    <ul id="menu">
+      <li><a href="#journey">One payment</a></li>
+      <li><a href="#design">Solution design</a></li>
+      <li><a href="#deep">Under the hood</a></li>
+      <li><a href="#build">How it was built</a></li>
+      <li><a href="#founder">Founder</a></li>
+    </ul>
+  </nav>
+  <button class="theme" type="button" aria-label="Colour theme: follows your device">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 7a5 5 0 0 1 0 10z"/></svg>
+  </button>
+</header>
+
+<main id="main">
+
+<!-- ============================== hero ============================== -->
+<section class="hero" id="top" data-scrub>
+  <div class="hero-stage">
+    <canvas class="mesh" aria-hidden="true"></canvas>
+    <div class="hero-copy">
+      <p class="kicker">Face-approved payments for Palestinian banks</p>
+      <h1>Pay with<br>a look.</h1>
+      <p class="arabic" lang="ar" dir="rtl">ادفع بنظرة</p>
+      <p class="lead">A customer looks at their own phone, and their own bank sends the money over
+        iBURAQ, Palestine's instant payment system. No card, no PIN, and no picture sent anywhere:
+        the face stays on the phone and only a signed proof leaves it.</p>
+      <p class="actions">
+        <a class="button" href="#journey">Follow one payment</a>
+        <a class="button quiet" href="#design">See the solution design</a>
+      </p>
+    </div>
+    <p class="mesh-caption" aria-hidden="true">
+      <span class="on-phone">On the phone: the geometry of a face</span>
+      <span class="on-wire">On the wire: one ES256 signature</span>
+    </p>
+  </div>
+</section>
+
+<!-- ============================== idea ============================== -->
+<section class="idea" id="idea">
+  <h2 class="scrub-words" data-scrub>The bank keeps the money. FacePal proves who approved.</h2>
+  <dl class="principles">
+    <div class="reveal"><dt>The bank keeps the customer</dt>
+      <dd>Accounts, money and the final decision stay with the bank. FacePal never holds funds; the
+        bank's own orchestrator is the only thing that moves money.</dd></div>
+    <div class="reveal"><dt>Proof, not pictures</dt>
+      <dd>The phone sends a hardware-signed approval and a liveness evidence record. No server API
+        has a field for a face image or template, and the edge refuses a payload that carries one.</dd></div>
+    <div class="reveal"><dt>One look, about 1.5 seconds</dt>
+      <dd>Face match, pulse (rPPG), and replay, deepfake and camera-injection checks all run on the
+        phone before its secure hardware releases the signing key.</dd></div>
+    <div class="reveal"><dt>Built on iDplus</dt>
+      <dd>Enrolment builds on the Palestine Monetary Authority's national digital identity, so a
+        customer is known before their first look.</dd></div>
+    <div class="reveal"><dt>Everywhere people pay</dt>
+      <dd>In store by NFC tap, QR or a push to the phone; online through a 30 KB checkout script.</dd></div>
+  </dl>
+</section>
+
+<!-- ============================== journey ============================== -->
+<section class="journey pinned" id="journey" data-pin data-steps="8">
+  <div class="pin">
+    <header class="section-head">
+      <h2>One payment, end to end</h2>
+      <p>87.50 ILS at Corner Shop. Scroll to pay.</p>
+    </header>
+    <div class="journey-body">
+      <div class="devices" aria-hidden="true">
+        <div class="till">
+          <span class="till-label">Till</span>
+          <span class="till-amount">87.50 ILS</span>
+          <span class="till-status">
+            <b data-show="0 1 2 3 4 5 6">Waiting for the customer</b>
+            <b data-show="7" class="ok">Approved</b>
+          </span>
+          <span class="till-tag" data-show="1 2 3 4 5 6 7">NFC · QR</span>
+        </div>
+        <div class="phone">
+          <div class="screen">
+            <div class="scr" data-show="0"><span class="dim">Bank app</span><span class="big">Ready</span></div>
+            <div class="scr" data-show="1"><span class="dim">Link received</span><span class="big">Checking the signature</span></div>
+            <div class="scr" data-show="2"><span class="dim">Pay</span><span class="big">87.50 ILS</span><span class="dim">to Corner Shop?</span></div>
+            <div class="scr face" data-show="3"><svg viewBox="0 0 100 120"><ellipse cx="50" cy="58" rx="34" ry="44"/><circle cx="37" cy="50" r="3"/><circle cx="63" cy="50" r="3"/><path d="M38 78q12 9 24 0"/><path class="scan" d="M10 20h80"/></svg><span class="dim">Look at the phone</span></div>
+            <div class="scr" data-show="4"><span class="dim">Signed on this phone</span><code class="jws">eyJhbGciOiJFUzI1NiIs…</code></div>
+            <div class="scr" data-show="5 6"><span class="dim">Sending</span><span class="big">Your bank is paying</span><span class="spinner"></span></div>
+            <div class="scr" data-show="7"><span class="tick">✓</span><span class="big">Paid</span><span class="dim">87.50 ILS, Corner Shop</span></div>
+          </div>
+        </div>
+        <div class="clock"><span class="clock-n">0.0</span> s</div>
+      </div>
+      <ol class="steps">
+        <li data-t="0.0"><h3>The till asks</h3>
+          <p>The POS plug-in creates a payment request with an <code>Idempotency-Key</code>. It lives
+            120 seconds and is bound to this terminal and this amount.</p></li>
+        <li data-t="0.4"><h3>A signed link reaches the phone</h3>
+          <p>The request becomes a short link signed ES256 with FacePal's link key, kept in an HSM.
+            The customer taps the NFC tag, scans the QR, or gets a push.</p></li>
+        <li data-t="1.1"><h3>The app checks before it shows anything</h3>
+          <p>The bank app verifies the link's signature first, so a fake QR or a fake till cannot
+            open a payment screen. Then it asks: pay 87.50 ILS to Corner Shop?</p></li>
+        <li data-t="2.4"><h3>One look</h3>
+          <p>FaceReader runs on the phone: trusted camera, face geometry, pulse, replay and deepfake
+            checks, then a match against the template that never leaves the device.</p></li>
+        <li data-t="3.9"><h3>The proof leaves, the face does not</h3>
+          <p>Secure Enclave or StrongBox signs a challenge holding every detail of the payment and
+            the hash of the liveness evidence. That signature is all the server gets.</p></li>
+        <li data-t="4.1"><h3>Trust and risk decide</h3>
+          <p>The trust engine runs eight checks in a fixed order and refuses on the first failure.
+            The risk engine scores the payment from 0 to 100 in under 100 ms.</p></li>
+        <li data-t="4.3"><h3>The customer's bank pays</h3>
+          <p>The transaction engine signs an instruction for the bank connector, inside the bank. The
+            bank's orchestrator sends pacs.008 over iBURAQ and gets pacs.002 back.</p></li>
+        <li data-t="5.2"><h3>Approved, and signed for the shop</h3>
+          <p>The merchant learns from a webhook signed with HMAC-SHA256, never from the browser. The
+            whole path is designed for a median under six seconds from tap.</p></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== solution design ============================== -->
+<section class="design pinned" id="design" data-pin data-steps="16">
+  <div class="pin">
+    <header class="section-head">
+      <h2>Solution design</h2>
+      <p>Four places, one payment. Scroll to send it through every component it touches, or pick a component.</p>
+    </header>
+    <div class="design-body">
+      <figure class="diagram">
+        <svg viewBox="0 0 1200 720" role="img" aria-labelledby="design-title design-desc">
+          <title id="design-title">FacePal solution design</title>
+          <desc id="design-desc">The customer's phone, the merchant, the FacePal platform in cells, and the bank with iBURAQ. A payment travels from the till through the platform, the phone, the bank and back.</desc>
+          <defs>
+            <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+          </defs>
+          <g class="zones">
+            <rect x="16" y="24" width="240" height="356" rx="22"/><text x="36" y="56">Customer's phone</text>
+            <rect x="16" y="412" width="240" height="288" rx="22"/><text x="36" y="444">Merchant</text>
+            <rect x="296" y="24" width="600" height="676" rx="22"/><text x="316" y="56">FacePal platform, one cell per bank group</text>
+            <rect x="936" y="160" width="248" height="380" rx="22"/><text x="956" y="192">The customer's bank</text>
+            <rect x="936" y="580" width="248" height="120" rx="22" class="national"/><text x="956" y="612">National rail</text>
+          </g>
+          <g class="wires"></g>
+          <g class="trail"></g>
+          <g class="packet" aria-hidden="true"><circle class="halo" r="16" filter="url(#glow)"/><circle r="8"/></g>
+          <g class="nodes">
+            <g class="node" data-id="app" data-x="136" data-y="106" transform="translate(136 106)" tabindex="0" role="button" aria-label="Bank app"><rect x="-70" y="-24" width="140" height="48" rx="12"/><text>Bank app</text></g>
+            <g class="node" data-id="sdk" data-x="136" data-y="200" transform="translate(136 200)" tabindex="0" role="button" aria-label="FacePal SDK"><rect x="-70" y="-24" width="140" height="48" rx="12"/><text>FacePal SDK</text></g>
+            <g class="node" data-id="facereader" data-x="80" data-y="310" transform="translate(80 310)" tabindex="0" role="button" aria-label="FaceReader"><rect x="-56" y="-24" width="112" height="48" rx="12"/><text>FaceReader</text></g>
+            <g class="node" data-id="key" data-x="196" data-y="310" transform="translate(196 310)" tabindex="0" role="button" aria-label="Secure key"><rect x="-50" y="-24" width="100" height="48" rx="12"/><text>Secure key</text></g>
+            <g class="node" data-id="till" data-x="136" data-y="510" transform="translate(136 510)" tabindex="0" role="button" aria-label="POS plug-in"><rect x="-70" y="-24" width="140" height="48" rx="12"/><text>POS plug-in</text></g>
+            <g class="node" data-id="checkout" data-x="136" data-y="626" transform="translate(136 626)" tabindex="0" role="button" aria-label="checkout.js"><rect x="-70" y="-24" width="140" height="48" rx="12"/><text>checkout.js</text></g>
+            <g class="node" data-id="edge" data-x="392" data-y="400" transform="translate(392 400)" tabindex="0" role="button" aria-label="Edge and cell router"><rect x="-66" y="-34" width="132" height="68" rx="12"/><text><tspan x="0" dy="-0.6em">Edge and</tspan><tspan x="0" dy="1.2em">cell router</tspan></text></g>
+            <g class="node" data-id="payreq" data-x="548" data-y="250" transform="translate(548 250)" tabindex="0" role="button" aria-label="Payment request"><rect x="-70" y="-24" width="140" height="48" rx="12"/><text>Payment request</text></g>
+            <g class="node" data-id="trust" data-x="718" data-y="250" transform="translate(718 250)" tabindex="0" role="button" aria-label="Trust engine"><rect x="-62" y="-24" width="124" height="48" rx="12"/><text>Trust engine</text></g>
+            <g class="node" data-id="vault" data-x="718" data-y="118" transform="translate(718 118)" tabindex="0" role="button" aria-label="FPID vault"><rect x="-62" y="-24" width="124" height="48" rx="12"/><text>FPID vault</text></g>
+            <g class="node" data-id="risk" data-x="834" data-y="350" transform="translate(834 350)" tabindex="0" role="button" aria-label="Risk engine"><rect x="-52" y="-24" width="104" height="48" rx="12"/><text>Risk engine</text></g>
+            <g class="node" data-id="txn" data-x="718" data-y="440" transform="translate(718 440)" tabindex="0" role="button" aria-label="Transaction engine"><rect x="-62" y="-34" width="124" height="68" rx="12"/><text><tspan x="0" dy="-0.6em">Transaction</tspan><tspan x="0" dy="1.2em">engine</tspan></text></g>
+            <g class="node" data-id="merch" data-x="548" data-y="560" transform="translate(548 560)" tabindex="0" role="button" aria-label="Merchant API"><rect x="-70" y="-24" width="140" height="48" rx="12"/><text>Merchant API</text></g>
+            <g class="node" data-id="notif" data-x="548" data-y="650" transform="translate(548 650)" tabindex="0" role="button" aria-label="Notifications"><rect x="-70" y="-24" width="140" height="48" rx="12"/><text>Notifications</text></g>
+            <g class="node store" data-id="kafka" data-x="808" data-y="600" transform="translate(808 600)" tabindex="0" role="button" aria-label="Kafka and YugabyteDB"><rect x="-72" y="-34" width="144" height="68" rx="34"/><text><tspan x="0" dy="-0.6em">Kafka and</tspan><tspan x="0" dy="1.2em">YugabyteDB</tspan></text></g>
+            <g class="node" data-id="conn" data-x="1060" data-y="300" transform="translate(1060 300)" tabindex="0" role="button" aria-label="Bank connector"><rect x="-70" y="-24" width="140" height="48" rx="12"/><text>Bank connector</text></g>
+            <g class="node" data-id="core" data-x="1060" data-y="450" transform="translate(1060 450)" tabindex="0" role="button" aria-label="Core banking"><rect x="-70" y="-24" width="140" height="48" rx="12"/><text>Core banking</text></g>
+            <g class="node" data-id="iburaq" data-x="1060" data-y="652" transform="translate(1060 652)" tabindex="0" role="button" aria-label="iBURAQ"><rect x="-70" y="-24" width="140" height="48" rx="12"/><text>iBURAQ</text></g>
+          </g>
+        </svg>
+      </figure>
+      <ol class="stops">
+        <li data-route="till" data-folder="pos">
+          <h3>POS plug-in</h3><p class="stack">Kotlin, Android</p>
+          <p>The till creates the request: tenant, merchant, terminal, amount and an order reference.
+            Online shops do the same through <code>checkout.js</code>, under 30 KB and SRI-pinned.</p></li>
+        <li data-route="till>edge" data-folder="services/cell-router">
+          <h3>Edge and cell router</h3><p class="stack">Envoy, Go</p>
+          <p>OAuth 2.0 client credentials over mutual TLS, one tenant per token. The cell router
+            sends each call to the cell that serves the bank. Every write carries an
+            <code>Idempotency-Key</code>, kept 24 hours.</p></li>
+        <li data-route="edge>payreq" data-folder="services/payment-request">
+          <h3>Payment request</h3><p class="stack">Kotlin, Spring Boot</p>
+          <p>A request valid for 120 s with a 128-bit nonce, and a short link signed ES256 through
+            PKCS#11. The same link goes out as NFC NDEF, a QR code and a push.</p></li>
+        <li data-route="payreq>edge>sdk" data-folder="sdk/android">
+          <h3>FacePal SDK in the bank's app</h3><p class="stack">Kotlin for Android, Swift for iOS</p>
+          <p>The SDK verifies the link's signature before any payment screen opens, then shows the
+            amount and the merchant's name from the signed request.</p></li>
+        <li data-route="sdk>facereader" data-folder="sdk/facereader-core">
+          <h3>FaceReader</h3><p class="stack">C++17 core, JNI and Swift bindings</p>
+          <p>Trusted capture, face geometry to embedding, rPPG pulse, deepfake and replay checks, and
+            a match against the template on the phone. Targets: about 1.5 s, at least 97% first-look
+            success, at most 1 false match in 100,000.</p></li>
+        <li data-route="facereader>key" data-folder="sdk/ios">
+          <h3>Secure key</h3><p class="stack">Secure Enclave, StrongBox</p>
+          <p>Only a passed check releases the device key. It signs a compact JWS,
+            <code>typ: facepal-approval+jws</code>, whose payload holds every payment field and
+            <code>SHA-256</code> of the liveness evidence record.</p></li>
+        <li data-route="key>sdk>edge>trust" data-folder="services/trust-engine">
+          <h3>Trust engine</h3><p class="stack">Kotlin, Spring Boot, Redis</p>
+          <p>Eight checks in order: well-formed ES256, known device, valid signature, request still
+            pending, every field equal, in time, nonce unseen, evidence within the bank's
+            thresholds. The nonce is claimed last, so a refused look does not burn the request.</p></li>
+        <li data-route="trust>vault" data-folder="services/fpid-vault">
+          <h3>FPID vault</h3><p class="stack">Kotlin, Vault Transit, HSM</p>
+          <p>Identities, devices and account references, encrypted field by field with a key derived
+            from <code>tenant/fpid</code>, so a ciphertext cannot move to another row. A revoked
+            device fails its next approval within one second.</p></li>
+        <li data-route="vault>trust>risk" data-folder="services/risk-engine">
+          <h3>Risk engine</h3><p class="stack">Kotlin; LightGBM model served by KServe</p>
+          <p>Rules first, then the model: a score from 0 to 100 with its top five reasons, p95 under
+            100 ms. Low approves, Medium asks for a second look, High holds for an analyst,
+            Critical declines and freezes FacePal on the device for 24 hours.</p></li>
+        <li data-route="risk>txn" data-folder="services/transaction-engine">
+          <h3>Transaction engine</h3><p class="stack">Kotlin, Spring Boot, outbox</p>
+          <p>Every payment runs once through an explicit state machine. A transition and its event
+            commit in one database transaction; a repeated key returns the first result and never
+            runs again.</p></li>
+        <li data-route="txn>conn" data-folder="connector">
+          <h3>Bank connector</h3><p class="stack">Go, inside the bank</p>
+          <p>Receives the instruction as a JWT signed ES256 by the engine's HSM key, over mutual TLS.
+            Each <code>jti</code> is accepted once, from a local SQLite cache. Releases are signed with
+            cosign so a bank can verify them offline.</p></li>
+        <li data-route="conn>core>iburaq" data-folder="sim/iburaq">
+          <h3>Core banking and iBURAQ</h3><p class="stack">ISO 20022</p>
+          <p>Only the bank's orchestrator moves money. It reserves the funds and sends pacs.008; if no
+            pacs.002 comes within 10 s, the engine asks with pacs.028 at 10, 30 and 60 s before
+            anyone is told "done".</p></li>
+        <li data-route="iburaq>core>conn>txn" data-folder="services/transaction-engine">
+          <h3>Credited</h3><p class="stack">pacs.002 ACSC</p>
+          <p>The result comes back through the same connector, which the cell router accepts from
+            connector certificates only. The payment moves to <code>CREDITED</code>; the debtor
+            reference is cleared once the outcome is known.</p></li>
+        <li data-route="txn>kafka" data-folder="contracts/events">
+          <h3>Events and data</h3><p class="stack">Kafka with Avro, YugabyteDB</p>
+          <p>Each transition is an event on Kafka, written through the outbox. YugabyteDB spans
+            sites for a recovery point of zero and a recovery time under five minutes.</p></li>
+        <li data-route="kafka>txn>merch>notif" data-folder="services/notifications">
+          <h3>Merchant API and notifications</h3><p class="stack">Kotlin and Go</p>
+          <p>The merchant API applies each fact once and in order. Notifications signs every webhook,
+            retries from 10 s to 2 h, and streams live events to the bank's dashboard.</p></li>
+        <li data-route="notif>till" data-folder="services/merchant-api">
+          <h3>Approved at the till</h3><p class="stack">HMAC-SHA256 webhook</p>
+          <p><code>FacePal-Signature: t=…,v1=…</code>. The till ships the goods on the signed webhook
+            only, and refuses a signature older than five minutes.</p></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== deep dive ============================== -->
+<section class="deep" id="deep">
+  <header class="section-head wide">
+    <h2>Under the hood</h2>
+    <p>Six parts of the design, in the depth a reviewer at a bank would ask for.</p>
+  </header>
+
+  <article class="dive facereader" id="facereader">
+    <div class="dive-text reveal">
+      <h3>FaceReader: everything happens on the phone</h3>
+      <p>A C++17 core, shared by Android through JNI and iOS through Swift, runs the whole check in
+        about one and a half seconds. The models are signed packages; the phone refuses one that
+        is not.</p>
+      <p class="never">Never reaches a server: <s>face images</s> <s>face templates</s> <s>private keys</s> <s>card numbers</s></p>
+    </div>
+    <ol class="pipeline" data-run aria-label="FaceReader steps and their share of the time">
+      <li style="--s:0;--w:14"><span>Trusted capture</span><em>attestation, real camera</em></li>
+      <li style="--s:14;--w:18"><span>Geometry</span><em>face to embedding</em></li>
+      <li style="--s:32;--w:24"><span>Pulse</span><em>rPPG from skin colour</em></li>
+      <li style="--s:56;--w:20"><span>Attacks</span><em>replay, deepfake, injection</em></li>
+      <li style="--s:76;--w:12"><span>Match</span><em>against the on-phone template</em></li>
+      <li style="--s:88;--w:12"><span>Key release</span><em>Secure Enclave, StrongBox</em></li>
+    </ol>
+    <p class="axis" aria-hidden="true"><span>0 s</span><span>an illustrative split of about 1.5 s</span></p>
+    <dl class="figures reveal">
+      <div><dt>Median time</dt><dd>~1.5 s</dd></div>
+      <div><dt>First-look success</dt><dd>≥ 97%</dd></div>
+      <div><dt>False match</dt><dd>≤ 1 in 100,000</dd></div>
+    </dl>
+  </article>
+
+  <article class="dive challenge" id="challenge">
+    <div class="dive-text reveal">
+      <h3>The signed challenge</h3>
+      <p>What the customer approves is exactly what the bank pays. The signature covers every field
+        of the request, the device and key, two clocks, and the hash of the evidence record. The
+        record travels as base64url bytes, so its hash needs no JSON canonicalisation.</p>
+    </div>
+    <pre class="code" data-type aria-label="An example approval header and payload"><code><span class="c">// header</span>
+{ <span class="k">"alg"</span>: <span class="s">"ES256"</span>, <span class="k">"typ"</span>: <span class="s">"facepal-approval+jws"</span>, <span class="k">"kid"</span>: <span class="s">"device key thumbprint"</span> }
+<span class="c">// payload: the challenge</span>
+{ <span class="k">"request_id"</span>: <span class="s">"pr_7Hq2…"</span>, <span class="k">"tenant"</span>: <span class="s">"sbkb"</span>,
+  <span class="k">"amount"</span>: <span class="s">"87.50"</span>, <span class="k">"currency"</span>: <span class="s">"ILS"</span>,
+  <span class="k">"merchant_id"</span>: <span class="s">"m_corner"</span>, <span class="k">"merchant_name"</span>: <span class="s">"Corner Shop"</span>,
+  <span class="k">"terminal_id"</span>: <span class="s">"t_04"</span>, <span class="k">"source_account_ref"</span>: <span class="s">"tok_…"</span>,
+  <span class="k">"nonce"</span>: <span class="s">"128 random bits"</span>, <span class="k">"issued_at"</span>: …, <span class="k">"signed_at"</span>: …,
+  <span class="k">"device_id"</span>: …, <span class="k">"evidence_sha256"</span>: <mark>"SHA-256 of the liveness record"</mark> }</code></pre>
+  </article>
+
+  <article class="dive trust" id="trust">
+    <div class="dive-text reveal">
+      <h3>Trust engine: eight checks, first failure wins</h3>
+      <p>Each refusal has its own code, so a bank's support desk knows exactly why a look was
+        refused. Thresholds for match, liveness, pulse and deepfake are set per bank.</p>
+    </div>
+    <ol class="checks" data-run>
+      <li><span>JWS well formed, <code>alg</code> exactly ES256</span><code>APPROVAL_MALFORMED</code></li>
+      <li><span>Device known, active, same bank</span><code>DEVICE_REVOKED</code></li>
+      <li><span>ECDSA P-256 signature valid</span><code>SIGNATURE_INVALID</code></li>
+      <li><span>Request exists and is still <code>CREATED</code></span><code>REQUEST_NOT_PENDING</code></li>
+      <li><span>Every signed field equals the stored request</span><code>FIELD_MISMATCH:amount</code></li>
+      <li><span>Within 120 s, clock skew under 5 s</span><code>EXPIRED</code></li>
+      <li><span>Nonce never seen (Redis, 10 minutes)</span><code>REPLAY</code></li>
+      <li><span>Evidence hash, attestation, camera and scores</span><code>EVIDENCE_LIVENESS_LOW</code></li>
+    </ol>
+  </article>
+
+  <article class="dive states pinned" id="states" data-pin data-steps="7">
+    <div class="pin">
+      <div class="dive-text">
+        <h3>The payment state machine</h3>
+        <p>One table in the engine is the single source of truth, and the tests are generated from
+          it: every transition not drawn here is forbidden, and tested as such.</p>
+      </div>
+      <figure class="state-graph">
+        <svg viewBox="0 0 1000 400" role="img" aria-label="Payment states and the path a payment takes">
+          <g class="wires"></g>
+          <g class="trail"></g>
+          <g class="packet" aria-hidden="true"><circle class="halo" r="14" filter="url(#glow)"/><circle r="7"/></g>
+          <g class="nodes">
+            <g class="state" data-id="CREATED" data-x="80" data-y="200" transform="translate(80 200)"><rect x="-66" y="-22" width="132" height="44" rx="22"/><text>CREATED</text></g>
+            <g class="state" data-id="AUTHORISED" data-x="245" data-y="200" transform="translate(245 200)"><rect x="-72" y="-22" width="144" height="44" rx="22"/><text>AUTHORISED</text></g>
+            <g class="state" data-id="SUBMITTED" data-x="415" data-y="200" transform="translate(415 200)"><rect x="-70" y="-22" width="140" height="44" rx="22"/><text>SUBMITTED</text></g>
+            <g class="state" data-id="SENT" data-x="570" data-y="200" transform="translate(570 200)"><rect x="-46" y="-22" width="92" height="44" rx="22"/><text>SENT</text></g>
+            <g class="state" data-id="UNKNOWN" data-x="665" data-y="330" transform="translate(665 330)"><rect x="-62" y="-22" width="124" height="44" rx="22"/><text>UNKNOWN</text></g>
+            <g class="state" data-id="CREDITED" data-x="770" data-y="200" transform="translate(770 200)"><rect x="-64" y="-22" width="128" height="44" rx="22"/><text>CREDITED</text></g>
+            <g class="state" data-id="FINAL" data-x="925" data-y="200" transform="translate(925 200)"><rect x="-52" y="-22" width="104" height="44" rx="22"/><text>FINAL</text></g>
+            <g class="state end" data-id="HELD" data-x="245" data-y="70" transform="translate(245 70)"><rect x="-48" y="-22" width="96" height="44" rx="22"/><text>HELD</text></g>
+            <g class="state end" data-id="EXPIRED" data-x="80" data-y="330" transform="translate(80 330)"><rect x="-58" y="-22" width="116" height="44" rx="22"/><text>EXPIRED</text></g>
+            <g class="state end" data-id="CANCELLED" data-x="80" data-y="70" transform="translate(80 70)"><rect x="-68" y="-22" width="136" height="44" rx="22"/><text>CANCELLED</text></g>
+            <g class="state end" data-id="DECLINED" data-x="415" data-y="70" transform="translate(415 70)"><rect x="-64" y="-22" width="128" height="44" rx="22"/><text>DECLINED</text></g>
+            <g class="state end" data-id="REJECTED" data-x="470" data-y="330" transform="translate(470 330)"><rect x="-64" y="-22" width="128" height="44" rx="22"/><text>REJECTED</text></g>
+            <g class="state end" data-id="REFUNDED" data-x="925" data-y="70" transform="translate(925 70)"><rect x="-64" y="-22" width="128" height="44" rx="22"/><text>REFUNDED</text></g>
+          </g>
+        </svg>
+      </figure>
+      <ol class="stops state-stops">
+        <li data-state-route="CREATED"><h4>CREATED</h4><p>Waiting for the customer. After 120 s it expires; a late signature is refused.</p></li>
+        <li data-state-route="CREATED>AUTHORISED"><h4>AUTHORISED</h4><p>Signed approval verified and risk Low, or Medium after a second look. High risk would go to <code>HELD</code> for up to 15 minutes.</p></li>
+        <li data-state-route="AUTHORISED>SUBMITTED"><h4>SUBMITTED</h4><p>The verified instruction is with the bank. No answer in 10 s: sent again with the same idempotency key.</p></li>
+        <li data-state-route="SUBMITTED>SENT"><h4>SENT</h4><p>The bank reserved the funds and sent pacs.008 over iBURAQ.</p></li>
+        <li data-state-route="SENT>UNKNOWN"><h4>UNKNOWN</h4><p>No pacs.002 within 10 s. The engine asks with pacs.028 at 10, 30 and 60 s; money is never taken without the merchant being credited.</p></li>
+        <li data-state-route="UNKNOWN>CREDITED"><h4>CREDITED</h4><p>pacs.002 ACSC: the merchant is credited and the shop gets its signed webhook.</p></li>
+        <li data-state-route="CREDITED>FINAL"><h4>FINAL</h4><p>Reconciled three ways against iBURAQ's file and the bank's records, and the fee billed.</p></li>
+      </ol>
+    </div>
+  </article>
+
+  <article class="dive risk" id="risk" data-scrub>
+    <div class="dive-text reveal">
+      <h3>Risk: a score, a band, an action</h3>
+      <p>Rules run first, then a LightGBM model on features from a feature store. Each decision
+        carries its five strongest reasons and the model's version, so an analyst can see why.
+        New models go out as a shadow, then a canary share.</p>
+    </div>
+    <figure class="gauge">
+      <svg viewBox="0 0 320 190" aria-hidden="true">
+        <path class="band low" d="M30.0 170.0 A130 130 0 0 1 114.4 48.2"/>
+        <path class="band medium" d="M121.4 45.9 A130 130 0 0 1 231.7 61.6"/>
+        <path class="band high" d="M237.7 65.8 A130 130 0 0 1 281.8 124.4"/>
+        <path class="band critical" d="M284.1 131.4 A130 130 0 0 1 290.0 170.0"/>
+        <g class="needle"><path d="M160 170 L160 58"/><circle cx="160" cy="170" r="9"/></g>
+      </svg>
+      <figcaption><span class="score">0</span><span class="band-name">Low: approve</span></figcaption>
+    </figure>
+    <dl class="bands reveal">
+      <div class="low"><dt>Low, 0 to 39</dt><dd>Approve</dd></div>
+      <div class="medium"><dt>Medium, 40 to 69</dt><dd>A second liveness look, then approve</dd></div>
+      <div class="high"><dt>High, 70 to 89</dt><dd>Hold up to 15 minutes for a fraud analyst</dd></div>
+      <div class="critical"><dt>Critical, 90 to 100</dt><dd>Decline, freeze FacePal on the device for 24 hours, alert the bank</dd></div>
+    </dl>
+  </article>
+
+  <article class="dive bank" id="bank">
+    <div class="dive-text reveal">
+      <h3>The bank side, in ISO 20022</h3>
+      <p>The connector is a small Go program the bank runs next to its core. FacePal instructs;
+        the bank decides and pays. At the end of the day both connectors forward iBURAQ's file and
+        the bank's records, and reconciliation matches every payment three ways.</p>
+    </div>
+    <ol class="wire" data-run>
+      <li><b>pacs.008</b><span>Credit transfer, payer bank to iBURAQ</span></li>
+      <li><b>pacs.002</b><span>Status: ACSC settled, or RJCT with the bank's release of the hold</span></li>
+      <li><b>pacs.028</b><span>Status inquiry at 10, 30 and 60 s when the answer is late</span></li>
+      <li><b>camt.056</b><span>Recall of a payment sent in error</span></li>
+      <li><b>camt.029</b><span>The answer to that recall</span></li>
+    </ol>
+  </article>
+</section>
+
+<!-- ============================== targets ============================== -->
+<section class="targets" id="targets">
+  <header class="section-head wide"><h2>Built to these numbers</h2></header>
+  <dl class="numbers">
+    <div class="reveal"><dt>Availability, monthly</dt><dd><span data-count="99.99" data-decimals="2">99.99</span>%</dd></div>
+    <div class="reveal"><dt>Risk decision, p95</dt><dd>&lt; <span data-count="100">100</span> ms</dd></div>
+    <div class="reveal"><dt>Gateway work per payment, p95</dt><dd>&lt; <span data-count="300">300</span> ms</dd></div>
+    <div class="reveal"><dt>Payments per second at launch, four cells</dt><dd><span data-count="2000">2,000</span></dd></div>
+    <div class="reveal"><dt>Unknown statuses resolved within 60 s</dt><dd><span data-count="99">99</span>%</dd></div>
+    <div class="reveal"><dt>Data lost when a site fails</dt><dd><span data-count="0">0</span></dd></div>
+  </dl>
+</section>
+
+<!-- ============================== build ============================== -->
+<section class="build" id="build">
+  <header class="section-head wide">
+    <h2>How it was built</h2>
+    <p>One repository, built in the open, stage by stage from architecture to pilot. Every choice
+      between options is written down as a decision record in the same change.</p>
+  </header>
+  <div class="build-facts reveal">
+    <p><b data-fact="stages" data-count="26">26</b> stages, A to Z</p>
+    <p><b data-fact="adrs" data-count="65">65</b> recorded decisions</p>
+    <p><b>8</b> languages: Kotlin, Go, Swift, C++17, TypeScript, Python, SQL, PowerShell</p>
+  </div>
+  <ol class="alphabet" data-run>
+    <li class="b" title="Architecture and repository">A</li><li class="b" title="Build tooling and CI">B</li>
+    <li class="b" title="Contracts">C</li><li class="b" title="Local development stack">D</li>
+    <li class="b" title="Environment as code">E</li><li class="b" title="Security foundations">F</li>
+    <li class="b" title="Edge and API gateway">G</li><li class="b" title="Service template and observability">H</li>
+    <li class="b" title="Simulators: iBURAQ, bank and iDplus">I</li><li class="b" title="Trust engine and payment requests">J</li>
+    <li class="b" title="FPID vault, tenants and devices">K</li><li class="b" title="Transaction engine">L</li>
+    <li class="b" title="Merchant API and checkout">M</li><li class="b" title="Notifications">N</li>
+    <li class="b" title="Bank connector and enrolment">O</li><li class="b" title="Phone SDK for Android and iOS">P</li>
+    <li class="b" title="POS plug-in and web checkout">Q</li><li class="b" title="FaceReader">R</li>
+    <li class="b" title="Fraud and risk engine with ML">S</li><li class="b" title="Card token service">T</li>
+    <li class="p" title="Bank dashboard">U</li><li class="b" title="Reconciliation, billing and reports">V</li>
+    <li class="p" title="Hardening: load, failure and security">W</li><li class="h" title="Certification and approvals">X</li>
+    <li class="h" title="Production and go-live">Y</li><li class="h" title="Pilot, then scale">Z</li>
+  </ol>
+  <p class="legend"><span class="b">Built, awaiting review</span><span class="p">Built in part</span><span class="h">Code done; the rest is for people: approvals, go-live, pilot</span></p>
+  <ul class="rules reveal">
+    <li>Money is a decimal string and an ISO 4217 code. Never a float.</li>
+    <li>Every write API takes an <code>Idempotency-Key</code>.</li>
+    <li>No server API has a field for a face image or template.</li>
+    <li>No card numbers outside the PCI segment: token references only.</li>
+    <li>No secrets in code: Vault references; test keys made at test time.</li>
+    <li>Contracts, crypto, the state machine and FaceReader need a named expert's sign-off.</li>
+  </ul>
+  <p class="actions"><a class="button" href="https://github.com/abuwalid1998/FacePal-GateWay">Read the code on GitHub</a></p>
+</section>
+
+<!-- ============================== founder ============================== -->
+<section class="founder" id="founder">
+  <div class="founder-head reveal">
+    <div class="monogram" aria-hidden="true">AK</div>
+    <div>
+      <h2>Amjad Khaliliah</h2>
+      <p class="role">Founder and CEO of FacePal. Fintech technical lead, solution architect and AI engineer.</p>
+      <p>Five years building core banking integrations, real-time payment systems and
+        microservices at Bank of Palestine, leading a team of eight engineers under PCI-DSS, eKYC
+        and AML rules. Designs and ships production machine learning for fraud detection,
+        biometric verification and document automation.</p>
+      <p class="contact">
+        <a href="mailto:AmjadKhaliliah1998@gmail.com">AmjadKhaliliah1998@gmail.com</a>
+        <a href="https://github.com/abuwalid1998">github.com/abuwalid1998</a>
+        <span>Ramallah, Palestine</span>
+      </p>
+    </div>
+  </div>
+
+  <dl class="kpis">
+    <div class="reveal"><dd><span data-count="8">8</span>+</dd><dt>engineers led</dt></div>
+    <div class="reveal"><dd><span data-count="200">200</span>%</dd><dt>more transaction capacity</dt></div>
+    <div class="reveal"><dd><span data-count="70">70</span>%</dd><dt>faster customer onboarding</dt></div>
+    <div class="reveal"><dd><span data-count="99.9" data-decimals="1">99.9</span>%</dd><dt>core banking uptime</dt></div>
+  </dl>
+
+  <ol class="timeline">
+    <li class="reveal">
+      <p class="when">September 2025 to now</p>
+      <h3>Founder and CEO, FacePal</h3>
+      <ul>
+        <li>Founded FacePal: contactless "smile-to-pay" payments and low-cost remittances for the diaspora.</li>
+        <li>Architected the end-to-end payment pipeline: face liveness on the phone, with offline QR and NFC fallback for low-connectivity areas.</li>
+        <li>Leads the work with the Palestine Monetary Authority's Regulatory Sandbox, on the national iDplus identity and eKYC framework.</li>
+        <li>Containerised microservices on AWS with transaction latency under 300 ms, within PCI-DSS and data privacy rules.</li>
+        <li>Selected for the Intersect Innovation Hub's Startups-In-Residence (STIR) programme; pitched to regional funds including Ibtikar Fund.</li>
+      </ul>
+    </li>
+    <li class="reveal">
+      <p class="when">December 2021 to now</p>
+      <h3>Senior Software Engineer and Acting Technical Lead, Bank of Palestine</h3>
+      <ul>
+        <li>Leads architecture and delivery for core banking and digital channels, mentoring eight engineers and QA specialists, every milestone on time.</li>
+        <li>Designed microservices and integration gateways in Java (Spring Boot) and Python linking core banking with Temenos (Kony) Digital Banking, Appian and OutSystems: 200% more transaction capacity.</li>
+        <li>Built BankSealer, real-time fraud detection pairing Python models with Spring Boot services for sub-second risk scoring of live payments.</li>
+        <li>Delivered machine-learning signature extraction and verification on the AI and Digital Transformation Team: onboarding delays down 70%.</li>
+        <li>CI/CD and n8n automation: deployments 60% faster, 80% fewer deployment errors, 35% less maintenance.</li>
+        <li>Raised API security and authentication standards for regulatory audits and 99.9% core uptime; introduced branching standards, TDD and code review (25% more throughput, 30% faster reviews).</li>
+      </ul>
+    </li>
+  </ol>
+
+  <div class="projects">
+    <article class="reveal"><h3>PAL-DFI</h3><p>A Palestinian decentralised financial identity: a consortium blockchain on Hyperledger Fabric, with smart contracts for the lifecycle of verifiable credentials across banks and the PMA.</p></article>
+    <article class="reveal"><h3>Banking document conversion</h3><p>An asynchronous document transformation service in FastAPI with Java Appian plug-ins, load-tested for high volumes of loan contracts and account statements.</p></article>
+    <article class="reveal"><h3>BankSealer</h3><p>Real-time fraud detection for live payments: Python models behind Spring Boot microservices, scoring in under a second.</p></article>
+  </div>
+
+  <div class="skills reveal">
+    <h3>Skills</h3>
+    <dl>
+      <div><dt>Languages</dt><dd>Java, Python, JavaScript, Node.js, SQL</dd></div>
+      <div><dt>Frameworks and APIs</dt><dd>Spring Boot, FastAPI, Flask, REST, API gateways, API security</dd></div>
+      <div><dt>Architecture</dt><dd>Microservices, event-driven, solution architecture, system design, enterprise integration, distributed systems</dd></div>
+      <div><dt>Fintech and banking</dt><dd>Core and digital banking, payment gateways, real-time payments, remittances, eKYC, AML, fraud detection, PCI-DSS, Temenos (Kony)</dd></div>
+      <div><dt>AI and machine learning</dt><dd>Computer vision, face and liveness detection, anomaly detection, NLP, signature verification, CTGAN</dd></div>
+      <div><dt>Cloud and DevOps</dt><dd>AWS (EC2, S3, ECS, EKS), Kubernetes, Docker, CI/CD, Git, TDD, code review</dd></div>
+      <div><dt>Data</dt><dd>Oracle, PostgreSQL, MySQL, MongoDB, Redis, Qdrant, data modelling</dd></div>
+      <div><dt>Low-code and automation</dt><dd>Appian, OutSystems, n8n</dd></div>
+      <div><dt>Blockchain</dt><dd>Hyperledger Fabric, smart contracts, verifiable credentials, digital identity</dd></div>
+      <div><dt>Leadership</dt><dd>Technical leadership, mentoring, stakeholders, regulators, investor pitching</dd></div>
+    </dl>
+  </div>
+
+  <div class="certs reveal">
+    <h3>Certifications</h3>
+    <ul>
+      <li><b>AWS Certified AI Practitioner</b></li>
+      <li><b>Appian Certified Associate Developer</b></li>
+      <li>IBM AI Developer Professional Certificate</li>
+      <li>IBM Applied Data Science</li>
+      <li>IBM Data Analyst Specialization</li>
+      <li>Python for Data Science, AI and Development (IBM)</li>
+      <li>Advanced Data Science Specialization</li>
+      <li>Data Analyst Nanodegree (Udacity)</li>
+      <li>Introduction to Data Engineering (AWS)</li>
+      <li>Intermediate Machine Learning (Kaggle)</li>
+      <li>Software Engineer Certificate (HackerRank)</li>
+      <li>Java Web Services and Architecture</li>
+      <li>Java Design Patterns</li>
+      <li>Full-Stack JavaScript</li>
+    </ul>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <p>FacePal, Ramallah. A biometric payments startup in the PMA Regulatory Sandbox.</p>
+  <p><a href="https://github.com/abuwalid1998/FacePal-GateWay">The code, the design and every decision are on GitHub</a></p>
+</footer>
+</body>
+</html>
