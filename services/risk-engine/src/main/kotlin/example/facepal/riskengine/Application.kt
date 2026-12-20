@@ -3,6 +3,7 @@ package example.facepal.riskengine
 import com.fasterxml.jackson.databind.ObjectMapper
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
+import example.facepal.kit.workload.WorkloadTls
 import example.facepal.riskengine.api.Alerts
 import example.facepal.riskengine.api.Assessments
 import example.facepal.riskengine.api.Cases
@@ -15,6 +16,7 @@ import example.facepal.riskengine.features.FeastBatchFeatures
 import example.facepal.riskengine.features.FeatureSpec
 import example.facepal.riskengine.features.FeatureState
 import example.facepal.riskengine.features.RedisFeatureState
+import example.facepal.riskengine.model.CanarySplit
 import example.facepal.riskengine.model.ModelOutcome
 import example.facepal.riskengine.model.RiskModel
 import example.facepal.riskengine.model.V2RiskModel
@@ -45,9 +47,11 @@ data class RiskProperties(
     /** ml/features/features.yaml as mounted into the container. */
     val featuresFile: String = "/etc/facepal/risk/features.yaml",
     val tenantsDir: String = "/etc/facepal/tenants",
-    /** The live KServe InferenceService (which also routes the canary share); empty: rules only. */
+    /** The live KServe InferenceService; empty: rules only. */
     val modelUrl: String = "",
     val modelTimeout: Duration = Duration.ofMillis(40),
+    /** The canary InferenceService, which reports its share in its metadata (ADR-0054); empty: none. */
+    val canaryModelUrl: String = "",
     /** The shadow InferenceService, scored after answering; empty: no shadow. */
     val shadowModelUrl: String = "",
     val shadowTimeout: Duration = Duration.ofMillis(250),
@@ -55,6 +59,11 @@ data class RiskProperties(
     val feastUrl: String = "",
     val feastTimeout: Duration = Duration.ofMillis(15),
 )
+
+/** The workloads the engine calls in the ml zone (contracts/callers.yaml, ADR-0054). */
+private const val MODEL = "risk-model"
+private const val FEAST = "feast-feature-server"
+private val CONNECT: Duration = Duration.ofMillis(200)
 
 @SpringBootApplication
 @EnableScheduling
@@ -79,15 +88,29 @@ class Application {
 
     @Bean
     @ConditionalOnMissingBean
-    fun batchFeatures(p: RiskProperties, mapper: ObjectMapper): BatchFeatures =
-        if (p.feastUrl.isBlank()) BatchFeatures { BatchValues() } else FeastBatchFeatures(p.feastUrl, mapper, p.feastTimeout)
+    fun batchFeatures(p: RiskProperties, mapper: ObjectMapper, tls: WorkloadTls): BatchFeatures = if (p.feastUrl.isBlank()) {
+        BatchFeatures { BatchValues() }
+    } else {
+        tls.requireHttps(FEAST, p.feastUrl)
+        FeastBatchFeatures(p.feastUrl, mapper, p.feastTimeout, tls.httpClient(FEAST, CONNECT))
+    }
 
+    /**
+     * The live model, and the canary's share of payments when a canary runs (ADR-0054). Live,
+     * canary and shadow are the `risk-model` workload in `ml`: with workload TLS the engine
+     * presents its SVID and accepts only that one (W4-16).
+     */
     @Bean
     @ConditionalOnMissingBean(name = ["liveModel"])
-    fun liveModel(p: RiskProperties, spec: FeatureSpec, mapper: ObjectMapper): RiskModel = if (p.modelUrl.isBlank()) {
-        RiskModel { _, _ -> ModelOutcome.Unavailable("not_configured", 0) }
-    } else {
-        V2RiskModel(p.modelUrl, spec.featureSet, spec.names.size, mapper, p.modelTimeout)
+    fun liveModel(p: RiskProperties, spec: FeatureSpec, mapper: ObjectMapper, tls: WorkloadTls): RiskModel {
+        if (p.modelUrl.isBlank()) return RiskModel { _, _ -> ModelOutcome.Unavailable("not_configured", 0) }
+        val live = model(p.modelUrl, p.modelTimeout, spec, mapper, tls)
+        return if (p.canaryModelUrl.isBlank()) live else CanarySplit(live, model(p.canaryModelUrl, p.modelTimeout, spec, mapper, tls))
+    }
+
+    private fun model(url: String, timeout: Duration, spec: FeatureSpec, mapper: ObjectMapper, tls: WorkloadTls): V2RiskModel {
+        tls.requireHttps(MODEL, url)
+        return V2RiskModel(url, spec.featureSet, spec.names.size, mapper, timeout, http = tls.httpClient(MODEL, CONNECT))
     }
 
     @Bean
@@ -107,6 +130,7 @@ class Application {
         p: RiskProperties,
         @Qualifier("shadowRunner") runner: ExecutorService,
         mapper: ObjectMapper,
+        tls: WorkloadTls,
         clock: Clock,
         meters: MeterRegistry,
         faceChecks: FaceChecks,
@@ -115,7 +139,7 @@ class Application {
     ): Assessments {
         val shadow = p.shadowModelUrl.takeIf {
             it.isNotBlank()
-        }?.let { V2RiskModel(it, spec.featureSet, spec.names.size, mapper, p.shadowTimeout) }
+        }?.let { model(it, p.shadowTimeout, spec, mapper, tls) }
         return Assessments(
             jdbc, outbox, idempotency, tx, spec, rulePolicies, state, batch, live, shadow, runner, mapper, clock, meters, faceChecks,
             alerts, watchlists,

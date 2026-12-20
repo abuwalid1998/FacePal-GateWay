@@ -2,6 +2,7 @@ package example.facepal.riskengine
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import example.facepal.riskengine.features.FeastBatchFeatures
+import example.facepal.riskengine.model.CanarySplit
 import example.facepal.riskengine.model.ModelOutcome
 import example.facepal.riskengine.model.V2RiskModel
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -24,7 +25,7 @@ class ModelClientTest {
     fun `scores through the V2 protocol`() = FakeModelServer(probability = 0.42, version = "lgbm-canary").use { s ->
         val out = client(s.url).score(features, "pay_1") as ModelOutcome.Scored
         assertEquals(0.42, out.answer.probability)
-        assertEquals("lgbm-canary", out.answer.version) // KServe's canary answers under its own version
+        assertEquals("lgbm-canary", out.answer.version) // each version answers under its own name
         assertEquals(16, out.answer.contributions.size)
     }
 
@@ -45,6 +46,53 @@ class ModelClientTest {
         }
         val closed = ServerSocket(0).use { it.localPort }
         assertEquals("unreachable", (client("http://127.0.0.1:$closed").score(features, "p") as ModelOutcome.Unavailable).reason)
+    }
+
+    // ADR-0054: the engine sends the canary the share its metadata reports, by payment ID.
+    @Test
+    fun `S6 the engine sends the canary its share of payments, the same model for a retried payment`() =
+        FakeModelServer(version = "lgbm-live").use { live ->
+            FakeModelServer(version = "lgbm-canary", trafficPercent = 10).use { canary ->
+                val split = CanarySplit(client(live.url), client(canary.url))
+                val versions = (1..2000).map { (split.score(features, "pay_$it") as ModelOutcome.Scored).answer.version }
+                val share = versions.count { it == "lgbm-canary" }
+                assertTrue(share in 150..250, "canary scored $share of 2000")
+                assertEquals(share, canary.calls.get())
+                assertEquals(2000 - share, live.calls.get())
+                val first = versions.indexOf("lgbm-canary") + 1
+                repeat(3) { assertEquals("lgbm-canary", (split.score(features, "pay_$first") as ModelOutcome.Scored).answer.version) }
+            }
+        }
+
+    @Test
+    fun `S6 a canary that fails, or reports a share outside 1 to 50, takes no payment from live`() {
+        FakeModelServer(version = "lgbm-live").use { live ->
+            FakeModelServer(version = "lgbm-canary", trafficPercent = 50, status = 503).use { canary ->
+                val split = CanarySplit(client(live.url), client(canary.url))
+                val versions = (1..200).map { (split.score(features, "pay_$it") as ModelOutcome.Scored).answer.version }
+                assertTrue(versions.all { it == "lgbm-live" })
+                assertTrue(canary.calls.get() > 0, "the canary was tried")
+            }
+            for (share in listOf(null, 0, 51, 100)) {
+                FakeModelServer(version = "lgbm-canary", trafficPercent = share).use { canary ->
+                    val split = CanarySplit(client(live.url), client(canary.url))
+                    repeat(200) { assertEquals("lgbm-live", (split.score(features, "pay_$it") as ModelOutcome.Scored).answer.version) }
+                    assertEquals(0, canary.calls.get(), "share $share")
+                }
+            }
+            // No canary deployed: its address refuses every connection. It is asked once, not per payment.
+            ServerSocket(0).use { refusing ->
+                val accepted = java.util.concurrent.atomic.AtomicInteger()
+                Thread.ofVirtual().start {
+                    runCatching { while (true) refusing.accept().use { accepted.incrementAndGet() } }
+                }
+                val split = CanarySplit(client(live.url), client("http://127.0.0.1:${refusing.localPort}"))
+                repeat(50) { assertEquals("lgbm-live", (split.score(features, "pay_$it") as ModelOutcome.Scored).answer.version) }
+                // One metadata read in the backoff, not one per payment. java.net.http repeats a GET
+                // once when the connection closes before an answer, so one read is 1 or 2 connections.
+                assertTrue(accepted.get() in 1..2, "the missing canary was asked ${accepted.get()} times for 50 payments")
+            }
+        }
     }
 
     @Test

@@ -1,6 +1,8 @@
 # Deployment values for the risk engine; the base chart is platform/charts/facepal-service.
 # The services ApplicationSet deploys it into every cell (platform/cells/*.yaml). The models
-# it calls are KServe InferenceServices rendered from platform/risk-models/models.yaml.
+# it calls are KServe InferenceServices rendered from platform/risk-models/models.yaml, in
+# RawDeployment behind the workload proxy: the engine reaches them over mutual TLS and accepts only
+# the risk-model SVID (ADR-0054). A canary or shadow that is not deployed costs nothing.
 name: risk-engine
 image:
   repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/risk-engine
@@ -15,10 +17,12 @@ metricsPath: /actuator/prometheus
 env:
   DB_URL: jdbc:postgresql://yugabytedb-tserver.data:5433/risk_engine?sslmode=require
   REDIS_HOST: redis.data.svc.cluster.local
-  RISK_MODEL_URL: http://facepal-risk-predictor.ml.svc.cluster.local
-  RISK_SHADOW_MODEL_URL: http://facepal-risk-shadow-predictor.ml.svc.cluster.local
+  RISK_MODEL_URL: https://risk-model-predictor.ml.svc.cluster.local
+  RISK_CANARY_MODEL_URL: https://risk-model-canary-predictor.ml.svc.cluster.local
+  RISK_SHADOW_MODEL_URL: https://risk-model-shadow-predictor.ml.svc.cluster.local
   RISK_MODEL_TIMEOUT: 40ms
-  FEAST_URL: http://feast-feature-server.ml.svc.cluster.local:6566
+  # Not deployed by this repository yet (ADR-0054); behind the same proxy once it is.
+  FEAST_URL: https://feast-feature-server.ml.svc.cluster.local:6566
 vault:
   database: { enabled: true, path: database/creds/risk-engine }
 outbox:
@@ -31,5 +35,5 @@ networkPolicy:
   allowEgressTo:
     - { namespace: data, port: 5433 }   # YugabyteDB
     - { namespace: data, port: 6379 }   # Redis: realtime features
-    - { namespace: ml, port: 80 }       # KServe live and shadow models
-    - { namespace: ml, port: 6566 }     # Feast feature server
+    - { namespace: ml, port: 8443 }     # live, canary and shadow models: the workload proxy (the Service's port 80)
+    - { namespace: ml, port: 6566 }     # Feast feature server (8443, the proxy, once deployed behind it)

@@ -17,15 +17,13 @@ fun interface BatchFeatures {
  * The Feast feature server (`/get-online-features`, feature service `risk_model_v1`), which
  * reads the Redis online store. Its answer is column-wise: one result per feature, each with
  * a value and a status per entity. A slow or failed answer costs two features, never a payment
- * (ADR-0023).
+ * (ADR-0023). With workload TLS [http] presents the engine's SVID (ADR-0054).
  */
 class FeastBatchFeatures(
     private val baseUrl: String,
     private val mapper: ObjectMapper,
     private val timeout: Duration = Duration.ofMillis(15),
-    private val http: HttpClient = HttpClient.newBuilder().version(
-        HttpClient.Version.HTTP_1_1,
-    ).connectTimeout(Duration.ofMillis(200)).build(),
+    private val http: () -> HttpClient = plain,
 ) : BatchFeatures {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -42,7 +40,7 @@ class FeastBatchFeatures(
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build()
-            val res = http.send(req, HttpResponse.BodyHandlers.ofString())
+            val res = http().send(req, HttpResponse.BodyHandlers.ofString())
             if (res.statusCode() != 200) {
                 log.warn("feast answered {}", res.statusCode())
                 return BatchValues()
@@ -67,3 +65,6 @@ class FeastBatchFeatures(
         return BatchValues(value("merchant_fraud_rate_30d"), value("merchant_age_days"))
     }
 }
+
+private val plainFeast = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofMillis(200)).build()
+private val plain: () -> HttpClient = { plainFeast }

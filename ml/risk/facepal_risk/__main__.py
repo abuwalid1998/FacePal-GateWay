@@ -1,7 +1,7 @@
 """Command line for the risk model.
 
     python -m facepal_risk train --out <dir> [--version v]
-    python -m facepal_risk serve --model <dir> [--port 8080]
+    python -m facepal_risk serve --model <dir> [--port 8080] [--host 127.0.0.1] [--traffic-percent n]
     python -m facepal_risk register --model <dir> --storage-uri s3://... --mlflow <url>
     python -m facepal_risk promote {shadow|canary|complete|rollback} [--version n] --mlflow <url> --rollout <file>
     python -m facepal_risk shadow-report --log <decisions.jsonl> [--version n --mlflow <url>]
@@ -28,6 +28,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("serve")
     s.add_argument("--model", required=True)
     s.add_argument("--port", type=int, default=8080)
+    s.add_argument("--host", default="127.0.0.1")  # behind the workload proxy (ADR-0054)
+    s.add_argument("--traffic-percent", type=int)  # a canary's share (ADR-0054)
     r = sub.add_parser("register")
     r.add_argument("--model", required=True, type=Path)
     r.add_argument("--storage-uri", required=True)
@@ -44,9 +46,9 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
 
     if a.cmd == "serve":
-        from .server import main as serve
+        from . import server
 
-        serve(a.model, a.port)
+        server.main(a.model, a.port, host=a.host, traffic_percent=a.traffic_percent)
         return 0
     if a.cmd == "train":
         from .train import train

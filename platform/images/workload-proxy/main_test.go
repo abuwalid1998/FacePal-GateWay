@@ -154,3 +154,47 @@ func TestTheProxyNeedsAnSVID(t *testing.T) {
 		t.Fatal("started without WORKLOAD_TLS_DIR")
 	}
 }
+
+// The servers behind the proxy speak GET and POST; anything else stops at the proxy, and the
+// server's own Server header (its version) does not leave the pod (ASVS 14.5.1, 14.3.3).
+func TestASVS14_5_1TheProxyPassesOnlyGetAndPostAndHidesTheServer(t *testing.T) {
+	dir := svids(t, map[string]string{"model": td + "/ns/ml/sa/risk-model", "engine": td + "/ns/cell-01/sa/risk-engine"})
+	reached := 0
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		reached++
+		w.Header().Set("Server", "facepal-risk-model Python/3.13.1")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstream.Close()
+	u, _ := url.Parse(upstream.URL)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := load(t, filepath.Join(dir, "model"))
+	srv := &http.Server{Handler: handler(model, u), TLSConfig: model.ServerTLS(), ReadHeaderTimeout: time.Second, ErrorLog: log.New(io.Discard, "", 0)}
+	go func() { _ = srv.ServeTLS(ln, "", "") }()
+	defer func() { _ = srv.Close() }()
+	modelID, _ := workload.ParseID(td + "/ns/ml/sa/risk-model")
+	engine := load(t, filepath.Join(dir, "engine"))
+	c := &http.Client{Timeout: 2 * time.Second, Transport: engine.TransportTo(func(*http.Request) (workload.ID, error) { return modelID, nil })}
+	for _, m := range []string{http.MethodDelete, http.MethodPut, "TRACE", "PROPFIND"} {
+		req, _ := http.NewRequest(m, "https://"+ln.Addr().String()+"/v2/models/facepal-risk/infer", nil)
+		resp, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusMethodNotAllowed || reached != 0 {
+			t.Fatalf("%s: %d, reached %d", m, resp.StatusCode, reached)
+		}
+	}
+	resp, err := c.Get("https://" + ln.Addr().String() + "/v2/models/facepal-risk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || reached != 1 || resp.Header.Get("Server") != "" {
+		t.Fatalf("GET: %d, reached %d, Server %q", resp.StatusCode, reached, resp.Header.Get("Server"))
+	}
+}

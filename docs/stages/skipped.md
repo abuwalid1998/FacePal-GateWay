@@ -236,9 +236,8 @@ keep its "done when" items open; the rest are notes for review and staging.
    CSI driver with these values, that pods start once the helper's `/ready` passes, that the
    helper image built and signed by build-sign.yml runs as uid 65532 and renews the SVID, and that
    `require-workload-identity` refuses a Deployment without it. The image was not built here:
-   the container blobs come from a host the proxy refuses and no Docker daemon runs. Hops not
-   covered are findings W4-16 (the risk engine to KServe and Feast in `ml`) and W4-17 (the BFF
-   to Keycloak with a client secret). The chaos and database drills were not re-run over mutual
+   the container blobs come from a host the proxy refuses and no Docker daemon runs. The hop not
+   covered is finding W4-17 (the BFF to Keycloak with a client secret). The chaos and database drills were not re-run over mutual
    TLS (part 5b.4). Envoy to the router (W4-15) is fixed by ADR-0053, and on the first cluster
    also check that Envoy Gateway accepts `platform/edge/manifests/router-mtls.yaml` (the policy's
    status says so), that Envoy gets `spiffe://<td>/ns/edge/sa/envoy` from SPIRE over SDS, and
@@ -290,6 +289,22 @@ keep its "done when" items open; the rest are notes for review and staging.
    identity first (what Envoy presents and accepts), then the router's entry in
    `contracts/callers.yaml` and `apiServer` in `services/cell-router/main.go`, then the Kyverno
    rule `envoy-identity-is-reserved`.
+25. **W4-16 is fixed (parts 5b.7a and 5b.7b, ADR-0054); what is left runs on a cluster.** The
+   risk-model chart was checked by rendering (`ml/risk/tests/test_chart.py`) only. On the first
+   cluster check that KServe (0.14) in RawDeployment keeps the predictor's native-sidecar
+   `initContainers`, that its Service sends port 80 to the workload proxy (the first container),
+   that the storage initializer still fills `kserve-container`, that predictor pods carry
+   `serving.kserve.io/inferenceservice` (the NetworkPolicy selects on it), and that the engine's
+   canary share follows `models.yaml` within a minute of a sync. Not done: Feast is not deployed
+   by this repository (its callers entry and the engine's client are ready for the proxy); the
+   `ml` zone is not yet under the default-deny, signed-image and `require-workload-identity`
+   policies, which would also need the model image signed: `ml/risk/Dockerfile` is outside
+   build-sign.yml's image list today. Part 5b.7a also fixed the cell-router, gateway-api,
+   notifications and token-service images, which had not built since part 5b.3 (they did not
+   copy `contracts/callers.yaml`, which the workload library embeds); no image was built here.
+   Both parts are above 400 lines: review `platform/images/workload-proxy/main.go` and the
+   `ml` entries in `contracts/callers.yaml` first, then `CanarySplit` and `V2RiskModel` in the
+   risk engine, then the chart's `_helpers.tpl`.
 
 ## Housekeeping
 

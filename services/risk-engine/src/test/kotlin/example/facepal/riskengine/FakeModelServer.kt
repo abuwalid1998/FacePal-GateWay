@@ -13,6 +13,8 @@ class FakeModelServer(
     @Volatile var delayMs: Long = 0,
     @Volatile var status: Int = 200,
     @Volatile var contributions: List<Double> = List(15) { 0.0 } + listOf(-3.5),
+    /** A canary's share, reported in its metadata (ADR-0054); null for live and shadow. */
+    @Volatile var trafficPercent: Int? = null,
 ) : AutoCloseable {
     val calls = AtomicInteger()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -26,7 +28,8 @@ class FakeModelServer(
                    {"name":"probability","datatype":"FP64","shape":[1],"data":[$probability]},
                    {"name":"contributions","datatype":"FP64","shape":[1,16],"data":$contributions}]}"""
             } else {
-                """{"name":"facepal-risk","versions":["$version"],"parameters":{"feature_set":"$featureSet"}}"""
+                val share = trafficPercent?.let { ""","traffic_percent":$it""" } ?: ""
+                """{"name":"facepal-risk","versions":["$version"],"parameters":{"feature_set":"$featureSet"$share}}"""
             }
             val bytes = body.toByteArray()
             ex.sendResponseHeaders(if (ex.requestURI.path.endsWith("/infer")) status else 200, bytes.size.toLong())

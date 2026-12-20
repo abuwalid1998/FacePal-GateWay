@@ -36,7 +36,7 @@ owner and a date. "Accepted" means the owner decided not to change it, with the 
 | W4-13 | Medium | Open | The SDKs rely on platform attestation and have no in-app tamper, debugger or hooking checks | MASVS-RESILIENCE-2, -3, -4 |
 | W4-14 | Medium | Fixed | The Android SDK's payment screens could be captured or tapped through an overlay | MASVS-PLATFORM-3 |
 | W4-15 | Medium | Fixed | Envoy reached the cell router in plain HTTP inside the edge | V1.2.2, V9.2.2 (edge hop) |
-| W4-16 | Medium | Open | The risk engine calls its models and feature store in the ml namespace without workload identity | V1.9.1 (ml hop) |
+| W4-16 | Medium | Fixed | The risk engine called its models and feature store in the ml namespace without workload identity | V1.9.1 (ml hop) |
 | W4-17 | Low | Open | The BFF reaches Keycloak with a client secret, not mutual TLS | V2.2.5 |
 
 ## Fixed
@@ -108,7 +108,7 @@ workload without the CSI volume or `WORKLOAD_TLS_DIR`. Tests: `CallersTest` and
 `contracts/callers_test.go`, `TestASVS9_2_2NoCellServiceAnswersWithoutAWorkloadSVID` and
 `TestASVS1_2_2AnUnlistedCallerIsRefusedByEveryCellService` (`tests/e2e/`), the Kyverno tests and
 every service's rendered chart against the policy (`scripts/policies.sh`). Three hops outside
-the callers file were opened as W4-15 to W4-17; W4-15 is now fixed too.
+the callers file were opened as W4-15 to W4-17; W4-15 and W4-16 are now fixed too.
 
 **W4-15 edge hop (Medium).** Envoy reached the cell router in plain HTTP, and the router trusts
 the headers Envoy sets: `X-Forwarded-Client-Cert` (a bank connector's or terminal's verified
@@ -124,14 +124,25 @@ account `envoy` out of FacePal namespaces; the NetworkPolicy admits Envoy's name
 (`contracts/`), `TestTheFrontReachesTheRouterAsTheEdgesEnvoy` (the e2e edge stand-in), the
 Kyverno test `poses-as-envoy`, and `make e2e`, which now runs this hop over mutual TLS.
 
-## Open
+**W4-16 ml hop (Medium).** The risk engine called its KServe predictors and the Feast feature
+server in the `ml` namespace over plain HTTP, and `ml` was not in SPIRE's zones: a foothold the
+ml NetworkPolicy let in could have answered or read risk scores. Now (ADR-0054) `ml` is an
+answer-only zone in `contracts/callers.yaml`; each model runs as KServe RawDeployment behind
+`platform/images/workload-proxy`, which serves mutual TLS with the pod's SVID
+(`spiffe://<td>/ns/ml/sa/risk-model`), answers only the cells' risk engines on the inference and
+metadata paths, and passes to the model on the pod's loopback; the risk engine presents its SVID
+and accepts only the model's. KServe's `canaryTrafficPercent` needed Serverless, so the engine
+now sends the canary its share itself, read from the canary's metadata (ADR-0023 8(b) amended).
+A NetworkPolicy admits only the risk engines to the proxy's port. Feast is not deployed by this
+repository; its callers entry and the engine's client are ready for the same proxy. Tests:
+`TestASVS1_2_2TheProxyPassesOnlyTheNamedCallers` and
+`TestASVS14_5_1TheProxyPassesOnlyGetAndPostAndHidesTheServer` (`platform/images/workload-proxy`),
+`TestASVS1_2_2TheMLZoneAnswersTheRiskEngineOfAnyCell` and its Kotlin twin, `WorkloadTlsTest`
+(`a java HttpClient reaches the service it means to call and no other`), the risk engine's
+`S6` canary tests, `ml/risk/tests/test_chart.py`, the stack checks (the proxy is in the list) and
+`make e2e`, where the engine scores every payment through the proxy over mutual TLS.
 
-**W4-16 ml hop (Medium).** The risk engine calls its KServe predictors and the Feast feature
-server in the `ml` namespace over plain HTTP, and `ml` is not in SPIRE's zones. A foothold that
-the ml NetworkPolicy lets in could answer or read risk scores. A score only bands a payment;
-the bank still authorises it and the trust engine still verifies the customer's approval.
-Owner: ML platform. Fix (ADR-0054, in progress; part 5b.7a added the `ml` zone and the
-workload proxy): SVIDs for the `ml` namespace and mutual TLS on the predictors.
+## Open
 
 **W4-17 BFF to Keycloak (Low).** The BFF reaches the bank's Keycloak with a client secret from
 Vault, over TLS, not mutual TLS (V2.2.5). Keycloak is the bank's, outside SPIRE's trust domain.

@@ -20,4 +20,6 @@ RUN useradd --uid 10001 --no-create-home model
 USER 10001
 EXPOSE 8080
 ENTRYPOINT ["python", "-m", "facepal_risk"]
-CMD ["serve", "--model", "/mnt/models", "--port", "8080"]
+# Run alone (docker run -p) it listens on every address; the model chart binds 127.0.0.1 behind
+# the workload proxy instead (ADR-0054).
+CMD ["serve", "--model", "/mnt/models", "--port", "8080", "--host", "0.0.0.0"]

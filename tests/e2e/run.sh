@@ -67,7 +67,7 @@ PG_PORT=55432 REDIS_PORT=56379 VAULT_PORT=58200
 BANK_PORT=8091 IBURAQ_PORT=8092 VAULT_SVC_PORT=8095 TRUST_PORT=8096 PR_PORT=8097 ENGINE_PORT=8098 MERCHANT_PORT=8099
 PUSH_PORT=8089 APNS_PORT=8443 NOTIFICATIONS_PORT=8094
 EDGE_PORT=8445 CELL_PORT=8446 ROUTER_PORT=8447
-RISK_PORT=8100 MODEL_PORT=8101
+RISK_PORT=8100 MODEL_PORT=8101 MODEL_INNER_PORT=8109
 CARDS_PORT=8102 TOKEN_PORT=8103 TOKEN_SCHEME_PORT=8108
 BFF_PORT=8104 SIGNIN_PORT=8105 GATEWAY_API_PORT=8106 OPA_PORT=58181 GATEWAY_EDGE_PORT=8448 RECON_PORT=8107
 CONN_A_PORT=18443 CONN_A_LOCAL=18080 CONN_A_MGMT=19080 CONN_B_PORT=18444 CONN_B_LOCAL=18081 CONN_B_MGMT=19081
@@ -89,6 +89,7 @@ PYTHONPATH="$ROOT/ml/risk" "$RISK_PYTHON" "$ROOT/tests/e2e/risk_model.py" --out 
   && go build -o "$WORK/bin/facepal-connector" ./connector/cmd/facepal-connector \
   && go build -o "$WORK/bin/cards" ./sim/cards/cmd/cards && go build -o "$WORK/bin/token-service" ./services/token-service \
   && go build -o "$WORK/bin/signin" ./sim/signin/cmd/signin && go build -o "$WORK/bin/gateway-api" ./services/gateway-api \
+  && go build -o "$WORK/bin/workload-proxy" ./platform/images/workload-proxy \
   && go build -o "$WORK/bin/actor-keys" ./libs/go/actor/cmd/actor-keys && go build -o "$WORK/bin/dbproxy" ./tests/load/dbproxy)
 # Stage Q: the POS test terminal (plain JVM, no Android SDK) and checkout.js, checked against dist/.
 # A stack command (stage W) needs neither, nor the dashboard's pages.
@@ -192,6 +193,7 @@ CELL_SERVICES="payment-request transaction-engine trust-engine fpid-vault risk-e
 RUNNER_ID=$TD/ns/e2e/sa/e2e-runner
 "$WORK/bin/svids" "$SVID" $(for s in $CELL_SERVICES; do echo "$s=$TD/ns/cell-01/sa/$s"; done) \
   token-service=$TD/ns/pci/sa/token-service cell-router=$TD/ns/edge/sa/cell-router envoy=$TD/ns/edge/sa/envoy \
+  risk-model=$TD/ns/ml/sa/risk-model \
   e2e-runner=$RUNNER_ID unlisted=$TD/ns/e2e/sa/unlisted
 WORKLOAD_TEST_CALLERS=$RUNNER_ID
 # What the runner expects at each service port (workloadtest.StackTransport).
@@ -199,7 +201,7 @@ WORKLOAD_SERVERS=$(printf '127.0.0.1:%s=%s,' $PR_PORT $TD/ns/cell-01/sa/payment-
   $TRUST_PORT $TD/ns/cell-01/sa/trust-engine $VAULT_SVC_PORT $TD/ns/cell-01/sa/fpid-vault $RISK_PORT $TD/ns/cell-01/sa/risk-engine \
   $MERCHANT_PORT $TD/ns/cell-01/sa/merchant-api $RECON_PORT $TD/ns/cell-01/sa/reconciliation \
   $NOTIFICATIONS_PORT $TD/ns/cell-01/sa/notifications $GATEWAY_API_PORT $TD/ns/cell-01/sa/gateway-api \
-  $TOKEN_PORT $TD/ns/pci/sa/token-service $ROUTER_PORT $TD/ns/edge/sa/cell-router)
+  $TOKEN_PORT $TD/ns/pci/sa/token-service $ROUTER_PORT $TD/ns/edge/sa/cell-router $MODEL_PORT $TD/ns/ml/sa/risk-model)
 
 echo "== simulators"
 FACEPAL_ROOT="$ROOT" PORT=$BANK_PORT MANAGEMENT_PORT=9091 IBURAQ_URL=http://127.0.0.1:$IBURAQ_PORT \
@@ -328,12 +330,18 @@ DATABASE_URL="postgres://127.0.0.1:$PG_PORT/token_service?sslmode=disable" DB_US
   PORT=$TOKEN_PORT MANAGEMENT_PORT=9103 \
   "$WORK/bin/token-service" >"$WORK/log/token-service.log" 2>&1 &
 echo $! >"$WORK/run/token-service.pid"
-# Stage S: the risk model server and the risk engine (rules, Redis features, the model).
-(cd "$ROOT/ml/risk" && exec "$RISK_PYTHON" -m facepal_risk serve --model "$WORK/riskmodel" --port $MODEL_PORT) \
+# Stage S: the risk model server and the risk engine (rules, Redis features, the model). As in a
+# cell (ADR-0054), the model listens on loopback only and the workload proxy in front of it
+# answers the risk engine over mutual TLS with the risk-model SVID.
+(cd "$ROOT/ml/risk" && exec "$RISK_PYTHON" -m facepal_risk serve --model "$WORK/riskmodel" --host 127.0.0.1 --port $MODEL_INNER_PORT) \
   >"$WORK/log/risk-model.log" 2>&1 &
 echo $! >"$WORK/run/risk-model.pid"
+WORKLOAD_TLS_DIR="$SVID/risk-model" WORKLOAD_TEST_CALLERS=$WORKLOAD_TEST_CALLERS LISTEN_ADDR=127.0.0.1:$MODEL_PORT \
+  UPSTREAM_URL=http://127.0.0.1:$MODEL_INNER_PORT MANAGEMENT_PORT=9109 \
+  "$WORK/bin/workload-proxy" >"$WORK/log/risk-model-proxy.log" 2>&1 &
+echo $! >"$WORK/run/risk-model-proxy.pid"
 start risk-engine $RISK_PORT 9100 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/risk_engine \
-  RISK_MODEL_URL=http://127.0.0.1:$MODEL_PORT RISK_FEATURES_FILE="$ROOT/ml/features/features.yaml"
+  RISK_MODEL_URL=https://127.0.0.1:$MODEL_PORT RISK_FEATURES_FILE="$ROOT/ml/features/features.yaml"
 start fpid-vault $VAULT_SVC_PORT 9095 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/fpid_vault ATTESTATION_ALLOW_SANDBOX=true
 start trust-engine $TRUST_PORT 9096
 start transaction-engine $ENGINE_PORT 9098 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/transaction_engine \
@@ -349,7 +357,8 @@ start merchant-api $MERCHANT_PORT 9099 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PO
 # Stage V: reconciliation for cell-01 (Sandbox Banks A and B), next to the engine (ADR-0034).
 start reconciliation $RECON_PORT 9107 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/reconciliation FACEPAL_CELL=cell-01
 wait_http http://127.0.0.1:$BANK_PORT/v1/accounts/PS86SBKB000000000000000000002 bank-sim
-wait_http http://127.0.0.1:$MODEL_PORT/v2/health/ready risk-model
+wait_http http://127.0.0.1:$MODEL_INNER_PORT/v2/health/ready risk-model
+wait_http http://127.0.0.1:9109/readyz risk-model-proxy
 for m in 9095 9096 9097 9098 9099 9100 9107; do wait_http "http://127.0.0.1:$m/actuator/health/readiness" "service on $m"; done
 wait_http http://127.0.0.1:9089/readyz push-sim
 wait_http http://127.0.0.1:9094/readyz notifications
@@ -478,6 +487,7 @@ stack_services() {
     "token-service|$s:$TOKEN_PORT|$h:9103|/internal/v1/cards" \
     "gateway-api|$s:$GATEWAY_API_PORT|$h:9106|/v1/payments/pay_w4/recalls" \
     "cell-router|$s:$ROUTER_PORT|$h:9447|/v1/payment-requests" \
+    "risk-model|$s:$MODEL_PORT|$h:9109|/v2/models/facepal-risk/infer" \
     "connector|$h:$CONN_B_LOCAL|$h:$CONN_B_MGMT|/local/v1/enrolments" | sed 's/;$//'
 }
 

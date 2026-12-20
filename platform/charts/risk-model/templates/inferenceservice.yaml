@@ -1,46 +1,26 @@
 {{- /*
-The live model, and the canary on the same InferenceService: KServe routes canaryTrafficPercent
-of requests to the latest revision (the canary) and the rest to the last ready one (live).
-Nothing is rendered until a version is live: the risk engine then scores with rules only.
+The models FacePal scores with (ADR-0023, ADR-0054): live, and when the rollout file has them, a
+canary and a shadow. Each is its own InferenceService in RawDeployment behind the workload proxy.
+The risk engine sends the canary the share it reports (--traffic-percent, from models.yaml) and
+scores the shadow after answering. Nothing is rendered until a version is live: the risk engine
+then scores with rules only.
 */ -}}
 {{- if .Values.live }}
-{{- $current := .Values.canary | default .Values.live }}
-apiVersion: serving.kserve.io/v1beta1
-kind: InferenceService
-metadata:
-  name: risk-model
-  namespace: {{ .Values.namespace }}
-  labels:
-    app.kubernetes.io/name: risk-model
-    app.kubernetes.io/part-of: facepal
-  annotations:
-    {{- include "risk-model.annotations" $current | nindent 4 }}
-    facepal.example/live-version: {{ .Values.live.version | quote }}
-    serving.kserve.io/deploymentMode: Serverless
-spec:
-  predictor:
-    {{- if .Values.canary }}
-    canaryTrafficPercent: {{ required "a canary needs percent" .Values.canary.percent }}
-    {{- end }}
-    {{- include "risk-model.predictor" (list . $current .Values.minReplicas) | nindent 4 }}
+{{- include "risk-model.isvc" (list . "risk-model" .Values.live .Values.minReplicas nil) }}
+{{- if .Values.canary }}
+{{- $percent := required "a canary needs percent" .Values.canary.percent | int }}
+{{- if or (lt $percent 1) (gt $percent 50) }}
+{{- fail "a canary takes 1 to 50 percent of payments; above that it is the live model (ADR-0054)" }}
+{{- end }}
+---
+# The canary: the risk engine sends it this share of payments, by payment ID.
+{{ include "risk-model.isvc" (list . "risk-model-canary" .Values.canary .Values.minReplicas $percent) }}
+{{- end }}
 {{- else if .Values.canary }}
 {{- fail "a canary needs a live model to compare against" }}
 {{- end }}
 {{- if .Values.shadow }}
 ---
 # Shadow: scored after each answer and only logged (SHADOW_SCORED); never decides a payment.
-apiVersion: serving.kserve.io/v1beta1
-kind: InferenceService
-metadata:
-  name: risk-model-shadow
-  namespace: {{ .Values.namespace }}
-  labels:
-    app.kubernetes.io/name: risk-model-shadow
-    app.kubernetes.io/part-of: facepal
-  annotations:
-    {{- include "risk-model.annotations" .Values.shadow | nindent 4 }}
-    serving.kserve.io/deploymentMode: Serverless
-spec:
-  predictor:
-    {{- include "risk-model.predictor" (list . .Values.shadow 1) | nindent 4 }}
+{{ include "risk-model.isvc" (list . "risk-model-shadow" .Values.shadow 1 nil) }}
 {{- end }}

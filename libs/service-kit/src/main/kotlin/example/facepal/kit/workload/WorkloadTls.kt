@@ -21,11 +21,13 @@ import org.springframework.web.filter.OncePerRequestFilter
 import org.springframework.web.util.UriUtils
 import java.net.HttpURLConnection
 import java.net.Socket
+import java.net.http.HttpClient
 import java.nio.file.Path
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
@@ -152,6 +154,31 @@ class WorkloadTls(private val bundles: SslBundles?, val callers: Callers, val se
             setConnectTimeout(connect)
             setReadTimeout(read)
         }
+    }
+
+    /**
+     * A java.net.http client for calls to [service], for code that does not use a RestClient. With
+     * workload TLS it presents this workload's SVID and accepts only [service]'s SVID; the supplier
+     * builds a new client once the SVID or bundle rotates. Without it, a plain client.
+     */
+    fun httpClient(service: String, connect: Duration): () -> HttpClient {
+        fun build(ctx: SSLContext?) = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(connect)
+            .apply { if (ctx != null) sslContext(ctx) }.build()
+        if (!enabled) {
+            val plain = build(null)
+            return { plain }
+        }
+        val expected = idOf(service)
+        val current = AtomicReference<Pair<SSLContext, HttpClient>?>(null)
+        return {
+            val ctx = context(expected)
+            current.get()?.takeIf { it.first === ctx }?.second ?: build(ctx).also { current.set(ctx to it) }
+        }
+    }
+
+    /** With workload TLS a URL for [service] must be https (ADR-0052). */
+    fun requireHttps(service: String, url: String) {
+        require(!enabled || url.startsWith("https://")) { "calls to $service need an https URL with workload TLS (ADR-0052)" }
     }
 
     /** An SSL context that presents this workload's SVID and accepts only [expected] as the server. */

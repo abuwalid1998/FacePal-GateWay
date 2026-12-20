@@ -204,6 +204,27 @@ class WorkloadTlsTest {
         }
     }
 
+    // ADR-0054: the risk engine calls its models with java.net.http, not a RestClient.
+    @Test
+    fun `ASVS 1_9_2 a java HttpClient reaches the service it means to call and no other`() {
+        val client = clientOf("ns/cell-01/sa/payment-request")
+        val req = java.net.http.HttpRequest.newBuilder(URI("https://127.0.0.1:$port/internal/v1/payments")).GET().build()
+        val http = client.httpClient("transaction-engine", Duration.ofSeconds(2))
+        assertEquals(200, http().send(req, java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode())
+        assertTrue(http() === http(), "one client while the SVID stays the same")
+        assertThrows<IOException> {
+            client.httpClient("trust-engine", Duration.ofSeconds(2))().send(req, java.net.http.HttpResponse.BodyHandlers.discarding())
+        }
+    }
+
+    @Test
+    fun `ASVS 1_9_2 a java HttpClient caller is told to use https once it has an SVID`() {
+        val client = clientOf("ns/cell-01/sa/payment-request")
+        assertThrows<IllegalArgumentException> { client.requireHttps("transaction-engine", "http://127.0.0.1:$port") }
+        client.requireHttps("transaction-engine", "https://127.0.0.1:$port")
+        WorkloadTls(null, Callers.load(), null, emptyList()).requireHttps("transaction-engine", "http://127.0.0.1:$port")
+    }
+
     @Test
     fun `ASVS 2_10_1 a rotated SVID is served without a restart`() {
         fun served(): X509Certificate {

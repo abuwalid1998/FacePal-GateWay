@@ -14,7 +14,8 @@ spire-server:
           spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
           namespaceSelector:
             matchExpressions:
-              - { key: facepal.io/zone, operator: In, values: [cell, edge, pci] }   # pci: the token service (ADR-0025)
+              # pci: the token service (ADR-0025); ml: the risk models behind the workload proxy (ADR-0054)
+              - { key: facepal.io/zone, operator: In, values: [cell, edge, pci, ml] }
         # The edge's Envoy (ADR-0053): Envoy Gateway runs it in envoy-gateway-system under a
         # service account with a hash in its name, so it gets a fixed ID by its Gateway instead.
         # require-workload-identity keeps the service account `envoy` out of the edge namespace,

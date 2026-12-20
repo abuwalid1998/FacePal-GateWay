@@ -5,11 +5,13 @@ risk engine talks to the live, canary and shadow versions the same way. It answe
 
     GET  /v2/health/live, /v2/health/ready
     GET  /v2/models/<name>             metadata, including the feature set it was trained on
+                                       and, for a canary, the share it takes (traffic_percent)
     GET  /v2/models/<name>/ready
     POST /v2/models/<name>/infer       input "features" [n, 15] -> outputs "probability" [n]
                                        and "contributions" [n, 16] (SHAP, log-odds; last is the bias)
 
-It logs no inputs: the features are about customers' behaviour.
+It logs no inputs: the features are about customers' behaviour. In the cluster it binds the pod's
+loopback and the workload proxy in front of it answers the risk engine over mutual TLS (ADR-0054).
 """
 
 from __future__ import annotations
@@ -37,7 +39,10 @@ class ModelError(ValueError):
 
 
 class RiskModel:
-    def __init__(self, model_dir: Path) -> None:
+    def __init__(self, model_dir: Path, traffic_percent: int | None = None) -> None:
+        if traffic_percent is not None and not (isinstance(traffic_percent, int) and 1 <= traffic_percent <= 100):
+            raise ModelError("traffic_percent must be 1 to 100")
+        self.traffic_percent = traffic_percent
         meta = json.loads((Path(model_dir) / "metadata.json").read_text(encoding="utf-8"))
         if meta["feature_set"] != FEATURE_SET or meta["features"] != NAMES:
             raise ModelError(f"model was trained on {meta['feature_set']}, this server computes {FEATURE_SET}")
@@ -58,6 +63,10 @@ class RiskModel:
         return self.booster.predict(x), self.booster.predict(x, pred_contrib=True)
 
     def metadata(self) -> dict:
+        parameters: dict = {"feature_set": FEATURE_SET, "features": NAMES}
+        if self.traffic_percent is not None:
+            # A canary: the share of payments the risk engine sends it (ADR-0054).
+            parameters["traffic_percent"] = self.traffic_percent
         return {
             "name": self.name,
             "versions": [self.version],
@@ -67,7 +76,7 @@ class RiskModel:
                 {"name": "probability", "datatype": "FP64", "shape": [-1]},
                 {"name": "contributions", "datatype": "FP64", "shape": [-1, len(NAMES) + 1]},
             ],
-            "parameters": {"feature_set": FEATURE_SET, "features": NAMES},
+            "parameters": parameters,
         }
 
     def infer(self, body: dict) -> dict:
@@ -105,6 +114,10 @@ def handler_for(model: RiskModel) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         server_version = "facepal-risk-model"
+
+        def version_string(self) -> str:  # no Python version in the Server header (ASVS 14.3.3)
+            return self.server_version
+
         # Headers and body leave as one segment, without waiting for Nagle and delayed ACKs
         # (otherwise a kept-alive call costs about 40 ms).
         disable_nagle_algorithm = True
@@ -153,14 +166,15 @@ def handler_for(model: RiskModel) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
-def serve(model_dir: Path, host: str = "0.0.0.0", port: int = 8080) -> ThreadingHTTPServer:
-    model = RiskModel(model_dir)
+def serve(model_dir: Path, host: str = "127.0.0.1", port: int = 8080,
+          traffic_percent: int | None = None) -> ThreadingHTTPServer:
+    model = RiskModel(model_dir, traffic_percent)
     server = ThreadingHTTPServer((host, port), handler_for(model))
     server.daemon_threads = True
     return server
 
 
-def main(model_dir: str, port: int) -> None:
-    server = serve(Path(model_dir), port=port)
+def main(model_dir: str, port: int, host: str = "127.0.0.1", traffic_percent: int | None = None) -> None:
+    server = serve(Path(model_dir), host=host, port=port, traffic_percent=traffic_percent)
     sys.stderr.write(json.dumps({"msg": "serving", "port": server.server_address[1], "t": math.floor(time.time())}) + "\n")
     server.serve_forever()

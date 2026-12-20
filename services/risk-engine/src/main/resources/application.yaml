@@ -27,10 +27,13 @@ spring:
 risk:
   features-file: ${RISK_FEATURES_FILE:/etc/facepal/risk/features.yaml}
   tenants-dir: ${FACEPAL_TENANTS_DIR:/etc/facepal/tenants}
-  # The live and shadow KServe InferenceServices and the Feast feature server. Empty means
-  # rules only (with a Medium floor), no shadow, and unknown merchant features (ADR-0023).
+  # The live, canary and shadow KServe InferenceServices and the Feast feature server. Empty
+  # means rules only (with a Medium floor), no canary, no shadow, and unknown merchant features
+  # (ADR-0023). The canary says its share in its metadata (ADR-0054). With workload TLS the URLs
+  # are https and the engine accepts only the ml zone's SVIDs.
   model-url: ${RISK_MODEL_URL:}
   model-timeout: ${RISK_MODEL_TIMEOUT:40ms}
+  canary-model-url: ${RISK_CANARY_MODEL_URL:}
   shadow-model-url: ${RISK_SHADOW_MODEL_URL:}
   feast-url: ${FEAST_URL:}
 server:

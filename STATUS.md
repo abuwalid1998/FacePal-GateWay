@@ -16,7 +16,8 @@ pick up in [docs/stages/](docs/stages/README.md).
 
 21 of the 26 stages are built and wait for review by their named human reviewers. Stage U is
 part-built. Stage W is built locally but not done: its staging runs are
-open; finding W4-07 (High) is fixed (part 5b). X, Y and Z have not started. Milestone 1 (a sandbox payment end to end, `make e2e`)
+open; finding W4-07 (High) is fixed (part 5b), and so are W4-15 (Envoy to the router) and
+W4-16 (the risk engine to its models). X, Y and Z have not started. Milestone 1 (a sandbox payment end to end, `make e2e`)
 passes; milestone 2 needs people and devices (see section 3).
 
 | Stage | Name | State |
@@ -205,7 +206,8 @@ an ADR for every choice):
    [docs/evidence/milestone-2.md](docs/evidence/milestone-2.md). It is blocked on choosing and
    signing the face models and on real devices.
 3. **Finish stage W.** Finding W4-07 (High) is fixed (part 5b, ADR-0052); the first cluster run
-   should confirm SPIRE, the CSI driver and the spiffe-helper image (skipped.md, stage W item 13).
+   should confirm SPIRE, the CSI driver and the spiffe-helper image (skipped.md, stage W item 13),
+   Envoy's SVID over SDS (item 13) and the models behind the workload proxy (item 25).
    Then the staging column of
    [docs/evidence/W-report.md](docs/evidence/W-report.md): copy each run's outputs under
    `docs/evidence/W/` and run `make w-report`.

@@ -5,20 +5,20 @@
 === RUN   TestW4TheFindingsRegisterIsWellFormed
 --- PASS: TestW4TheFindingsRegisterIsWellFormed (0.00s)
 === RUN   TestASVS7_4_1ErrorsShowNoInternals
---- PASS: TestASVS7_4_1ErrorsShowNoInternals (1.21s)
+--- PASS: TestASVS7_4_1ErrorsShowNoInternals (1.34s)
 === RUN   TestASVS14_5_1TraceAndUnknownMethodsAreRefused
---- PASS: TestASVS14_5_1TraceAndUnknownMethodsAreRefused (0.12s)
+--- PASS: TestASVS14_5_1TraceAndUnknownMethodsAreRefused (0.13s)
 === RUN   TestASVS14_3_3HeadersGiveAwayNoVersions
---- PASS: TestASVS14_3_3HeadersGiveAwayNoVersions (0.27s)
+--- PASS: TestASVS14_3_3HeadersGiveAwayNoVersions (0.28s)
 === RUN   TestASVS14_4_4EveryAnswerSaysNosniff
---- PASS: TestASVS14_4_4EveryAnswerSaysNosniff (0.28s)
+--- PASS: TestASVS14_4_4EveryAnswerSaysNosniff (0.31s)
 === RUN   TestASVS12_1_1AHugeBodyIsRefusedBeforeItIsRead
 --- PASS: TestASVS12_1_1AHugeBodyIsRefusedBeforeItIsRead (0.09s)
 === RUN   TestASVS14_3_2NoDebugOrManagementEndpointsBeyondHealthAndMetrics
---- PASS: TestASVS14_3_2NoDebugOrManagementEndpointsBeyondHealthAndMetrics (0.77s)
+--- PASS: TestASVS14_3_2NoDebugOrManagementEndpointsBeyondHealthAndMetrics (0.76s)
 === RUN   TestASVS14_5_3CorsTrustsNoForeignOrigin
---- PASS: TestASVS14_5_3CorsTrustsNoForeignOrigin (0.12s)
+--- PASS: TestASVS14_5_3CorsTrustsNoForeignOrigin (0.13s)
 === RUN   TestASVS9_1_2And9_1_3ConnectorTLSIsModernAndMutual
 --- PASS: TestASVS9_1_2And9_1_3ConnectorTLSIsModernAndMutual (0.01s)
 PASS
-ok  	github.com/abuwalid1998/facepal-gateway/tests/security	2.872s
+ok  	github.com/abuwalid1998/facepal-gateway/tests/security	3.063s

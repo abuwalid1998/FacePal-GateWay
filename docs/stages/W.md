@@ -75,7 +75,9 @@ W4-07 was fixed in part 5b.
   runs that way; the service chart, SPIRE and the Kyverno policy `require-workload-identity`
   turn it on in clusters. Of the three hops it did not cover, W4-15 (Envoy to the router) is
   fixed by ADR-0053: Envoy presents its own SVID and the router answers Envoy only. W4-16 (the
-  risk engine to the ml namespace) and W4-17 (the BFF to Keycloak) are open.
+  risk engine to the ml namespace) is fixed by ADR-0054: the models run behind a workload-TLS
+  proxy as KServe RawDeployment, and the risk engine sends the canary its share itself. W4-17
+  (the BFF to Keycloak) is open.
 
 Local results (one machine, 4 CPUs, 15 GB, every service and k6 on it):
 

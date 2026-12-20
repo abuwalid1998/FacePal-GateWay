@@ -49,8 +49,10 @@ jobs:
           helm lint platform/charts/risk-model -f platform/charts/risk-model/ci/canary-values.yaml
           helm template rm platform/charts/risk-model -f platform/risk-models/models.yaml
           helm template rm platform/charts/risk-model -f platform/charts/risk-model/ci/canary-values.yaml \
-            | grep -q 'canaryTrafficPercent: 10'
+            | grep -q '"--traffic-percent", "10"'
           ! helm template rm platform/charts/risk-model --set canary.version=x >/dev/null 2>&1
+          # ADR-0054: proxy first, model on loopback, RawDeployment, the canary's share in range.
+          pip install -q pyyaml pytest && (cd ml/risk && python -m pytest -q --noconftest tests/test_chart.py)
 
   engine:
     # The Kotlin engine against the real Python model server: the golden feature vectors and the

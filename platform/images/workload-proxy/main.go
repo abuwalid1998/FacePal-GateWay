@@ -64,18 +64,31 @@ func run(getenv func(string) string) error {
 }
 
 // handler checks the caller, then proxies to the server behind. Harden is outermost, as on
-// every FacePal port.
+// every FacePal port. The servers behind speak GET and POST only, and their Server header,
+// which names their runtime's version, stays inside the pod.
 func handler(wl *workload.Workload, upstream *url.URL) http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(upstream)
 			r.Out.Host = upstream.Host
 		},
+		ModifyResponse: func(r *http.Response) error {
+			r.Header.Del("Server")
+			return nil
+		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			httpkit.Problem(w, http.StatusBadGateway, "UPSTREAM_UNAVAILABLE", "the server behind the proxy did not answer")
 		},
 	}
-	return httpkit.Harden(httpkit.DefaultMaxBody, nil)(wl.Authorize(proxy))
+	methods := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodPost {
+			w.Header().Set("Allow", "GET, POST")
+			httpkit.Problem(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "only GET and POST reach this server")
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	})
+	return httpkit.Harden(httpkit.DefaultMaxBody, nil)(wl.Authorize(methods))
 }
 
 // management is the plain port kubelet probes: live while the proxy runs, ready while the server

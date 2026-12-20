@@ -67,6 +67,18 @@ Option 2.
   features when it does not answer). Its callers entry is in place, so when it is deployed it
   runs behind the same proxy with its own service account.
 
+## As built
+
+- 5b.7a: the `ml` zone in the callers file and both workload libraries; the proxy; this ADR. It
+  also fixed the Go images that use the workload library, which did not copy the callers file.
+- 5b.7b: the model server binds 127.0.0.1 and reports `traffic_percent` (`--traffic-percent`)
+  and no Python version; the risk engine's `CanarySplit` (bucket = SHA-256 of the payment ID
+  mod 100) and its clients through `WorkloadTls.httpClient`; a model the engine cannot reach is
+  asked again after five seconds rather than per payment; the chart as described, with a
+  NetworkPolicy admitting the cells' risk engines to port 8443; SPIRE's default zones include
+  `ml`; `make e2e` scores through the proxy; the stack security checks include the proxy, which
+  passes only GET and POST and drops the model's `Server` header.
+
 ## Consequences
 
 - No plain HTTP is left between FacePal workloads; W4-16 is closed when part 5b.7b lands.
