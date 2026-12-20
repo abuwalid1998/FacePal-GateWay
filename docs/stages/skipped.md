@@ -464,6 +464,23 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
     Release order: the transaction engine, then gateway-api and the BFF in one window, then the
     web console; the reconciliation service and dbt any time after the engine. Owner: dashboard
     lead with head-of-payments-operations.
+16. **The Windows scripts (ADR-0064) were checked with PowerShell 7 on Linux only.** No Windows
+    machine was at hand, so these were not tried: Windows PowerShell 5.1 itself (the syntax is
+    checked by parser tokens and PSScriptAnalyzer's 5.1 rule), `cmd` running the `.bat`
+    launchers (checked as text), `winget` installs, `icacls` on the secret files, the EDB
+    installer's PostgreSQL for `LocalPostgres`, and a real `prepare-all`, `start-server -All`
+    and `test.bat` run. To do, in order:
+    - Run `setup.bat -Group all`, `prepare\prepare-all.bat -DryRun`, then `test.bat` on a
+      Windows 11 machine and fix what differs.
+    - Add a `windows-latest` job to `.github/workflows` that runs `make test-scripts` with both
+      `pwsh` and `powershell`, and `test.bat -Suite go,contracts,scripts`.
+    - The connector's installer is Linux only (systemd); `prepare-connector` builds and checks the
+      binary. A Windows service install for the connector is not planned: banks run it on Linux.
+    - The end-to-end run, the load, chaos and database drills and the Kyverno tests run through
+      WSL (`e2e.bat`); the WSL distribution needs the Linux tools CI installs.
+    - The bash scripts' `make` targets for the phone SDKs, POS and FaceReader have no Windows
+      script; Android Studio and the C++ toolchain are set up by hand.
+    Owner: platform lead.
 
 ## Housekeeping
 

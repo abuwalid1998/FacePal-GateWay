@@ -161,6 +161,10 @@ make dev-check    # every local service, green or red
 make e2e          # milestone 1: a sandbox payment, end to end
 ```
 
+On Windows, the same jobs are `.bat` files in [`scripts/windows/`](scripts/windows/README.md):
+`setup.bat` checks the tools, `prepare\prepare-<server>.bat` prepares each server, and `test.bat`,
+`dev-up.bat` and `start-server.bat -All` do the rest.
+
 <details>
 <summary><b>All the make targets</b></summary>
 
@@ -168,6 +172,7 @@ make e2e          # milestone 1: a sandbox payment, end to end
 |---|---|
 | `make test` | Unit and contract tests (Kotlin, Go, contracts, policies) |
 | `make lint` | Formatters and static analysis |
+| `make test-scripts` | The Windows scripts, checked with PowerShell 7 |
 | `make e2e` | End-to-end sandbox payments |
 | `make sdk-android` | Android SDK and sample app (needs `ANDROID_HOME`) |
 | `make sdk-ios` | iOS SDK rules and the FaceReader Swift package (Linux or macOS) |
