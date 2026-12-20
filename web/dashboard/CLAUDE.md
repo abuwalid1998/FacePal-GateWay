@@ -26,6 +26,10 @@ with the session cookie; writes carry `X-CSRF-Token` from `GET /api/me`.
   3-day window has passed with a refund suggested instead (not for card payments), until when
   a retry is possible, and the recalls and refunds linked to the payment. The actions
   themselves are the exception's fixes and the case actions, as before.
+- Disputes (`src/disputes.ts`, `components/OpenDispute.tsx`, EX-08, ADR-0063): opened from a
+  payment's detail when `allowed_actions` has `open_dispute`; the scheme case number only on a card
+  payment. An EX-08 shows its kind, channel and outcome, and resolving it asks for the outcome.
+  The Merchants page shows the month's disputes and dispute rate.
 - Exceptions (`src/exceptions.ts`, `pages/Exceptions.tsx`, RS-02 to RS-08): countdowns to the
   service level, red once past it; the buttons are only the `allowed_actions` the BFF sent, and
   every fix is an action (`POST /api/actions`, a fresh Idempotency-Key per proposal) with a

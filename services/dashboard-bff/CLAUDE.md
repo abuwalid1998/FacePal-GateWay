@@ -77,6 +77,10 @@ A payment's detail also carries `recall_until`, `retry_until` and its recalls an
 `GET /api/exceptions` (RS-02, RS-03, ADR-0028) adds to each item the fixes its type allows
 that the user's roles may start (`allowed_actions`, asked of the policy); the fixes themselves
 are actions (`update_exception`, `match_reconciliation`, `adjust_fee`, `write_off_exception`).
+EX-08 disputes (ADR-0063): `open_dispute` (OPS, SUP, FRA, FRM; no checker) is offered in a
+payment's `allowed_actions` while it is CREDITED, FINAL or REFUNDED; an exception keeps its
+`dispute` (kind, channel, scheme case number, outcome); `update_exception` to RESOLVED on an EX-08
+needs `outcome`. RP-29 comes from the engine; merchant lines and totals carry `disputes`.
 `GET /api/integrations/status` (IN-01, ADR-0029) puts first a `gateway` entry measured from the
 BFF's own gateway calls (`reads/GatewayHealth.kt`, the last 5 minutes, in memory), then what
 the cell reports; with no answer from the gateway it still answers, `reported: false`.

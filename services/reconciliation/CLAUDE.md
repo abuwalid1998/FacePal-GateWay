@@ -49,7 +49,11 @@ records, the bank's records and iBURAQ's file by end-to-end ID, amount and curre
   (`/internal/gateway/v1/merchant-activity?month=YYYY-MM`, ME-01) from `rpt_merchant_activity`,
   which is the merchant statement's own lines, so the totals match it (a dbt test says so), with
   the refund rate (integer ten-thousandths in the model, a four-digit decimal in the answer) and
-  the provisional risk level (dbt vars `merchant_risk_*_from_e4`, ADR-0044).
+  the provisional risk level (dbt vars `merchant_risk_*_from_e4`, ADR-0044). Disputes (ADR-0063):
+  `stg_disputes` takes each EX-08 from its `exception.raised` event; the model counts them in the
+  month opened, by the payment's merchant and currency, with `dispute_rate_e4`. A month with
+  disputes and no statement line gets a line with no money; the statement check allows only
+  those. RP-08 serves `disputes`, RP-19 and ME-01/02 also `dispute_rate`.
 
 - `dbt/` (ADR-0038): the statements, over events in the lakehouse (platform/lakehouse), not
   this database: RP-21 `rpt_settlement_reconciliation`, RP-22 `rpt_reconciliation_breaks`,

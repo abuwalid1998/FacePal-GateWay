@@ -1,6 +1,6 @@
 # Stage U: Bank dashboard
 
-Status: In progress. Parts 1 to 4 are built and await review. Parts 5a (Face recognition), 5b (Fraud centre), 5c (Customers), 5d (Merchants), 5e (Administration), 5f (Notifications), 5g (the money actions) and 5h (the reports, 29 of 32) are built. The BRD acceptance run, three regulatory and complaint reports and what waits on the pilot bank are still to do; see [skipped.md](skipped.md).
+Status: In progress. Parts 1 to 4 are built and await review. Parts 5a (Face recognition), 5b (Fraud centre), 5c (Customers), 5d (Merchants), 5e (Administration), 5f (Notifications), 5g (the money actions) and 5h (the reports, 30 of 32) are built, and disputes (ADR-0063). The BRD acceptance run, two regulatory reports and what waits on the pilot bank are still to do; see [skipped.md](skipped.md).
 
 Goal: The console from the Bank Dashboard BRD, ready for bank staff
 
@@ -284,6 +284,21 @@ Part 5, still to build and noted in [skipped.md](skipped.md) with where to start
 
 - What part 5g left out (recalls in iBURAQ's reconciliation file, card recalls). EX-10 offers no
   retry since ADR-0049; EX-02's retry is to be confirmed with the pilot bank.
-- RP-26 (Financial Follow-Up Unit), RP-27 (PMA activity return) and RP-29 (complaints and
-  disputes), which wait on the regulators' formats and on a dispute record.
+- RP-26 (Financial Follow-Up Unit) and RP-27 (PMA activity return), which wait on the
+  regulators' formats.
 - The BRD acceptance run with a pilot bank's operations and fraud teams.
+
+Disputes (EX-08, RP-29, ME-02, ADR-0063):
+
+- A dispute is an EX-08 exception a person opens on a payment that took the customer's money
+  (CREDITED, FINAL or REFUNDED): gateway-v1 `openDispute` with its kind (unauthorised, goods not
+  received, other), the channel it came in by, a card scheme case number on card payments only,
+  and a note that stays in the history. One per payment, ever. OPS, SUP, FRA and FRM open it
+  from the payment's detail; it is worked in the Exceptions queue like any exception, and
+  resolving it needs an outcome (recalled, refunded, chargeback, not upheld, withdrawn).
+- The engine keeps the case in `disputes` (`V16`) and puts the kind and the outcome, never the
+  note, on `exception.v1`. It serves RP-29: disputes opened in the period per kind, channel and
+  outcome, how many closed, closed by their due time and the median hours to close.
+- The lakehouse counts disputes per merchant and month (`stg_disputes`, `rpt_merchant_activity`):
+  RP-08 gains the count, RP-19 the count and the rate, and the Merchants page shows both in the
+  merchant's month and the count in the totals.

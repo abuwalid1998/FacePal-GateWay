@@ -23,7 +23,7 @@ passes; milestone 2 needs people and devices (see section 3).
 | Stage | Name | State |
 |---|---|---|
 | A to T | Architecture, tooling, contracts, local stack, infrastructure, security, edge, service template, simulators, trust engine, FPID vault, transaction engine, merchant API, notifications, bank connector, phone SDK, POS and checkout, FaceReader, risk engine and ML, card tokens | Built, awaiting review |
-| U | Bank dashboard | Parts 1 to 4 and 5a to 5h built (every module, its money actions and 29 of the 32 reports); part 5 not finished (below) |
+| U | Bank dashboard | Parts 1 to 4 and 5a to 5h built (every module, its money actions, disputes and 30 of the 32 reports); part 5 not finished (below) |
 | V | Reconciliation | Built, awaiting review; milestone 2 still to run |
 | W | Hardening | Built locally in seven parts and 5b (W4-07 fixed); not done until staging runs (below) |
 | X | Approvals | Drafted (PMA pack, pen test scope, lab and bank test plans); approvals and outside tests are with people |
@@ -31,9 +31,17 @@ passes; milestone 2 needs people and devices (see section 3).
 | Z | Pilot and scale | Tools built (ADR-0057): daily summary with proposals, rollout ladder, tenant readiness, pilot procedures; the pilot itself is for people |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
-`docs/adr/` (0001 to 0051).
+`docs/adr/` (0001 to 0063).
 
-### The last work done (stage W, Hardening, ADR-0051)
+### The last work done (disputes, ADR-0063)
+
+Seven commits, `1ac2520` to the one that updates this file; the first and fifth touch
+`contracts/` and start "SECURITY REVIEW:". A customer dispute is an EX-08 exception opened on a
+payment from the dashboard, worked in the Exceptions queue and closed with an outcome. The engine
+serves RP-29; the lakehouse adds disputes to RP-08, RP-19 and the Merchants page. What was left
+out is item 15 under stage Z in [skipped.md](docs/stages/skipped.md).
+
+### Earlier: stage W, Hardening, ADR-0051
 
 Eight commits, `32f4602` to the one that updates this file. Part 5 touches red zones (the
 connector's TLS, the bank realm in `platform/security/`) and starts "SECURITY REVIEW:". Part 3 has an extra work-in-progress commit (`bf21b18`).
@@ -199,8 +207,8 @@ In this order, each step its own set of commits (keep each under about 400 lines
 an ADR for every choice):
 
 1. **The rest of stage U**: what part 5g left out (recalls in iBURAQ's reconciliation file, card
-   recalls; EX-02's retry to confirm with the pilot bank, ADR-0049); RP-26, RP-27 and RP-29
-   (regulators' formats, a dispute record); the BRD acceptance run with a pilot bank. All of
+   recalls; EX-02's retry to confirm with the pilot bank, ADR-0049); RP-26 and RP-27
+   (regulators' formats); the BRD acceptance run with a pilot bank. All of
    these wait on people, so stage W can start alongside.
 2. **Milestone 2** (needs people, not only code): follow
    [docs/evidence/milestone-2.md](docs/evidence/milestone-2.md). It is blocked on choosing and
@@ -218,7 +226,7 @@ Everything set aside on purpose, with where to start on each, is in
 [docs/stages/skipped.md](docs/stages/skipped.md). It includes the gaps left in part 5c (limits
 are not checked at enrolment, the vault's ceiling ignores Fraud-centre rule overrides, "last
 used" comes from face checks, the iOS words for the two refusals were not run) and in part 5d
-(no disputes yet, provisional risk bands, alerts from the bank's own cell only, a suspended
+(provisional risk bands, alerts from the bank's own cell only, a suspended
 merchant cannot refund), and in part 5e (holidays do not move service levels yet, no logo or
 masking settings, no IP or before and after values in the audit log, no integration settings
 forms, clone groups are created by the bank), and in part 5f (escalation on the clock rather than
@@ -226,7 +234,7 @@ working hours, no held-payment or certificate warnings, chat only through the ba
 per-user mute, the first 100 open alerts and exceptions read each poll), and in part 5g (no
 retry on EX-10 since ADR-0049, recall returns missing from iBURAQ's file, no card
 recalls or refunds, dashboard refunds to confirm against the merchant's terms), and in part 5h
-(RP-26, RP-27 and RP-29, no scheduling or PDF output, the Fraud centre's value saved counted per
+(RP-26 and RP-27, no scheduling or PDF output, the Fraud centre's value saved counted per
 alert, no watchlist history, RP-28 breaches only since its migration).
 
 ## 3. Waiting on people, not code

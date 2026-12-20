@@ -25,12 +25,10 @@ day (ADR-0047) the money actions (inquiry, refund, recall, retry) have an owner 
 
 Still left:
 
-- Reports (part 5h, ADR-0050): 29 of the 32 run. Left, and what each needs:
+- Reports (part 5h, ADR-0050): 30 of the 32 run (RP-29 since ADR-0063). Left, and what each needs:
   - **RP-26** (Financial Follow-Up Unit) and **RP-27** (PMA activity return): the regulators'
     file formats, which the compliance officer is to obtain. Start with a ReportDef in the BFF and
     the query in the service that holds the data; both stay "not available" until then.
-  - **RP-29** (complaints and disputes): there is no complaint or dispute record yet (see
-    Merchants below). RP-08 and RP-19 have no dispute columns for the same reason.
   - **Scheduling, PDF and Excel output and the report builder** (RP-F2, RP-F6).
   - **FD-09 counts value saved per alert.** The Fraud centre's statistics add a payment's amount
     once for each confirmed alert; RP-16 counts each payment once, so the two can differ. Start in
@@ -71,9 +69,9 @@ Still left:
     `make sdk-ios` on macOS or Linux with Swift checks them.
 
 - Merchants, left out of part 5d (ADR-0044):
-  - **Disputes** (ME-02 lists them). There is no dispute record anywhere yet. Start with the
-    dispute flow (chargebacks on the card rail, complaints on iBURAQ), then add the count to
-    `getMerchant` and a section to `pages/Merchants.tsx`.
+  - **Disputes** are built (ADR-0063): the merchant's month carries the disputes opened and
+    their rate. The page shows counts, not the list of disputes; the Exceptions queue (type
+    EX-08) is the list.
   - **The risk bands are provisional.** Low below 2 %, medium from 2 %, high from 5 % of
     payments refunded, by count (dbt vars `merchant_risk_*_from_e4`). The fraud lead decides
     them; RP-19 (merchant risk report) reads the same model, so changing them moves both.
@@ -444,6 +442,28 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
     count comes from phones and can be lied about by a tampered one; it is a gauge, not a control.
     The FacePal iOS target (SwiftUI screens) changed one pattern and was not compiled here; the
     macOS CI job judges it. Owner: dashboard lead with the mobile lead.
+15. **Disputes (ADR-0063) are seven commits, about 1,500 lines with tests.** Review ADR-0063,
+    the contract and `exception.avsc` (red zone), then the engine's `V16__disputes.sql`,
+    `Exceptions.openDispute` and `Payments.openDispute`, then the lakehouse's `stg_disputes`.
+    Left out on purpose:
+    - **The call centre (CSA) cannot open a dispute.** It has no `payment.inquiry` in the BRD
+      matrix, so it asks operations. Give CSA `open_dispute` in the policy if the bank wants it.
+    - **No reopening.** One dispute per payment, ever; a customer who comes back adds a note to
+      the closed case's history. A second case on one payment needs a new decision.
+    - **Card chargebacks are a link, not a flow.** The scheme case number is stored and shown;
+      the chargeback itself is worked in the acquirer's portal. Connecting to the scheme's
+      dispute API is its own stage with the acquirer.
+    - **iBURAQ complaints** are recorded the same way, by channel; there is no iBURAQ complaint
+      message to send yet.
+    - **The risk level ignores disputes.** It stays on the refund rate (ADR-0044) until the
+      fraud lead sets dispute bands; the dispute rate is shown beside it.
+    - **A dispute counts in the month it was opened**, in the payment's currency; a merchant
+      with disputes and no payments that month gets a line with no money and no rate.
+    - **RP-29's "closed in time"** uses EX-08's due time from ADR-0028; the regulator's own
+      complaint deadline, if different, is to be confirmed by the compliance officer.
+    Release order: the transaction engine, then gateway-api and the BFF in one window, then the
+    web console; the reconciliation service and dbt any time after the engine. Owner: dashboard
+    lead with head-of-payments-operations.
 
 ## Housekeeping
 

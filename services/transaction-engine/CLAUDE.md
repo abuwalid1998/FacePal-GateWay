@@ -12,7 +12,10 @@ customer's payments are their devices' (CU-05, ADR-0043). Read-only: the journey
 `payment_transitions`; never return the account reference.
 - Exceptions (ADR-0028, `exceptions/Exceptions.kt`): raised only through `Payments.raiseException`,
   inside the payment's transaction, once per payment and type (EX-01, EX-02, EX-03, EX-07, EX-10 so
-  far). gateway-v1 `listExceptions`, `updateException` (maker) and `applyExceptionFix` (maker
+  far). EX-08 is the one a person opens (ADR-0063): gateway-v1 `openDispute`
+  (`Payments.openDispute`, `disputes` table, CREDITED, FINAL or REFUNDED only, one per payment
+  ever, a scheme case number on card payments only); resolving it needs an `outcome`, and the
+  events carry `dispute_kind` and `dispute_outcome`, never the note. gateway-v1 `listExceptions`, `updateException` (maker) and `applyExceptionFix` (maker
   and checker, from `X-FacePal-Actor-*` and `X-FacePal-Checker-*`, which gateway-api sets after
   verifying the signed headers). Every change is a row in `exception_changes` (RS-08) and an
   `exception.updated` event (status and owner, never the reason; ADR-0038).
@@ -28,7 +31,7 @@ customer's payments are their devices' (CU-05, ADR-0043). Read-only: the journey
   (counts, decimal amounts, 4-decimal rates) or null, never a customer field. Days are counted in
   the request's `time_zone`. The BFF adds the watermark and keeps the file. RP-02's capacity is
   the bank's `rate_limits.per_second` (tenant file); RP-07's channel comes with the hand-over
-  (`payments.channel`, null before ADR-0050); RP-25 counts a refund's checker
+  (`payments.channel`, null before ADR-0050); RP-25 counts a refund's checker; RP-29 counts disputes per kind, channel and outcome
   (`refunds.checker_sub`, dashboard refunds only). Hand-overs are read strictly: deploy this
   engine before payment requests when the hand-over gains a field.
 - Risk (stage S, ADR-0024): a hand-over carries the risk verdict. HOLD waits in HELD until the
