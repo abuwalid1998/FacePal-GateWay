@@ -28,8 +28,8 @@ test-contracts: ## Contract checks (schemas parse, examples validate)
 test-load-lib: ## The k6 load tests' phone library (Node 22 test runner; skipped without node)
 	@if command -v node >/dev/null 2>&1; then node --test 'tests/load/lib/*.test.js'; else echo "node not found: tests/load/lib skipped"; fi
 
-test-evidence: ## The stage W report is current with its evidence (pip install pyyaml pytest)
-	python3 -m pytest -q tests/evidence
+test-evidence: ## The stage W report is current; the approval pack and plans hold together (pip install pyyaml pytest)
+	python3 -m pytest -q tests/evidence tests/approvals
 	python3 scripts/w-report.py --check
 
 test-policies: ## Rego (opa) and Kyverno policy tests (each skipped when its CLI is absent)

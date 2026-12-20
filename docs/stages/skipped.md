@@ -306,6 +306,34 @@ keep its "done when" items open; the rest are notes for review and staging.
    `ml` entries in `contracts/callers.yaml` first, then `CanarySplit` and `V2RiskModel` in the
    risk engine, then the chart's `_helpers.tpl`.
 
+## Stage X: what people must do (drafted in the repository)
+
+Stage X is drafted: the PMA pack, the pen test scope, the liveness lab and bank test plans and
+the PCI scoping are in `docs/approvals/`, checked by `tests/approvals/`. None of what follows can
+be done by a coding agent; each item names its owner role, and the matching `TODO(role)` lines in
+`docs/approvals/` say exactly what is missing.
+
+1. **Submit the PMA pack and get written approval (milestone 3).** Owner: founder, with legal
+   counsel. PMA-01 is a gap until the letter arrives; legal counsel first confirms the 16
+   requirements against the instruction texts (the pack follows the summary in `techstack.md`).
+2. **Provider contracts with the data-location clause (PMA-05)** and the **legal opinion for any
+   provider abroad (PMA-06).** Owner: legal counsel.
+3. **The Cloud Controls Matrix report (PMA-07).** Owner: security lead; the auditor writes it.
+4. **The incident notification deadline and channel (PMA-12).** Owner: legal counsel; the
+   incident runbook (stage Y) takes its number from here.
+5. **The independent penetration test** from `docs/approvals/pentest/scope.md`, then the retest,
+   with no open critical or high finding. Owner: security lead.
+6. **The liveness lab test** from `docs/approvals/liveness-lab/test-plan.md`. It needs the face
+   models chosen and signed first (milestone 2). Owner: ml-lead.
+7. **The pilot bank's iBURAQ tests** from `docs/approvals/iburaq/test-plan.md`: 20 cases, run and
+   signed by the bank. Owner: head of payments operations.
+8. **Cards in the pilot or not** (`docs/approvals/pci-dss/scope.md`, "Decision: open"). If yes,
+   the PCI DSS assessment of the `pci` zone. Owner: founder; record the decision as an ADR.
+9. **The bank's own security and change approvals.** Owner: head of payments operations, with
+   the bank.
+10. **Log retention is 30 days, the design says 90** (`platform/observability/apps/values/loki.yaml`,
+   PMA-13). Fixed in stage Y if this change lands there; otherwise still open.
+
 ## Housekeeping
 
 - An empty `/policy` directory was left on the build machine by a failed script during part

@@ -26,7 +26,7 @@ passes; milestone 2 needs people and devices (see section 3).
 | U | Bank dashboard | Parts 1 to 4 and 5a to 5h built (every module, its money actions and 29 of the 32 reports); part 5 not finished (below) |
 | V | Reconciliation | Built, awaiting review; milestone 2 still to run |
 | W | Hardening | Built locally in seven parts and 5b (W4-07 fixed); not done until staging runs (below) |
-| X | Approvals | Not started |
+| X | Approvals | Drafted (PMA pack, pen test scope, lab and bank test plans); approvals and outside tests are with people |
 | Y | Production | Not started |
 | Z | Pilot and scale | Not started |
 
