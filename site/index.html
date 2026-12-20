@@ -5,13 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>FacePal: pay with a look</title>
+  <meta name="theme-color" content="#0b7fe0">
   <meta name="description" content="FacePal lets a customer approve a payment by looking at their own phone. The bank moves the money over iBURAQ; the face never leaves the phone. The solution design, component by component, and its founder, Amjad Khaliliah.">
   <meta property="og:title" content="FacePal: pay with a look">
   <meta property="og:description" content="Face-approved payments for Palestinian banks. Follow one payment through every component.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans+Arabic:wght@500;600&amp;family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans+Arabic:wght@500;600;700&amp;display=swap">
   <link rel="stylesheet" href="assets/site.css">
   <script src="assets/site.js" defer></script>
 </head>
@@ -21,17 +22,24 @@
 
 <header class="bar">
   <a class="brand" href="#top" aria-label="FacePal, back to the top">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13"/><circle cx="11.5" cy="13" r="1.6"/><circle cx="20.5" cy="13" r="1.6"/><path d="M10.5 19.5c3 3.4 8 3.4 11 0"/></svg>
+    <svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true">
+      <rect class="logo-box" x="4" y="4" width="56" height="56" rx="17"/>
+      <path class="logo-eye" d="M17 26q5.5 6 11 0"/>
+      <path class="logo-eye" d="M36 26q5.5 6 11 0"/>
+      <path class="logo-smile" d="M20 38q12 12 24 0"/>
+    </svg>
     <span>FacePal</span>
   </a>
   <nav aria-label="Sections">
     <button class="menu" type="button" aria-expanded="false" aria-controls="menu">Menu</button>
     <ul id="menu">
-      <li><a href="#journey">One payment</a></li>
+      <li><a href="#journey">How it works</a></li>
       <li><a href="#design">Solution design</a></li>
       <li><a href="#deep">Under the hood</a></li>
-      <li><a href="#build">How it was built</a></li>
+      <li><a href="#business">Business</a></li>
+      <li><a href="#docs">Docs</a></li>
       <li><a href="#founder">Founder</a></li>
+      <li class="menu-cta"><a href="#apply">Apply</a></li>
     </ul>
   </nav>
   <button class="theme" type="button" aria-label="Colour theme: follows your device">
@@ -43,46 +51,68 @@
 
 <!-- ============================== hero ============================== -->
 <section class="hero" id="top" data-scrub>
+  <div class="hero-sky" aria-hidden="true">
+    <svg class="hero-arc" viewBox="0 0 600 320"><path d="M40 40q260 300 520 0"/></svg>
+  </div>
   <div class="hero-stage">
     <canvas class="mesh" aria-hidden="true"></canvas>
     <div class="hero-copy">
+      <svg class="logo-mark hero-logo" viewBox="0 0 64 64" aria-hidden="true">
+        <rect class="logo-box" x="4" y="4" width="56" height="56" rx="17"/>
+        <path class="logo-eye" d="M17 26q5.5 6 11 0"/>
+        <path class="logo-eye" d="M36 26q5.5 6 11 0"/>
+        <path class="logo-smile" d="M20 38q12 12 24 0"/>
+      </svg>
       <p class="kicker">Face-approved payments for Palestinian banks</p>
       <h1>Pay with<br>a look.</h1>
       <p class="arabic" lang="ar" dir="rtl">ادفع بنظرة</p>
-      <p class="lead">A customer looks at their own phone, and their own bank sends the money over
-        iBURAQ, Palestine's instant payment system. No card, no PIN, and no picture sent anywhere:
-        the face stays on the phone and only a signed proof leaves it.</p>
+      <p class="lead">Tap or scan, then look at your phone. Your own bank sends the money over
+        iBURAQ, Palestine's instant payment system, and the shop is credited within seconds.
+        No card, no PIN, and the face never leaves the phone.</p>
       <p class="actions">
-        <a class="button" href="#journey">Follow one payment</a>
-        <a class="button quiet" href="#design">See the solution design</a>
+        <a class="button light" href="#apply">Apply for FacePal</a>
+        <a class="button ghost" href="#journey">See how it works</a>
       </p>
+      <ul class="chips">
+        <li>31 components</li><li>iBURAQ ready</li><li>Plug and Play for banks</li>
+      </ul>
     </div>
     <p class="mesh-caption" aria-hidden="true">
       <span class="on-phone">On the phone: the geometry of a face</span>
       <span class="on-wire">On the wire: one ES256 signature</span>
     </p>
   </div>
+  <a class="scroll-cue" href="#idea" aria-label="Scroll to FacePal in one page"><span></span></a>
 </section>
 
 <!-- ============================== idea ============================== -->
 <section class="idea" id="idea">
   <h2 class="scrub-words" data-scrub>The bank keeps the money. FacePal proves who approved.</h2>
-  <dl class="principles">
-    <div class="reveal"><dt>The bank keeps the customer</dt>
-      <dd>Accounts, money and the final decision stay with the bank. FacePal never holds funds; the
-        bank's own orchestrator is the only thing that moves money.</dd></div>
-    <div class="reveal"><dt>Proof, not pictures</dt>
-      <dd>The phone sends a hardware-signed approval and a liveness evidence record. No server API
-        has a field for a face image or template, and the edge refuses a payload that carries one.</dd></div>
-    <div class="reveal"><dt>One look, about 1.5 seconds</dt>
-      <dd>Face match, pulse (rPPG), and replay, deepfake and camera-injection checks all run on the
-        phone before its secure hardware releases the signing key.</dd></div>
-    <div class="reveal"><dt>Built on iDplus</dt>
-      <dd>Enrolment builds on the Palestine Monetary Authority's national digital identity, so a
-        customer is known before their first look.</dd></div>
-    <div class="reveal"><dt>Everywhere people pay</dt>
-      <dd>In store by NFC tap, QR or a push to the phone; online through a 30 KB checkout script.</dd></div>
+  <p class="idea-lead reveal">A customer sets FacePal up once, inside their own bank app. After that,
+    paying in a shop takes two actions: tap the phone on the till or scan its QR code, then look
+    at the phone. The phone checks the face and the pulse, a key locked in its secure chip signs
+    the payment, and the customer's bank pays the merchant's bank over iBURAQ.</p>
+  <dl class="tiles">
+    <div class="reveal"><dd><span data-count="2">2</span> actions</dd><dt>tap or scan, then look</dt></div>
+    <div class="reveal"><dd>~<span data-count="1.5" data-decimals="1">1.5</span> s</dd><dt>face, pulse and signature on the phone</dt></div>
+    <div class="reveal"><dd><span data-count="10">10</span> s</dd><dt>the longest iBURAQ takes to credit the merchant</dt></div>
+    <div class="reveal"><dd><span data-count="1">1</span> business day</dd><dt>final and reconciled in every party's books</dt></div>
+    <div class="reveal"><dd>&lt; <span data-count="100">100</span> ms</dd><dt>AI risk score for every payment</dt></div>
+    <div class="reveal"><dd><span data-count="0">0</span> face images</dd><dt>stored anywhere outside the customer's phone</dt></div>
   </dl>
+  <h3 class="sub reveal">Three design decisions</h3>
+  <ol class="decisions">
+    <li class="reveal"><h4>The bank keeps the money and the customer</h4>
+      <p>FacePal never holds funds. It proves who approved a payment and hands a verified
+        instruction to the customer's bank, which debits the account and pays through iBURAQ as
+        it does today.</p></li>
+    <li class="reveal"><h4>The face stays on the phone</h4>
+      <p>Face matching, pulse detection and deepfake checks run on the device. Only a signature
+        and a few scores leave it, so a breach of any server exposes no biometric data.</p></li>
+    <li class="reveal"><h4>The key is bound, not derived</h4>
+      <p>The face does not generate the key. The key lives in the phone's secure hardware and
+        unlocks only after the face and pulse checks pass.</p></li>
+  </ol>
 </section>
 
 <!-- ============================== journey ============================== -->
@@ -436,6 +466,248 @@
   </dl>
 </section>
 
+<!-- ============================== business ============================== -->
+<section class="business" id="business">
+  <header class="section-head wide">
+    <h2>The business</h2>
+    <p>Customers pay nothing. Merchants pay a small fee per payment, and the customer's bank earns
+      a share of it every time one of its customers pays with a look.</p>
+  </header>
+
+  <div class="parties-wrap">
+    <table class="parties reveal">
+      <caption>Who does what</caption>
+      <thead><tr><th scope="col">Party</th><th scope="col">Owns</th><th scope="col">Never does</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Customer</th><td>Phone, face, consent, choice of account</td><td>Shares a password, PIN or card number</td></tr>
+        <tr><th scope="row">Customer's bank</th><td>Account, balance, limits, the final debit decision, its iBURAQ link</td><td>Sees the customer's face</td></tr>
+        <tr><th scope="row">Merchant and acquirer</th><td>Till or checkout, merchant account</td><td>Sees the customer's account or identity</td></tr>
+        <tr><th scope="row">FacePal</th><td>SDK, FaceReader, backend services, FacePal ID, risk scoring, bank dashboard</td><td>Holds money or stores face images</td></tr>
+        <tr><th scope="row">PMA</th><td>iBURAQ, Buraq RTGS, iDplus, the rules</td><td>Changes anything for FacePal: FacePal fits the existing rules</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="sub reveal">Plans for merchants</h3>
+  <p class="plans-note reveal">One fee per payment, a share of the amount. Every plan includes funds
+    in seconds, final settlement within one business day, fraud screening, signed webhooks and
+    monthly statements. The merchant's bank agrees the plan with the merchant.</p>
+  <ul class="plans">
+    <li class="reveal" data-plan="standard" data-rate="1.00">
+      <h4>Standard</h4><p class="rate"><b>1.00</b>%</p><p>per payment</p>
+      <p class="fit">For shops starting with FacePal, in store or online.</p></li>
+    <li class="reveal featured" data-plan="growth" data-rate="0.90">
+      <h4>Growth</h4><p class="rate"><b>0.90</b>%</p><p>per payment</p>
+      <p class="fit">For merchants with steady monthly volume.</p></li>
+    <li class="reveal" data-plan="volume" data-rate="0.75">
+      <h4>Volume</h4><p class="rate"><b>0.75</b>%</p><p>per payment</p>
+      <p class="fit">For marketplaces, chains and large online stores.</p></li>
+  </ul>
+
+  <form class="calc reveal" aria-labelledby="calc-title">
+    <h3 id="calc-title">What one payment costs</h3>
+    <div class="calc-fields">
+      <label>Amount, ILS <input name="amount" inputmode="decimal" value="87.50" autocomplete="off" aria-describedby="calc-error"></label>
+      <label>Plan
+        <select name="plan">
+          <option value="1.00">Standard, 1.00%</option>
+          <option value="0.90">Growth, 0.90%</option>
+          <option value="0.75">Volume, 0.75%</option>
+        </select></label>
+      <label>Bank's share of the fee, % <input name="share" inputmode="decimal" value="20.00" autocomplete="off"></label>
+    </div>
+    <p class="calc-error" id="calc-error" role="alert"></p>
+    <dl class="calc-out" aria-live="polite">
+      <div><dt>Fee the merchant pays</dt><dd data-out="fee">0.88 ILS</dd></div>
+      <div><dt>The customer's bank earns</dt><dd data-out="share">0.18 ILS</dd></div>
+      <div><dt>FacePal keeps</dt><dd data-out="keep">0.70 ILS</dd></div>
+      <div><dt>The customer pays extra</dt><dd>0.00 ILS</dd></div>
+    </dl>
+    <p class="calc-note">Worked out the way the transaction engine bills it: in whole agorot,
+      rounded half to even, never with floating point.</p>
+  </form>
+
+  <div class="streams">
+    <h3 class="sub reveal">Where revenue comes from</h3>
+    <dl>
+      <div class="reveal"><dt>Transaction fee, 0.75% to 1.0%</dt><dd>Paid by merchants for funds in seconds, no failed cash-on-delivery parcels and fraud screening included.</dd></div>
+      <div class="reveal"><dt>Revenue share</dt><dd>Paid to partner banks for every payment their customers make, so banks have a reason to promote FacePal.</dd></div>
+      <div class="reveal"><dt>Integration and custom APIs</dt><dd>For large merchants and platforms: direct integration, bulk payouts and business-to-business flows.</dd></div>
+      <div class="reveal"><dt>Premium analytics and AI fraud services</dt><dd>For merchants and banks: customer insights, advanced fraud and dispute tools.</dd></div>
+    </dl>
+  </div>
+
+  <div class="roadmap">
+    <h3 class="sub reveal">The plan ahead</h3>
+    <ol class="road" data-run>
+      <li><b>Pilot</b><span>Three online merchants that rely on cash on delivery, one partner bank, four weeks, paid at the planned fee. Measure orders paid before delivery, returns and days to cash.</span></li>
+      <li><b>Local launch</b><span>Two or three partner banks. End the 7 to 10 day wait Palestinian online merchants have for their money.</span></li>
+      <li><b>Ecosystem</b><span>Analytics, fraud APIs and business-to-business payments; the remaining banks and licensed wallets join.</span></li>
+      <li><b>Region</b><span>The same trust model in neighbouring MENA markets with instant payment systems, such as Jordan.</span></li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============================== apply ============================== -->
+<section class="apply" id="apply">
+  <header class="section-head wide">
+    <h2>Apply for FacePal</h2>
+    <p>Pick what you are, see what joining involves, then send an application.</p>
+  </header>
+
+  <div class="tracks" role="tablist" aria-label="Who is applying">
+    <button role="tab" id="tab-bank" aria-controls="track-bank" aria-selected="true">A bank</button>
+    <button role="tab" id="tab-merchant" aria-controls="track-merchant" aria-selected="false" tabindex="-1">A merchant or acquirer</button>
+    <button role="tab" id="tab-customer" aria-controls="track-customer" aria-selected="false" tabindex="-1">A customer</button>
+  </div>
+
+  <div class="track" id="track-bank" role="tabpanel" aria-labelledby="tab-bank">
+    <p class="track-lead">Plug and Play: nothing changes in your core banking system. Typical
+      length from signing to everyone using it: 8 to 13 weeks.</p>
+    <ol class="onboard" data-run>
+      <li style="--len:1"><b>Sandbox</b><em>1 week</em><span>Install the signed bank connector in sandbox mode with keys in your HSM; receive test credentials.</span></li>
+      <li style="--len:3.5"><b>Integrate</b><em>3 to 4 weeks</em><span>Add the SDK to your app (two calls), map the connector to your orchestrator, set thresholds and limits in the dashboard.</span></li>
+      <li style="--len:3"><b>Certify</b><em>2 to 4 weeks</em><span>End-to-end tests in the iBURAQ test environment, security review, liveness and accessibility checks.</span></li>
+      <li style="--len:3"><b>Go live</b><em>2 to 4 weeks</em><span>Roll out to 1%, then 10%, then everyone, watching the dashboard, with a kill switch ready.</span></li>
+    </ol>
+  </div>
+  <div class="track" id="track-merchant" role="tabpanel" aria-labelledby="tab-merchant" hidden>
+    <p class="track-lead">You keep your bank and your till. FacePal comes through your acquirer.</p>
+    <ul class="ways">
+      <li><b>In store</b><span>Your acquirer adds the FacePal plug-in to its terminals through its terminal management system. The till shows a tap point and a dynamic QR code.</span></li>
+      <li><b>Online</b><span>Add one script tag and a button. Your server creates the request and ships the order only on FacePal's signed webhook.</span></li>
+      <li><b>Money</b><span>Credited to your account within seconds, final and reconciled within one business day, with a monthly statement.</span></li>
+    </ul>
+  </div>
+  <div class="track" id="track-customer" role="tabpanel" aria-labelledby="tab-customer" hidden>
+    <p class="track-lead">There is nothing to sign up for at FacePal. It lives inside your own bank's app.</p>
+    <ul class="ways">
+      <li><b>Set up once</b><span>In your bank's app, confirm who you are (iDplus where your bank uses it), choose an account and look at the phone. It takes about a minute.</span></li>
+      <li><b>Pay</b><span>Tap or scan at the till, check the amount, look. Online, press the FacePal button.</span></li>
+      <li><b>Stay in control</b><span>Set your limits, see every payment, and remove FacePal with one tap; your face data goes with it.</span></li>
+    </ul>
+    <p class="track-note">If your bank does not offer FacePal yet, tell it you want it, or send us its name below.</p>
+  </div>
+
+  <form class="apply-form reveal" action="mailto:AmjadKhaliliah1998@gmail.com" method="post" enctype="text/plain" novalidate>
+    <h3>Send an application</h3>
+    <p class="form-note">This opens your email app with the application written out. Nothing is sent from this page and nothing is stored.</p>
+    <div class="form-grid">
+      <label>I am applying as
+        <select name="role" required>
+          <option value="Bank">A bank</option>
+          <option value="Acquirer">An acquirer</option>
+          <option value="Online merchant">An online merchant</option>
+          <option value="Shop">A shop or chain</option>
+          <option value="Customer">A customer asking for FacePal</option>
+          <option value="Partner or investor">A partner or investor</option>
+        </select></label>
+      <label>Organisation <input name="organisation" autocomplete="organization" required></label>
+      <label>Your name <input name="name" autocomplete="name" required></label>
+      <label>Work email <input name="email" type="email" autocomplete="email" required></label>
+      <label>City or country <input name="place" autocomplete="country-name"></label>
+      <label>Payments a month, roughly <input name="volume" inputmode="numeric"></label>
+      <label class="wide">What would you like FacePal to do for you? <textarea name="message" rows="4"></textarea></label>
+    </div>
+    <p class="form-error" role="alert"></p>
+    <button class="button" type="submit">Write the application email</button>
+  </form>
+</section>
+
+<!-- ============================== documentation ============================== -->
+<section class="docs" id="docs">
+  <header class="section-head wide">
+    <h2>Documentation</h2>
+    <p>Everything is public in the repository. Start with the design, then the guide for what you are building.</p>
+  </header>
+
+  <div class="doc-groups">
+    <div class="doc-group reveal">
+      <h3>Understand FacePal</h3>
+      <ul>
+        <li><a data-doc="docs/design/solution-overview.md" href="https://github.com/abuwalid1998/FacePal-GateWay/blob/HEAD/docs/design/solution-overview.md">Solution overview</a><span>The problem, the product, the business model and the risks.</span></li>
+        <li><a data-doc="docs/design/solution-design.md" href="https://github.com/abuwalid1998/FacePal-GateWay/blob/HEAD/docs/design/solution-design.md">Solution design</a><span>All 31 components and the end-to-end design.</span></li>
+        <li><a data-doc="docs/design/customer-journey.md" href="https://github.com/abuwalid1998/FacePal-GateWay/blob/HEAD/docs/design/customer-journey.md">Customer journey</a><span>From the first scan to the first payment.</span></li>
+        <li><a data-doc="docs/design/dashboard-brd.md" href="https://github.com/abuwalid1998/FacePal-GateWay/blob/HEAD/docs/design/dashboard-brd.md">Bank dashboard requirements</a><span>Roles, fraud centre, exceptions and reports.</span></li>
+      </ul>
+    </div>
+    <div class="doc-group reveal">
+      <h3>Integrate</h3>
+      <ul>
+        <li><a data-doc="sdk/android/README.md" href="https://github.com/abuwalid1998/FacePal-GateWay/blob/HEAD/sdk/android/README.md">Android SDK</a><span>For a bank's Android app.</span></li>
+        <li><a data-doc="sdk/ios/README.md" href="https://github.com/abuwalid1998/FacePal-GateWay/blob/HEAD/sdk/ios/README.md">iOS SDK</a><span>For a bank's iPhone app.</span></li>
+        <li><a data-doc="web/checkout/README.md" href="https://github.com/abuwalid1998/FacePal-GateWay/blob/HEAD/web/checkout/README.md">checkout.js</a><span>The FacePal button for any website.</span></li>
+        <li><a data-doc="connector/README.md" href="https://github.com/abuwalid1998/FacePal-GateWay/blob/HEAD/connector/README.md">Bank connector</a><span>Install, keys, and mapping to the bank's orchestrator.</span></li>
+        <li><a data-doc="examples/webhook-receiver/README.md" href="https://github.com/abuwalid1998/FacePal-GateWay/blob/HEAD/examples/webhook-receiver/README.md">Webhook receiver</a><span>Verifying FacePal's signed webhooks.</span></li>
+      </ul>
+    </div>
+    <div class="doc-group reveal">
+      <h3>Reference</h3>
+      <ul>
+        <li><a data-doc="contracts" href="https://github.com/abuwalid1998/FacePal-GateWay/tree/HEAD/contracts">API contracts</a><span>OpenAPI, event schemas and ISO 20022 mappings.</span></li>
+        <li><a data-doc="docs/adr" href="https://github.com/abuwalid1998/FacePal-GateWay/tree/HEAD/docs/adr">Decision records</a><span>Every choice between options, with its reasons.</span></li>
+        <li><a data-doc="docs/stages" href="https://github.com/abuwalid1998/FacePal-GateWay/tree/HEAD/docs/stages">Stage cards</a><span>What each build stage delivered, A to Z.</span></li>
+        <li><a data-doc="scripts/windows/README.md" href="https://github.com/abuwalid1998/FacePal-GateWay/blob/HEAD/scripts/windows/README.md">Windows scripts</a><span>Set up, test and run the servers on Windows.</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="snippets reveal">
+    <div class="snip-tabs" role="tablist" aria-label="Code examples">
+      <button role="tab" id="snip-web" aria-controls="code-web" aria-selected="true">Website</button>
+      <button role="tab" id="snip-android" aria-controls="code-android" aria-selected="false" tabindex="-1">Android</button>
+      <button role="tab" id="snip-ios" aria-controls="code-ios" aria-selected="false" tabindex="-1">iOS</button>
+      <button role="tab" id="snip-hook" aria-controls="code-hook" aria-selected="false" tabindex="-1">Webhook</button>
+    </div>
+    <pre class="snip" id="code-web" role="tabpanel" aria-labelledby="snip-web" tabindex="0"><code><span class="c">// One script tag (SRI-pinned), one button. Your server talks to FacePal.</span>
+FacePal.button(<span class="s">"#facepal-button"</span>, {
+  createUrl: <span class="s">"/api/facepal/requests"</span>,   <span class="c">// your server</span>
+  resultUrl: <span class="s">"/api/facepal/result"</span>,     <span class="c">// your server</span>
+  orderId: <span class="s">"ORD-2026-0001"</span>,
+  amount: <span class="s">"120.00"</span>,                      <span class="c">// a decimal string, never a number</span>
+  currency: <span class="s">"ILS"</span>,
+  environment: <span class="s">"sandbox"</span>,
+  onComplete: (r) =&gt; { <span class="c">/* ship only on the signed webhook */</span> },
+});</code></pre>
+    <pre class="snip" id="code-android" role="tabpanel" aria-labelledby="snip-android" tabindex="0" hidden><code><span class="c">// Application.onCreate</span>
+FacePal.init(<span class="k">this</span>, FacePalConfig(
+    tenantId = <span class="s">"sbka"</span>,
+    environment = FacePalEnvironment.production(),
+    enrolmentForwarder = myBackend,
+    attestation = AttestationMode.PlayIntegrity(cloudProjectNumber = <span class="s">1234567890L</span>),
+))
+FacePal.enrol(activity, EnrolRequest(setupInput, suggestedLimits)) { outcome -&gt; }
+FacePal.approve(activity, ApprovalStart.Link(url)) { result -&gt; }</code></pre>
+    <pre class="snip" id="code-ios" role="tabpanel" aria-labelledby="snip-ios" tabindex="0" hidden><code><span class="k">let</span> facepal = <span class="k">try</span> FacePal(FacePalConfig(
+    tenantId: <span class="s">"sbka"</span>,
+    environment: <span class="k">try</span> .production(),
+    enrolmentForwarder: myBackend,
+    attestation: .appAttest))
+
+facepal.enrol(from: viewController, request: EnrolRequest(input: setupInput, suggestedLimits: limits)) { outcome <span class="k">in</span> }
+facepal.approve(from: viewController, start: .link(url)) { result <span class="k">in</span> }</code></pre>
+    <pre class="snip" id="code-hook" role="tabpanel" aria-labelledby="snip-hook" tabindex="0" hidden><code><span class="c">// FacePal-Signature: t=&lt;unix seconds&gt;,v1=&lt;hex HMAC-SHA256(secret, t + "." + body)&gt;</span>
+<span class="k">import</span> { createHmac, timingSafeEqual } <span class="k">from</span> <span class="s">"node:crypto"</span>;
+
+<span class="k">function</span> verify(header, rawBody, secret, now = Date.now() / 1000) {
+  <span class="k">const</span> { t, v1 } = Object.fromEntries(header.split(<span class="s">","</span>).map((p) =&gt; p.split(<span class="s">"="</span>)));
+  <span class="k">if</span> (Math.abs(now - Number(t)) &gt; 300) <span class="k">return</span> <span class="k">false</span>;   <span class="c">// older than five minutes</span>
+  <span class="k">const</span> mac = createHmac(<span class="s">"sha256"</span>, secret).update(t + <span class="s">"."</span> + rawBody).digest();
+  <span class="k">const</span> got = Buffer.from(v1 ?? <span class="s">""</span>, <span class="s">"hex"</span>);
+  <span class="k">return</span> got.length === mac.length &amp;&amp; timingSafeEqual(got, mac);
+}</code></pre>
+  </div>
+
+  <div class="faq reveal">
+    <h3>Questions banks ask</h3>
+    <details><summary>Does FacePal hold our customers' money?</summary><p>No. FacePal is a technology provider to licensed banks. The bank decides and debits; iBURAQ moves the money; the merchant's bank credits it.</p></details>
+    <details><summary>Where is the face stored?</summary><p>Only on the customer's phone, encrypted and revocable. No server API has a field for a face image or template.</p></details>
+    <details><summary>What changes in our core banking?</summary><p>Nothing. The signed bank connector runs next to your core and talks to your payment orchestrator.</p></details>
+    <details><summary>Which rules does it follow?</summary><p>PMA Instructions No. 1 of 2024 (iBURAQ) and No. 2 of 2023 (QR codes), AML and counter-terrorist financing rules, PCI DSS, ISO/IEC 30107-3 and 24745, and ISO/IEC 27001 and 27701.</p></details>
+    <details><summary>What if the phone is offline or the face check fails?</summary><p>The app falls back to the bank's own confirmation. A payment is never approved without a valid signature from the customer's phone.</p></details>
+  </div>
+</section>
+
 <!-- ============================== build ============================== -->
 <section class="build" id="build">
   <header class="section-head wide">
@@ -445,7 +717,7 @@
   </header>
   <div class="build-facts reveal">
     <p><b data-fact="stages" data-count="26">26</b> stages, A to Z</p>
-    <p><b data-fact="adrs" data-count="65">65</b> recorded decisions</p>
+    <p><b data-fact="adrs" data-count="66">66</b> recorded decisions</p>
     <p><b>8</b> languages: Kotlin, Go, Swift, C++17, TypeScript, Python, SQL, PowerShell</p>
   </div>
   <ol class="alphabet" data-run>
@@ -573,8 +845,23 @@
 </main>
 
 <footer class="foot">
-  <p>FacePal, Ramallah. A biometric payments startup in the PMA Regulatory Sandbox.</p>
-  <p><a href="https://github.com/abuwalid1998/FacePal-GateWay">The code, the design and every decision are on GitHub</a></p>
+  <a class="brand foot-brand" href="#top" aria-label="FacePal, back to the top">
+    <svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true">
+      <rect class="logo-box" x="4" y="4" width="56" height="56" rx="17"/>
+      <path class="logo-eye" d="M17 26q5.5 6 11 0"/>
+      <path class="logo-eye" d="M36 26q5.5 6 11 0"/>
+      <path class="logo-smile" d="M20 38q12 12 24 0"/>
+    </svg>
+    <span>FacePal</span>
+  </a>
+  <p>Pay with a look. A biometric payments startup in Ramallah, in the PMA Regulatory Sandbox.</p>
+  <nav class="foot-links" aria-label="More">
+    <a href="#apply">Apply</a>
+    <a href="#docs">Documentation</a>
+    <a href="https://github.com/abuwalid1998/FacePal-GateWay">GitHub</a>
+    <a href="mailto:AmjadKhaliliah1998@gmail.com">Contact</a>
+  </nav>
+  <p class="fine">Figures marked as targets are design goals to be measured in the pilot.</p>
 </footer>
 </body>
 </html>
