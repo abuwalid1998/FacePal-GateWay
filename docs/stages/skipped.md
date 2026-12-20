@@ -470,8 +470,8 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
     PowerShell 5.1 job passed, the contracts suite included. The PowerShell 7 job hung in its
     Kotlin database step: on Windows the postgres server kept `pg_ctl`'s output pipe open, so
     `LocalPostgres` waited for it forever. It now sends that output to a file, and the Windows
-    jobs have a 45-minute limit; the next run will show whether the step passes. Not tried by
-    any run: Windows PowerShell 5.1 itself (the syntax is
+    jobs have a 45-minute limit. The next run (50663052161) passed all three jobs, the Kotlin
+    database tests on Windows included. Not tried by any run: Windows PowerShell 5.1 itself (the syntax is
     checked by parser tokens and PSScriptAnalyzer's 5.1 rule), `cmd` running the `.bat`
     launchers (checked as text), `winget` installs, `icacls` on the secret files, the EDB
     installer's PostgreSQL for `LocalPostgres`, and a real `prepare-all`, `start-server -All`
