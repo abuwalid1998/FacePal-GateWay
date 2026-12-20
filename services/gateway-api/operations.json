@@ -298,6 +298,18 @@
     "actor": false,
     "checker": false
   },
+  "openDispute": {
+    "method": "POST",
+    "path": "/payments/{id}/disputes",
+    "actor": true,
+    "checker": false,
+    "makers": [
+      "FRA",
+      "FRM",
+      "OPS",
+      "SUP"
+    ]
+  },
   "proposeRuleChange": {
     "method": "POST",
     "path": "/fraud/rules/proposals",

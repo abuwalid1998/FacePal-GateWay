@@ -63,8 +63,8 @@ func TestTheTableMatchesTheBRD(t *testing.T) {
 	// getFraudStats (ADR-0041), and the Merchants module's listMerchantPayments and
 	// listMerchantActivity (ADR-0044), the rollout's history listSdkSettingsHistory (ADR-0061)
 	// and the phones per rollout version getSdkDeviceSummary (ADR-0062).
-	if len(ops) != 58 {
-		t.Fatalf("gateway-v1 has 58 operations, table has %d", len(ops))
+	if len(ops) != 59 {
+		t.Fatalf("gateway-v1 has 59 operations, table has %d", len(ops))
 	}
 	// ME-03, ADR-0044: reinstating a merchant is made and checked as suspending it is.
 	for _, id := range []string{"suspendMerchant", "reinstateMerchant"} {
@@ -689,5 +689,32 @@ func TestIN09ThePhonesPerRolloutVersionAreCountedByTheRiskEngine(t *testing.T) {
 	}
 	if r.got[0].Header.Get("X-FacePal-Tenant") == "" {
 		t.Fatal("the owner learns the bank from X-FacePal-Tenant")
+	}
+}
+
+// EX-08 (ADR-0063): the transaction engine opens disputes; the call centre cannot, and the maker is named.
+func TestEX08ADisputeIsOpenedByOneInquiringRoleAtTheEngine(t *testing.T) {
+	ups, err := loadUpstreams()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := ups["openDispute"]; u.Service != "transaction-engine" || u.Prefix != "/internal/gateway" {
+		t.Fatalf("openDispute is owned by %+v", u)
+	}
+	r := newRig(t)
+	r.gw.Upstreams["openDispute"] = ups["openDispute"]
+	body := `{"kind":"unauthorised","channel":"call_centre","note":"customer called"}`
+	csa := r.do(call{method: "POST", path: "/v1/payments/pay_1/disputes", op: "openDispute", body: body,
+		actor: r.sign(actor.ActorType, "u_csa", "CSA", "openDispute", nil)})
+	if csa.Code != 403 {
+		t.Fatalf("CSA opened a dispute: %d %s", csa.Code, csa.Body)
+	}
+	w := r.do(call{method: "POST", path: "/v1/payments/pay_1/disputes", op: "openDispute", body: body,
+		actor: r.sign(actor.ActorType, "u_fra", "FRA", "openDispute", nil)})
+	if w.Code != 201 {
+		t.Fatalf("openDispute: got %d %s", w.Code, w.Body)
+	}
+	if u := r.got[len(r.got)-1].URL; u.Path != "/internal/gateway/v1/payments/pay_1/disputes" {
+		t.Fatalf("openDispute: forwarded %s", u)
 	}
 }

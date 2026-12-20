@@ -52,6 +52,7 @@ spec:
         - { method: DELETE, path: { type: RegularExpression, value: "^/v1/merchants/[A-Za-z0-9_.~-]+/suspensions/[A-Za-z0-9_.~-]+$" } }  # reinstateMerchant
         - { method: GET, path: { type: Exact, value: "/v1/payments" } }  # searchPayments
         - { method: GET, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+$" } }  # getPaymentDetail
+        - { method: POST, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+/disputes$" } }  # openDispute
         - { method: GET, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+/evidence$" } }  # getPaymentEvidence
         - { method: POST, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+/inquiries$" } }  # sendStatusInquiry
         - { method: GET, path: { type: RegularExpression, value: "^/v1/payments/[A-Za-z0-9_.~-]+/journey$" } }  # getPaymentJourney

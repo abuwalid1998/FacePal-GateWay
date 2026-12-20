@@ -53,6 +53,10 @@ object Catalog {
             "kill_switch" to { it is Boolean },
         )
 
+    /** The card scheme's case number (gateway-v1 DisputeOpen), never a card number. */
+    private val SCHEME_REFERENCE = Regex("^[A-Za-z0-9-]{1,40}$")
+    private val DISPUTE_OUTCOMES = arrayOf("recalled", "refunded", "chargeback", "not_upheld", "withdrawn")
+
     private val AMOUNT = Regex("^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,2})?$")
     private val SHA256 = Regex("^[0-9a-f]{64}$")
 
@@ -133,8 +137,35 @@ object Catalog {
                     "updateException",
                     "PATCH",
                     { t, _ -> "/exceptions/$t" },
-                    params = mapOf("owner" to { it is String && ID.matches(it) }, "status" to oneOf("IN_PROGRESS", "RESOLVED")),
+                    params = mapOf(
+                        "owner" to { it is String && ID.matches(it) },
+                        "status" to oneOf("IN_PROGRESS", "RESOLVED"),
+                        "outcome" to oneOf(*DISPUTE_OUTCOMES),
+                    ),
                     body = { _, p, reason -> exceptionUpdate(p, reason) },
+                    // ADR-0063: an outcome closes a dispute, so it goes only with RESOLVED.
+                    check = { p -> p["outcome"] == null || p["status"] == "RESOLVED" },
+                ),
+            // EX-08 (ADR-0063): one person opens the case; the action's reason is its note.
+            "open_dispute" to
+                Spec(
+                    "openDispute",
+                    "POST",
+                    { t, _ -> "/payments/$t/disputes" },
+                    params = mapOf(
+                        "kind" to oneOf("unauthorised", "goods_not_received", "other"),
+                        "channel" to oneOf("call_centre", "branch", "bank_app", "written"),
+                        "scheme_reference" to { it is String && SCHEME_REFERENCE.matches(it) },
+                    ),
+                    required = setOf("kind", "channel"),
+                    body = { _, p, reason ->
+                        mapOf(
+                            "kind" to p["kind"],
+                            "channel" to p["channel"],
+                            "scheme_reference" to p["scheme_reference"],
+                            "note" to reason,
+                        ).filterValues { it != null }
+                    },
                 ),
             "match_reconciliation" to fix("match_reconciliation"),
             "adjust_fee" to fix("adjust_fee"),
@@ -381,7 +412,7 @@ object Catalog {
         )
 
     private fun exceptionUpdate(p: Map<String, Any?>, reason: String): Map<String, Any?> =
-        mapOf("owner" to p["owner"], "status" to p["status"], "reason" to reason).filterValues { it != null }
+        mapOf("owner" to p["owner"], "status" to p["status"], "reason" to reason, "outcome" to p["outcome"]).filterValues { it != null }
 
     /** ADR-0028: fixes that can move money, and write-offs, go through applyExceptionFix with a checker. */
     private fun fix(kind: String) = Spec(

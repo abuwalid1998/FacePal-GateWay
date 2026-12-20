@@ -135,6 +135,24 @@
       ],
       "default": null,
       "doc": "Assigned staff user ID."
+    },
+    {
+      "name": "dispute_kind",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "EX-08 only (ADR-0063): unauthorised, goods_not_received or other."
+    },
+    {
+      "name": "dispute_outcome",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "EX-08 only, once closed: recalled, refunded, chargeback, not_upheld or withdrawn."
     }
   ]
 }

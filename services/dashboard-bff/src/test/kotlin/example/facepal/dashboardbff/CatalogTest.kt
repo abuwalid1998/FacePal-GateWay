@@ -77,8 +77,12 @@ class CatalogTest {
                 "rollout_percent" to 1,
                 "cohorts" to listOf("staff"),
                 "kill_switch" to false,
+                "channel" to "branch",
             )
-            val spec = Catalog.build(action, "id_1", Catalog.required(action).associateWith { samples.getValue(it) }, "r")
+            // Parameters whose name another action shares with other values.
+            val own = mapOf("open_dispute" to mapOf("kind" to "other"))
+            val values = samples + own[action].orEmpty()
+            val spec = Catalog.build(action, "id_1", Catalog.required(action).associateWith { values.getValue(it) }, "r")
             val (method, path, _) = operations[spec.operationId] ?: error("${spec.operationId} is not in gateway-v1")
             assertEquals(method, spec.method, action)
             val pattern = Regex("^" + path.replace(Regex("\\{[^}]+}"), "[^/]+") + "$")
@@ -204,6 +208,36 @@ class CatalogTest {
         val again = Catalog.build("force_re_enrolment", "fp_1", emptyMap(), "new phone, face changed")
         assertEquals("/customers/fp_1/re-enrolments", again.path)
         assertEquals("""{"reason":"new phone, face changed"}""", String(again.body!!))
+    }
+
+    @Test
+    fun `EX-08 a dispute is opened with its kind and channel, and resolved with an outcome`() {
+        val open = Catalog.build("open_dispute", "pay_1", mapOf("kind" to "unauthorised", "channel" to "call_centre"), "customer called")
+        assertEquals("POST", open.method)
+        assertEquals("/payments/pay_1/disputes", open.path)
+        assertEquals("""{"kind":"unauthorised","channel":"call_centre","note":"customer called"}""", String(open.body!!))
+        val card = Catalog.build(
+            "open_dispute",
+            "pay_1",
+            mapOf("kind" to "goods_not_received", "channel" to "written", "scheme_reference" to "CB-2026-0042"),
+            "letter",
+        )
+        assertEquals(
+            """{"kind":"goods_not_received","channel":"written","scheme_reference":"CB-2026-0042","note":"letter"}""",
+            String(card.body!!),
+        )
+        assertEquals("MISSING_PARAMETER:channel", refusal("open_dispute", "pay_1", mapOf("kind" to "other")))
+        assertEquals("INVALID_PARAMETER:kind", refusal("open_dispute", "pay_1", mapOf("kind" to "angry", "channel" to "branch")))
+        val pan = mapOf("kind" to "other", "channel" to "branch", "scheme_reference" to "4111 1111 1111 1111")
+        assertEquals("INVALID_PARAMETER:scheme_reference", refusal("open_dispute", "pay_1", pan), "never a card number with spaces")
+        val closed = Catalog.build("update_exception", "ex_1", mapOf("status" to "RESOLVED", "outcome" to "refunded"), "merchant refunded")
+        assertEquals("""{"status":"RESOLVED","reason":"merchant refunded","outcome":"refunded"}""", String(closed.body!!))
+        assertEquals("INVALID_PARAMETER:outcome", refusal("update_exception", "ex_1", mapOf("status" to "RESOLVED", "outcome" to "won")))
+        assertEquals(
+            "INVALID_PARAMETERS",
+            refusal("update_exception", "ex_1", mapOf("owner" to "u1", "outcome" to "refunded")),
+            "only on resolving",
+        )
     }
 
     @Test

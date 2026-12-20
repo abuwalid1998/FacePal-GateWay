@@ -373,3 +373,16 @@ test_an_unknown_request_is_refused if {
 	not dashboard.decision.allow with input as {"user": user("u", ["ADM"]), "request": {"kind": "delete_everything"}}
 	not dashboard.decision.allow with input as {"user": user("u", ["OPS"]), "request": {"kind": "act", "action": "unknown"}}
 }
+
+# ADR-0063: a dispute is opened by one person who can inquire on a payment; it moves no money.
+test_open_dispute if {
+	act("u", ["OPS"], "open_dispute").allow
+	act("u", ["FRA"], "open_dispute").allow
+	act("u", ["FRM"], "open_dispute").allow
+	act("u", ["SUP"], "open_dispute").allow
+	not act("u", ["OPS"], "open_dispute").needs_checker
+	not act("u", ["CSA"], "open_dispute").allow
+	not act("u", ["AUD"], "open_dispute").allow
+	not act("u", ["EXE"], "open_dispute").allow
+	not act("u", ["CMP"], "open_dispute").allow
+}

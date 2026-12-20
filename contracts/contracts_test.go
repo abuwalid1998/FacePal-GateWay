@@ -550,3 +550,49 @@ func TestFaceCheckEventNamesTheSettingsVersion(t *testing.T) {
 		t.Errorf("readers on the old schema cannot read the new events: %v", err)
 	}
 }
+
+// ADR-0063: exception events name the dispute's kind and outcome, readable on either schema.
+func TestExceptionEventNamesTheDispute(t *testing.T) {
+	b, err := os.ReadFile("events/exception.avsc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var kept []any
+	found := map[string]bool{}
+	for _, f := range doc["fields"].([]any) {
+		m := f.(map[string]any)
+		name, _ := m["name"].(string)
+		if name != "dispute_kind" && name != "dispute_outcome" {
+			kept = append(kept, f)
+			continue
+		}
+		found[name] = true
+		if fmt.Sprint(m["type"]) != "[null string]" || m["default"] != nil {
+			t.Errorf("%s must be [null, string] with default null, got %v default %v", name, m["type"], m["default"])
+		}
+	}
+	if !found["dispute_kind"] || !found["dispute_outcome"] {
+		t.Fatalf("exception.avsc lacks a dispute field: %v", found)
+	}
+	doc["fields"] = kept
+	before, _ := json.Marshal(doc)
+	now, err := avro.Parse(string(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := avro.Parse(string(before))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := avro.NewSchemaCompatibility()
+	if err := c.Compatible(now, old); err != nil {
+		t.Errorf("the new schema cannot read events written before the fields: %v", err)
+	}
+	if err := c.Compatible(old, now); err != nil {
+		t.Errorf("readers on the old schema cannot read the new events: %v", err)
+	}
+}

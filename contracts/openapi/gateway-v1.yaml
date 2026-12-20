@@ -515,6 +515,49 @@ paths:
           $ref: '#/components/responses/Problem'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /payments/{id}/disputes:
+    post:
+      tags:
+      - Exceptions
+      operationId: openDispute
+      summary: Open a customer dispute on a payment
+      description: 'Open a customer dispute on a payment: an EX-08 exception with the dispute''s kind, the channel
+        the customer used and, for a card payment, the card scheme''s case reference (BRD EX-08, ADR-0063). Used
+        by the dashboard''s Exceptions module (BRD). Needs a maker (X-FacePal-Actor); opening a case moves no
+        money. One dispute per payment: 409 DISPUTE_EXISTS, even once closed. Only a payment that took the
+        customer''s money (CREDITED, FINAL or REFUNDED) can be disputed: 409 PAYMENT_NOT_DISPUTABLE otherwise.'
+      parameters:
+      - $ref: '#/components/parameters/Traceparent'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/Actor'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisputeOpen'
+      responses:
+        '201':
+          description: The new EX-08 exception
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExceptionItem'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /exceptions:
     get:
       tags:
@@ -2253,7 +2296,8 @@ paths:
           losses and value saved, RP-17 false positive analysis, RP-18 watchlist report (values masked), RP-20 rule
           and threshold change log, RP-28 limits and caps compliance (regulatory); from the FPID vault RP-12
           enrolment and re-enrolment; from the lakehouse RP-08 merchant activity and RP-19 merchant risk, by billing
-          month. A report whose owner does not serve it yet answers 404.
+          month; from the transaction engine RP-29 complaints and disputes, per kind, channel and outcome (ADR-0063).
+          A report whose owner does not serve it yet answers 404.
         schema:
           type: string
           enum:
@@ -2283,6 +2327,7 @@ paths:
           - RP-24
           - RP-25
           - RP-28
+          - RP-29
           - RP-30
       - name: from
         in: query
@@ -2841,6 +2886,8 @@ components:
           description: RS-08, every change with its before and after status, reason and who made it.
           items:
             $ref: '#/components/schemas/ExceptionChange'
+        dispute:
+          $ref: '#/components/schemas/Dispute'
     ExceptionType:
       type: string
       enum:
@@ -2917,6 +2964,70 @@ components:
         reason:
           type: string
           maxLength: 500
+        outcome:
+          $ref: '#/components/schemas/DisputeOutcome'
+    DisputeKind:
+      type: string
+      description: What the customer reports (BRD EX-08).
+      enum:
+      - unauthorised
+      - goods_not_received
+      - other
+    DisputeChannel:
+      type: string
+      description: Where the customer raised it.
+      enum:
+      - call_centre
+      - branch
+      - bank_app
+      - written
+    DisputeOutcome:
+      type: string
+      description: How a dispute closed. Needed to resolve an EX-08 and refused for any other type (ADR-0063).
+      enum:
+      - recalled
+      - refunded
+      - chargeback
+      - not_upheld
+      - withdrawn
+    DisputeOpen:
+      type: object
+      additionalProperties: false
+      required:
+      - kind
+      - channel
+      - note
+      properties:
+        kind:
+          $ref: '#/components/schemas/DisputeKind'
+        channel:
+          $ref: '#/components/schemas/DisputeChannel'
+        scheme_reference:
+          type: string
+          description: The card scheme's case number, for a card payment only. Never a card number.
+          pattern: ^[A-Za-z0-9-]{1,40}$
+        note:
+          type: string
+          description: Staff text, kept as the first change's reason (RS-08). No customer data.
+          minLength: 1
+          maxLength: 500
+    Dispute:
+      type: object
+      description: The dispute an EX-08 exception carries (ADR-0063).
+      required:
+      - kind
+      - channel
+      properties:
+        kind:
+          $ref: '#/components/schemas/DisputeKind'
+        channel:
+          $ref: '#/components/schemas/DisputeChannel'
+        scheme_reference:
+          type: string
+        outcome:
+          $ref: '#/components/schemas/DisputeOutcome'
+        closed_at:
+          $ref: '#/components/schemas/Timestamp'
     FaceCheckResult:
       type: string
       description: Final decision of the check (ADR-0040). blocked means the device or camera was refused, or the

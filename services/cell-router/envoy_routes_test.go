@@ -52,8 +52,8 @@ func TestEnvoyRoutesAreCurrent(t *testing.T) {
 			total += len(r.Matches)
 		}
 	}
-	if total != 18+5+58 { // gateway-v1 gained getSdkDeviceSummary (ADR-0062)
-		t.Fatalf("%d matches, want 81", total)
+	if total != 18+5+59 { // gateway-v1 gained openDispute (ADR-0063)
+		t.Fatalf("%d matches, want 82", total)
 	}
 	if !strings.Contains(string(got), `sectionName: partners`) {
 		t.Fatal("no API is served on the mTLS listener")
