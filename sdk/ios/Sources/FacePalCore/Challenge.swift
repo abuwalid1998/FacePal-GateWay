@@ -94,8 +94,10 @@ public struct EvidenceRecord {
     public var base64url: String { B64.url(bytes) }
     public var sha256: String { B64.url(digestSHA256(bytes)) }
 
-    public static func of(_ e: LivenessEvidence, attestation: String, device: DeviceFacts, sdkVersion: String) -> EvidenceRecord {
+    /// `settingsVersion` is the rollout version of the settings the check ran under (ADR-0062), when they named one.
+    public static func of(_ e: LivenessEvidence, attestation: String, device: DeviceFacts, sdkVersion: String, settingsVersion: Int? = nil) -> EvidenceRecord {
         precondition(["passed", "failed", "not_available"].contains(attestation))
+        precondition(settingsVersion.map { $0 >= 0 } ?? true)
         let durations = e.durationsMs.sorted { $0.key < $1.key }.map { "\(quote($0.key)):\($0.value)" }.joined(separator: ",")
         var s = "{\"check_id\":\(quote(e.checkId))"
         s += ",\"scores\":{\"match\":\(score(e.match)),\"liveness\":\(score(e.liveness)),\"rppg\":\(score(e.rppg)),\"deepfake\":\(score(e.deepfake))}"
@@ -103,6 +105,7 @@ public struct EvidenceRecord {
         s += ",\"attestation\":\(quote(attestation))"
         s += ",\"model_version\":\(quote(e.modelVersion))"
         s += ",\"sdk_version\":\(quote(sdkVersion))"
+        if let v = settingsVersion { s += ",\"settings_version\":\(v)" }
         s += ",\"device\":{\"model\":\(quote(String(device.model.prefix(64)))),\"os_version\":\(quote(String(device.osVersion.prefix(20)))),\"rooted\":\(device.rooted)}"
         s += ",\"durations_ms\":{\(durations)}}"
         return EvidenceRecord(bytes: Data(s.utf8))

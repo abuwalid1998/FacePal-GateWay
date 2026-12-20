@@ -47,18 +47,25 @@ class SdkSettings(
     /** The rollout change in force from the dashboard (ADR-0060), applied over the tenant file. */
     private val rollouts: (String) -> Rollout? = { null },
 ) {
-    private data class Signed(val jws: String, val issuedAt: Instant, val source: TenantSdk)
+    private data class Signed(val jws: String, val issuedAt: Instant, val source: TenantSdk, val version: Int)
 
     private val signed = ConcurrentHashMap<String, Signed>()
 
     /** The signed settings for [tenantId], or null for a bank FacePal does not serve. */
     fun forTenant(tenantId: String): String? {
         val file = tenants[tenantId] ?: return null
-        val t = effective(file, rollouts(tenantId))
+        val r = rollouts(tenantId)
+        val t = effective(file, r)
+        // Which approved change the phone holds (ADR-0062): it echoes this in its evidence.
+        val version = r?.version ?: 0
         val now = clock.instant()
         // A signature is reused only for the same settings: an approved change is signed at once.
         return signed.compute(tenantId) { _, old ->
-            if (old != null && old.source == t && now.isBefore(old.issuedAt.plus(reuse))) old else Signed(sign(t, now), now, t)
+            if (old != null && old.source == t && old.version == version && now.isBefore(old.issuedAt.plus(reuse))) {
+                old
+            } else {
+                Signed(sign(t, version, now), now, t, version)
+            }
         }!!.jws
     }
 
@@ -157,7 +164,7 @@ class SdkSettings(
         return linkedMapOf("items" to page, "next_cursor" to if (all.size > limit) page.last()["version"].toString() else null)
     }
 
-    private fun sign(t: TenantSdk, now: Instant): String {
+    private fun sign(t: TenantSdk, version: Int, now: Instant): String {
         val payload =
             linkedMapOf(
                 "ver" to 1,
@@ -167,6 +174,7 @@ class SdkSettings(
                 "enabled" to t.enabled,
                 "rollout_percent" to t.rolloutPercent,
                 "cohorts" to t.cohorts,
+                "rollout_version" to version,
                 "min_sdk_version" to t.minSdkVersion,
                 "fallback" to t.fallback,
                 "device_policy" to linkedMapOf(

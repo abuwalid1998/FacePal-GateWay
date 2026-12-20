@@ -188,6 +188,8 @@ data class LivenessEvidence(
     val osVersion: String,
     /** Milliseconds per SDK step (capture, geometry, rppg, deepfake, match, signing), as sent. */
     val durations: Map<String, Long> = emptyMap(),
+    /** The rollout version of the signed settings the SDK applied (ADR-0062); null from older SDKs. */
+    val settingsVersion: Int? = null,
 ) {
     companion object {
         const val MAX_BYTES = 12288
@@ -210,6 +212,7 @@ data class LivenessEvidence(
                     sdkVersion = f.req("sdk_version", max = 20),
                     deviceModel = device.req("model", max = 64),
                     osVersion = device.req("os_version", max = 20),
+                    settingsVersion = settingsVersion(f),
                 )
             scores.noOthers()
             device.noOthers()
@@ -219,6 +222,12 @@ data class LivenessEvidence(
             durations.noOthers()
             f.noOthers()
             return e.copy(durations = steps)
+        }
+
+        private fun settingsVersion(f: Fields): Int? {
+            val v = f.integer("settings_version", required = false) ?: return null
+            if (v > Int.MAX_VALUE) throw FormatException("evidence.settings_version", "above ${Int.MAX_VALUE}")
+            return v.toInt()
         }
 
         val STEPS = listOf("capture", "geometry", "rppg", "deepfake", "match", "signing")

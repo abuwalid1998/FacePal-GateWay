@@ -146,7 +146,7 @@ final class SettingsTests: XCTestCase {
 
     func testRemoteSettingsTightenNeverLoosen() throws {
         let loose = try verify(Samples.settings(Samples.settingsClaims(minMatch: "0.10", policy: "{\"block_rooted\":false,\"require_attestation\":false,\"block_emulators\":false}")))
-        guard case .available(let t, let p) = Availability.of(loose, now: now, sdkVersion: "1.0.0", installId: "i", floors: FacePalEnvironment.productionFloors) else {
+        guard case .available(let t, let p, _) = Availability.of(loose, now: now, sdkVersion: "1.0.0", installId: "i", floors: FacePalEnvironment.productionFloors) else {
             return XCTFail("should be available")
         }
         XCTAssertEqual(t.minMatch, Decimal(string: "0.85"))
@@ -171,6 +171,20 @@ final class SettingsTests: XCTestCase {
     func testCohortsAreReadAndSettingsWithoutThemNameNone() throws {
         XCTAssertEqual(try verify(Samples.settings(Samples.settingsClaims(cohorts: "[\"staff\"]"))).cohorts, ["staff"])
         XCTAssertEqual(try verify(Samples.settings(Samples.settingsClaims())).cohorts, [])
+    }
+
+    // IN-09 (ADR-0062): the settings say which rollout change they carry; an older server says none.
+    func testIN09TheRolloutVersionIsReadAndSettingsFromAnOlderServerCarryNone() throws {
+        XCTAssertEqual(try verify(Samples.settings(Samples.settingsClaims(rolloutVersion: "4"))).rolloutVersion, 4)
+        XCTAssertEqual(try verify(Samples.settings(Samples.settingsClaims(rolloutVersion: "0"))).rolloutVersion, 0)
+        XCTAssertNil(try verify(Samples.settings(Samples.settingsClaims())).rolloutVersion)
+        let a = Availability.of(try verify(Samples.settings(Samples.settingsClaims(rolloutVersion: "4"))), now: now, sdkVersion: "1.0.0",
+                                installId: "i", floors: FacePalEnvironment.productionFloors)
+        guard case .available(_, _, let v) = a else { return XCTFail("not available") }
+        XCTAssertEqual(v, 4)
+        for bad in ["-1", "\"3\"", "1.5", "true"] {
+            XCTAssertThrowsError(try verify(Samples.settings(Samples.settingsClaims(rolloutVersion: bad))), bad)
+        }
     }
 
     func testCohortsThatAreNotAListOfNamesAreRefused() {

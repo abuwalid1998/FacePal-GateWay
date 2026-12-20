@@ -54,6 +54,8 @@ data class FaceCheckSummary(
     val attestation: String,
     val rooted: Boolean,
     val durationsMs: Map<String, Long>,
+    // ADR-0062: which rollout change the phone held; absent from older SDKs.
+    val settingsVersion: Int? = null,
 )
 
 data class VerificationResult(
@@ -160,5 +162,6 @@ class VerificationController(private val verifier: ApprovalVerifier, private val
         e.attestation,
         e.rooted,
         e.durations,
+        e.settingsVersion,
     )
 }

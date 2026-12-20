@@ -48,6 +48,13 @@ whatever the rollout percentage; the kill switch and minimum version still apply
 in memory only; FacePal never learns who is in a cohort. A name that is not lower-case letters,
 digits and underscores throws `CohortInvalid`.
 
+## Rollout version (ADR-0062)
+
+The signed settings name the dashboard change they carry (`rollout_version`, 0 for the tenant
+file alone). An approval's evidence echoes it as `settings_version`, so the bank can count the
+phones that hold a change; enrolment does not send it. Settings from an older server carry none,
+and the evidence then leaves the field out.
+
 ## Build
 
 ```bash

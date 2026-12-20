@@ -16,7 +16,15 @@ class EvidenceRecord private constructor(val bytes: ByteArray) {
     val sha256: String get() = B64.url(sha256(bytes))
 
     companion object {
-        fun of(e: LivenessEvidence, attestation: String, device: DeviceFacts, sdkVersion: String): EvidenceRecord {
+        /** [settingsVersion] is the rollout version of the settings the check ran under (ADR-0062), when they named one. */
+        fun of(
+            e: LivenessEvidence,
+            attestation: String,
+            device: DeviceFacts,
+            sdkVersion: String,
+            settingsVersion: Int? = null,
+        ): EvidenceRecord {
+            require(settingsVersion == null || settingsVersion >= 0)
             require(attestation in setOf("passed", "failed", "not_available"))
             val durations = e.durationsMs.entries.sortedBy { it.key }.joinToString(",") { "${quote(it.key)}:${it.value}" }
             val json = buildString {
@@ -29,6 +37,7 @@ class EvidenceRecord private constructor(val bytes: ByteArray) {
                 append(",\"attestation\":").append(quote(attestation))
                 append(",\"model_version\":").append(quote(e.modelVersion))
                 append(",\"sdk_version\":").append(quote(sdkVersion))
+                settingsVersion?.let { append(",\"settings_version\":").append(it) }
                 append(",\"device\":{\"model\":").append(quote(device.model.take(64)))
                 append(",\"os_version\":").append(quote(device.osVersion.take(20)))
                 append(",\"rooted\":").append(device.rooted).append('}')

@@ -63,6 +63,9 @@ public struct SdkSettings: Equatable {
     public let fallback: Fallback
     public let devicePolicy: DevicePolicy
     public let thresholds: Thresholds
+    /// Which approved rollout change these settings carry (ADR-0062), echoed in the evidence; nil from
+    /// a server that does not sign one.
+    public var rolloutVersion: Int? = nil
     public let jws: String
 
     /// Verifies and reads settings; anything older than `held` is refused (no replay after a kill switch).
@@ -89,6 +92,13 @@ public struct SdkSettings: Equatable {
         guard let min = c.str("min_sdk_version"), SemVer.parse(min) != nil else { throw SettingsRefused(reason: "bad minimum version") }
         guard let enabled = c.bool("enabled") else { throw SettingsRefused(reason: "no kill switch") }
         let cohorts = try readCohorts(c.raw["cohorts"])
+        var rolloutVersion: Int? = nil
+        if c.raw["rollout_version"] != nil {
+            guard let v = c.int("rollout_version"), v >= 0, v <= Int64(Int32.max) else {
+                throw SettingsRefused(reason: "rollout version must be a whole number from 0")
+            }
+            rolloutVersion = Int(v)
+        }
         let fallback: Fallback
         switch c.str("fallback") {
         case "bank_confirmation": fallback = .bankConfirmation
@@ -102,6 +112,7 @@ public struct SdkSettings: Equatable {
                                        blockEmulators: policy.bool("block_emulators") ?? true),
             thresholds: Thresholds(minMatch: try score("min_match"), minLiveness: try score("min_liveness"),
                                    minRppg: try score("min_rppg"), maxDeepfake: try score("max_deepfake")),
+            rolloutVersion: rolloutVersion,
             jws: jws
         )
     }
@@ -146,7 +157,8 @@ public enum Availability: Equatable {
     public enum Reason: String { case noSettings = "NO_SETTINGS", settingsExpired = "SETTINGS_EXPIRED", switchedOff = "SWITCHED_OFF",
                                       notInRollout = "NOT_IN_ROLLOUT", sdkTooOld = "SDK_TOO_OLD" }
 
-    case available(Thresholds, DevicePolicy)
+    /// The third value is the settings' rollout version, for the evidence (ADR-0062).
+    case available(Thresholds, DevicePolicy, Int?)
     case unavailable(Reason, SdkSettings.Fallback)
 
     /// `cohort` is what the bank's app names for its signed-in customer; one the settings list lets
@@ -159,7 +171,7 @@ public enum Availability: Equatable {
         if SemVer.compare(sdkVersion, s.minSdkVersion) < 0 { return .unavailable(.sdkTooOld, s.fallback) }
         let inCohort = cohort.map { s.cohorts.contains($0) } ?? false
         if bucket(tenantId: s.tenantId, installId: installId) >= s.rolloutPercent && !inCohort { return .unavailable(.notInRollout, s.fallback) }
-        return .available(s.thresholds.atLeast(floors.thresholds), s.devicePolicy.atLeast(floors.devicePolicy))
+        return .available(s.thresholds.atLeast(floors.thresholds), s.devicePolicy.atLeast(floors.devicePolicy), s.rolloutVersion)
     }
 
     /// The same bucket the Android SDK computes, so a bank's rollout means the same on both.

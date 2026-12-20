@@ -5,6 +5,7 @@
   "attestation": "passed",
   "model_version": "facereader-0.1.0-mock",
   "sdk_version": "1.0.0",
+  "settings_version": 3,
   "device": { "model": "Pixel 8", "os_version": "15", "rooted": false },
   "durations_ms": { "capture": 400, "geometry": 90, "rppg": 950, "deepfake": 210, "match": 60, "signing": 40 }
 }

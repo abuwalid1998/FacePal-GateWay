@@ -224,7 +224,7 @@ enum Screens {
             facepal.queue.async {
                 let policy: DevicePolicy?
                 switch facepal.session.availability() {
-                case .available(_, let p): policy = p
+                case .available(_, let p, _): policy = p
                 case .unavailable(let reason, _): policy = reason == .switchedOff ? nil : DevicePolicy.strict.atLeast(facepal.session.env.floors.devicePolicy)
                 }
                 let result: SetupOutcome

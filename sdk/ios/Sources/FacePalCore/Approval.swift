@@ -61,8 +61,9 @@ public final class Approver {
         var startId: String?
         if case .requestId(let id) = start { startId = id }
         let thresholds: Thresholds
+        let settingsVersion: Int?
         switch session.availability() {
-        case .available(let t, _): thresholds = t
+        case .available(let t, _, let v): thresholds = t; settingsVersion = v
         case .unavailable(let reason, let fb):
             return fb == .bankConfirmation ? .fallback(reason.rawValue, requestId: startId) : .declined("FACEPAL_UNAVAILABLE")
         }
@@ -115,7 +116,8 @@ public final class Approver {
             if clock() >= request.expiresAt { return .declined("REQUEST_EXPIRED") }
         }
 
-        let record = EvidenceRecord.of(evidence!, attestation: "passed", device: session.deviceFacts, sdkVersion: session.sdkVersion)
+        let record = EvidenceRecord.of(evidence!, attestation: "passed", device: session.deviceFacts, sdkVersion: session.sdkVersion,
+                                       settingsVersion: settingsVersion)
         let approval: String
         do {
             let payload = try Challenge.payload(request: request, sourceAccountRef: account.reference, deviceId: deviceId, keyId: key.keyId,

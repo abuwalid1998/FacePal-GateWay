@@ -52,6 +52,16 @@ class ChallengeTest {
     }
 
     @Test
+    fun `IN-09 the evidence names the settings version the check ran under, and only when the settings gave one`() {
+        val with = EvidenceRecord.of(evidence, "passed", facts, "1.0.0", settingsVersion = 4)
+        val doc = Json.parseToJsonElement(String(with.bytes)).jsonObject
+        assertFollowsSchema(doc, schema("liveness-evidence.schema.json"))
+        assertEquals("4", doc["settings_version"].toString())
+        val without = Json.parseToJsonElement(String(EvidenceRecord.of(evidence, "passed", facts, "1.0.0").bytes)).jsonObject
+        assertFalse("settings_version" in without)
+    }
+
+    @Test
     fun `the challenge follows the contract, in field order, and step-up is only there when asked`() {
         val request = PayerRequest.parse(Samples.payerRequest())
         val record = EvidenceRecord.of(evidence, "passed", facts, "1.0.0")

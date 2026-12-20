@@ -141,6 +141,10 @@ class ApplicationTest(@Autowired val mvc: MockMvc) {
             jsonPath("$.result") { value("ACCEPTED") }
             jsonPath("$.face_check.model_version") { value("facereader-2026.11") }
         }
+        // IN-09 (ADR-0062): the rollout version the phone holds comes back for the risk engine to keep.
+        check(world.encode(world.evidenceRecord().also { it["settings_version"] = 4 })).andExpect {
+            jsonPath("$.face_check.settings_version") { value(4) }
+        }
         // Sandbox Bank C asks for a match of 0.92 (tenants/sbkc.yaml).
         val weak = world.evidenceRecord()
 

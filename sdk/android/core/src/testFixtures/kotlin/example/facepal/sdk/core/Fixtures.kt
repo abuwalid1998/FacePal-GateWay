@@ -75,8 +75,10 @@ object Samples {
         minMatch: String = "0.90",
         policy: String = """{"block_rooted":true,"require_attestation":true,"block_emulators":true}""",
         cohorts: String? = null,
+        rolloutVersion: String? = null,
     ) = """{"ver":1,"tenant_id":"$tenant","iat":$iat,"exp":$exp,"enabled":$enabled,"rollout_percent":$rollout,""" +
-        (cohorts?.let { """"cohorts":$it,""" } ?: "") + """"min_sdk_version":"$min",""" +
+        (cohorts?.let { """"cohorts":$it,""" } ?: "") + (rolloutVersion?.let { """"rollout_version":$it,""" } ?: "") +
+        """"min_sdk_version":"$min",""" +
         """"fallback":"$fallback","device_policy":$policy,"face_check":{"min_match":"$minMatch","min_liveness":"0.90","min_rppg":"0.60","max_deepfake":"0.10"}}"""
 
     fun settings(claims: String = settingsClaims()) = FacePalKeys.sign(SdkSettings.TYPE, claims)

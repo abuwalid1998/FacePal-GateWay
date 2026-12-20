@@ -45,6 +45,9 @@ through `Messages` (sdk/strings).
   customer it knows is staff (or `null` on sign-out). A cohort the signed settings list gets
   FacePal whatever the rollout percentage; the kill switch and minimum version still apply. The
   name stays in memory only and FacePal never learns who is in a cohort.
+- Rollout version (ADR-0062): the signed settings name the dashboard change they carry
+  (`rollout_version`, 0 for the tenant file alone); an approval's evidence echoes it as
+  `settings_version`, so the bank can count the phones that hold a change. Never in enrolment.
 - Certificate pins live in `core/src/main/resources/.../pins.properties`, filled at release.
   Published environments refuse to start with fewer than two pins.
 - No account reference, token or signature is logged; stored values are sealed with a Keystore

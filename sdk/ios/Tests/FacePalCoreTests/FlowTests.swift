@@ -17,6 +17,13 @@ func assertFollowsSchema(_ doc: [String: Any], _ schemaFile: String, file: Stati
 }
 
 final class ChallengeTests: XCTestCase {
+    func testIN09TheEvidenceNamesTheSettingsVersionOnlyWhenTheSettingsGaveOne() throws {
+        let with = EvidenceRecord.of(evidence, attestation: "passed", device: facts, sdkVersion: "1.0.0", settingsVersion: 4)
+        try assertFollowsSchema(json(with.bytes), "liveness-evidence.schema.json")
+        XCTAssertEqual(json(with.bytes)["settings_version"] as? Int, 4)
+        XCTAssertNil(json(EvidenceRecord.of(evidence, attestation: "passed", device: facts, sdkVersion: "1.0.0").bytes)["settings_version"])
+    }
+
     func testEvidenceAndChallengeFollowTheContracts() throws {
         let record = EvidenceRecord.of(evidence, attestation: "passed", device: facts, sdkVersion: "1.0.0")
         try assertFollowsSchema(json(record.bytes), "liveness-evidence.schema.json")
@@ -209,6 +216,14 @@ final class ApproverTests: XCTestCase {
         XCTAssertTrue(approval.isSigned(by: key.publicKey))
         XCTAssertEqual(approval.payload.str("source_account_ref"), "acct_tok_1")
         XCTAssertEqual(B64.url(digestSHA256(B64.decodeURL(body["liveness_evidence"] as! String)!)), approval.payload.str("liveness_evidence_sha256"))
+    }
+
+    func testIN09TheApprovalsEvidenceTellsFacePalWhichRolloutVersionThePhoneHolds() throws {
+        server.settings = Samples.settings(Samples.settingsClaims(rolloutVersion: "7"))
+        guard case .approved = try approve() else { return XCTFail("not approved") }
+        let body = json(server.posts[0].body!)
+        let evidence = json(B64.decodeURL(body["liveness_evidence"] as! String)!)
+        XCTAssertEqual(evidence["settings_version"] as? Int, 7)
     }
 
     func testMismatchForgeryAndStaleRequestsAreNeverSigned() throws {

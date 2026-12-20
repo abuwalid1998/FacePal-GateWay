@@ -130,6 +130,15 @@ class ApproverTest {
     }
 
     @Test
+    fun `IN-09 the approval's evidence tells FacePal which rollout version the phone holds`() {
+        settingsJws = Samples.settings(Samples.settingsClaims(rolloutVersion = "7"))
+        assertInstanceOf(FacePalResult.Approved::class.java, approve())
+        val body = Json.parseToJsonElement(approvals().single().body.readUtf8()).jsonObject
+        val evidence = Json.parseToJsonElement(String(B64.decodeUrl(body.str("liveness_evidence")!!))).jsonObject
+        assertEquals("7", evidence["settings_version"].toString())
+    }
+
+    @Test
     fun `a push with only a request ID approves too`() {
         assertInstanceOf(FacePalResult.Approved::class.java, approve(ApprovalStart.RequestId(Samples.REQUEST_ID)))
     }

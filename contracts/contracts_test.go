@@ -309,6 +309,8 @@ func TestSdkSettingsSchema(t *testing.T) {
 		"extra field":           func(m map[string]any) { m["pins"] = []string{"sha256/x"} },
 		"cohort not a name":     func(m map[string]any) { m["cohorts"] = []string{"Staff Members"} },
 		"cohort repeated":       func(m map[string]any) { m["cohorts"] = []string{"staff", "staff"} },
+		"rollout version negative":   func(m map[string]any) { m["rollout_version"] = -1 },
+		"rollout version not number": func(m map[string]any) { m["rollout_version"] = "3" },
 		"too many cohorts": func(m map[string]any) {
 			m["cohorts"] = []string{"c1a", "c2a", "c3a", "c4a", "c5a", "c6a", "c7a", "c8a", "c9a"}
 		},
@@ -318,8 +320,9 @@ func TestSdkSettingsSchema(t *testing.T) {
 	var older map[string]any
 	_ = json.Unmarshal(b, &older)
 	delete(older, "cohorts")
+	delete(older, "rollout_version")
 	if err := s.Validate(older); err != nil {
-		t.Errorf("settings without cohorts refused: %v", err)
+		t.Errorf("settings without cohorts or rollout_version refused: %v", err)
 	}
 	for name, mutate := range mutations {
 		b, _ := json.Marshal(valid)
@@ -334,8 +337,25 @@ func TestSdkSettingsSchema(t *testing.T) {
 
 func TestLivenessEvidenceSchema(t *testing.T) {
 	s := compile(t, "liveness-evidence.schema.json")
-	if err := s.Validate(loadJSON(t, "examples/liveness-evidence.valid.json")); err != nil {
+	valid := loadJSON(t, "examples/liveness-evidence.valid.json")
+	if err := s.Validate(valid); err != nil {
 		t.Fatalf("valid example refused: %v", err)
+	}
+	// IN-09 (ADR-0062): the settings version the phone applied is optional, so evidence from an
+	// SDK that does not send it stays valid; when sent it is a whole number from 0.
+	m := valid.(map[string]any)
+	if _, ok := m["settings_version"]; !ok {
+		t.Fatal("the example shows settings_version")
+	}
+	for _, bad := range []any{-1, "3", 1.5} {
+		m["settings_version"] = bad
+		if err := s.Validate(m); err == nil {
+			t.Errorf("settings_version %v accepted", bad)
+		}
+	}
+	delete(m, "settings_version")
+	if err := s.Validate(m); err != nil {
+		t.Errorf("evidence without settings_version refused: %v", err)
 	}
 }
 

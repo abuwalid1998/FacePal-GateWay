@@ -166,4 +166,19 @@ class SdkSettingsTest {
         assertNotEquals(first, second)
         assertEquals(1, ObjectMapper().readTree(StrictJws.parse(second, SdkSettings.TYPE).payload)["rollout_percent"].asInt())
     }
+
+    @Test
+    fun `IN-09 the phone is signed which change of the rollout it holds, 0 for the tenant file alone`() {
+        val t = tenants("id: bnka\nsdk:\n  rollout_percent: 0\n")
+        var current: Rollout? = null
+        val settings = SdkSettings(t, TestKeys.signer("settings-test"), Clock.fixed(at, ZoneOffset.UTC), rollouts = { current })
+        fun claims() = ObjectMapper().readTree(StrictJws.parse(settings.forTenant("bnka")!!, SdkSettings.TYPE).payload)
+        assertEquals(0, claims()["rollout_version"].asInt())
+        current = Rollout(3, 25, emptyList(), false, at)
+        assertEquals(3, claims()["rollout_version"].asInt())
+        // A rollback to the file's values is a new change: same settings, a new version for the phone to report.
+        current = Rollout(4, 0, emptyList(), false, at)
+        assertEquals(4, claims()["rollout_version"].asInt())
+        assertEquals(0, claims()["rollout_percent"].asInt())
+    }
 }

@@ -50,6 +50,11 @@ data class SdkSettings(
     val fallback: Fallback,
     val devicePolicy: DevicePolicy,
     val thresholds: Thresholds,
+    /**
+     * Which approved rollout change these settings carry (ADR-0062), echoed in the evidence so the
+     * bank sees which phones hold it; null from a server that does not sign one.
+     */
+    val rolloutVersion: Int? = null,
     /** The JWS as received, for the cache. */
     val jws: String,
 ) {
@@ -87,6 +92,13 @@ data class SdkSettings(
             val rollout = c.long("rollout_percent")?.toInt()?.takeIf { it in 0..100 } ?: throw SettingsRefused("bad rollout")
             val min = c.str("min_sdk_version")?.takeIf { SemVer.PATTERN.matches(it) } ?: throw SettingsRefused("bad minimum version")
             val cohorts = cohorts(c["cohorts"])
+            val rolloutVersion =
+                if ("rollout_version" in c) {
+                    c.long("rollout_version")?.takeIf { it in 0..Int.MAX_VALUE }?.toInt()
+                        ?: throw SettingsRefused("rollout version must be a whole number from 0")
+                } else {
+                    null
+                }
             return SdkSettings(
                 tenantId = tenantId,
                 issuedAt = iat,
@@ -106,6 +118,7 @@ data class SdkSettings(
                     policy.bool("block_emulators") ?: true,
                 ),
                 thresholds = Thresholds(score("min_match"), score("min_liveness"), score("min_rppg"), score("max_deepfake")),
+                rolloutVersion = rolloutVersion,
                 jws = jws,
             )
         }
@@ -145,7 +158,8 @@ class SettingsRefused(message: String) : RuntimeException(message)
 
 /** Whether FacePal may run on this installation now, and if not, why (the app then falls back). */
 sealed interface Availability {
-    data class Available(val thresholds: Thresholds, val devicePolicy: DevicePolicy) : Availability
+    /** [settingsVersion] is the settings' rollout version, for the evidence (ADR-0062). */
+    data class Available(val thresholds: Thresholds, val devicePolicy: DevicePolicy, val settingsVersion: Int? = null) : Availability
 
     data class Unavailable(val reason: Reason, val fallback: SdkSettings.Fallback) : Availability
 
@@ -174,7 +188,11 @@ sealed interface Availability {
                 SemVer.compare(sdkVersion, settings.minSdkVersion) < 0 -> Unavailable(Reason.SDK_TOO_OLD, fb)
                 bucket(settings.tenantId, installId) >= settings.rolloutPercent && cohort !in settings.cohorts ->
                     Unavailable(Reason.NOT_IN_ROLLOUT, fb)
-                else -> Available(settings.thresholds.atLeast(floors.thresholds), settings.devicePolicy.atLeast(floors.devicePolicy))
+                else -> Available(
+                    settings.thresholds.atLeast(floors.thresholds),
+                    settings.devicePolicy.atLeast(floors.devicePolicy),
+                    settings.rolloutVersion,
+                )
             }
         }
 

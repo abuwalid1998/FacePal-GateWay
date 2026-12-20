@@ -6,6 +6,7 @@
   "enabled": true,
   "rollout_percent": 100,
   "cohorts": ["staff"],
+  "rollout_version": 3,
   "min_sdk_version": "1.0.0",
   "fallback": "bank_confirmation",
   "device_policy": { "block_rooted": true, "require_attestation": true, "block_emulators": true },

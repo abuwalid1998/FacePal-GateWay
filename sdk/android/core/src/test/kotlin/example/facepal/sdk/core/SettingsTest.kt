@@ -22,6 +22,28 @@ class SettingsTest {
         assertEquals(BigDecimal("0.90"), s.thresholds.minMatch)
         assertEquals(SdkSettings.Fallback.BANK_CONFIRMATION, s.fallback)
         assertEquals(DevicePolicy.STRICT, s.devicePolicy)
+        assertEquals(3, s.rolloutVersion)
+    }
+
+    @Test
+    fun `IN-09 the rollout version is read from the settings, and settings from an older server carry none`() {
+        assertEquals(4, verify(Samples.settings(Samples.settingsClaims(rolloutVersion = "4"))).rolloutVersion)
+        assertEquals(0, verify(Samples.settings(Samples.settingsClaims(rolloutVersion = "0"))).rolloutVersion)
+        assertEquals(null, verify(Samples.settings(Samples.settingsClaims())).rolloutVersion)
+        val on = Availability.of(
+            verify(Samples.settings(Samples.settingsClaims(rolloutVersion = "4"))),
+            now,
+            "1.0.0",
+            "i",
+            FacePalEnvironment.PRODUCTION_FLOORS,
+        )
+        assertEquals(4, (on as Availability.Available).settingsVersion)
+    }
+
+    @Test
+    fun `IN-09 a rollout version that is not a whole number from 0 is refused`() {
+        listOf("-1", "\"3\"", "1.5", "true")
+            .forEach { assertThrows<SettingsRefused>(it) { verify(Samples.settings(Samples.settingsClaims(rolloutVersion = it))) } }
     }
 
     @Test

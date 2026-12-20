@@ -63,10 +63,11 @@ class Approver(
 ) {
     fun approve(start: ApprovalStart, ui: ApprovalUi, host: CaptureHost): FacePalResult {
         val startId = (start as? ApprovalStart.RequestId)?.id
-        val thresholds = when (val a = core.availability()) {
-            is Availability.Available -> a.thresholds
+        val available = when (val a = core.availability()) {
+            is Availability.Available -> a
             is Availability.Unavailable -> return unavailable(a.reason.name, a.fallback, startId)
         }
+        val thresholds = available.thresholds
         val deviceId = core.deviceId
         if (key == null || deviceId == null) return FacePalResult.Fallback("NOT_ENROLLED", startId)
         val proofs = DeviceProofs(key, core.tenantId, { clock().epochSecond })
@@ -121,7 +122,7 @@ class Approver(
             if (!clock().isBefore(request.expiresAt)) return FacePalResult.Declined("REQUEST_EXPIRED")
         }
 
-        val record = EvidenceRecord.of(checkNotNull(evidence), "passed", core.deviceFacts, core.sdkVersion)
+        val record = EvidenceRecord.of(checkNotNull(evidence), "passed", core.deviceFacts, core.sdkVersion, available.settingsVersion)
         val payload = Challenge.payload(request, account.reference, deviceId, key.keyId, record, clock(), request.stepUpRequired)
         val approval = Jws.sign(Challenge.TYPE, payload, key)
         val idem = newIdempotencyKey()
