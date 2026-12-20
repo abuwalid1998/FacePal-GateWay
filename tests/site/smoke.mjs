@@ -125,6 +125,30 @@ for (const [name, viewport] of sizes) {
       await page.waitForTimeout(900);
       if (shots) await page.screenshot({ path: `${shots}/${name}-${scheme}-${id.slice(1)}.png` });
     }
+    // The calculator bills in whole agorot, half to even (ADR-0036): 250.00 at 0.75% is 1.875.
+    await page.locator(".calc").scrollIntoViewIfNeeded();
+    const preset = await page.evaluate(() => [...document.querySelectorAll("[data-out]")].map((d) => d.textContent).join(" "));
+    if (preset !== "0.88 ILS 0.18 ILS 0.70 ILS") fail(where, `calculator starts at ${preset}`);
+    await page.fill(".calc input[name=amount]", "250.00");
+    await page.selectOption(".calc select[name=plan]", "0.75");
+    const fee = await page.evaluate(() => [...document.querySelectorAll("[data-out]")].map((d) => d.textContent).join(" "));
+    if (fee !== "1.88 ILS 0.38 ILS 1.50 ILS") fail(where, `calculator gives ${fee}`);
+    await page.fill(".calc input[name=amount]", "1e3");
+    if (!(await page.textContent("#calc-error")) || (await page.getAttribute(".calc input[name=amount]", "aria-invalid")) !== "true") fail(where, "calculator took 1e3");
+
+    // Apply: the tabs switch panels, and the form refuses to write an email without a name.
+    await page.click("#tab-merchant");
+    if (await page.isVisible("#track-bank") || !(await page.isVisible("#track-merchant"))) fail(where, "apply tabs did not switch");
+    if ((await page.inputValue(".apply-form select[name=role]")) !== "Online merchant") fail(where, "the tab did not pick the role");
+    await page.click(".apply-form button[type=submit]");
+    if (!(await page.textContent(".apply-form .form-error"))) fail(where, "the empty application was not stopped");
+    if (page.url() !== base) fail(where, `the empty application left the page for ${page.url()}`);
+
+    // The code examples switch with the arrow keys.
+    await page.focus("#snip-web");
+    await page.keyboard.press("ArrowRight");
+    if (!(await page.isVisible("#code-android")) || (await page.getAttribute("#snip-android", "aria-selected")) !== "true") fail(where, "code tabs ignore the arrow keys");
+
     const wide = await overflow(page);
     if (wide > 0) fail(where, `page is ${wide}px wider than the screen`);
 

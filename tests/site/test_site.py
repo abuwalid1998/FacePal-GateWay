@@ -131,6 +131,48 @@ def test_B1_the_decision_count_is_the_repositorys():
     assert counts["stages"] == "26"
 
 
+def test_B1_the_logo_is_the_documents_smiling_mark_everywhere():
+    # ADR-0066: the mark from the solution design document, drawn once and reused.
+    text = (SITE / "index.html").read_text(encoding="utf-8")
+    marks = re.findall(r'<svg class="logo-mark[^"]*" viewBox="0 0 64 64"[^>]*>(.*?)</svg>', text, re.S)
+    assert len(marks) >= 3, "bar, hero and footer"
+    for m in marks:
+        assert 'class="logo-box"' in m and m.count('class="logo-eye"') == 2 and 'class="logo-smile"' in m
+    favicon = (SITE / "assets" / "favicon.svg").read_text(encoding="utf-8")
+    assert "M20 38q12 12 24 0" in favicon
+
+
+def test_B1_every_document_the_docs_section_links_is_in_the_repository():
+    docs = [(a["data-doc"], a["href"]) for t, a in page().tags if t == "a" and "data-doc" in a]
+    assert len(docs) >= 10
+    for path, href in docs:
+        assert (ROOT / path).exists(), path
+        kind = "tree" if (ROOT / path).is_dir() else "blob"
+        assert href == f"https://github.com/abuwalid1998/FacePal-GateWay/{kind}/HEAD/{path}", href
+
+
+def test_B1_the_plans_are_the_billing_fee_plans():
+    plans = dict(re.findall(r'^  (\w+): \{ rate_percent: "([0-9.]+)" \}', (ROOT / "platform" / "billing" / "fee-plans.yaml").read_text(encoding="utf-8"), re.M))
+    p = page()
+    cards = {a["data-plan"]: a["data-rate"] for t, a in p.tags if t == "li" and "data-plan" in a}
+    assert cards == plans
+    options = [a["value"] for t, a in p.tags if t == "option" and re.fullmatch(r"[0-9]\.[0-9]{2}", a.get("value", ""))]
+    assert sorted(options) == sorted(plans.values())
+    # The calculator starts from the pilot bank's revenue share.
+    share = re.search(r'revenue_share_percent: "([0-9.]+)"', (ROOT / "tenants" / "sbka.yaml").read_text(encoding="utf-8")).group(1)
+    inputs = {a.get("name"): a.get("value") for t, a in p.tags if t == "input"}
+    assert inputs["share"] == share
+
+
+def test_B1_the_apply_form_only_writes_an_email():
+    # No form service and no server: the reader's own email app sends it (ADR-0066).
+    forms = [a for t, a in page().tags if t == "form"]
+    apply = [a for a in forms if "apply-form" in a.get("class", "")]
+    assert len(apply) == 1 and apply[0]["action"] == "mailto:AmjadKhaliliah1998@gmail.com"
+    for a in forms:
+        assert not a.get("action", "").startswith(("http:", "https:", "//")), a
+
+
 def test_B1_reduced_motion_is_honoured():
     css = (SITE / "assets" / "site.css").read_text(encoding="utf-8")
     js = (SITE / "assets" / "site.js").read_text(encoding="utf-8")
