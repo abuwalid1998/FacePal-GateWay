@@ -488,16 +488,19 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
     - The bash scripts' `make` targets for the phone SDKs, POS and FaceReader have no Windows
       script; Android Studio and the C++ toolchain are set up by hand.
     Owner: platform lead.
-17. **The project website (ADR-0065) is not published yet.** `.github/workflows/pages.yml`
-    checks `site/` and deploys it, but GitHub Pages has to be switched on once by the repository
-    owner: Settings, Pages, Source: GitHub Actions. An agent's token cannot change that setting.
-    The address will then be https://abuwalid1998.github.io/FacePal-GateWay/. Also left:
+17. **The project website (ADR-0065, ADR-0066).** Published by `.github/workflows/pages.yml`
+    at https://abuwalid1998.github.io/FacePal-GateWay/ since the owner switched Pages on
+    (Settings, Pages, Source: GitHub Actions). Left:
     - The browser test runs in Chromium only; Safari (iOS) and Firefox were not tried. The
       scroll code uses `position: sticky`, `svh` units and `color-mix()`, all in current
       Safari and Firefox.
     - The founder's photo: the page shows a monogram. Add a photo to `site/assets/` if wanted.
     - The CV's phone number is deliberately left off; the email, GitHub and city are shown.
     - A custom domain (a `CNAME` file in `site/`) if FacePal gets one.
+    - Applications go by email from the reader's own email app (ADR-0066). A stored intake with
+      consent and spam control, or a booking link, needs a backend and its own ADR.
+    - The plans show the fee rates only; volume thresholds for each plan, and any monthly or
+      set-up fees, are not defined in the repository yet.
     Owner: founder.
 
 ## Housekeeping

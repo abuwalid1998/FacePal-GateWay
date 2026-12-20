@@ -45,6 +45,8 @@ What was built and what changed from the plan:
 - Later (ADR-0065): the project website in `site/`, a static page with scroll-driven
   figures of the payment, the solution design and the state machine, and the founder's profile.
   `make test-site` checks it; `.github/workflows/pages.yml` publishes it to GitHub Pages.
+  ADR-0066 gave it the solution design document's brand and logo, smoother scrolling, and
+  business, apply and documentation sections.
 - Later (ADR-0064): the same commands on Windows, for administrators and testers.
   `scripts/windows/` has PowerShell scripts with `.bat` launchers: `setup` (tools), `test`,
   `lint`, `build`, `dev-up`, `dev-check`, `dev-down`, a `prepare-<server>` for each of the 18

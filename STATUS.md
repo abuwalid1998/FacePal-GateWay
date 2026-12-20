@@ -31,9 +31,20 @@ passes; milestone 2 needs people and devices (see section 3).
 | Z | Pilot and scale | Tools built (ADR-0057): daily summary with proposals, rollout ladder, tenant readiness, pilot procedures; the pilot itself is for people |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
-`docs/adr/` (0001 to 0065).
+`docs/adr/` (0001 to 0066).
 
-### The last work done (project website, ADR-0065)
+### The last work done (website redesign, ADR-0066)
+
+The website now uses the brand of the solution design document: its blue gradient and its
+smiling mark, redrawn as SVG for the bar, the hero (where it draws itself), the footer and the
+favicon. Every scroll-driven figure eases towards the scroll position, so pinned sections glide.
+New sections: the business (who does what, the three fee plans from `fee-plans.yaml`, a fee
+calculator that rounds half to even in whole agorot, revenue streams and the road ahead), how to
+apply (bank, merchant and customer paths, and a form that writes an email in the reader's own
+email app, storing nothing) and documentation (links into the repository, code examples, FAQ).
+`make test-site` checks the new facts; the Pages workflow republishes on push.
+
+### Before that: project website, ADR-0065
 
 `site/` is a public page about FacePal: the idea, one payment scrolled step by step, the
 solution design with a packet travelling through every component and a detail card per

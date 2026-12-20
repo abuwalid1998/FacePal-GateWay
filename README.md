@@ -30,7 +30,7 @@ The bank keeps the money. FacePal proves who approved. Your face never leaves yo
 [Progress](#-progress) ·
 [Ground rules](#-ground-rules)
 
-**Website:** [abuwalid1998.github.io/FacePal-GateWay](https://abuwalid1998.github.io/FacePal-GateWay/), the solution design scrolled component by component (source in [`site/`](site/))
+**Website:** [abuwalid1998.github.io/FacePal-GateWay](https://abuwalid1998.github.io/FacePal-GateWay/), the solution design scrolled component by component, the plans and how to apply (source in [`site/`](site/))
 
 </div>
 
