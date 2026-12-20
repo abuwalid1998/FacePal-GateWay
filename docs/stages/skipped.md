@@ -437,9 +437,9 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
     contract's `listSdkSettingsHistory`, then `SdkSettings.history` and the web `RolloutHistory`.
 14. **Phones per rollout version (ADR-0062) is three commits, about 900 lines with tests.** Part 1
     (schemas, payment-request signing, both SDKs, trust engine) is a red-zone change; review
-    ADR-0062 first. Left out: `facepal.face_check.v1` (`face_check.avsc`) does not carry
-    `settings_version` yet, so the lakehouse cannot count by version; a single face check on the
-    dashboard does not show it; enrolment sends none. Release order matters: risk engine, then
+    ADR-0062 first. `facepal.face_check.v1` carries `settings_version` (a fourth commit), but the
+    lakehouse does not take in face check events, so no report counts by version. Left out: a
+    single face check on the dashboard does not show it; enrolment sends none. Release order matters: risk engine, then
     trust engine and payment-request, then the SDKs (each reader refuses unknown fields). The
     count comes from phones and can be lied about by a tampered one; it is a gauge, not a control.
     The FacePal iOS target (SwiftUI screens) changed one pattern and was not compiled here; the

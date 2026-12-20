@@ -691,6 +691,9 @@ class ApplicationTest(
         assertEquals(400L, asked.faceCheck.durationsMs!!["capture"])
         // IN-09 (ADR-0062): the rollout version the phone held, so the dashboard can count phones per version.
         assertEquals(3, asked.faceCheck.settingsVersion)
+        val event = jdbc.sql("SELECT payload FROM outbox WHERE event_type = 'FACE_CHECK_COMPLETED' AND payload LIKE :p")
+            .param("p", "%" + req["payment_id"].asText() + "%").query(String::class.java).single()
+        assertEquals(3, ObjectMapper().readTree(event)["settings_version"].asInt(), "facepal.face_check.v1 carries it too")
         val verdict = engine.handoffs.single().risk!!
         assertEquals("APPROVE", verdict.action)
         assertEquals(12, verdict.score)

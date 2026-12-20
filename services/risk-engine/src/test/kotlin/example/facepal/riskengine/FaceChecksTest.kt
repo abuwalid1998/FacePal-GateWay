@@ -332,4 +332,28 @@ class FaceChecksTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClien
             }.andExpect { status { isBadRequest() } }
         }
     }
+
+    @Test
+    fun `IN-09 face check events name the rollout version, on a refused check and on its label`() {
+        val phone = device()
+        fail("EVIDENCE_MATCH_LOW", context(match = 0.41, settings = 5), device = phone)
+        fun event(type: String) = jdbc.sql("SELECT payload FROM outbox WHERE event_type = :t AND aggregate_id = :d")
+            .param("t", type).param("d", phone).query { rs, _ -> mapper.readTree(rs.getString(1)) }.single()
+        assertEquals(5, event("FACE_CHECK_COMPLETED")["settings_version"].asInt())
+        val id = items("?device_id=$phone").single()["id"].asText()
+        mvc.post("$GW/face-checks/$id/labels") {
+            header("X-FacePal-Tenant", "sbka")
+            header("Idempotency-Key", "lab-sv-$id")
+            header("X-FacePal-Actor-Sub", "u-analyst")
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"label":"confirmed_fraud"}"""
+        }.andExpect { status { isOk() } }
+        assertEquals(5, event("FACE_CHECK_LABELLED")["settings_version"].asInt())
+        // A check from an SDK before ADR-0062 names none.
+        val other = device()
+        fail("EVIDENCE_CAMERA_NOT_REAL", context(), device = other)
+        val e = jdbc.sql("SELECT payload FROM outbox WHERE aggregate_id = :d").param("d", other)
+            .query { rs, _ -> mapper.readTree(rs.getString(1)) }.single()
+        assertTrue(e["settings_version"] == null || e["settings_version"].isNull)
+    }
 }

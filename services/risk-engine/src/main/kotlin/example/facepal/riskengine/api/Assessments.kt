@@ -276,7 +276,14 @@ class Assessments(
                     "FACE_CHECK_COMPLETED",
                     json(
                         base(body.tenantId, "FACE_CHECK_COMPLETED", now) +
-                            mapOf("payment_id" to body.paymentId, "device_id" to body.deviceId, "result" to "failed", "fraud_type" to type),
+                            mapOf(
+                                "payment_id" to body.paymentId,
+                                "device_id" to body.deviceId,
+                                "result" to "failed",
+                                "fraud_type" to type,
+                                // ADR-0062: the rollout version the phone held, when its evidence was read.
+                                "settings_version" to body.faceCheck?.settingsVersion,
+                            ),
                     ),
                     TraceHolder.get(),
                 ),

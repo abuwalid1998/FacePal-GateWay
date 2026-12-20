@@ -165,6 +165,7 @@ class FaceChecks(
                             "camera_integrity" to check["camera_integrity"],
                             "attestation" to check["attestation"],
                             "sdk_version" to check["sdk_version"],
+                            "settings_version" to settingsVersion(id),
                             "model_version" to check["model_version"],
                             // The note stays on the record: it is free text, never in an event.
                             "label" to label,
@@ -244,6 +245,10 @@ class FaceChecks(
             "by_sdk_version" to bySdk,
         )
     }
+
+    /** ADR-0062: kept with the check but not part of the dashboard's view of it. */
+    private fun settingsVersion(id: String): Int? = jdbc.sql("SELECT settings_version FROM face_checks WHERE id = :id").param("id", id)
+        .query { rs, _ -> rs.getInt(1).takeUnless { rs.wasNull() } }.optional().orElse(null)
 
     private fun insert(
         tenant: String,

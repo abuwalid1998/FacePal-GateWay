@@ -210,6 +210,15 @@
       "doc": "SDK version."
     },
     {
+      "name": "settings_version",
+      "type": [
+        "null",
+        "int"
+      ],
+      "default": null,
+      "doc": "The rollout version of the signed settings the phone applied, as its evidence named it (ADR-0062). Null from SDKs before it, and when the check was not read."
+    },
+    {
       "name": "model_version",
       "type": [
         "null",

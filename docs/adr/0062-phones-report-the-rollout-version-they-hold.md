@@ -38,6 +38,11 @@ reached its customers. IN-09 asks to see the rollout per device.
   enrols once, and the count is of phones that approve.
 - The trust engine accepts the field (still refusing every unknown one) and returns it in
   `face_check`; payment-request passes it to the risk engine, which keeps it with the face check.
+- `contracts/events/face_check.avsc` (`facepal.face_check.v1`) gains `settings_version`, a
+  nullable int with default null, after `sdk_version`: on `FACE_CHECK_COMPLETED` from
+  payment-request (passed) and the risk engine (refused, when the evidence was read), and on
+  `FACE_CHECK_LABELLED`, so labelled checks used for training say which settings applied. Old and
+  new schemas read each other's events (tested with the registry's compatibility rules).
 - gateway-v1 gains `getSdkDeviceSummary`: phones with a face check in the last 30 days, each
   counted once by its latest check, grouped by settings version and by SDK version, with those
   that reported none counted apart. The BFF serves it with the rollout's permission
@@ -62,5 +67,6 @@ reached its customers. IN-09 asks to see the rollout per device.
   count is a rollout gauge, never a control. The settings themselves stay signed and enforced.
 - gateway-v1 grows to 58 operations; the risk engine already admits gateway-api on
   `/internal/gateway/v1/**`, so `contracts/callers.yaml` is unchanged.
-- `listSdkDevices` stays unserved, and `facepal.face_check.v1` does not carry the version yet
-  (docs/stages/skipped.md).
+- `listSdkDevices` stays unserved (docs/stages/skipped.md). The lakehouse does not take in
+  `facepal.face_check.v1` (ADR-0038 mirrors the four report topics only), so no report counts by
+  version; the dashboard's count comes from the risk engine.

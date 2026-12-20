@@ -4,6 +4,7 @@ package contracts
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -501,5 +502,51 @@ func TestRS06RecallClaims(t *testing.T) {
 		if err := s.Validate(m); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// ADR-0062: the face check event names the rollout version the phone held, as an optional int,
+// and stays readable both ways against the schema before the field (the registry's FULL rule).
+func TestFaceCheckEventNamesTheSettingsVersion(t *testing.T) {
+	b, err := os.ReadFile("events/face_check.avsc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var kept []any
+	found := false
+	for _, f := range doc["fields"].([]any) {
+		m := f.(map[string]any)
+		if m["name"] != "settings_version" {
+			kept = append(kept, f)
+			continue
+		}
+		found = true
+		if fmt.Sprint(m["type"]) != "[null int]" || m["default"] != nil {
+			t.Errorf("settings_version must be [null, int] with default null, got %v default %v", m["type"], m["default"])
+		}
+	}
+	if !found {
+		t.Fatal("face_check.avsc has no settings_version")
+	}
+	doc["fields"] = kept
+	before, _ := json.Marshal(doc)
+	now, err := avro.Parse(string(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := avro.Parse(string(before))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := avro.NewSchemaCompatibility()
+	if err := c.Compatible(now, old); err != nil {
+		t.Errorf("the new schema cannot read events written before the field: %v", err)
+	}
+	if err := c.Compatible(old, now); err != nil {
+		t.Errorf("readers on the old schema cannot read the new events: %v", err)
 	}
 }

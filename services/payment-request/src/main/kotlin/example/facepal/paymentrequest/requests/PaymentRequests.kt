@@ -339,6 +339,7 @@ class PaymentRequests(
                         "camera_integrity" to "real",
                         "attestation" to "passed",
                         "sdk_version" to fc.sdkVersion,
+                        "settings_version" to fc.settingsVersion,
                         "model_version" to fc.modelVersion,
                     ),
             )
