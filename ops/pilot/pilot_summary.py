@@ -10,7 +10,12 @@ It proposes, never applies: the next rollout step, staying, stepping back, or re
 check threshold, each with the evidence behind it and the change people would make. It writes
 nothing but the summary. Reports are aggregates; the summary holds nothing else.
 
-  ops/pilot/pilot_summary.py --bank sbka --day 2027-03-10 --reports DIR --out DIR
+  ops/pilot/pilot_summary.py --bank sbka --day 2027-03-10 --reports DIR --out DIR [--rollout FILE]
+
+--rollout is the bank's live rollout as the dashboard shows it (GET /api/integrations/sdk, or
+gateway-v1 getSdkSettings). Once a change was made on the dashboard (version above 0) its share,
+groups and kill switch outrank the tenant file's (ADR-0060), so they are what is checked and what
+a proposal tells people to change, on the dashboard. Version 0 means the tenant file alone.
 """
 import argparse
 import datetime as dt
@@ -113,12 +118,16 @@ def label(step) -> str:
     return "staff" if step == "staff" else f"{step}%"
 
 
-def diff(bank: str, old, new) -> str:
+def diff(bank: str, old, new, live=None) -> str:
+    if live:
+        return (f"On the dashboard (Integrations, Change rollout, from change {live['version']}): share {percent(old)}% to "
+                f"{percent(new)}%, a fraud manager approving.\n\n"
+                f"```diff\n# ops/pilot/cohorts.yaml\n-  {bank}: {{step: {old}, since: ...}}\n+  {bank}: {{step: {new}, since: <the day it is applied>}}\n```")
     return (f"```diff\n# tenants/{bank}.yaml\n sdk:\n-  rollout_percent: {percent(old)}\n+  rollout_percent: {percent(new)}\n"
             f"# ops/pilot/cohorts.yaml\n-  {bank}: {{step: {old}, since: ...}}\n+  {bank}: {{step: {new}, since: <the day it is applied>}}\n```")
 
 
-def proposals(bank: str, step, since: str, day: str, ev: dict, tenant: dict, policy: dict) -> list:
+def proposals(bank: str, step, since: str, day: str, ev: dict, tenant: dict, policy: dict, live=None) -> list:
     g, ladder = policy["gates"], policy["ladder"]
     days = (dt.date.fromisoformat(day) - dt.date.fromisoformat(since)).days + 1
     at = ladder.index(step)
@@ -127,12 +136,17 @@ def proposals(bank: str, step, since: str, day: str, ev: dict, tenant: dict, pol
              f"(limit {g['max_wrongly_declined_rate']}); value lost {plain(ev['value_lost'])}; "
              f"availability {plain(ev['availability'])}; exceptions past due {ev['past_due']}."]
     out = []
+    if live and live.get("kill_switch"):
+        out.append((f"### Stay at {label(step)}: FacePal is switched off",
+                    [f"Switched off for every customer on the dashboard (change {live['version']}, {live.get('changed_at', '')}). "
+                     "No step is proposed until it is switched back on there.", *lines]))
+        return out
     lost = {c: v for c, v in ev["value_lost"].items() if dec(v) > dec(g["max_value_lost"])}
     if lost and at > 0:
         out.append((f"### Propose: step {bank} back from {label(step)} to {label(ladder[at - 1])}",
                     [f"Customer funds were lost to fraud: {plain(lost)} (limit {g['max_value_lost']}). Find the cause with the "
                      "fraud lead before moving on; if it continues, the kill switch (`sdk.enabled: false`) is in "
-                     "docs/runbooks/rollback.md.", *lines, diff(bank, step, ladder[at - 1])]))
+                     "docs/runbooks/rollback.md.", *lines, diff(bank, step, ladder[at - 1], live)]))
         return out
     failed = []
     if dec(ev["wrongly_declined_rate"]) > dec(g["max_wrongly_declined_rate"]):
@@ -155,7 +169,7 @@ def proposals(bank: str, step, since: str, day: str, ev: dict, tenant: dict, pol
         nxt = ladder[at + 1]
         out.append((f"### Propose: move {bank} from {label(step)} to {label(nxt)}",
                     [f"Every limit kept for {days} days (minimum {need_days}) over {ev['payments']} payments "
-                     f"(minimum {need_payments}).", *lines, diff(bank, step, nxt)]))
+                     f"(minimum {need_payments}).", *lines, diff(bank, step, nxt, live)]))
     out += threshold_reviews(ev, tenant, policy)
     return out
 
@@ -221,6 +235,20 @@ def render(bank, day, step, since, day_r, ev_step, props, policy) -> str:
     return "\n".join(md)
 
 
+def live_rollout(path):
+    """The dashboard's rollout, or None while the tenant file alone sets it (no file, or version 0)."""
+    if path is None:
+        return None
+    r = json.loads(path.read_text())
+    if not isinstance(r.get("version"), int) or r["version"] < 0:
+        raise Refused(f"{path}: no version; save GET /api/integrations/sdk as it is")
+    if r["version"] == 0:
+        return None
+    if not isinstance(r.get("rollout_percent"), int) or not isinstance(r.get("kill_switch"), bool):
+        raise Refused(f"{path}: rollout_percent and kill_switch are needed")
+    return r
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--bank", required=True)
@@ -230,6 +258,7 @@ def main(argv=None) -> int:
     ap.add_argument("--tenants", type=Path, default=ROOT / "tenants")
     ap.add_argument("--cohorts", type=Path, default=ROOT / "ops/pilot/cohorts.yaml")
     ap.add_argument("--policy", type=Path, default=ROOT / "ops/pilot/rollout.yaml")
+    ap.add_argument("--rollout", type=Path, help="the live rollout JSON from the dashboard (ADR-0060)")
     a = ap.parse_args(argv)
     try:
         policy = yaml.safe_load(a.policy.read_text())
@@ -240,15 +269,20 @@ def main(argv=None) -> int:
         if step not in policy["ladder"]:
             raise Refused(f"{a.bank}: step {step} is not on the ladder {policy['ladder']}")
         tenant = yaml.safe_load((a.tenants / f"{a.bank}.yaml").read_text())
-        if tenant["sdk"]["rollout_percent"] != percent(step):
-            raise Refused(f"{a.bank}: tenants file says sdk.rollout_percent {tenant['sdk']['rollout_percent']}, "
+        live = live_rollout(a.rollout)
+        sdk, where = tenant["sdk"], "tenants file"
+        if live:
+            sdk, where = {**sdk, "rollout_percent": live["rollout_percent"], "cohorts": live.get("cohorts") or []}, \
+                f"the dashboard (change {live['version']})"
+        if sdk["rollout_percent"] != percent(step):
+            raise Refused(f"{a.bank}: {where} says sdk.rollout_percent {sdk['rollout_percent']}, "
                           f"cohorts file says step {step}; fix one in a reviewed change")
-        if step == "staff" and "staff" not in (tenant["sdk"].get("cohorts") or []):
-            raise Refused(f"{a.bank}: the staff step needs sdk.cohorts to list staff (ADR-0058); nobody can pay otherwise")
+        if step == "staff" and "staff" not in (sdk.get("cohorts") or []):
+            raise Refused(f"{a.bank}: the staff step needs sdk.cohorts to list staff (ADR-0058), per {where}; nobody can pay otherwise")
         day_r = load_reports(a.reports / "day", a.day, a.day)
         step_r = load_reports(a.reports / "step", since, a.day)
         ev = evidence(step_r, policy)
-        props = proposals(a.bank, step, since, a.day, ev, tenant, policy)
+        props = proposals(a.bank, step, since, a.day, ev, tenant, policy, live)
         a.out.mkdir(parents=True, exist_ok=True)
         (a.out / f"{a.bank}-{a.day}.md").write_text(render(a.bank, a.day, step, since, day_r, ev, props, policy))
     except (Refused, ValueError, KeyError) as e:

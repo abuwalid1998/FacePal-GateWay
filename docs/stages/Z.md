@@ -63,5 +63,13 @@ the oldest SDK allowed, the fallback and the face-check thresholds. payment-requ
 same values it signs; gateway-api routes `getSdkSettings` to it; gateway-v1 gained `cohorts` and
 decimal-string `face_check` without a breaking change.
 
+**Rollout changed on the dashboard (ADR-0060).** The bank's engineer proposes a new share, groups
+or kill switch on the same page ("Change rollout"), sent with the version on screen; the bank's
+fraud manager approves. gateway-api routes `putSdkSettings` to payment-request with the maker and
+checker; payment-request refuses a stale version (409), keeps every version with who made and
+approved it, and signs the new settings at once. FacePal's own kill switch in the tenant file
+always wins; thresholds and the oldest SDK version stay FacePal's. The pilot summary takes the live
+rollout (`--rollout`) and proposes the step as a dashboard change.
+
 Changed from the plan: fetching the reports automatically and the operations agents beyond the
 summary are not built (docs/stages/skipped.md, stage Z).

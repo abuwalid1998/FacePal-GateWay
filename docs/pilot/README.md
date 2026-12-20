@@ -13,15 +13,21 @@ each step is a reviewed change made by people.
 2. Run the summary:
 
    ```bash
-   ops/pilot/pilot_summary.py --bank <id> --day <yesterday> --reports <folder> --out <folder>
+   ops/pilot/pilot_summary.py --bank <id> --day <yesterday> --reports <folder> --out <folder> \
+     --rollout <folder>/rollout.json
    ```
+
+   `rollout.json` is what the Integrations page reads (`GET /api/integrations/sdk`), saved as it
+   is. Once the bank has changed its rollout on the dashboard, that change outranks the tenant
+   file's share and cohorts (ADR-0060), so the summary checks and proposes against it.
 
 3. Read `<id>-<day>.md` at the morning call (head of payments operations, fraud lead, the
    bank's operations contact). Its proposals are not applied: decide on each, and write down
    why when a proposal is turned down.
 
-The summary refuses to run when the bank's `sdk.rollout_percent` and `ops/pilot/cohorts.yaml`
-disagree, or a report covers the wrong period.
+The summary refuses to run when the bank's share (from the dashboard once it has been changed
+there, else `sdk.rollout_percent`) and `ops/pilot/cohorts.yaml` disagree, or a report covers the
+wrong period. While FacePal is switched off on the dashboard it proposes no step.
 
 ## Moving a rollout step (Z.1)
 
@@ -35,12 +41,22 @@ declined under 0.5%, no customer funds lost, every integration at 99.99%, no exc
 The bank's fraud manager, engineer and auditor can check which step the app is on, cohorts
 included, on the dashboard's Integrations page, under "Bank app rollout" (ADR-0059).
 
-1. Open one change that sets `sdk.rollout_percent` in `tenants/<id>.yaml` and the step and
-   today's date in `ops/pilot/cohorts.yaml`, with the summary that proposed it.
-2. Sign-off: founder, fraud lead and the pilot bank. Merge; Argo CD syncs the tenant files
-   (ADR-0056); phones pick up the signed settings within the hour.
-3. Going back is the same change in reverse. The kill switch (`sdk.enabled: false`) and the
-   other ways back are in [rollback.md](../runbooks/rollback.md).
+The step is changed on the dashboard (ADR-0060):
+
+1. The bank's engineer opens Integrations, "Change rollout", sets the share (and the groups, if
+   they change) and gives the summary's proposal as the reason. The bank's fraud manager approves
+   it in the approvals inbox; payment-request signs the new settings at once and phones pick them
+   up at their next settings fetch.
+2. In the same morning, open one change that sets the step and today's date in
+   `ops/pilot/cohorts.yaml`, linking the summary. Founder and fraud lead sign it.
+3. Going back is the same change in reverse. "Switch FacePal off for every customer" on the same
+   form stops the bank's customers in one approved change; FacePal's own kill switch in the tenant
+   file (`sdk.enabled: false`) always wins over it. The other ways back are in
+   [rollback.md](../runbooks/rollback.md).
+
+Before the bank's first dashboard change, the tenant file sets the rollout and a step can still be
+a reviewed change of `sdk.rollout_percent` in `tenants/<id>.yaml` (ADR-0056 syncs it). After it,
+the file's share and cohorts are only the starting values.
 
 The same phone stays in or out as the percentage grows: the SDK places each installation in a
 bucket from a hash of the bank and the installation's random ID.

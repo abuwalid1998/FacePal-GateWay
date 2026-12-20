@@ -55,7 +55,7 @@ def healthy(payments="2000", wrongly_declined="4", value_lost="0.00", availabili
 def write_reports(base: Path, day_rows, step_rows, since=SINCE):
     for folder, rows, start in (("day", day_rows, DAY), ("step", step_rows, since)):
         d = base / folder
-        d.mkdir(parents=True)
+        d.mkdir(parents=True, exist_ok=True)
         for rid, r in rows.items():
             data = {"report_id": rid, "from": start, "to": DAY, "time_zone": "Asia/Jerusalem",
                     "generated_at": "2027-03-11T05:00:00Z", "columns": COLUMNS[rid], "rows": r}
@@ -74,16 +74,29 @@ def pilot(tmp_path):
     return tmp_path, tenants, cohorts
 
 
-def run(tmp_path, tenants, cohorts, day_rows=None, step_rows=None, since=SINCE):
+def run(tmp_path, tenants, cohorts, day_rows=None, step_rows=None, since=SINCE, rollout=None, ok=True):
     write_reports(tmp_path / "reports", day_rows or healthy(), step_rows or healthy(), since)
     out = tmp_path / "out"
+    extra = []
+    if rollout is not None:
+        (tmp_path / "rollout.json").write_text(json.dumps(rollout))
+        extra = ["--rollout", str(tmp_path / "rollout.json")]
     proc = subprocess.run(
         [sys.executable, str(TOOL), "--bank", "sbka", "--day", DAY, "--reports", str(tmp_path / "reports"),
          "--tenants", str(tenants), "--cohorts", str(cohorts), "--policy", str(ROOT / "ops/pilot/rollout.yaml"),
-         "--out", str(out)],
+         "--out", str(out), *extra],
         capture_output=True, text=True, check=False)
+    if not ok:
+        assert proc.returncode != 0
+        return proc.stderr
     assert proc.returncode == 0, proc.stderr
     return (out / f"sbka-{DAY}.md").read_text()
+
+
+def live(version=4, percent=1, cohorts=("staff",), kill=False):
+    """GET /api/integrations/sdk (or gateway-v1 getSdkSettings) once a change was made on the dashboard."""
+    return {"min_version": "1.0.0", "rollout_percent": percent, "cohorts": list(cohorts), "kill_switch": kill,
+            "version": version, "changed_at": "2027-03-01T07:00:00Z"}
 
 
 def digest(*paths):
@@ -210,3 +223,28 @@ def test_Z1_the_rollout_policy_holds_the_ladder_and_the_done_when_limits():
 def test_Z1_the_pilot_cohort_file_starts_every_bank_at_staff():
     cohorts = yaml.safe_load((ROOT / "ops/pilot/cohorts.yaml").read_text())
     assert cohorts["banks"] == {} or all(b["step"] in ("staff", 1, 10, 50, 100) for b in cohorts["banks"].values())
+
+
+def test_IN04_a_rollout_changed_on_the_dashboard_is_checked_instead_of_the_tenant_file(pilot):
+    tmp_path, tenants, cohorts = pilot
+    tenant = yaml.safe_load((tenants / "sbka.yaml").read_text())
+    tenant["sdk"]["rollout_percent"] = 0
+    (tenants / "sbka.yaml").write_text(yaml.safe_dump(tenant, sort_keys=False))
+    md = run(*pilot, rollout=live(version=4, percent=1))
+    assert "Propose: move sbka from 1% to 10%" in md
+    assert "On the dashboard (Integrations, Change rollout, from change 4)" in md
+    assert "share 1% to 10%" in md, "the change people would make, where they make it"
+    assert "tenants/sbka.yaml" not in md, "a dashboard change outranks the file's share (ADR-0060)"
+    err = run(*pilot, rollout=live(version=4, percent=10), ok=False)
+    assert "rollout_percent 10" in err and "dashboard" in err
+
+
+def test_IN04_version_0_means_the_tenant_file_still_sets_the_rollout(pilot):
+    md = run(*pilot, rollout=live(version=0, percent=1))
+    assert "+  rollout_percent: 10" in md, "no dashboard change yet: the file is what people edit"
+
+
+def test_IN04_facepal_switched_off_on_the_dashboard_proposes_no_step(pilot):
+    md = run(*pilot, rollout=live(version=5, kill=True))
+    assert "Stay at 1%: FacePal is switched off" in md and "change 5" in md
+    assert "Propose: move" not in md

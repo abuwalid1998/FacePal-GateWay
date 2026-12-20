@@ -416,17 +416,23 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
 9. **The staff cohort change is above 400 lines** (about 530). Review order: ADR-0058,
    `contracts/sdk-settings.schema.json` and the vectors, payment-request `SdkSettings`, the Android
    then iOS `Settings` and `Session`/`Core`, then the pilot tools and docs.
-10. **The rollout on the dashboard is read only (ADR-0059).** `putSdkSettings` has no owner: a
-    rollout step is still a reviewed change of `tenants/<bank>.yaml`. Changing it from the page
-    needs IN-04's form, IN-05's history and rollback, and a way for an approved change to reach
-    the tenant file. Which devices hold the new settings (`listSdkDevices`, the rest of IN-09) is
-    not served. The SDK's status signals (active devices, error rate) are still unmeasured. Not
-    run here: the BFF to gateway-api to payment-request path over workload TLS in the e2e harness;
-    each hop is tested on its own. Owner: dashboard lead with the mobile lead.
+10. **The rollout form changes only the share, the groups and the kill switch (ADR-0060).**
+    Thresholds, the oldest SDK version and the fallback stay FacePal's (tenant file); the rest of
+    IN-04's form is not built. IN-05's history view and one-click rollback are not built: every
+    version is kept in `sdk_rollout_changes`, and a rollback is a new change to the earlier
+    values. The cohort file is still a reviewed change after a dashboard step. Which devices hold
+    the new settings (`listSdkDevices`, the rest of IN-09) is not served, and the SDK's status
+    signals (active devices, error rate) are unmeasured. Not run here: the BFF to gateway-api to
+    payment-request path over workload TLS in the e2e harness, read or write; each hop is tested
+    on its own. Owner: dashboard lead with the mobile lead.
 11. **The rollout card change is above 400 lines** (about 550, a third of it tests). Review order:
     ADR-0059, `contracts/openapi/gateway-v1.yaml` and `contracts/callers.yaml`, payment-request
     `SdkSettings.view` and `GatewaySdkController`, gateway-api `upstreams.yaml`, the BFF
     `Reads.sdkSettings`, then the web `Rollout` section.
+12. **The rollout form is three commits, about 1,000 lines with tests.** Part 1 (contract,
+    payment-request store, gateway-api owner) is about 480 lines; review ADR-0060 first, then
+    `RolloutChanges.kt` and `SdkSettings.change`. Part 2 is the BFF action and the web form;
+    part 3 the pilot summary's `--rollout` and these docs.
 
 ## Housekeeping
 
