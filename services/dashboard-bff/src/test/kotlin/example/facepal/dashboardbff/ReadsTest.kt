@@ -70,6 +70,20 @@ class ReadsTest : BffTest() {
     }
 
     @Test
+    fun `EX-08 the detail offers to open a dispute on a payment that took the money, to a role that may inquire`() {
+        gateway.answer("/payments/pay_6", 200, detail("pay_6", "}").replace("CREDITED", "FINAL"))
+        signIn("u_ops_ex08", "OPS").get("/api/payments/pay_6").andExpect {
+            status { isOk() }
+            jsonPath("$.allowed_actions.length()") { value(1) }
+            jsonPath("$.allowed_actions[0]") { value("open_dispute") }
+        }
+        gateway.answer("/payments/pay_6", 200, detail("pay_6", "}").replace("CREDITED", "FINAL"))
+        signIn("u_vwr_ex08", "VWR").get("/api/payments/pay_6").andExpect { jsonPath("$.allowed_actions") { isEmpty() } }
+        gateway.answer("/payments/pay_7", 200, detail("pay_7", "}").replace("CREDITED", "SENT"))
+        signIn("u_fra_ex08", "FRA").get("/api/payments/pay_7").andExpect { jsonPath("$.allowed_actions") { isEmpty() } }
+    }
+
+    @Test
     fun `TX-03 an operator sees the payment unmasked, and the view is audited, but no fraud score`() {
         gateway.answer("/payments/pay_2", 200, detail("pay_2", ""","station":"settled","risk_band":"HIGH"}"""))
         val ops = signIn("u_ops_tx03", "OPS")

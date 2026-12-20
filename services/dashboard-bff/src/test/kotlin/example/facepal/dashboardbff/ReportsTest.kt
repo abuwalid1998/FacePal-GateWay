@@ -30,7 +30,7 @@ class ReportsTest : BffTest() {
         assertEquals(27, ids(ops).size, "every report but the regulatory three and the two access reports")
         assertTrue("RP-26" !in ids(ops) && "RP-31" !in ids(ops) && "RP-32" !in ids(ops))
         assertTrue(ops.contains(""""id":"RP-01","group":"payments","available":true"""))
-        assertTrue(ops.contains(""""id":"RP-29","group":"regulatory","available":false"""))
+        assertTrue(ops.contains(""""id":"RP-29","group":"regulatory","available":true"""), "the engine serves RP-29 (ADR-0063)")
         // ADR-0050: the transaction engine serves RP-02, 06, 07 and 25, the risk engine RP-09 to 11, 13 to 18, 20 and 28,
         // the FPID vault RP-12, and the lakehouse RP-08 and RP-19.
         val served = listOf("RP-02", "RP-06", "RP-07", "RP-08").map { it to "payments" } + ("RP-25" to "money") +
@@ -156,9 +156,29 @@ class ReportsTest : BffTest() {
     }
 
     @Test
+    fun `RP-29 complaints and disputes come from the engine as counts per kind, channel and outcome (ADR-0063)`() {
+        val exe = signIn("u_exe_rp29", "EXE")
+        gateway.answer(
+            "/reports/RP-29",
+            200,
+            """{"report_id":"RP-29","from":"2026-12-01","to":"2026-12-11","time_zone":"UTC","generated_at":"2026-12-12T03:00:07Z",
+                "columns":["kind","channel","outcome","disputes","closed","closed_in_time","median_hours_to_close"],
+                "rows":[["unauthorised","call_centre","refunded","4","4","3","30"],["other","branch","open","1","0","0",null]]}""",
+        )
+        exe.post("/api/reports/runs", body("RP-29", from = "2026-12-01", to = "2026-12-11"), key = "rp29-key").andExpect {
+            status { isCreated() }
+            jsonPath("$.row_count") { value(2) }
+            jsonPath("$.columns[6]") { value("median_hours_to_close") }
+            jsonPath("$.rows[0][2]") { value("refunded") }
+            jsonPath("$.rows[1][6]") { value(null) }
+        }
+        assertEquals("/reports/RP-29", gateway.calls.single().path)
+    }
+
+    @Test
     fun `RP-F1 refusals - a planned report, a regulatory one without the role, a bad period`() {
         val ops = signIn("u_ops_rpno", "OPS")
-        ops.post("/api/reports/runs", body("RP-29")).andExpect {
+        signIn("u_cmp_rpno", "CMP").post("/api/reports/runs", body("RP-26")).andExpect {
             status { isConflict() }
             jsonPath("$.code") { value("REPORT_NOT_AVAILABLE") }
         }

@@ -64,6 +64,24 @@ class ExceptionsReadTest : BffTest() {
     }
 
     @Test
+    fun `EX-08 a dispute is kept member by member, and resolving it is offered with recall and refund`() {
+        gateway.answer(
+            "/exceptions",
+            200,
+            """{"items":[{"id":"ex_8","type":"EX-08","payment_id":"pay_8","status":"OPEN","payment_status":"CREDITED",
+                          "dispute":{"kind":"unauthorised","channel":"call_centre","scheme_reference":"CB-1","smuggled":"x"}},
+                         {"id":"ex_9","type":"EX-07","payment_id":"pay_9","status":"OPEN","dispute":"not an object"}]}""",
+        )
+        val ops = signIn("u_ops_ex08r", "OPS").get("/api/exceptions").andExpect {
+            jsonPath("$.items[0].dispute.kind") { value("unauthorised") }
+            jsonPath("$.items[0].dispute.scheme_reference") { value("CB-1") }
+            jsonPath("$.items[0].dispute.smuggled") { doesNotExist() }
+            jsonPath("$.items[1].dispute") { doesNotExist() }
+        }.andReturn().response.contentAsString
+        assertEquals(listOf("request_recall", "request_refund", "update_exception"), allowed(ops, 0))
+    }
+
+    @Test
     fun `CM-03 roles without the Exceptions module are refused before the gateway is asked`() {
         for ((user, role) in listOf("u_csa_ex" to "CSA", "u_eng_ex" to "ENG", "u_exe_ex" to "EXE")) {
             signIn(user, role).get("/api/exceptions").andExpect {

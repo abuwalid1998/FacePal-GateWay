@@ -433,6 +433,9 @@ object Catalog {
     const val SCHEDULE_MAINTENANCE = "schedule_maintenance"
     const val CANCEL_MAINTENANCE = "cancel_maintenance"
 
+    /** EX-08, ADR-0063: a customer dispute opened from the payment's detail. */
+    const val OPEN_DISPUTE = "open_dispute"
+
     /** IN-04, ADR-0060: a rollout change on the Integrations page. */
     const val CHANGE_SDK_SETTINGS = "change_sdk_settings"
 

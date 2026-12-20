@@ -50,12 +50,22 @@ class Reads(
         val d = allowed(s, "transactions.view")
         val body = ask("/payments/$id", emptyList())
         audit.append(s.tenant, s.userId, s.roles, "payment.view", id, "OK", unmasked = !d.masked)
+        // EX-08 (ADR-0063): a dispute is opened on a payment that took the customer's money.
+        val offered =
+            if (body["status"] in
+                DISPUTABLE
+            ) {
+                listOf(Catalog.OPEN_DISPUTE).filter { policy.act(customRoles.user(s), it).allow }
+            } else {
+                emptyList()
+            }
         // RS-06, RS-07 (ADR-0047): the linked recalls and refunds, rebuilt member by member.
         return shape(body, DETAIL, d) +
             mapOf(
                 "recalls" to objects(body["recalls"]).map { keep(it, RECALL) },
                 "refunds" to objects(body["refunds"]).map { r -> keep(r, REFUND).filterValues { it !is Number } },
                 "masked" to d.masked,
+                "allowed_actions" to offered,
             )
     }
 
@@ -83,7 +93,9 @@ class Reads(
                 items(body).map { row ->
                     val history = (row["history"] as? List<*>).orEmpty().filterIsInstance<Map<String, Any?>>().map { keep(it, CHANGE) }
                     val fixes = (FIXES[row["type"]].orEmpty() + EVERY_TYPE).filter { may[it] == true }
-                    keep(row, EXCEPTION) + mapOf("history" to history, "allowed_actions" to fixes)
+                    val dispute = objects(listOf(row["dispute"])).firstOrNull()?.let { d -> keep(d, DISPUTE).filterValues { it is String } }
+                    keep(row, EXCEPTION) + mapOf("history" to history, "allowed_actions" to fixes) +
+                        (if (dispute != null) mapOf("dispute" to dispute) else emptyMap())
                 },
             "next_cursor" to body["next_cursor"],
         )
@@ -322,6 +334,8 @@ class Reads(
                 "id", "type", "payment_id", "owner", "status", "due_at", "raised_at", "updated_at", "fixes_applied", "reason", "amount",
                 "currency", "payment_status", "payment_reason_code",
             )
+        private val DISPUTE = setOf("kind", "channel", "scheme_reference", "outcome", "closed_at")
+        private val DISPUTABLE = setOf("CREDITED", "FINAL", "REFUNDED")
         private val CHANGE = setOf("at", "before_status", "after_status", "owner", "fix", "reason", "actor", "checker")
         private val RUN = setOf("id", "business_date", "status", "matched", "breaks")
         private val BREAK_QUERY = listOf("run_id") + PAGE_QUERY

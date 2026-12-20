@@ -533,7 +533,14 @@ class Reports(
                     ),
                 ) +
                 listOf(
-                    ReportDef("RP-29", "regulatory", "reports.run", null),
+                    // RP-29 from the transaction engine, which keeps the disputes (ADR-0063).
+                    ReportDef(
+                        "RP-29",
+                        "regulatory",
+                        "reports.run",
+                        "gateway",
+                        gw("kind", "channel", "outcome", "disputes", "closed", "closed_in_time", "median_hours_to_close"),
+                    ),
                     ReportDef(
                         "RP-30",
                         "platform",
