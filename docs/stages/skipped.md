@@ -409,6 +409,9 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
    platform-lead.
 7. **The threshold review checks the SDK floors but not the evaluation harness**; running
    `make facereader` at a proposed value is a person's step. Owner: ml-lead.
+8. **Stage Z is above 400 lines** (about 870). Review order: ADR-0057, `ops/pilot/rollout.yaml`,
+   `ops/pilot/pilot_summary.py` with `tests/pilot/test_pilot_summary.py`, `ops/pilot/tenant_ready.py`,
+   then `docs/pilot/README.md`.
 
 ## Housekeeping
 
