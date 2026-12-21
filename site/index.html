@@ -21,6 +21,7 @@
 <body>
 <a class="skip" href="#main">Skip to the content</a>
 <div class="progress" aria-hidden="true"><span></span></div>
+<canvas class="field" aria-hidden="true"></canvas>
 
 <header class="bar">
   <a class="brand" href="#top" aria-label="FacePal, back to the top">
@@ -726,7 +727,7 @@ facepal.approve(from: viewController, start: .link(url)) { result <span class="k
   </header>
   <div class="build-facts reveal">
     <p><b data-fact="stages" data-count="26">26</b> stages, A to Z</p>
-    <p><b data-fact="adrs" data-count="67">67</b> recorded decisions</p>
+    <p><b data-fact="adrs" data-count="68">68</b> recorded decisions</p>
     <p><b>8</b> languages: Kotlin, Go, Swift, C++17, TypeScript, Python, SQL, PowerShell</p>
   </div>
   <ol class="alphabet" data-run>
@@ -758,96 +759,28 @@ facepal.approve(from: viewController, start: .link(url)) { result <span class="k
 
 <!-- ============================== founder ============================== -->
 <section class="founder" id="founder">
-  <div class="founder-head reveal">
+  <div class="founder-card reveal" data-spot>
     <div class="monogram" aria-hidden="true">AK</div>
-    <div>
+    <div class="founder-text">
+      <p class="founder-kicker">The founder</p>
       <h2>Amjad Khaliliah</h2>
       <p class="role">Founder and CEO of FacePal. Fintech technical lead, solution architect and AI engineer.</p>
-      <p>Five years building core banking integrations, real-time payment systems and
-        microservices at Bank of Palestine, leading a team of eight engineers under PCI-DSS, eKYC
-        and AML rules. Designs and ships production machine learning for fraud detection,
-        biometric verification and document automation.</p>
+      <p>I build the systems that move money in Palestine. At Bank of Palestine I lead the
+        engineers behind core banking integrations and real-time payments, and I have shipped
+        fraud detection and biometric verification into production. FacePal is that work turned
+        outward: payments approved with a look, with the money kept at the customer's bank and
+        the face kept on the customer's phone.</p>
+      <ul class="founder-notes">
+        <li>Core banking and payments, Bank of Palestine</li>
+        <li>PMA Regulatory Sandbox</li>
+        <li>STIR, Intersect Innovation Hub</li>
+      </ul>
       <p class="contact">
         <a href="mailto:AmjadKhaliliah1998@gmail.com">AmjadKhaliliah1998@gmail.com</a>
         <a href="https://github.com/abuwalid1998">github.com/abuwalid1998</a>
         <span>Ramallah, Palestine</span>
       </p>
     </div>
-  </div>
-
-  <dl class="kpis">
-    <div class="reveal"><dd><span data-count="8">8</span>+</dd><dt>engineers led</dt></div>
-    <div class="reveal"><dd><span data-count="200">200</span>%</dd><dt>more transaction capacity</dt></div>
-    <div class="reveal"><dd><span data-count="70">70</span>%</dd><dt>faster customer onboarding</dt></div>
-    <div class="reveal"><dd><span data-count="99.9" data-decimals="1">99.9</span>%</dd><dt>core banking uptime</dt></div>
-  </dl>
-
-  <ol class="timeline">
-    <li class="reveal">
-      <p class="when">September 2025 to now</p>
-      <h3>Founder and CEO, FacePal</h3>
-      <ul>
-        <li>Founded FacePal: contactless "smile-to-pay" payments and low-cost remittances for the diaspora.</li>
-        <li>Architected the end-to-end payment pipeline: face liveness on the phone, with offline QR and NFC fallback for low-connectivity areas.</li>
-        <li>Leads the work with the Palestine Monetary Authority's Regulatory Sandbox, on the national iDplus identity and eKYC framework.</li>
-        <li>Containerised microservices on AWS with transaction latency under 300 ms, within PCI-DSS and data privacy rules.</li>
-        <li>Selected for the Intersect Innovation Hub's Startups-In-Residence (STIR) programme; pitched to regional funds including Ibtikar Fund.</li>
-      </ul>
-    </li>
-    <li class="reveal">
-      <p class="when">December 2021 to now</p>
-      <h3>Senior Software Engineer and Acting Technical Lead, Bank of Palestine</h3>
-      <ul>
-        <li>Leads architecture and delivery for core banking and digital channels, mentoring eight engineers and QA specialists, every milestone on time.</li>
-        <li>Designed microservices and integration gateways in Java (Spring Boot) and Python linking core banking with Temenos (Kony) Digital Banking, Appian and OutSystems: 200% more transaction capacity.</li>
-        <li>Built BankSealer, real-time fraud detection pairing Python models with Spring Boot services for sub-second risk scoring of live payments.</li>
-        <li>Delivered machine-learning signature extraction and verification on the AI and Digital Transformation Team: onboarding delays down 70%.</li>
-        <li>CI/CD and n8n automation: deployments 60% faster, 80% fewer deployment errors, 35% less maintenance.</li>
-        <li>Raised API security and authentication standards for regulatory audits and 99.9% core uptime; introduced branching standards, TDD and code review (25% more throughput, 30% faster reviews).</li>
-      </ul>
-    </li>
-  </ol>
-
-  <div class="projects">
-    <article class="reveal"><h3>PAL-DFI</h3><p>A Palestinian decentralised financial identity: a consortium blockchain on Hyperledger Fabric, with smart contracts for the lifecycle of verifiable credentials across banks and the PMA.</p></article>
-    <article class="reveal"><h3>Banking document conversion</h3><p>An asynchronous document transformation service in FastAPI with Java Appian plug-ins, load-tested for high volumes of loan contracts and account statements.</p></article>
-    <article class="reveal"><h3>BankSealer</h3><p>Real-time fraud detection for live payments: Python models behind Spring Boot microservices, scoring in under a second.</p></article>
-  </div>
-
-  <div class="skills reveal">
-    <h3>Skills</h3>
-    <dl>
-      <div><dt>Languages</dt><dd>Java, Python, JavaScript, Node.js, SQL</dd></div>
-      <div><dt>Frameworks and APIs</dt><dd>Spring Boot, FastAPI, Flask, REST, API gateways, API security</dd></div>
-      <div><dt>Architecture</dt><dd>Microservices, event-driven, solution architecture, system design, enterprise integration, distributed systems</dd></div>
-      <div><dt>Fintech and banking</dt><dd>Core and digital banking, payment gateways, real-time payments, remittances, eKYC, AML, fraud detection, PCI-DSS, Temenos (Kony)</dd></div>
-      <div><dt>AI and machine learning</dt><dd>Computer vision, face and liveness detection, anomaly detection, NLP, signature verification, CTGAN</dd></div>
-      <div><dt>Cloud and DevOps</dt><dd>AWS (EC2, S3, ECS, EKS), Kubernetes, Docker, CI/CD, Git, TDD, code review</dd></div>
-      <div><dt>Data</dt><dd>Oracle, PostgreSQL, MySQL, MongoDB, Redis, Qdrant, data modelling</dd></div>
-      <div><dt>Low-code and automation</dt><dd>Appian, OutSystems, n8n</dd></div>
-      <div><dt>Blockchain</dt><dd>Hyperledger Fabric, smart contracts, verifiable credentials, digital identity</dd></div>
-      <div><dt>Leadership</dt><dd>Technical leadership, mentoring, stakeholders, regulators, investor pitching</dd></div>
-    </dl>
-  </div>
-
-  <div class="certs reveal">
-    <h3>Certifications</h3>
-    <ul>
-      <li><b>AWS Certified AI Practitioner</b></li>
-      <li><b>Appian Certified Associate Developer</b></li>
-      <li>IBM AI Developer Professional Certificate</li>
-      <li>IBM Applied Data Science</li>
-      <li>IBM Data Analyst Specialization</li>
-      <li>Python for Data Science, AI and Development (IBM)</li>
-      <li>Advanced Data Science Specialization</li>
-      <li>Data Analyst Nanodegree (Udacity)</li>
-      <li>Introduction to Data Engineering (AWS)</li>
-      <li>Intermediate Machine Learning (Kaggle)</li>
-      <li>Software Engineer Certificate (HackerRank)</li>
-      <li>Java Web Services and Architecture</li>
-      <li>Java Design Patterns</li>
-      <li>Full-Stack JavaScript</li>
-    </ul>
   </div>
 </section>
 

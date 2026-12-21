@@ -329,6 +329,33 @@
     let morph = 0;
     let visible = true;
 
+    /* The face turns to look at the pointer, its points step aside from it, and a tap sends a
+       pulse through the mesh. Pointer values ease, so the face turns rather than snaps. */
+    const look = { x: 0, y: 0, tx: 0, ty: 0, px: -1e4, py: -1e4, near: 0, tnear: 0 };
+    const pulses = [];
+    const stage = $(".hero-stage");
+    const toCanvas = (e) => {
+      const r = canvas.getBoundingClientRect();
+      return [e.clientX - r.left, e.clientY - r.top, r];
+    };
+    if (motion) {
+      stage.addEventListener("pointermove", (e) => {
+        const [x, y, r] = toCanvas(e);
+        look.tx = clamp((x - r.width / 2) / (r.width / 2), -1.4, 1.4);
+        look.ty = clamp((y - r.height / 2) / (r.height / 2), -1.4, 1.4);
+        look.px = x;
+        look.py = y;
+        look.tnear = 1;
+      }, { passive: true });
+      stage.addEventListener("pointerleave", () => { look.tx = 0; look.ty = 0; look.tnear = 0; });
+      stage.addEventListener("pointerdown", (e) => {
+        if (e.target.closest("a, button")) return;
+        const [x, y] = toCanvas(e);
+        pulses.push({ x, y, born: performance.now() });
+        if (pulses.length > 4) pulses.shift();
+      });
+    }
+
     function draw(now) {
       if (!width || !height) return;
       const intro = motion ? easeInOut(clamp((now - born) / 1700)) : 1;
@@ -340,13 +367,42 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
 
+      look.x += (look.tx - look.x) * 0.07;
+      look.y += (look.ty - look.y) * 0.07;
+      look.near += (look.tnear - look.near) * 0.08;
+      const yaw = look.x * 0.42 * (1 - t);
+      const pitch = look.y * 0.3 * (1 - t);
+      const cosY = Math.cos(yaw), sinY = Math.sin(yaw), cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+      while (pulses.length && now - pulses[0].born > 1400) pulses.shift();
+
       const pos = face.map(([fx, fy], i) => {
         const breathe = motion ? Math.sin(time * 1.3 + fx * 3) * 0.006 * (1 - t) : 0;
-        let x = lerp(scatter[i][0], fx, intro);
-        let y = lerp(scatter[i][1], fy + breathe, intro);
+        // The face is a shallow dome: turning it moves near points more than far ones.
+        const z = 0.42 * Math.sqrt(Math.max(0, 1 - (fx / 0.7) ** 2 - (fy / 0.95) ** 2));
+        const rx = fx * cosY + z * sinY;
+        const rz = -fx * sinY + z * cosY;
+        const ry = fy * cosP - rz * sinP;
+        let x = lerp(scatter[i][0], rx, intro);
+        let y = lerp(scatter[i][1], ry + breathe, intro);
         x = lerp(x, grid[i][0], t);
         y = lerp(y, grid[i][1], t);
-        return [cx + x * unit, cy + y * unit];
+        let sx = cx + x * unit;
+        let sy = cy + y * unit;
+        // Points step aside from the pointer, and ride out on a tap's pulse.
+        const dx = sx - look.px, dy = sy - look.py;
+        const d = Math.hypot(dx, dy) || 1;
+        const push = look.near * (1 - t) * 26 * Math.max(0, 1 - d / 120) ** 2;
+        sx += (dx / d) * push;
+        sy += (dy / d) * push;
+        for (const pulse of pulses) {
+          const age = (now - pulse.born) / 1400;
+          const px = sx - pulse.x, py = sy - pulse.y;
+          const pd = Math.hypot(px, py) || 1;
+          const wave = Math.exp(-(((pd - age * unit * 1.6) / 22) ** 2)) * (1 - age) * 16;
+          sx += (px / pd) * wave;
+          sy += (py / pd) * wave;
+        }
+        return [sx, sy];
       });
 
       const lineAlpha = 0.55 * clamp(1 - t * 1.7) * intro;
@@ -624,7 +680,7 @@
     });
   }
 
-  /* ---------------- risk gauge, timeline ---------------- */
+  /* ---------------- risk gauge ---------------- */
 
   function riskGauge() {
     const article = $("#risk");
@@ -652,17 +708,136 @@
     });
   }
 
-  function timeline() {
-    const tl = $(".timeline");
-    if (!motion) return;
-    const glide = damped(0.14);
-    onFrame.push((vh, dt) => {
-      const r = tl.getBoundingClientRect();
-      const target = clamp((vh * 0.7 - r.top) / r.height);
-      const p = glide(target, dt);
-      tl.style.setProperty("--tl", p.toFixed(3));
-      return p !== target;
-    });
+  /* ---------------- the background: a field of dots that answers the pointer ---------------- */
+
+  /* Dots drift in a slow wave and slide with the scroll. Near the pointer they grow, brighten
+     and lean away, with faint threads to the closest ones; a click or tap sends a ripple out.
+     Nothing is drawn while the tab is hidden, and nothing at all under reduced motion. */
+  function backgroundField() {
+    const canvas = $(".field");
+    if (!canvas || !motion) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    let w = 0, h = 0, dpr = 1, gap = 30;
+    let colour = "#1497f2";
+    const readColour = () => { colour = getComputedStyle(doc).getPropertyValue("--brand").trim() || colour; };
+    readColour();
+    window.addEventListener("facepal-theme", readColour);
+    const resize = () => {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      gap = w < 700 ? 34 : 30;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    };
+    resize();
+    window.addEventListener("resize", resize);
+
+    const pointer = { x: -1e4, y: -1e4, tx: -1e4, ty: -1e4, on: 0, ton: 0 };
+    const ripples = [];
+    window.addEventListener("pointermove", (e) => {
+      pointer.tx = e.clientX;
+      pointer.ty = e.clientY;
+      if (pointer.x < -1e3) { pointer.x = e.clientX; pointer.y = e.clientY; }
+      pointer.ton = 1;
+    }, { passive: true });
+    document.addEventListener("pointerleave", () => { pointer.ton = 0; });
+    window.addEventListener("blur", () => { pointer.ton = 0; });
+    window.addEventListener("pointerdown", (e) => {
+      ripples.push({ x: e.clientX, y: e.clientY, born: performance.now() });
+      if (ripples.length > 5) ripples.shift();
+    }, { passive: true });
+
+    const RIPPLE_MS = 2200;
+    let frame = 0;
+    function draw(now) {
+      requestAnimationFrame(draw);
+      if (document.hidden) return;
+      // When nothing is moving under the pointer, half the frames are enough.
+      frame++;
+      const busy = ripples.length || Math.abs(pointer.tx - pointer.x) + Math.abs(pointer.ty - pointer.y) > 0.5;
+      if (!busy && frame % 2) return;
+      pointer.x += (pointer.tx - pointer.x) * 0.18;
+      pointer.y += (pointer.ty - pointer.y) * 0.18;
+      pointer.on += (pointer.ton - pointer.on) * 0.08;
+      while (ripples.length && now - ripples[0].born > RIPPLE_MS) ripples.shift();
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = colour;
+      ctx.strokeStyle = colour;
+      const t = now / 1000;
+      const shift = (window.scrollY * 0.25) % gap;
+      const threads = [];
+      for (let y = -shift; y < h + gap; y += gap) {
+        for (let x = gap / 2; x < w + gap; x += gap) {
+          const wave = 0.5 + 0.5 * Math.sin(x * 0.011 + t * 0.8) * Math.cos((y + window.scrollY * 0.25) * 0.013 - t * 0.6);
+          const dx = x - pointer.x, dy = y - pointer.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const near = pointer.on * Math.max(0, 1 - d / 190) ** 2;
+          let ring = 0;
+          let rx = 0, ry = 0;
+          for (const r of ripples) {
+            const age = (now - r.born) / RIPPLE_MS;
+            const ex = x - r.x, ey = y - r.y;
+            const ed = Math.hypot(ex, ey) || 1;
+            const k = Math.exp(-(((ed - age * 900) / 34) ** 2)) * (1 - age);
+            ring += k;
+            rx += (ex / ed) * k * 9;
+            ry += (ey / ed) * k * 9;
+          }
+          const px = x + (dx / d) * near * 16 + rx;
+          const py = y + (dy / d) * near * 16 + ry;
+          const radius = 0.9 + 0.6 * wave + 2.2 * near + 2 * Math.min(1, ring);
+          ctx.globalAlpha = Math.min(0.85, 0.07 + 0.08 * wave + 0.5 * near + 0.45 * ring);
+          ctx.beginPath();
+          ctx.arc(px, py, radius, 0, Math.PI * 2);
+          ctx.fill();
+          if (near > 0.25 && threads.length < 10) threads.push([px, py, near]);
+        }
+      }
+      ctx.lineWidth = 1;
+      for (const [x, y, n] of threads) {
+        ctx.globalAlpha = 0.35 * n;
+        ctx.beginPath();
+        ctx.moveTo(pointer.x, pointer.y);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    requestAnimationFrame(draw);
+  }
+
+  /* ---------------- cards: a light under the pointer and a slight tilt towards it ---------------- */
+
+  function cardLight() {
+    if (!motion || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    for (const el of $$(".tiles > div, .plans > li, .stops > li, .calc, .apply-form, .doc-group li, .founder-card")) el.setAttribute("data-spot", "");
+    for (const el of $$(".tiles > div, .plans > li")) el.dataset.tilt = "7";
+    $(".founder-card").dataset.tilt = "2.5";
+    for (const el of $$("[data-spot]")) {
+      const max = parseFloat(el.dataset.tilt || "0");
+      el.addEventListener("pointermove", (e) => {
+        const r = el.getBoundingClientRect();
+        const x = e.clientX - r.left, y = e.clientY - r.top;
+        el.style.setProperty("--mx", x.toFixed(0) + "px");
+        el.style.setProperty("--my", y.toFixed(0) + "px");
+        el.style.setProperty("--spot", "1");
+        if (max) {
+          el.classList.add("tilting");
+          el.style.setProperty("--rx", (-(y / r.height - 0.5) * max).toFixed(2) + "deg");
+          el.style.setProperty("--ry", ((x / r.width - 0.5) * max).toFixed(2) + "deg");
+        }
+      });
+      el.addEventListener("pointerleave", () => {
+        el.style.setProperty("--spot", "0");
+        el.classList.remove("tilting");
+        el.style.setProperty("--rx", "0deg");
+        el.style.setProperty("--ry", "0deg");
+      });
+    }
   }
 
   /* ---------------- fee calculator: whole agorot, half to even, no floating point ---------------- */
@@ -865,7 +1040,8 @@
   solutionDesign();
   stateMachine();
   riskGauge();
-  timeline();
+  backgroundField();
+  cardLight();
   calculator();
   tabs();
   applyForm();

@@ -46,7 +46,8 @@ What was built and what changed from the plan:
   figures of the payment, the solution design and the state machine, and the founder's profile.
   `make test-site` checks it; `.github/workflows/pages.yml` publishes it to GitHub Pages.
   ADR-0066 gave it the solution design document's brand and logo, smoother scrolling, and
-  business, apply and documentation sections.
+  business, apply and documentation sections. ADR-0067 emails each application to the founder;
+  ADR-0068 made the founder section a brief and added an interactive background.
 - Later (ADR-0064): the same commands on Windows, for administrators and testers.
   `scripts/windows/` has PowerShell scripts with `.bat` launchers: `setup` (tools), `test`,
   `lint`, `build`, `dev-up`, `dev-check`, `dev-down`, a `prepare-<server>` for each of the 18

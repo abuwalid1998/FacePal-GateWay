@@ -31,9 +31,16 @@ passes; milestone 2 needs people and devices (see section 3).
 | Z | Pilot and scale | Tools built (ADR-0057): daily summary with proposals, rollout ladder, tenant readiness, pilot procedures; the pilot itself is for people |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
-`docs/adr/` (0001 to 0067).
+`docs/adr/` (0001 to 0068).
 
-### The last work done (applications by email, ADR-0067)
+### The last work done (founder brief and interactive background, ADR-0068)
+
+The website's founder section is now a short brief (no career figures, timeline, skills or
+certificates). The page has an interactive background: a field of dots that leans towards the
+pointer and ripples on a click, a hero face that turns to look at the pointer, and cards that
+light up and tilt under it. All of it is off under reduced motion.
+
+### Before that: applications by email, ADR-0067
 
 The website's apply form now emails every application to the founder through FormSubmit, one
 table row per detail (role, organisation, name, email, place, volume, message, the path being
