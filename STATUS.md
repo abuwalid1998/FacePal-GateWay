@@ -38,8 +38,8 @@ Every stage card in `docs/stages/` ends with a write-up of what was built. Decis
 The website's apply form now emails every application to the founder through FormSubmit, one
 table row per detail (role, organisation, name, email, place, volume, message, the path being
 read, the time), with Reply-To set to the applicant. If delivery fails the page offers the
-reader's own email app with the same details. FormSubmit needs a one-time activation from the
-founder's inbox: item 17 under stage Z in [skipped.md](docs/stages/skipped.md).
+reader's own email app with the same details. The founder activated FormSubmit on 2026-12-21;
+what is left is in item 17 under stage Z in [skipped.md](docs/stages/skipped.md).
 
 ### Before that: website redesign, ADR-0066
 
