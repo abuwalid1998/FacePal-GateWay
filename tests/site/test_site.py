@@ -191,6 +191,27 @@ def test_B1_every_application_is_emailed_to_the_founder():
             assert not a.get("action", "").startswith(("http:", "https:", "//")), a
 
 
+def test_B1_the_founder_section_is_a_brief_not_a_cv():
+    # ADR-0068: a short introduction, no career figures, timeline, skills or certificates.
+    text = (SITE / "index.html").read_text(encoding="utf-8")
+    founder = re.search(r'<section class="founder" id="founder">(.*?)</section>', text, re.S).group(1)
+    for cv in ("kpis", "timeline", "skills", "certs", "projects", "data-count"):
+        assert cv not in founder, cv
+    words = len(re.sub(r"<[^>]+>", " ", founder).split())
+    assert words <= 150, words
+    assert "mailto:AmjadKhaliliah1998@gmail.com" in founder
+
+
+def test_B1_the_background_answers_the_pointer_only_under_motion():
+    css = (SITE / "assets" / "site.css").read_text(encoding="utf-8")
+    js = (SITE / "assets" / "site.js").read_text(encoding="utf-8")
+    assert '<canvas class="field" aria-hidden="true">' in (SITE / "index.html").read_text(encoding="utf-8")
+    assert ".field {" in css and "display: none" in css.split(".field {")[1].split("}")[0]
+    assert ".motion .field { display: block; }" in css
+    assert "if (!canvas || !motion) return;" in js
+    assert "document.hidden" in js
+
+
 def test_B1_reduced_motion_is_honoured():
     css = (SITE / "assets" / "site.css").read_text(encoding="utf-8")
     js = (SITE / "assets" / "site.js").read_text(encoding="utf-8")

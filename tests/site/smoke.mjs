@@ -187,6 +187,38 @@ for (const [name, viewport] of sizes) {
     await page.keyboard.press("ArrowRight");
     if (!(await page.isVisible("#code-android")) || (await page.getAttribute("#snip-android", "aria-selected")) !== "true") fail(where, "code tabs ignore the arrow keys");
 
+    // The background field draws and answers the pointer; cards light up under it.
+    const field = await page.evaluate(() => {
+      const c = document.querySelector(".field");
+      return { shown: getComputedStyle(c).display !== "none", w: c.width, h: c.height };
+    });
+    if (!field.shown || field.w < 100 || field.h < 100) fail(where, `background field ${JSON.stringify(field)}`);
+    await page.mouse.move(viewport.width / 2, viewport.height / 2);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+    const lit = await page.evaluate(() => {
+      const c = document.querySelector(".field");
+      const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++;
+      return n;
+    });
+    if (!lit) fail(where, "the background field drew nothing");
+    if (name === "desktop") {
+      await page.locator(".plans > li").first().scrollIntoViewIfNeeded();
+      await page.waitForTimeout(1200);
+      const box = await page.locator(".plans > li").first().boundingBox();
+      await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.3);
+      await page.waitForTimeout(150);
+      const card = await page.evaluate(() => {
+        const s = getComputedStyle(document.querySelector(".plans > li"));
+        return { spot: s.getPropertyValue("--spot").trim(), ry: s.getPropertyValue("--ry").trim() };
+      });
+      if (card.spot !== "1" || !card.ry || card.ry === "0deg") fail(where, `plan card did not follow the pointer ${JSON.stringify(card)}`);
+      if (shots) await page.screenshot({ path: `${shots}/${name}-${scheme}-plans-hover.png` });
+    }
+
     const wide = await overflow(page);
     if (wide > 0) fail(where, `page is ${wide}px wider than the screen`);
 
@@ -212,7 +244,9 @@ for (const [name, viewport] of sizes) {
     stops: [...document.querySelectorAll("#design .stops > li")].filter((li) => getComputedStyle(li).visibility === "visible" && getComputedStyle(li).opacity === "1").length,
     total: document.querySelectorAll("#design .stops > li").length,
     checks: getComputedStyle(document.querySelector(".checks li"), "::before").content,
+    field: getComputedStyle(document.querySelector(".field")).display,
   }));
+  if (state.field !== "none") fail("reduced motion", "the background field is shown");
   if (state.motion) fail("reduced motion", "motion class set");
   if (state.pinned === "sticky") fail("reduced motion", "design is pinned");
   if (state.stops !== state.total) fail("reduced motion", `${state.stops} of ${state.total} stops visible`);
