@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <!-- ADR-0067: FormSubmit activates the address it is sent from; always send the site's origin. -->
+  <meta name="referrer" content="strict-origin">
   <title>FacePal: pay with a look</title>
   <meta name="theme-color" content="#0b7fe0">
   <meta name="description" content="FacePal lets a customer approve a payment by looking at their own phone. The bank moves the money over iBURAQ; the face never leaves the phone. The solution design, component by component, and its founder, Amjad Khaliliah.">
@@ -589,7 +591,7 @@
     <p class="track-note">If your bank does not offer FacePal yet, tell it you want it, or send us its name below.</p>
   </div>
 
-  <form class="apply-form reveal" action="https://formsubmit.co/amjadkhaliliah1998@gmail.com" method="post" novalidate>
+  <form class="apply-form reveal" action="https://formsubmit.co/c4ae08260362d69ae877e8f5db4a0e93" data-fallback="amjadkhaliliah1998@gmail.com" method="post" novalidate>
     <h3>Send an application</h3>
     <p class="form-note">Your application goes straight to the FacePal founder's inbox, who replies
       to the email you give. It is delivered by FormSubmit, an email forwarding service, and is

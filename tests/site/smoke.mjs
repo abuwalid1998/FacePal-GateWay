@@ -163,7 +163,7 @@ for (const [name, viewport] of sizes) {
     const sent = posts[0];
     if (!sent) fail(where, "the application was not sent");
     else {
-      if (sent.url !== "https://formsubmit.co/ajax/amjadkhaliliah1998@gmail.com") fail(where, `sent to ${sent.url}`);
+      if (sent.url !== "https://formsubmit.co/ajax/c4ae08260362d69ae877e8f5db4a0e93") fail(where, `sent to ${sent.url}`);
       const want = { "Applying as": "Online merchant", Organisation: "Test Bank", Name: "Test Person", email: "test@example.com", "Payments a month": "1000", Message: "A pilot, please.", _template: "table" };
       for (const [k, v] of Object.entries(want)) if (sent.body[k] !== v) fail(where, `the email's ${k} is ${sent.body[k]}`);
       if (!/^FacePal application: Online merchant, Test Bank$/.test(sent.body._subject)) fail(where, `subject ${sent.body._subject}`);

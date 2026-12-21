@@ -172,13 +172,19 @@ def test_B1_every_application_is_emailed_to_the_founder():
     forms = [a for t, a in p.tags if t == "form"]
     apply = [a for a in forms if "apply-form" in a.get("class", "")]
     assert len(apply) == 1
-    assert apply[0]["action"] == "https://formsubmit.co/amjadkhaliliah1998@gmail.com"
+    # FormSubmit's alias for amjadkhaliliah1998@gmail.com, from its activation email.
+    assert apply[0]["action"] == "https://formsubmit.co/c4ae08260362d69ae877e8f5db4a0e93"
+    assert apply[0]["data-fallback"] == "amjadkhaliliah1998@gmail.com"
     assert apply[0]["method"] == "post"
     hidden = {a["name"]: a.get("value") for t, a in p.tags if t == "input" and a.get("type") == "hidden"}
     assert hidden["_template"] == "table"
     assert hidden["_next"].startswith("https://abuwalid1998.github.io/FacePal-GateWay/")
     names = {a.get("name") for t, a in p.tags if t in ("input", "select", "textarea")}
     assert {"role", "organisation", "name", "email", "place", "volume", "message", "_honey"} <= names
+    # FormSubmit activates per sending address: every browser must send only the origin.
+    metas = {a.get("name"): a.get("content") for t, a in p.tags if t == "meta"}
+    assert metas["referrer"] == "strict-origin"
+    assert 'referrerPolicy: "strict-origin"' in (SITE / "assets" / "site.js").read_text(encoding="utf-8")
     # No other form sends anything anywhere.
     for a in forms:
         if a is not apply[0]:

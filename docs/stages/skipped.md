@@ -497,13 +497,10 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
     - The founder's photo: the page shows a monogram. Add a photo to `site/assets/` if wanted.
     - The CV's phone number is deliberately left off; the email, GitHub and city are shown.
     - A custom domain (a `CNAME` file in `site/`) if FacePal gets one.
-    - **Activate the apply form (ADR-0067).** On 2026-12-21 FormSubmit still answered "This form
-      needs Activation", so no application is delivered yet. Its emails (from
-      submissions@formsubmit.co) land in Gmail's Spam: open "Activate Form" there, press the
-      button, mark the email "Not spam", and add a Gmail filter for that sender with "Never send
-      it to Spam". Then send a test application and check it arrives. Optionally put
-      FormSubmit's random alias in the form's `action` to keep the address out of the page
-      source.
+    - The apply form (ADR-0067) is activated for https://abuwalid1998.github.io/ (2026-12-21)
+      and posts to FormSubmit's alias; test applications were accepted. Keep FormSubmit's
+      emails (submissions@formsubmit.co) out of Spam with a Gmail filter, "Never send it to
+      Spam". If the site moves to its own domain, FormSubmit will ask for activation again.
     - Applications are emailed, not stored. A stored intake with consent, retention and a CRM
       needs a backend and its own ADR.
     - The plans show the fee rates only; volume thresholds for each plan, and any monthly or

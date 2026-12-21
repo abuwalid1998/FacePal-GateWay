@@ -25,8 +25,9 @@ GitHub Pages: it has no server that could send email, and nothing secret can liv
 
 1b with 2a, FormSubmit.
 
-- The form posts to `https://formsubmit.co/amjadkhaliliah1998@gmail.com`. With JavaScript the
-  page sends JSON to `https://formsubmit.co/ajax/amjadkhaliliah1998@gmail.com` and shows a
+- The form posts to `https://formsubmit.co/c4ae08260362d69ae877e8f5db4a0e93`, FormSubmit's
+  alias for amjadkhaliliah1998@gmail.com (given in its activation email). With JavaScript the
+  page sends JSON to `https://formsubmit.co/ajax/c4ae08260362d69ae877e8f5db4a0e93` and shows a
   thank-you on the page; without JavaScript the browser posts the form, FormSubmit shows its own
   check and returns the reader to `?applied=1#apply`.
 - The email is FormSubmit's table template, one row per detail: applying as, organisation, name,
@@ -38,6 +39,10 @@ GitHub Pages: it has no server that could send email, and nothing secret can liv
 - If FormSubmit refuses or cannot be reached, the page keeps the application and offers a
   `mailto:` link with the same details, so nothing the reader typed is lost.
 - The form says that applications are delivered by FormSubmit and not stored on this site.
+- FormSubmit activates each sending page address separately. The page sets
+  `<meta name="referrer" content="strict-origin">` and the request uses the same policy, so
+  every browser sends `https://abuwalid1998.github.io/`, and one activation for that address
+  covers both the JavaScript and the plain form routes.
 
 ## Consequences
 
@@ -47,9 +52,10 @@ GitHub Pages: it has no server that could send email, and nothing secret can liv
 - Applications pass through FormSubmit's servers. They hold contact details only: no payment
   data, no face data and no secrets. If FacePal later needs its own record of applications
   (consent, retention, a CRM), option 1c is the route, with its own ADR.
-- After activation FormSubmit offers a random alias for the address; putting the alias in the
-  form's `action` keeps the address out of the page's source. The address is already public on
-  the founder's profile, so this is optional.
+- The form uses FormSubmit's alias, so bots that read the form cannot post to the bare address.
+  The address itself stays on the page for the founder's contact link and the email fallback.
+- Activated on 2026-12-21 for `https://abuwalid1998.github.io/`; two test applications (one to
+  the address, one to the alias) were accepted.
 - `tests/site/test_site.py` checks the form's target, method, template, return address and fields;
   `tests/site/smoke.mjs` sends an application to a stand-in for FormSubmit and checks every
   detail, the subject, the thank-you and the reset, and that a failure offers the email fallback.

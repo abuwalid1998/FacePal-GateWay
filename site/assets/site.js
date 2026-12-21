@@ -766,7 +766,8 @@
     const action = form.getAttribute("action");
     // FormSubmit answers JSON on /ajax/<address>; the plain address is the no-JavaScript fallback.
     const endpoint = action.replace("https://formsubmit.co/", "https://formsubmit.co/ajax/");
-    const inbox = action.slice(action.lastIndexOf("/") + 1);
+    // The action holds FormSubmit's alias for the founder's inbox; the fallback is the address.
+    const inbox = form.dataset.fallback;
     const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     /* The apply tabs choose a sensible role in the form. */
     const roleFor = { "tab-bank": "Bank", "tab-merchant": "Online merchant", "tab-customer": "Customer" };
@@ -832,6 +833,8 @@
         const res = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
+          // FormSubmit's activation is for https://abuwalid1998.github.io/ (ADR-0067).
+          referrerPolicy: "strict-origin",
           body: JSON.stringify(details),
         });
         const body = await res.json().catch(() => ({}));
