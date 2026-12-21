@@ -497,8 +497,11 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
     - The founder's photo: the page shows a monogram. Add a photo to `site/assets/` if wanted.
     - The CV's phone number is deliberately left off; the email, GitHub and city are shown.
     - A custom domain (a `CNAME` file in `site/`) if FacePal gets one.
-    - The apply form (ADR-0067) was activated by the founder on 2026-12-21, and a test
-      application arrived as a table email. Optionally put
+    - **Activate the apply form (ADR-0067).** On 2026-12-21 FormSubmit still answered "This form
+      needs Activation", so no application is delivered yet. Its emails (from
+      submissions@formsubmit.co) land in Gmail's Spam: open "Activate Form" there, press the
+      button, mark the email "Not spam", and add a Gmail filter for that sender with "Never send
+      it to Spam". Then send a test application and check it arrives. Optionally put
       FormSubmit's random alias in the form's `action` to keep the address out of the page
       source.
     - Applications are emailed, not stored. A stored intake with consent, retention and a CRM
