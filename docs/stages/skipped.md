@@ -497,7 +497,8 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
     - The founder's photo: the page shows a monogram. Add a photo to `site/assets/` if wanted.
     - The CV's phone number is deliberately left off; the email, GitHub and city are shown.
     - A custom domain (a `CNAME` file in `site/`) if FacePal gets one.
-    - The apply form (ADR-0067) was activated by the founder on 2026-12-21. Optionally put
+    - The apply form (ADR-0067) was activated by the founder on 2026-12-21, and a test
+      application arrived as a table email. Optionally put
       FormSubmit's random alias in the form's `action` to keep the address out of the page
       source.
     - Applications are emailed, not stored. A stored intake with consent, retention and a CRM
