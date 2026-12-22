@@ -8,6 +8,9 @@ import java.time.Duration
 
 /** The integration status page and health strip (BRD IN-01, ADR-0029) as the BFF serves them. */
 class IntegrationsReadTest : BffTest() {
+    @org.springframework.beans.factory.annotation.Autowired
+    lateinit var jdbc: org.springframework.jdbc.core.simple.JdbcClient
+
     private val mapper = com.fasterxml.jackson.databind.ObjectMapper()
 
     private val cell =
@@ -230,5 +233,85 @@ class IntegrationsReadTest : BffTest() {
             }
         }
         signIn("u_aud_in04", "AUD").post("/api/actions", change).andExpect { status { isForbidden() } }
+    }
+
+    private val settings =
+        """{"service":"iburaq","version":2,"settings":{"participant_id":"PS-0077","bank_bic":"SBKAPS22"},"testable":true,
+            "changed_at":"2026-12-19T10:00:00Z","changed_by":"u_eng_1","approved_by":"u_eng_2","smuggled":"x",
+            "fields":[{"name":"participant_id","type":"text","required":true,"applied":false,"smuggled":"x"},
+                      {"name":"assurance_level","type":"choice","required":false,"applied":false,"options":["low","high"]}]}"""
+
+    @Test
+    fun `IN-04 an engineer reads a connection's settings with the form's fields, an auditor without the action, others not at all`() {
+        for ((role, offered) in listOf("ENG" to 1, "AUD" to 0)) {
+            gateway.answer("/integrations/iburaq/settings", 200, settings)
+            signIn("u_${role.lowercase()}_in04s", role).get("/api/integrations/settings/iburaq").andExpect {
+                status { isOk() }
+                jsonPath("$.settings.bank_bic") { value("SBKAPS22") }
+                jsonPath("$.version") { value(2) }
+                jsonPath("$.fields[0].smuggled") { doesNotExist() }
+                jsonPath("$.fields[1].options[1]") { value("high") }
+                jsonPath("$.smuggled") { doesNotExist() }
+                jsonPath("$.allowed_actions.length()") { value(offered) }
+            }
+        }
+        signIn("u_ops_in04s", "OPS").get("/api/integrations/settings/iburaq").andExpect { status { isForbidden() } }
+        signIn("u_aud_in04t", "AUD").get("/api/integrations/settings/iburaq/connection").andExpect { status { isForbidden() } }
+        signIn("u_eng_in04t", "ENG").get("/api/integrations/settings/IBURAQ..").andExpect { status { isBadRequest() } }
+    }
+
+    @Test
+    fun `IN-04 IN-05 a settings change waits for a second engineer, and the audit log keeps the values`() {
+        val values = """{"participant_id":"PS-0077","bank_bic":"SBKAPS22","slow_after_seconds":"20"}"""
+        val change =
+            """{"action":"change_integration","target":"iburaq","reason":"iBURAQ is slower at night",
+                "params":{"version":2,"settings":$values}}"""
+        val maker = signIn("u_eng_in05a", "ENG")
+        val id = mapper.readTree(
+            maker.post("/api/actions", change).andExpect {
+                status { isCreated() }
+            }.andReturn().response.contentAsString,
+        )["id"]
+            .asText()
+        assert(gateway.calls.none { it.method == "PUT" }) { "an unapproved change is not applied" }
+        maker.post("/api/actions/$id/approve").andExpect { status { isForbidden() } }
+        gateway.answer("/integrations/iburaq/settings", 200, settings)
+        signIn("u_eng_in05b", "ENG").post("/api/actions/$id/approve").andExpect { jsonPath("$.status") { value("DONE") } }
+        val body = mapper.readTree(gateway.calls.last { it.method == "PUT" }.body)
+        assert(body["version"].asInt() == 2 && body["settings"]["slow_after_seconds"].asText() == "20") { body }
+        val kept = jdbc.sql("SELECT change_values FROM audit_log WHERE user_id = 'u_eng_in05a' AND event = 'action.proposed'")
+            .query(String::class.java).single()
+        assert("slow_after_seconds" in kept) { kept }
+    }
+
+    @Test
+    fun `IN-06 a secret in a proposed setting is refused before it is stored or shown to anyone`() {
+        val secret = "password=" + java.util.UUID.randomUUID()
+        val user = signIn("u_eng_in06", "ENG")
+        val answer = user.post(
+            "/api/actions",
+            """{"action":"change_integration","target":"iburaq","reason":"x","params":{"version":0,"settings":{"connector_reference":"$secret"}}}""",
+        ).andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("INVALID_PARAMETER:settings") }
+        }.andReturn().response.contentAsString
+        assert(secret !in answer)
+        assert(jdbc.sql("SELECT count(*) FROM actions WHERE params LIKE '%password=%'").query(Int::class.java).single() == 0)
+    }
+
+    @Test
+    fun `IN-04 the connection test tells what it found and is audited`() {
+        gateway.answer(
+            "/integrations/iburaq/connection",
+            200,
+            """{"service":"iburaq","checked":"connector","ok":false,"latency_ms":2000,"checked_at":"2026-12-19T10:00:00Z"}""",
+        )
+        val user = signIn("u_eng_in04u", "ENG")
+        user.get("/api/integrations/settings/iburaq/connection").andExpect { jsonPath("$.ok") { value(false) } }
+        val row = jdbc.sql("SELECT event || ' ' || outcome FROM audit_log WHERE user_id = 'u_eng_in04u' ORDER BY position DESC LIMIT 1")
+            .query(String::class.java).single()
+        assert(row == "integration.tested FAILED") { row }
+        gateway.answer("/integrations/idplus/connection", 409, """{"code":"NOT_TESTABLE"}""")
+        user.get("/api/integrations/settings/idplus/connection").andExpect { jsonPath("$.code") { value("NOT_TESTABLE") } }
     }
 }

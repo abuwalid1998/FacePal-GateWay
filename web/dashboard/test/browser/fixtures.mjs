@@ -477,6 +477,26 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     "/api/face-checks/stats": faceStats,
     "/api/face-checks/fc_01JHX4BZ7T": { ...faceChecks[1], allowed_actions: ["label_face_check"] },
     "/api/fraud/alerts": { items: fraudAlerts, next_cursor: null, allowed_actions: ["update_fraud_alert", "create_fraud_case"] },
+    "/api/integrations/settings/iburaq": {
+      service: "iburaq", version: 2, changed_at: inMinutes(-9000), changed_by: "u_3001", approved_by: "u_3002", testable: true, allowed_actions: ["change_integration"],
+      settings: { participant_id: "PS-0077", bank_bic: "SBKAPS22", slow_after_seconds: "20" },
+      fields: [
+        { name: "participant_id", type: "text", required: true, applied: false },
+        { name: "bank_bic", type: "bic", required: true, applied: false },
+        { name: "connector_reference", type: "reference", required: false, applied: false },
+        { name: "answer_expected_seconds", type: "number", required: false, applied: true, default: "10", min: 5, max: 60 },
+        { name: "slow_after_seconds", type: "number", required: false, applied: true, default: "10", min: 1, max: 60 },
+        { name: "unknown_limit", type: "number", required: false, applied: true, default: "3", min: 1, max: 100 },
+      ],
+    },
+    "/api/integrations/settings/iburaq/history": {
+      items: [
+        { version: 2, settings: { participant_id: "PS-0077", bank_bic: "SBKAPS22", slow_after_seconds: "20" }, changed_at: inMinutes(-9000), changed_by: "u_3001", approved_by: "u_3002" },
+        { version: 1, settings: { participant_id: "PS-0077", bank_bic: "SBKAPS22" }, changed_at: inMinutes(-20000), changed_by: "u_3002", approved_by: "u_3001" },
+      ],
+      next_cursor: null,
+    },
+    "/api/integrations/settings/iburaq/connection": { service: "iburaq", checked: "connector", ok: true, latency_ms: 41, checked_at: inMinutes(0) },
     "/api/payments/pay_01JHX4C2Q8/messages": {
       items: [
         {

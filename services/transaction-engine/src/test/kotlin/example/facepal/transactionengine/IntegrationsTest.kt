@@ -15,6 +15,7 @@ import example.facepal.transactionengine.payments.Payments
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -31,6 +32,7 @@ import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
 import java.io.File
 import java.net.InetSocketAddress
 import java.nio.file.Files
@@ -336,5 +338,143 @@ class IntegrationsTest(
         assertEquals("0.0333", IntegrationMonitor.rate(1, 30))
         assertEquals("1.0000", IntegrationMonitor.rate(4, 4))
         assertEquals("0.0000", IntegrationMonitor.rate(0, 0))
+    }
+
+    private fun change(
+        bank: String,
+        service: String,
+        version: Int,
+        settings: Map<String, String>,
+        key: String = UUID.randomUUID().toString(),
+    ) = mvc.put("/internal/gateway/v1/integrations/$service/settings") {
+        header("X-FacePal-Tenant", bank)
+        header("Idempotency-Key", key)
+        header("X-FacePal-Actor-Sub", "u_eng_1")
+        header("X-FacePal-Checker-Sub", "u_eng_2")
+        contentType = MediaType.APPLICATION_JSON
+        content = mapper.writeValueAsString(mapOf("version" to version, "settings" to settings))
+    }
+
+    private fun read(bank: String, path: String) = mvc.get("/internal/gateway/v1/integrations/$path") { header("X-FacePal-Tenant", bank) }
+
+    private val iburaq = mapOf("participant_id" to "PS-0077", "bank_bic" to "SBKBPS22")
+
+    @Test
+    fun `IN-04 an approved change is in force at once, and the monitor works with the new limits`() {
+        read("sbkc", "iburaq/settings").andExpect {
+            jsonPath("$.version") { value(0) }
+            jsonPath("$.settings.participant_id") { doesNotExist() }
+            jsonPath("$.fields[?(@.name=='slow_after_seconds')].default") { value("10") }
+            jsonPath("$.fields[?(@.name=='slow_after_seconds')].applied") { value(true) }
+            jsonPath("$.testable") { value(true) }
+        }
+        val late = sent("sbkc")
+        clock.advance(Duration.ofSeconds(14))
+        answer(late, "CREDITED")
+        monitor.evaluate("sbkc")
+        assertEquals("SLOW", status("sbkc")["iburaq"]!!["state_reason"])
+
+        change("sbkc", "iburaq", 0, iburaq + ("slow_after_seconds" to "20")).andExpect {
+            status { isOk() }
+            jsonPath("$.version") { value(1) }
+            jsonPath("$.settings.slow_after_seconds") { value("20") }
+        }
+        monitor.evaluate("sbkc")
+        assertEquals("OPERATIONAL", status("sbkc")["iburaq"]!!["state"], "14 seconds is no longer slow for this bank")
+    }
+
+    @Test
+    fun `IN-04 a change without a second person, with a wrong value or from an old version is refused`() {
+        mvc.put("/internal/gateway/v1/integrations/iburaq/settings") {
+            header("X-FacePal-Tenant", "sbka")
+            header("Idempotency-Key", "in04-solo")
+            header("X-FacePal-Actor-Sub", "u_eng_1")
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"version":0,"settings":{}}"""
+        }.andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("CHECKER_REQUIRED") }
+        }
+        listOf(
+            mapOf("participant_id" to "PS-1"),
+            iburaq + ("bank_bic" to "not a bic"),
+            iburaq + ("slow_after_seconds" to "0"),
+            iburaq + ("answer_expected_seconds" to "1.5"),
+            iburaq + ("made_up" to "x"),
+        ).forEach {
+            change("sbka", "iburaq", 0, it).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("INVALID_SETTINGS") }
+            }
+        }
+        read("sbka", "iburaq/settings").andExpect { jsonPath("$.version") { value(0) } }
+        change("sbka", "iburaq", 0, iburaq, key = "in04-one").andExpect { jsonPath("$.version") { value(1) } }
+        change("sbka", "iburaq", 0, iburaq, key = "in04-one").andExpect { jsonPath("$.version") { value(1) } } // the same request again
+        change("sbka", "iburaq", 0, iburaq).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("VERSION_CHANGED") }
+        }
+        change("sbka", "weather", 0, iburaq).andExpect { status { isNotFound() } }
+    }
+
+    @Test
+    fun `IN-05 every version is kept with who made and approved it, and a rollback is a new version`() {
+        listOf("5.00", "7.00", "5.00").forEachIndexed { i, amount ->
+            change("sbkb", "liquidity", i, mapOf("threshold_amount" to amount, "threshold_currency" to "ILS")).andExpect {
+                status { isOk() }
+            }
+        }
+        val first = mapper.readTree(read("sbkb", "liquidity/settings/history?limit=2").andReturn().response.contentAsString)
+        assertEquals(listOf("5.00", "7.00"), first["items"].map { it["settings"]["threshold_amount"].asText() })
+        assertEquals("u_eng_1" to "u_eng_2", first["items"][0]["changed_by"].asText() to first["items"][0]["approved_by"].asText())
+        read("sbkb", "liquidity/settings/history?limit=2&cursor=${first["next_cursor"].asText()}").andExpect {
+            jsonPath("$.items.length()") { value(1) }
+            jsonPath("$.items[0].version") { value(1) }
+        }
+        read("sbka", "liquidity/settings/history").andExpect { jsonPath("$.items.length()") { value(0) } } // another bank's stay its own
+    }
+
+    @Test
+    fun `IN-06 a secret pasted into the form is refused and named, never stored or echoed`() {
+        val secret = "client_secret=" + UUID.randomUUID()
+        val body = change("sbkb", "reconciliation", 0, mapOf("file_reference" to secret)).andExpect { status { isBadRequest() } }
+            .andReturn().response.contentAsString
+        assertTrue("file_reference looks like a secret" in body, body)
+        assertTrue(secret !in body)
+        change("sbkb", "gateway", 0, mapOf("environment" to "sandbox", "certificate_reference" to "vault:pki/sbkb")).andExpect {
+            status { isBadRequest() } // nobody owns it and nobody knows when it ends
+        }
+    }
+
+    @Test
+    fun `IN-07 the expiry of each key the bank wrote down goes with the status, without its reference`() {
+        val held = mapOf(
+            "environment" to "sandbox",
+            "client_credentials_reference" to "vault:kv/sbkb/dashboard",
+            "client_credentials_owner" to "Bank IT",
+            "client_credentials_expires_on" to "2027-03-31",
+        )
+        change("sbkb", "gateway", 0, held).andExpect { status { isOk() } }
+        val r = read("sbkb", "status").andExpect {
+            jsonPath("$.expiries[0].name") { value("client_credentials") }
+            jsonPath("$.expiries[0].expires_at") { value("2027-03-31T00:00:00Z") }
+        }
+        assertTrue("vault:kv" !in r.andReturn().response.contentAsString)
+    }
+
+    @Test
+    fun `IN-04 the connection test is a heartbeat now, and says when there is nothing to test`() {
+        probe.answer = Probe(true, 41)
+        read("sbkc", "iburaq/connection").andExpect {
+            jsonPath("$.ok") { value(true) }
+            jsonPath("$.latency_ms") { value(41) }
+            jsonPath("$.checked") { value("connector") }
+        }
+        probe.answer = Probe(false, 2000)
+        read("sbkc", "gateway/connection").andExpect { jsonPath("$.ok") { value(false) } }
+        read("sbkc", "idplus/connection").andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("NOT_TESTABLE") }
+        }
     }
 }

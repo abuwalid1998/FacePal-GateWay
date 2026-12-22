@@ -58,6 +58,10 @@ export const CODES = [
   "certificate.days_14",
   "certificate.days_7",
   "certificate.escalated",
+  "reference.days_30",
+  "reference.days_14",
+  "reference.days_7",
+  "reference.escalated",
   "integration.down",
   "integration.escalated",
 ] as const;

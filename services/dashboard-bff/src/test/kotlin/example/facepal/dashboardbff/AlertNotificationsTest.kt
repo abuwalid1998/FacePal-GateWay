@@ -204,6 +204,28 @@ class AlertNotificationsTest : BffTest() {
     }
 
     @Test
+    fun `IN-07 a key the bank wrote down warns the same way, and one taken out of the settings no more`() {
+        val expires = TestClock.now.plus(Duration.ofDays(6))
+
+        fun poll(expiries: String) {
+            listOf("/fraud/alerts", "/fraud/holds", "/exceptions").forEach { gateway.answer(it, 200, items("")) }
+            gateway.answer("/integrations/status", 200, """{"items":[],"next_cursor":null,"expiries":[$expiries]}""")
+            cell.poll()
+        }
+
+        fun open() = jdbc.sql("SELECT code FROM notifications WHERE chain LIKE 'reference:%' AND resolved_at IS NULL")
+            .query(String::class.java).list()
+        poll("""{"service":"gateway","name":"client_credentials","expires_at":"$expires"}""")
+        assertEquals(listOf("reference.days_7"), open())
+        assertEquals(1, mine(signIn("u_eng_in07b", "ENG"), "client_credentials").size)
+        TestClock.advance(Duration.ofHours(96))
+        cell.escalate()
+        assertEquals(setOf("ENG_LEAD"), recipients("client_credentials", "reference.escalated"))
+        poll("")
+        assertEquals(emptyList<String>(), open())
+    }
+
+    @Test
     fun `BR-13 EX-08 escalates after four working hours, EX-04 after 15 minutes at any time`() {
         // Open one minute a day, two hours ago: whatever the time, the bank is closed now.
         val open = java.time.LocalTime.ofInstant(TestClock.now.minusSeconds(7200), java.time.ZoneOffset.UTC).withSecond(0).withNano(0)

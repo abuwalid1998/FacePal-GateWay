@@ -2,11 +2,13 @@
 // gateway, iBURAQ and the bank connector, refreshed every 30 seconds, and the planned maintenance
 // windows (ADR-0045): inside one a service shows the window beside what was measured, and nothing
 // is raised for it. The bank app's rollout (IN-09, ADR-0059) is shown read only to the roles the
-// BRD gives Mobile SDK settings; the BFF decides, and a refusal hides the card. Forms come with IN-04.
+// BRD gives Mobile SDK settings; the BFF decides, and a refusal hides the card. The connections'
+// own settings (IN-04 to IN-06, ADR-0077) are in components/ConnectionSettings.
 import { useEffect, useState } from "react";
 import { ApiError, getJson, type Me } from "../api";
 import { windowProblem, type MaintenancePage, type MaintenanceWindow } from "../administration";
 import { ActionForm } from "../components/ActionForm";
+import { ConnectionSettings } from "../components/ConnectionSettings";
 import { ZONE, dateTime, localToIso, shortTime, timeOfDay } from "../format";
 import { duration, useI18n, type Key } from "../i18n";
 import {
@@ -133,6 +135,7 @@ export function Integrations({ me }: { me: Me }) {
         ))}
       </ul>
       <Rollout me={me} />
+      <ConnectionSettings me={me} />
       <section className="not-monitored" aria-labelledby="not-monitored-title">
         <h2 id="not-monitored-title">{t("in.notMonitored")}</h2>
         <p className="note">{t("in.notMonitoredHelp")}</p>

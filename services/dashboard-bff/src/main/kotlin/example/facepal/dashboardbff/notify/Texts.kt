@@ -46,6 +46,16 @@ object Texts {
                     "The certificate of {id} is about to expire and nobody has acknowledged it." to
                         "شهادة {id} على وشك الانتهاء ولم يستلم التنبيه أحد."
                     ),
+            "reference.days_30" to
+                ("A key the bank uses expires within 30 days: {id}." to "ينتهي خلال 30 يومًا مفتاح يستخدمه البنك: {id}."),
+            "reference.days_14" to
+                ("A key the bank uses expires within 14 days: {id}." to "ينتهي خلال 14 يومًا مفتاح يستخدمه البنك: {id}."),
+            "reference.days_7" to ("A key the bank uses expires within 7 days: {id}." to "ينتهي خلال 7 أيام مفتاح يستخدمه البنك: {id}."),
+            "reference.escalated" to
+                (
+                    "A key the bank uses is about to expire and nobody has acknowledged it: {id}." to
+                        "مفتاح يستخدمه البنك على وشك الانتهاء ولم يستلم التنبيه أحد: {id}."
+                    ),
             "integration.down" to ("{id} is down." to "الخدمة {id} متوقفة."),
             "integration.escalated" to
                 ("{id} is still down and nobody has acknowledged it." to "الخدمة {id} ما زالت متوقفة ولم يستلمها أحد."),

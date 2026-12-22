@@ -108,3 +108,9 @@ putBankCalendar:
 # approval, checked again by the trust engine (TX-06, ADR-0076).
 getPaymentMessages: { service: transaction-engine, prefix: /internal/gateway }
 getPaymentEvidence: { service: transaction-engine, prefix: /internal/gateway }
+# A bank's connection settings, their history and the connection test (IN-04 to IN-07, ADR-0077), from
+# the transaction engine, whose monitor works with them.
+getIntegrationSettings: { service: transaction-engine, prefix: /internal/gateway }
+putIntegrationSettings: { service: transaction-engine, prefix: /internal/gateway }
+listIntegrationSettingsHistory: { service: transaction-engine, prefix: /internal/gateway }
+checkIntegrationConnection: { service: transaction-engine, prefix: /internal/gateway }

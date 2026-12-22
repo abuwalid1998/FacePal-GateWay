@@ -121,6 +121,25 @@ describe("accessibility", () => {
     });
   }
 
+  for (const lang of ["en", "ar"]) {
+    it(`IN-04 IN-05 the connection settings, their form with errors and the test pass in ${lang}`, async () => {
+      const page = await open("/integrations", { lang, waitFor: ".cs-history li" });
+      await page.locator(".cs .filter-actions button.quiet").click();
+      await page.locator(".cs-test .good").waitFor();
+      assert.deepEqual(await axe(page), []);
+      if (process.env.SHOTS) await page.locator(".cs").screenshot({ path: `${process.env.SHOTS}/settings-${lang}.png` });
+      await page.locator(".cs .filter-actions button").first().focus();
+      await page.keyboard.press("Enter");
+      const form = page.locator(".cs form");
+      await form.locator("input").nth(1).fill("x");
+      await form.locator('button[type="submit"]').click();
+      await form.locator(".field-error").first().waitFor();
+      assert.deepEqual(await axe(page), []);
+      if (process.env.SHOTS) await form.screenshot({ path: `${process.env.SHOTS}/settings-form-${lang}.png` });
+      await page.close();
+    });
+  }
+
   it("RP-F3 printed, a report hides the menu and repeats the watermark at the foot of every page", async () => {
     const page = await open("/reports/runs/rpr_0123456789abcdef01234567", { waitFor: "table.report-table tbody tr" });
     await page.emulateMedia({ media: "print" });

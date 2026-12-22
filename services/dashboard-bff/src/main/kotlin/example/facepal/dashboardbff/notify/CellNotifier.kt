@@ -166,8 +166,10 @@ class CellNotifier(
 
     private fun integrations(tenant: String) {
         val r = gateway.read("/integrations/status", emptyList())
-        val cell = page(r, "integration status")?.items.orEmpty().filter { it["service"] != "gateway" }
-        cell.forEach { certificate(tenant, it) }
+        val answered = page(r, "integration status")
+        val cell = answered?.items.orEmpty().filter { it["service"] != "gateway" }
+        cell.forEach { item -> instant(item["certificate_expires_at"])?.let { expiring(tenant, "certificate", item["service"], it) } }
+        if (answered != null) references(tenant, r.body?.get("expiries") as? List<*>)
         val windows = maintenance.active(tenant)
         val plan = PLANS.getValue("DOWN")
         (listOf(health.status()) + cell).forEach { item ->
@@ -189,14 +191,21 @@ class CellNotifier(
         }
     }
 
-    /** IN-07: 30, 14 and 7 days before a connection's certificate expires. A renewed one ends its warnings. */
-    private fun certificate(tenant: String, item: Map<String, Any?>) {
-        val service = (item["service"] as? String)?.takeIf { SERVICE.matches(it) } ?: return
-        val expires = instant(item["certificate_expires_at"]) ?: return
+    /** IN-07 (ADR-0077): the keys and certificates the bank wrote down in its settings; one taken out ends its warnings. */
+    private fun references(tenant: String, expiries: List<*>?) {
+        val known = expiries.orEmpty().filterIsInstance<Map<*, *>>().mapNotNull { e -> instant(e["expires_at"])?.let { e["name"] to it } }
+        known.forEach { (name, expires) -> expiring(tenant, "reference", name, expires) }
+        notifications.openChains(tenant, "reference:").filter { chain -> known.none { (name, _) -> chain.startsWith("reference:$name:") } }
+            .forEach { notifications.resolve(tenant, it) }
+    }
+
+    /** IN-07: 30, 14 and 7 days before [what] ([kind]) expires. A renewed one ends its warnings. */
+    private fun expiring(tenant: String, kind: String, what: Any?, expires: Instant) {
+        val service = (what as? String)?.takeIf { SERVICE.matches(it) } ?: return
         val now = clock.instant()
         val days = CERTIFICATE_DAYS.firstOrNull { !expires.isAfter(now.plus(Duration.ofDays(it))) }
-        val chain = days?.let { "certificate:$service:${expires.epochSecond}:$it" }
-        notifications.openChains(tenant, "certificate:$service:").filter { it != chain }.forEach { notifications.resolve(tenant, it) }
+        val chain = days?.let { "$kind:$service:${expires.epochSecond}:$it" }
+        notifications.openChains(tenant, "$kind:$service:").filter { it != chain }.forEach { notifications.resolve(tenant, it) }
         if (chain == null) return
         val last = days == CERTIFICATE_DAYS.first()
         val plan = PLANS.getValue("CERTIFICATE")
@@ -205,7 +214,7 @@ class CellNotifier(
             notifications.raise(
                 tenant,
                 NewNotification(
-                    "certificate.days_$days",
+                    "$kind.days_$days",
                     severity,
                     Recipient.Role(role),
                     service,
@@ -252,7 +261,7 @@ class CellNotifier(
         chain.startsWith("exception:") -> PLANS[chain.split(':')[1]]
         chain.startsWith("integration:") -> PLANS["DOWN"]
         chain.startsWith("hold:") -> PLANS["HELD"]
-        chain.startsWith("certificate:") -> PLANS["CERTIFICATE"]
+        chain.startsWith("certificate:") || chain.startsWith("reference:") -> PLANS["CERTIFICATE"]
         else -> null
     }
 

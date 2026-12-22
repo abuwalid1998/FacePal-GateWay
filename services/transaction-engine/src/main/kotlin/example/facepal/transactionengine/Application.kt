@@ -26,6 +26,7 @@ import example.facepal.transactionengine.integrations.HealthProbe
 import example.facepal.transactionengine.integrations.HttpHealthProbe
 import example.facepal.transactionengine.integrations.IntegrationMonitor
 import example.facepal.transactionengine.integrations.IntegrationMonitorJob
+import example.facepal.transactionengine.integrations.IntegrationSettings
 import example.facepal.transactionengine.integrations.StatusNotices
 import example.facepal.transactionengine.notify.HttpMerchantEvents
 import example.facepal.transactionengine.notify.MerchantEvents
@@ -202,15 +203,26 @@ class Application {
     }
 
     @Bean
-    fun integrationMonitor(jdbc: JdbcClient, tx: TransactionTemplate, clock: Clock, probe: HealthProbe, p: EngineProperties) =
-        IntegrationMonitor(
-            jdbc,
-            tx,
-            clock,
-            probe,
-            HttpHealthProbe.tenantIds(p.tenantsDir),
-            StatusNotices(p.statusNoticesFile.takeIf { it.isNotBlank() }?.let { Path.of(it) }),
-        )
+    fun integrationSettings(jdbc: JdbcClient, idempotency: IdempotentResponses, clock: Clock, probe: HealthProbe, mapper: ObjectMapper) =
+        IntegrationSettings(jdbc, idempotency, clock, probe, mapper)
+
+    @Bean
+    fun integrationMonitor(
+        jdbc: JdbcClient,
+        tx: TransactionTemplate,
+        clock: Clock,
+        probe: HealthProbe,
+        p: EngineProperties,
+        settings: IntegrationSettings,
+    ) = IntegrationMonitor(
+        jdbc,
+        tx,
+        clock,
+        probe,
+        HttpHealthProbe.tenantIds(p.tenantsDir),
+        StatusNotices(p.statusNoticesFile.takeIf { it.isNotBlank() }?.let { Path.of(it) }),
+        settings::limits,
+    )
 
     @Bean
     @ConditionalOnMissingBean

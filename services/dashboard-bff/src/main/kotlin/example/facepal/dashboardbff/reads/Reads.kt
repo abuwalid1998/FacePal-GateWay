@@ -128,6 +128,50 @@ class Reads(
     }
 
     /**
+     * IN-04 to IN-06 (ADR-0077): a connection's settings with the fields a form may offer. What an
+     * engineer may do is in `allowed_actions`; the settings hold references, never a secret.
+     */
+    fun integrationSettings(s: Session, service: String): Map<String, Any?> {
+        settingsOf(s, service)
+        val body = ask("/integrations/$service/settings", emptyList())
+        val fields = objects(body["fields"]).map { keep(it, SETTING_FIELD) + ("options" to it["options"]) }.map { f ->
+            f.filterValues {
+                it !=
+                    null
+            }
+        }
+        val offered = listOf(Catalog.CHANGE_INTEGRATION).filter { policy.act(customRoles.user(s), it).allow }
+        return settingsVersion(body) +
+            mapOf("service" to service, "fields" to fields, "testable" to body["testable"], "allowed_actions" to offered)
+    }
+
+    /** IN-05: every approved version, newest first. */
+    fun integrationSettingsHistory(s: Session, service: String, query: Map<String, String?>): Map<String, Any?> {
+        settingsOf(s, service)
+        val body = ask("/integrations/$service/settings/history", pick(query, PAGE_QUERY))
+        return mapOf("items" to items(body).map { settingsVersion(it) }, "next_cursor" to body["next_cursor"])
+    }
+
+    /** IN-04's test-connection button, for whoever may change the settings; audited, because it calls the bank. */
+    fun integrationConnection(s: Session, service: String): Map<String, Any?> {
+        settingsOf(s, service)
+        if (!policy.act(customRoles.user(s), Catalog.CHANGE_INTEGRATION).allow) {
+            throw ApiProblem(HttpStatus.FORBIDDEN, "NOT_PERMITTED", "Not permitted")
+        }
+        val body = ask("/integrations/$service/connection", emptyList())
+        audit.append(s.tenant, s.userId, s.roles, "integration.tested", service, if (body["ok"] == true) "OK" else "FAILED")
+        return keep(body, CONNECTION)
+    }
+
+    private fun settingsOf(s: Session, service: String) {
+        if (!SERVICE.matches(service)) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_ID", "not a service")
+        allowed(s, if (service == "gateway") "integrations.gateway" else "integrations.pma")
+    }
+
+    private fun settingsVersion(v: Map<String, Any?>): Map<String, Any?> = keep(v, SETTINGS_VERSION) +
+        ("settings" to (v["settings"] as? Map<*, *>).orEmpty().filterValues { it is String })
+
+    /**
      * IN-09, ADR-0059: the SDK rollout the bank's app is signed (minimum version, rollout share,
      * cohorts such as staff, kill switch, fallback and face-check thresholds as decimal strings),
      * for the roles the BRD gives Mobile SDK settings. The listed fields only; nothing secret.
@@ -278,6 +322,7 @@ class Reads(
             r.status != null && r.status in 200..299 -> r.body.orEmpty()
             r.status == 404 -> throw ApiProblem(HttpStatus.NOT_FOUND, r.code ?: "NOT_FOUND", "not found")
             r.status == 400 -> throw ApiProblem(HttpStatus.BAD_REQUEST, r.code ?: "INVALID_REQUEST", "the gateway refused the query")
+            r.status == 409 && r.code == "NOT_TESTABLE" -> throw ApiProblem(HttpStatus.CONFLICT, r.code, "there is no connection to test")
             r.status == 403 -> throw ApiProblem(HttpStatus.FORBIDDEN, "NOT_PERMITTED", "Not permitted")
             r.status in setOf(501, 503) && r.code in EXPLAINED ->
                 throw ApiProblem(HttpStatus.valueOf(r.status!!), r.code!!, "not available for this payment now")
@@ -306,6 +351,9 @@ class Reads(
             setOf("version", "rollout_percent", "cohorts", "kill_switch", "changed_at", "changed_by", "approved_by")
         private val SDK_DEVICES = setOf("as_of", "days", "devices", "not_reported")
         private val SDK_FACE_CHECK = setOf("min_match", "min_liveness", "min_rppg", "max_deepfake")
+        private val SETTING_FIELD = setOf("name", "type", "required", "applied", "default", "min", "max")
+        private val SETTINGS_VERSION = setOf("version", "changed_at", "changed_by", "approved_by")
+        private val CONNECTION = setOf("service", "checked", "ok", "latency_ms", "checked_at", "certificate_expires_at")
         private val INTEGRATION =
             setOf(
                 "service",

@@ -17,6 +17,7 @@ import example.facepal.transactionengine.gateway.GatewayReads
 import example.facepal.transactionengine.gateway.MessageTrail
 import example.facepal.transactionengine.gateway.PaymentEvidence
 import example.facepal.transactionengine.integrations.IntegrationMonitor
+import example.facepal.transactionengine.integrations.IntegrationSettings
 import example.facepal.transactionengine.payments.HoldDecision
 import example.facepal.transactionengine.payments.Payments
 import example.facepal.transactionengine.recalls.Recalls
@@ -47,6 +48,7 @@ class GatewayController(
     private val reads: GatewayReads,
     private val exceptions: Exceptions,
     private val integrations: IntegrationMonitor,
+    private val settings: IntegrationSettings,
     private val reports: Reports,
     private val payments: Payments,
     private val refunds: Refunds,
@@ -230,7 +232,7 @@ class GatewayController(
     /** gateway-v1 `getIntegrationStatus` (IN-01, ADR-0029): iBURAQ and the bank connector, as last checked. */
     @GetMapping("/integrations/status")
     fun integrationStatus(@RequestHeader(TENANT) tenant: String): Map<String, Any?> =
-        mapOf("items" to integrations.list(tenant), "next_cursor" to null)
+        mapOf("items" to integrations.list(tenant), "next_cursor" to null, "expiries" to settings.expiries(tenant))
 
     @GetMapping("/payments")
     fun searchPayments(

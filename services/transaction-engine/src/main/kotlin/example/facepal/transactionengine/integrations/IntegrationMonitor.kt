@@ -25,6 +25,8 @@ class IntegrationMonitor(
     private val probe: HealthProbe,
     private val banks: Set<String>,
     private val notices: StatusNotices = StatusNotices(null),
+    /** What the bank set on its dashboard (ADR-0077). */
+    private val limits: (String) -> MonitorLimits = { MonitorLimits() },
 ) {
     data class Status(
         val service: String,
@@ -118,6 +120,7 @@ class IntegrationMonitor(
     }
 
     internal fun iburaq(bank: String, now: Instant): Status {
+        val limits = limits(bank)
         data class Answer(val credited: Boolean, val at: Instant, val sentAt: Instant?)
         val answers =
             jdbc
@@ -150,7 +153,7 @@ class IntegrationMonitor(
                 """.trimIndent(),
                 bank,
                 now.minus(WINDOW),
-                now.minus(IBURAQ_EXPECTED),
+                now.minusSeconds(limits.answerExpectedSeconds),
             )
         val unknown = count("SELECT count(*) FROM payments WHERE tenant_id = :t AND status = 'UNKNOWN' AND rail = 'bank'", bank)
         val recent = answers.count { !it.at.isBefore(now.minus(WINDOW)) }
@@ -159,9 +162,9 @@ class IntegrationMonitor(
         val (state, reason) =
             when {
                 waiting > 0 && recent == 0 -> "DOWN" to "NO_PACS002"
-                (p95 ?: 0) > IBURAQ_SLOW_MS -> "DEGRADED" to "SLOW"
+                (p95 ?: 0) > limits.slowAfterSeconds * 1000 -> "DEGRADED" to "SLOW"
                 answers.size >= MIN_ANSWERS && share(rejected, answers.size) > LIMIT -> "DEGRADED" to "REJECT_RATE"
-                unknown >= UNKNOWN_LIMIT -> "DEGRADED" to "UNKNOWN_STATUS"
+                unknown >= limits.unknownLimit -> "DEGRADED" to "UNKNOWN_STATUS"
                 else -> "OPERATIONAL" to null
             }
         return Status("iburaq", state, reason, lastAnswer, p95, rate(rejected, answers.size), answers.size, unknown)
@@ -293,13 +296,10 @@ class IntegrationMonitor(
         val WINDOW: Duration = Duration.ofMinutes(5)
         val IBURAQ_WINDOW: Duration = Duration.ofMinutes(15)
         val HEARTBEAT_DOWN: Duration = Duration.ofSeconds(60)
-        val IBURAQ_EXPECTED: Duration = Duration.ofSeconds(10)
         val KEEP_CHECKS: Duration = Duration.ofHours(24)
         val LIMIT = BigDecimal("0.05")
         const val CONNECTOR_SLOW_MS = 1_000L
-        const val IBURAQ_SLOW_MS = 10_000L
         const val MIN_ANSWERS = 20
-        const val UNKNOWN_LIMIT = 3
 
         private fun ts(i: Instant) = Timestamp.from(i)
 

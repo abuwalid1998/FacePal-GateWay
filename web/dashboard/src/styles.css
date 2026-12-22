@@ -2939,3 +2939,58 @@ button.danger:not(.quiet) {
   background: var(--red-wash);
   border-color: var(--red);
 }
+
+/* The connections' settings (IN-04 to IN-06). */
+.cs {
+  margin-block-start: calc(var(--space) * 2);
+}
+
+.cs-service {
+  display: inline-grid;
+  gap: 0.25rem;
+  margin-block-end: var(--space);
+}
+
+.cs-field {
+  margin-block-end: 0.75rem;
+}
+
+.cs-diff {
+  margin-block: 0.5rem;
+  padding-inline-start: 1.1rem;
+  font-size: var(--step--1);
+  overflow-wrap: anywhere;
+}
+
+.cs-test {
+  margin: 0;
+  align-self: center;
+  font-size: var(--step--1);
+}
+
+.cs-test .good {
+  color: var(--teal);
+}
+
+.cs-test .bad {
+  color: var(--red);
+}
+
+.cs-history ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cs-history ol > li {
+  padding-block: 0.75rem;
+  border-block-end: 1px solid var(--rule);
+}
+
+.cs-history p {
+  margin: 0;
+}
+
+.cs-field .field-error {
+  margin-block: 0.35rem 0;
+}

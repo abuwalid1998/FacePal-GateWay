@@ -43,8 +43,10 @@ spec:
         - { method: GET, path: { type: Exact, value: "/v1/fraud/watchlists" } }  # getWatchlists
         - { method: PUT, path: { type: Exact, value: "/v1/fraud/watchlists" } }  # putWatchlists
         - { method: GET, path: { type: Exact, value: "/v1/integrations/status" } }  # getIntegrationStatus
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/integrations/[A-Za-z0-9_.~-]+/connection$" } }  # checkIntegrationConnection
         - { method: GET, path: { type: RegularExpression, value: "^/v1/integrations/[A-Za-z0-9_.~-]+/settings$" } }  # getIntegrationSettings
         - { method: PUT, path: { type: RegularExpression, value: "^/v1/integrations/[A-Za-z0-9_.~-]+/settings$" } }  # putIntegrationSettings
+        - { method: GET, path: { type: RegularExpression, value: "^/v1/integrations/[A-Za-z0-9_.~-]+/settings/history$" } }  # listIntegrationSettingsHistory
         - { method: GET, path: { type: Exact, value: "/v1/merchant-activity" } }  # listMerchantActivity
         - { method: GET, path: { type: Exact, value: "/v1/merchants" } }  # listMerchants
         - { method: GET, path: { type: RegularExpression, value: "^/v1/merchants/[A-Za-z0-9_.~-]+$" } }  # getMerchant

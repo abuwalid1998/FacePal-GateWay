@@ -64,7 +64,7 @@ describe("integrations", () => {
       within(screen.getByRole("main"))
         .getAllByRole("heading", { level: 2 })
         .map((h) => h.textContent),
-    ).toEqual(["FacePal Gateway", "iBURAQ instant payments", "Bank connector", "Bank app rollout", "Not monitored yet", "Planned maintenance"]);
+    ).toEqual(["FacePal Gateway", "iBURAQ instant payments", "Bank connector", "Bank app rollout", "Connection settings", "Not monitored yet", "Planned maintenance"]);
     expect(screen.getByRole("heading", { name: "Not monitored yet" }).closest("section")).toHaveTextContent("iDplus digital identity");
   });
 

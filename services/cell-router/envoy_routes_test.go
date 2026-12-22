@@ -52,8 +52,8 @@ func TestEnvoyRoutesAreCurrent(t *testing.T) {
 			total += len(r.Matches)
 		}
 	}
-	if total != 18+5+60 { // gateway-v1 gained putBankCalendar (ADR-0070)
-		t.Fatalf("%d matches, want 83", total)
+	if total != 18+5+62 { // gateway-v1 gained the settings history and connection test (ADR-0077)
+		t.Fatalf("%d matches, want 85", total)
 	}
 	if !strings.Contains(string(got), `sectionName: partners`) {
 		t.Fatal("no API is served on the mTLS listener")

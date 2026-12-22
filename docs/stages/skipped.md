@@ -10,9 +10,8 @@ stays "In progress" until these are built and the BRD acceptance run is done.
 
 Already in place: the BFF, OPA policy and maker-checker, sign-in, the six built modules, the
 gateway-api verification of signed actor headers, and the end-to-end test (ADR-0026 to 0033).
-Every gateway-v1 operation without an owner in `services/gateway-api/upstreams.yaml` answers
-501 OPERATION_NOT_AVAILABLE, and the BFF fails such an action at once (ADR-0033). Left without
-one: `getIntegrationSettings` and `putIntegrationSettings`. Two more have none on purpose:
+A gateway-v1 operation without an owner in `services/gateway-api/upstreams.yaml` answers
+501 OPERATION_NOT_AVAILABLE (ADR-0033). Two have none, on purpose:
 `listSdkDevices` (ADR-0062 gives counts instead) and `streamEvents` (served by notifications
 through the cell router).
 
@@ -75,8 +74,6 @@ Still left:
 - Administration, left out of part 5e (ADR-0045):
   - **The logo and masking rules are not settings.** Masking stays the policy's; a logo needs a
     file store the CSP allows (ADR-0032).
-  - **Integration settings forms (IN-04 to IN-07)** are not built: `change_integration` exists in
-    the policy, and the Integrations page still says forms come with IN-04.
   - **A clone needs its group created by the bank.** The BFF's Keycloak client has no realm
     management, so `dashboard-<name>` and the realm role come from the realm configuration; the
     Roles tab says when one is missing.
@@ -384,8 +381,7 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
    `contracts/sdk-settings.schema.json` and the vectors, payment-request `SdkSettings`, the Android
    then iOS `Settings` and `Session`/`Core`, then the pilot tools and docs.
 10. **The rollout form changes only the share, the groups and the kill switch (ADR-0060).**
-    Thresholds, the oldest SDK version and the fallback stay FacePal's (tenant file); the rest of
-    IN-04's form is not built. The history and rollback (IN-05, ADR-0061) cover the rollout
+    Thresholds, the oldest SDK version and the fallback stay FacePal's (tenant file). The history and rollback (IN-05, ADR-0061) cover the rollout
     only; a rollback is a new approved change and is not marked as one in the history (its
     reason is in the audit log). The cohort file is still a reviewed change after a dashboard step. How many phones hold each
     change is shown as counts (`getSdkDeviceSummary`, ADR-0062); the per-device list

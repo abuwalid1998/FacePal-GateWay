@@ -2031,6 +2031,10 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/IntegrationStatus'
+                  expiries:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/IntegrationExpiry'
                   next_cursor:
                     type:
                     - string
@@ -2099,6 +2103,85 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /integrations/{service}/settings/history:
+    get:
+      tags:
+      - Integrations
+      operationId: listIntegrationSettingsHistory
+      summary: A connection's settings, version by version
+      description: >-
+        Every approved version of a connection's settings, newest first, with who made and who approved it
+        (IN-05, ADR-0077). A rollback is a new putIntegrationSettings change with an earlier version's values.
+      parameters:
+      - $ref: '#/components/parameters/Traceparent'
+      - name: service
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/IntegrationSettingsVersion'
+                  next_cursor:
+                    type:
+                    - string
+                    - 'null'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /integrations/{service}/connection:
+    get:
+      tags:
+      - Integrations
+      operationId: checkIntegrationConnection
+      summary: Test the connection now
+      description: >-
+        One heartbeat to the bank's connector, for the dashboard's test-connection button (IN-04, ADR-0077).
+        Changes nothing and is not counted in the status. 409 NOT_TESTABLE for a service FacePal has no
+        connection of its own to.
+      parameters:
+      - $ref: '#/components/parameters/Traceparent'
+      - name: service
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The result, also when the connection failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionCheck'
         '404':
           $ref: '#/components/responses/Problem'
         '409':
@@ -4554,16 +4637,80 @@ components:
           example: '16:00'
     IntegrationSettings:
       type: object
-      description: References only (e.g. vault:pki/bank-ps-001); never secret values.
+      description: >-
+        References, limits and names (e.g. vault:pki/bank-ps-001); never secret values. A change sends
+        `version` (the version it was made from) and the whole of `settings`; the other members are only
+        in answers (ADR-0077).
       properties:
         service:
           type: string
         version:
           type: integer
+          minimum: 0
+          description: 0 while nothing has been set.
         settings:
           type: object
           additionalProperties:
             type: string
+        changed_at:
+          $ref: '#/components/schemas/Timestamp'
+        changed_by:
+          type: string
+        approved_by:
+          type: string
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntegrationField'
+        testable:
+          type: boolean
+          description: Whether checkIntegrationConnection can test this service.
+    IntegrationField:
+      type: object
+      description: One setting a form may offer.
+      required: [name, type, required, applied]
+      properties:
+        name: { type: string }
+        type: { type: string, enum: [text, reference, bic, date, time, amount, number, choice, networks] }
+        required: { type: boolean }
+        applied:
+          type: boolean
+          description: True when FacePal works with it; false when it is the bank's record only.
+        default: { type: string }
+        min: { type: integer }
+        max: { type: integer }
+        options:
+          type: array
+          items: { type: string }
+    IntegrationSettingsVersion:
+      type: object
+      required: [version, settings, changed_at, changed_by, approved_by]
+      properties:
+        version: { type: integer, minimum: 1 }
+        settings:
+          type: object
+          additionalProperties: { type: string }
+        changed_at: { $ref: '#/components/schemas/Timestamp' }
+        changed_by: { type: string }
+        approved_by: { type: string }
+    ConnectionCheck:
+      type: object
+      required: [service, checked, ok, checked_at]
+      properties:
+        service: { type: string }
+        checked: { type: string, enum: [connector], description: What was called. }
+        ok: { type: boolean }
+        latency_ms: { type: integer }
+        checked_at: { $ref: '#/components/schemas/Timestamp' }
+        certificate_expires_at: { $ref: '#/components/schemas/Timestamp' }
+    IntegrationExpiry:
+      type: object
+      description: When a key or certificate the bank wrote down expires (IN-07, ADR-0077). Its reference is not here.
+      required: [service, name, expires_at]
+      properties:
+        service: { type: string }
+        name: { type: string, enum: [client_credentials, certificate, webhook_secret] }
+        expires_at: { $ref: '#/components/schemas/Timestamp' }
     SdkSettings:
       type: object
       required:

@@ -94,6 +94,9 @@ customer's payments are their devices' (CU-05, ADR-0043). Read-only: the journey
 - The message trail (ADR-0075) is asked of the bank on each read and never stored or logged. The
   signed approval (ADR-0076) is stored only encrypted, in `payment_approvals`, and never leaves the
   engine except to the trust engine, which checks it again.
+- Integration settings (ADR-0077): `integrations/IntegrationFields.kt` is the only list of fields
+  and rules; the dashboard draws its form from it. Values are references, never secrets, and
+  FacePal never resolves one. Mark a field `applied` only when the code uses it.
 
 Commands: `./gradlew :services:transaction-engine:test` (PostgreSQL and a dev Vault; set
 `VAULT_BIN` if `vault` is not on PATH; `CHAOS_SEED=n` replays a chaos run). `make e2e` runs

@@ -50,7 +50,7 @@ class CatalogTest {
             setOf(
                 "amount", "currency", "reason_code", "owner", "status", "outcome", "kind", "channel", "decision", "label", "scope",
                 "device_id", "expires_at", "block_id", "per_payment", "per_day", "closure_reason", "assignee", "case_id", "task_id",
-                "proposed_value", "suspension_id",
+                "proposed_value", "suspension_id", "settings",
             ) + Catalog.rolloutParameters
         assertEquals(kept + Catalog.NOT_AUDITED, Catalog.parameters)
     }

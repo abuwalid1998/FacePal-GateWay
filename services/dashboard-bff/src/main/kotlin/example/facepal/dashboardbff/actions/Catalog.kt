@@ -1,6 +1,7 @@
 package example.facepal.dashboardbff.actions
 
 import com.nimbusds.jose.util.JSONObjectUtils
+import example.facepal.common.Secrets
 import example.facepal.kit.ApiProblem
 import org.springframework.http.HttpStatus
 import java.math.BigDecimal
@@ -35,7 +36,19 @@ object Catalog {
 
     private fun oneOf(vararg v: String): (Any?) -> Boolean = { it in v }
 
-    private val anObject: (Any?) -> Boolean = { it is Map<*, *> }
+    private val SETTING = Regex("^[a-z][a-z0-9_]{1,39}$")
+
+    /**
+     * IN-06 (ADR-0077): names to short values, and nothing that looks like a secret: a proposal is
+     * stored and shown to its checker before its owner ever sees it.
+     */
+    private val someSettings: (Any?) -> Boolean = { m ->
+        m is Map<*, *> &&
+            m.size <= 40 &&
+            m.all { (k, v) ->
+                k is String && SETTING.matches(k) && v is String && v.length <= 200 && !Secrets.looksLikeOne(v)
+            }
+    }
 
     private val VERSION = Regex("^[0-9]+\\.[0-9]+\\.[0-9]+$")
     private val COHORT = Regex("^[a-z][a-z0-9_]{1,19}$")
@@ -43,10 +56,12 @@ object Catalog {
     /** A whole number as the request (Int) or the stored action (Long) carries it. */
     private fun whole(v: Any?): Long? = if (v is Int || v is Long) (v as Number).toLong() else null
 
+    private val aVersion: (Any?) -> Boolean = { whole(it)?.let { n -> n in 0..Int.MAX_VALUE } == true }
+
     /** ADR-0060: the parameters of a rollout change, as contracts/sdk-settings.schema.json allows them. */
     private val ROLLOUT: Map<String, (Any?) -> Boolean> =
         mapOf(
-            "version" to { whole(it)?.let { n -> n in 0..Int.MAX_VALUE } == true },
+            "version" to aVersion,
             "min_version" to { it is String && VERSION.matches(it) },
             "rollout_percent" to { whole(it)?.let { n -> n in 0..100 } == true },
             "cohorts" to { v -> v is List<*> && v.size <= 8 && v.toSet().size == v.size && v.all { it is String && COHORT.matches(it) } },
@@ -405,9 +420,10 @@ object Catalog {
                     "putIntegrationSettings",
                     "PUT",
                     { t, _ -> "/integrations/$t/settings" },
-                    params = mapOf("settings" to anObject),
-                    required = setOf("settings"),
-                    body = { _, p, _ -> p["settings"]!! },
+                    // From the version the engineer saw, so a late approval cannot undo a newer change.
+                    params = mapOf("version" to aVersion, "settings" to someSettings),
+                    required = setOf("version", "settings"),
+                    body = { t, p, _ -> mapOf("service" to t, "version" to whole(p["version"])!!.toInt(), "settings" to p["settings"]) },
                 ),
         )
 
@@ -436,6 +452,9 @@ object Catalog {
 
     /** EX-08, ADR-0063: a customer dispute opened from the payment's detail. */
     const val OPEN_DISPUTE = "open_dispute"
+
+    /** IN-04, ADR-0077: a connection's settings, on the same page. */
+    const val CHANGE_INTEGRATION = "change_integration"
 
     /** IN-04, ADR-0060: a rollout change on the Integrations page. */
     const val CHANGE_SDK_SETTINGS = "change_sdk_settings"
@@ -471,7 +490,7 @@ object Catalog {
     fun audited(params: Map<String, Any?>): Map<String, Any?> = params.filterKeys { it !in NOT_AUDITED }
 
     /** Free text, references a person typed and long lists: they stay with the action and its owner. */
-    val NOT_AUDITED = setOf("note", "title", "evidence", "parties", "entries", "settings", "payment_ids", "alert_ids", "scheme_reference")
+    val NOT_AUDITED = setOf("note", "title", "evidence", "parties", "entries", "payment_ids", "alert_ids", "scheme_reference")
 
     fun operationId(action: String): String? = specs[action]?.operationId ?: alsoRuns[action]
 

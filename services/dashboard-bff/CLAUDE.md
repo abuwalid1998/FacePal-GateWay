@@ -175,6 +175,8 @@ Rules:
 - Never log tokens, the CSRF token, signed headers or customer data.
 - `ProofReads` (ADR-0075, ADR-0076) shows a message's fields to roles without customer data from an
   allow-list of ISO element names. Add a name only when it can never hold a person or an account.
+- A connection setting that looks like a secret is refused before the proposal is stored
+  (`Catalog.someSettings`, ADR-0077); never repeat the value in an answer or a log.
 - Never give the app role UPDATE, DELETE or TRUNCATE on `audit_log`, and never run the pods
   as the owner.
 - Never add an inline script or style, or a script, style, font or connection from another

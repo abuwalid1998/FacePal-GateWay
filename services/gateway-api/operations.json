@@ -47,6 +47,12 @@
       "FRM"
     ]
   },
+  "checkIntegrationConnection": {
+    "method": "GET",
+    "path": "/integrations/{service}/connection",
+    "actor": false,
+    "checker": false
+  },
   "createFraudCase": {
     "method": "POST",
     "path": "/fraud/cases",
@@ -253,6 +259,12 @@
   "listHeldPayments": {
     "method": "GET",
     "path": "/fraud/holds",
+    "actor": false,
+    "checker": false
+  },
+  "listIntegrationSettingsHistory": {
+    "method": "GET",
+    "path": "/integrations/{service}/settings/history",
     "actor": false,
     "checker": false
   },

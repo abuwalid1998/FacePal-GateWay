@@ -375,7 +375,7 @@ func TestEveryContractOperationIsRouted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int{"payment-v1": 18, "merchant-v1": 5, "gateway-v1": 60} // putBankCalendar, ADR-0070
+	want := map[string]int{"payment-v1": 18, "merchant-v1": 5, "gateway-v1": 62} // settings history and connection test, ADR-0077
 	for api, n := range want {
 		if got := len(specs[api].Ops); got != n {
 			t.Fatalf("%s: %d operations, want %d", api, got, n)

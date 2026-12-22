@@ -63,9 +63,10 @@ func TestTheTableMatchesTheBRD(t *testing.T) {
 	// getFraudStats (ADR-0041), and the Merchants module's listMerchantPayments and
 	// listMerchantActivity (ADR-0044), the rollout's history listSdkSettingsHistory (ADR-0061)
 	// and the phones per rollout version getSdkDeviceSummary (ADR-0062), the bank's working time
-	// putBankCalendar (ADR-0070).
-	if len(ops) != 60 {
-		t.Fatalf("gateway-v1 has 60 operations, table has %d", len(ops))
+	// putBankCalendar (ADR-0070), and the settings' history listIntegrationSettingsHistory and
+	// the connection test checkIntegrationConnection (ADR-0077).
+	if len(ops) != 62 {
+		t.Fatalf("gateway-v1 has 62 operations, table has %d", len(ops))
 	}
 	// ME-03, ADR-0044: reinstating a merchant is made and checked as suspending it is.
 	for _, id := range []string{"suspendMerchant", "reinstateMerchant"} {
@@ -426,6 +427,9 @@ func TestFraudCentreReachesItsOwners(t *testing.T) {
 		{"getPaymentRisk", "risk-engine", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0D/risk"},
 		{"getPaymentMessages", "transaction-engine", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0D/messages"}, // TX-05, ADR-0075
 		{"getPaymentEvidence", "transaction-engine", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0D/evidence"}, // TX-06, ADR-0076
+		{"getIntegrationSettings", "transaction-engine", "/v1/integrations/iburaq/settings"},                  // IN-04, ADR-0077
+		{"listIntegrationSettingsHistory", "transaction-engine", "/v1/integrations/iburaq/settings/history"},
+		{"checkIntegrationConnection", "transaction-engine", "/v1/integrations/iburaq/connection"},
 		{"getFraudStats", "risk-engine", "/v1/fraud/stats?from=2026-12-01T00:00:00Z"},
 		{"listHeldPayments", "transaction-engine", "/v1/fraud/holds?limit=20"},
 		{"listFraudCases", "risk-engine", "/v1/fraud/cases?status=OPEN,INVESTIGATING"},

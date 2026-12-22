@@ -126,6 +126,19 @@ class ReadsController(
     @GetMapping("/api/integrations/status")
     fun integrations(request: HttpServletRequest): Map<String, Any?> = reads.integrations(SessionInterceptor.session(request))
 
+    @GetMapping("/api/integrations/settings/{service}")
+    fun integrationSettings(request: HttpServletRequest, @PathVariable service: String): Map<String, Any?> =
+        reads.integrationSettings(SessionInterceptor.session(request), service)
+
+    @GetMapping("/api/integrations/settings/{service}/history")
+    fun integrationSettingsHistory(request: HttpServletRequest, @PathVariable service: String): Map<String, Any?> =
+        reads.integrationSettingsHistory(SessionInterceptor.session(request), service, query(request))
+
+    /** IN-04's test button: a heartbeat now, which changes nothing. */
+    @GetMapping("/api/integrations/settings/{service}/connection")
+    fun integrationConnection(request: HttpServletRequest, @PathVariable service: String): Map<String, Any?> =
+        reads.integrationConnection(SessionInterceptor.session(request), service)
+
     @GetMapping("/api/integrations/sdk")
     fun sdkSettings(request: HttpServletRequest): Map<String, Any?> = reads.sdkSettings(SessionInterceptor.session(request))
 
