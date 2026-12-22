@@ -263,6 +263,8 @@ const settingsPage = (): SettingsPage => {
       name: "Sandbox Bank A",
       time_zone: "Asia/Hebron",
       currencies: ["ILS", "JOD", "USD"],
+      work_start: "08:00",
+      work_end: "16:00",
       business_days: ["SUN", "MON", "TUE", "WED", "THU"],
       holidays: [{ date: "2026-12-25", name: "Christmas" }],
     },
@@ -316,7 +318,8 @@ describe("administration: audit log and settings", () => {
     expect(current).toHaveTextContent("ILS, JOD, USD");
     expect(current).toHaveTextContent("Sunday, Monday, Tuesday, Wednesday, Thursday");
     expect(current).toHaveTextContent("2026-12-25 Christmas");
-    expect(screen.getByText(/do not change service levels yet/)).toBeInTheDocument();
+    expect(current).toHaveTextContent("08:00–16:00");
+    expect(screen.getByText(/are counted in these hours, business days and holidays/)).toBeInTheDocument();
 
     const history = screen.getByRole("table", { name: "Earlier versions" });
     expect(within(history).queryByRole("button", { name: "Roll back to version 2" })).toBeNull();
@@ -334,11 +337,13 @@ describe("administration: audit log and settings", () => {
     await userEvent.clear(within(form).getByLabelText("Currencies"));
     await userEvent.type(within(form).getByLabelText("Currencies"), "ILS, US");
     await userEvent.type(within(form).getByLabelText("Holidays, one a line"), "{enter}2026-02-30 Nowhere");
+    await userEvent.clear(within(form).getByLabelText("Work starts"));
     await userEvent.type(within(form).getByLabelText("Reason (kept in the audit log)"), "yearly review");
     await userEvent.click(within(form).getByRole("button", { name: "Propose" }));
     expect(within(form).getByText("Use a time zone name such as Asia/Hebron.")).toBeInTheDocument();
     expect(within(form).getByText("Write 1 to 10 three-letter ISO 4217 codes, such as ILS, JOD, USD.")).toBeInTheDocument();
     expect(within(form).getByText(/Write one holiday a line/)).toBeInTheDocument();
+    expect(within(form).getByText("Give both times; the end comes after the start.")).toBeInTheDocument();
     expect(posted()).toHaveLength(1);
 
     await userEvent.clear(within(form).getByLabelText("Time zone"));
@@ -348,6 +353,9 @@ describe("administration: audit log and settings", () => {
     await userEvent.clear(within(form).getByLabelText("Holidays, one a line"));
     await userEvent.type(within(form).getByLabelText("Holidays, one a line"), "2026-12-25 Christmas{enter}2027-01-01 New Year");
     await userEvent.click(within(form).getByLabelText("Friday"));
+    await userEvent.type(within(form).getByLabelText("Work starts"), "08:00");
+    await userEvent.clear(within(form).getByLabelText("Work ends"));
+    await userEvent.type(within(form).getByLabelText("Work ends"), "15:30");
     await userEvent.click(within(form).getByRole("button", { name: "Propose" }));
     expect(posted()[1]).toMatchObject({
       action: "change_bank_settings",
@@ -361,6 +369,8 @@ describe("administration: audit log and settings", () => {
           { date: "2026-12-25", name: "Christmas" },
           { date: "2027-01-01", name: "New Year" },
         ],
+        work_start: "08:00",
+        work_end: "15:30",
       },
     });
   });

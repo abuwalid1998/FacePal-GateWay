@@ -1,6 +1,7 @@
 package example.facepal.dashboardbff
 
 import com.nimbusds.jose.util.JSONObjectUtils
+import example.facepal.dashboardbff.actions.Actions
 import example.facepal.dashboardbff.audit.AuditLog
 import example.facepal.dashboardbff.support.BffTest
 import example.facepal.dashboardbff.support.Browser
@@ -18,6 +19,8 @@ import java.time.Duration
 /** AD-05, AD-07 and IN-08 (ADR-0045): the audit log on screen, the bank's settings, maintenance windows. */
 @Suppress("UNCHECKED_CAST")
 class AdminSettingsTest : BffTest() {
+    @Autowired lateinit var actions: Actions
+
     @Autowired lateinit var audit: AuditLog
 
     @Autowired lateinit var jdbc: JdbcClient
@@ -74,7 +77,8 @@ class AdminSettingsTest : BffTest() {
         assertEquals(listOf("change_bank_settings"), none["allowed_actions"])
 
         val v1 = """{"name":"Sandbox Bank A","time_zone":"Asia/Hebron","currencies":["ILS","JOD","USD"],
-            "business_days":["SUN","MON","TUE","WED","THU"],"holidays":[{"date":"2026-12-25","name":"Christmas"}]}"""
+            "business_days":["SUN","MON","TUE","WED","THU"],"holidays":[{"date":"2026-12-25","name":"Christmas"}],
+            "work_start":"08:00","work_end":"16:00"}"""
         propose(maker, "change_bank_settings", "settings", v1.replace("Asia/Hebron", "Mars/Olympus")).andExpect {
             status { isBadRequest() }
             jsonPath("$.code") { value("INVALID_PARAMETER:time_zone") }
@@ -87,6 +91,12 @@ class AdminSettingsTest : BffTest() {
         }
         propose(maker, "change_bank_settings", "settings", v1.replace("2026-12-25", "25/12/2026")).andExpect {
             jsonPath("$.code") { value("INVALID_PARAMETER:holidays") }
+        }
+        propose(maker, "change_bank_settings", "settings", v1.replace("08:00", "8 am")).andExpect {
+            jsonPath("$.code") { value("INVALID_PARAMETER:work_start") }
+        }
+        propose(maker, "change_bank_settings", "settings", v1.replace("16:00", "07:00")).andExpect {
+            jsonPath("$.code") { value("INVALID_PARAMETER:work_end") }
         }
         propose(maker, "change_bank_settings", "settings", v1.replace("\"name\"", "\"logo\"")).andExpect {
             jsonPath("$.code") { value("UNKNOWN_PARAMETER:logo") }
@@ -127,6 +137,50 @@ class AdminSettingsTest : BffTest() {
 
         assertEquals(emptyList<String>(), json(signIn("u_aud_ad07", "AUD"), "/api/admin/settings")["allowed_actions"])
         signIn("u_ops_ad07", "OPS").get("/api/admin/settings").andExpect { status { isForbidden() } }
+    }
+
+    @Test
+    fun `BR-13 an approved calendar goes to both clocks of the cell, signed by maker and checker, before it is in force`() {
+        val maker = signIn("u_adm_br13a", "ADM")
+        val checker = signIn("u_adm_br13b", "ADM")
+        val v1 = """{"name":"Bank A","time_zone":"Asia/Hebron","currencies":["ILS"],"business_days":["SUN","MON"],
+            "holidays":[{"date":"2026-12-25","name":"Christmas"}],"work_start":"08:00","work_end":"16:00"}"""
+        val id = idOf(propose(maker, "change_bank_settings", "settings", v1).andReturn().response.contentAsString)
+        val before = gateway.calls.size
+        gateway.answer("/calendars/fraud", 503, """{"code":"UNAVAILABLE"}""")
+        checker.post("/api/actions/$id/approve").andExpect { jsonPath("$.status") { value("EXECUTING") } }
+        assertNull(json(maker, "/api/admin/settings")["current"], "not in force until the cell has it")
+
+        TestClock.advance(Duration.ofSeconds(40))
+        actions.resumeStuck()
+        assertEquals(
+            1,
+            ((json(signIn("u_adm_br13a", "ADM"), "/api/admin/settings")["current"] as Map<String, Any?>)["version"] as Number).toInt(),
+        )
+        val sent = gateway.calls.drop(before).filter { it.method == "PUT" }
+        assertEquals(listOf("/calendars/exceptions", "/calendars/fraud", "/calendars/exceptions", "/calendars/fraud"), sent.map { it.path })
+        assertEquals(1, sent.map { it.body }.distinct().size, "every attempt sends the same calendar")
+        val body = JSONObjectUtils.parse(sent.last().body)
+        assertEquals(setOf("approved_at", "time_zone", "business_days", "holidays", "work_start", "work_end"), body.keys)
+        assertEquals(listOf("2026-12-25"), body["holidays"], "dates only")
+        sent.forEach {
+            assertEquals(id, it.headers["idempotency-key"])
+            assertTrue(it.headers.containsKey("x-facepal-actor") && it.headers.containsKey("x-facepal-checker"))
+        }
+    }
+
+    @Test
+    fun `BR-13 a version without working hours cannot be rolled back to`() {
+        jdbc.sql(
+            """
+            INSERT INTO bank_settings (tenant_id, version, settings, action_id, created_at) VALUES
+              ('sbka', 1, '{"name":"A","time_zone":"UTC","currencies":["ILS"],"business_days":["SUN"],"holidays":[]}', 'act_old1', now()),
+              ('sbka', 2, '{"name":"B","time_zone":"UTC","currencies":["ILS"],"business_days":["SUN"],"holidays":[]}', 'act_old2', now())
+            """.trimIndent(),
+        ).update()
+        propose(signIn("u_adm_br13c", "ADM"), "change_bank_settings", "settings", """{"rollback_to":1}""").andExpect {
+            jsonPath("$.code") { value("VERSION_INCOMPLETE") }
+        }
     }
 
     @Test

@@ -98,3 +98,9 @@ getSdkSettings: { service: payment-request, prefix: /internal/gateway }
 putSdkSettings: { service: payment-request, prefix: /internal/gateway }
 listSdkSettingsHistory: { service: payment-request, prefix: /internal/gateway }
 getSdkDeviceSummary: { service: risk-engine, prefix: /internal/gateway }
+# The bank's working time (BR-13, ADR-0070), to each service that counts a service level with it.
+putBankCalendar:
+  service: transaction-engine
+  prefix: /internal/gateway
+  paths:
+    /v1/calendars/fraud: risk-engine

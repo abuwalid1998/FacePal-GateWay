@@ -2,6 +2,7 @@ package example.facepal.dashboardbff
 
 import com.nimbusds.jose.util.JSONObjectUtils
 import example.facepal.dashboardbff.notify.CellNotifier
+import example.facepal.dashboardbff.notify.Route
 import example.facepal.dashboardbff.support.BffTest
 import example.facepal.dashboardbff.support.TestClock
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -12,6 +13,8 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.simple.JdbcClient
 import java.time.Duration
+import java.time.Instant
+import java.time.LocalTime
 
 /** NT-02 (ADR-0046): routes per role and severity to the bank's email, SMS and chat, through the bank's relay. */
 @Suppress("UNCHECKED_CAST")
@@ -22,6 +25,7 @@ class NotificationRoutesTest : BffTest() {
 
     @BeforeEach
     fun clean() {
+        jdbc.sql("DELETE FROM bank_settings").update()
         jdbc.sql("DELETE FROM notification_deliveries").update()
         jdbc.sql("DELETE FROM notification_routes").update()
         jdbc.sql("DELETE FROM maintenance_windows").update()
@@ -74,6 +78,7 @@ class NotificationRoutesTest : BffTest() {
                 "an unknown recipient" to routes.replace("\"OPS\"", "\"JANITOR\""),
                 "an unknown channel" to routes.replace("\"CHAT\"", "\"FAX\""),
                 "no channel" to routes.replace("[\"SMS\"]", "[]"),
+                "half a quiet time" to routes.replace("\"language\":\"ar\"", "\"language\":\"ar\",\"quiet_from\":\"22:00\""),
                 "an unknown language" to routes.replace("\"ar\"", "\"fr\""),
             )
         bad.forEach { (why, params) ->
@@ -122,6 +127,34 @@ class NotificationRoutesTest : BffTest() {
         Thread.sleep(6000)
         assertFalse(relay.bodies.any { it.contains("exc_nt02") }, "OPS asked for critical only; EX-04 is high")
         assertFalse(relay.bodies.any { it.contains("pay_secret") || it.contains("77.00") }, "codes and IDs only")
+    }
+
+    @Test
+    fun `NT-02 in a route's quiet hours only a critical message goes at once, the rest when they end`() {
+        val zone = java.time.ZoneId.of("Asia/Hebron")
+        val r = Route("ENG", "NORMAL", listOf("EMAIL"), "eng-team", "en", LocalTime.of(22, 0), LocalTime.of(7, 0))
+        fun at(severity: String, now: String) = r.sendAt(severity, Instant.parse(now), zone).toString()
+        // Hebron is two hours ahead of UTC in winter.
+        assertEquals("2026-12-23T05:00:00Z", at("HIGH", "2026-12-22T20:00:00Z"), "22:00: until 07:00 tomorrow")
+        assertEquals("2026-12-22T05:00:00Z", at("NORMAL", "2026-12-22T01:30:00Z"), "03:30: until 07:00 today")
+        assertEquals("2026-12-22T05:00:00Z", at("HIGH", "2026-12-22T05:00:00Z"), "07:00: at once")
+        assertEquals("2026-12-22T20:00:00Z", at("CRITICAL", "2026-12-22T20:00:00Z"))
+        val noon = r.copy(quietFrom = LocalTime.of(12, 0), quietTo = LocalTime.of(13, 0))
+        assertEquals("2026-12-22T11:00:00Z", noon.sendAt("HIGH", Instant.parse("2026-12-22T10:30:00Z"), zone).toString())
+
+        // Through a proposed route: quiet all day but the minute that just passed.
+        val now = LocalTime.ofInstant(TestClock.now, java.time.ZoneOffset.UTC).withSecond(0).withNano(0)
+        val quiet = """{"routes":[{"recipient":"OPS","min_severity":"NORMAL","channels":["EMAIL"],"reference":"ops-list","language":"en",
+            "quiet_from":"$now","quiet_to":"${now.minusMinutes(1)}"}]}"""
+        change(quiet, "u_adm_quiet1", "u_adm_quiet2")
+        poll(
+            exceptions =
+            """{"id":"exc_quiet","type":"EX-04","payment_id":"pay_q","status":"OPEN","raised_at":"${TestClock.now}","amount":"1.00","currency":"ILS"}""",
+        )
+        val wait = jdbc.sql(
+            "SELECT extract(epoch FROM d.next_at - d.created_at) FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id WHERE n.object_id = 'exc_quiet'",
+        ).query(Double::class.java).single()
+        assertTrue(wait > 23 * 3600, "waits $wait seconds")
     }
 
     @Test

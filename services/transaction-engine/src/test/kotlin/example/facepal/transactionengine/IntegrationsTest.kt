@@ -2,10 +2,13 @@ package example.facepal.transactionengine
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
+import com.sun.net.httpserver.HttpsConfigurator
+import com.sun.net.httpserver.HttpsServer
 import example.facepal.common.Ids
 import example.facepal.crypto.LocalVault
 import example.facepal.data.LocalPostgres
 import example.facepal.transactionengine.integrations.HealthProbe
+import example.facepal.transactionengine.integrations.HttpHealthProbe
 import example.facepal.transactionengine.integrations.IntegrationMonitor
 import example.facepal.transactionengine.integrations.Probe
 import example.facepal.transactionengine.payments.Payments
@@ -29,10 +32,16 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import java.io.File
+import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.KeyStore
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
 
 /** A connector health check whose answers each test scripts. */
 class ScriptedProbe : HealthProbe {
@@ -181,6 +190,66 @@ class IntegrationsTest(
         assertEquals(emptyList<Any>(), openIncidents("sbkc", "connector"))
         val closed = monitor.incidents("sbkc").first { it["id"] == incident["id"] }
         assertEquals(clock.instant().toString(), closed["ended_at"])
+    }
+
+    @Test
+    fun `IN-07 the connector shows when its connection's first certificate expires, also once it is down`() {
+        val expires = Instant.parse("2027-03-01T00:00:00Z")
+        probe.answer = Probe(true, 40, expires)
+        monitor.runOnce()
+        assertEquals(expires.toString(), status("sbkc")["connector"]!!["certificate_expires_at"])
+        assertNull(status("sbkc")["iburaq"]!!["certificate_expires_at"])
+        probe.answer = Probe(false, 2000)
+        clock.advance(Duration.ofMinutes(2))
+        monitor.runOnce()
+        val down = status("sbkc")["connector"]!!
+        assertEquals("DOWN", down["state"])
+        assertEquals(expires.toString(), down["certificate_expires_at"])
+    }
+
+    @Test
+    fun `IN-07 a heartbeat reads the certificates' end from the connection and the client's file`() {
+        val dir = Files.createTempDirectory("probe")
+        fun certificate(name: String, days: String) = File(dir.toFile(), "$name.p12").also { store ->
+            val keytool = File(System.getProperty("java.home"), "bin/keytool").path
+            val made = ProcessBuilder(
+                keytool, "-genkeypair", "-alias", name, "-keyalg", "EC", "-dname", "CN=localhost", "-ext", "san=dns:localhost",
+                "-validity", days, "-storetype", "PKCS12", "-keystore", store.path, "-storepass", "changeit",
+            ).redirectErrorStream(true).start()
+            check(made.waitFor() == 0) { made.inputStream.readAllBytes().decodeToString() }
+        }
+        val store = KeyStore.getInstance("PKCS12").apply {
+            certificate("server", "20").inputStream().use { load(it, "changeit".toCharArray()) }
+        }
+        val keys = KeyManagerFactory.getInstance("PKIX").apply { init(store, "changeit".toCharArray()) }
+        val trust = TrustManagerFactory.getInstance("PKIX").apply { init(store) }
+        val tls = SSLContext.getInstance("TLS").apply { init(keys.keyManagers, trust.trustManagers, null) }
+        val server = HttpsServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.httpsConfigurator = HttpsConfigurator(tls)
+        server.createContext("/healthz") { it.sendResponseHeaders(200, -1) }
+        server.start()
+        try {
+            val url = java.net.URI("https://localhost:${server.address.port}/healthz")
+            // A trusted certificate is needed twice: as the trust anchor and as the server's own.
+            val http = java.net.http.HttpClient.newBuilder().sslContext(tls).build()
+            val seen = HttpHealthProbe(mapOf("sbka" to url), http).check("sbka")
+            val end = (store.getCertificate("server") as java.security.cert.X509Certificate).notAfter.toInstant()
+            assertEquals(true to end, seen.ok to seen.certificateExpiresAt)
+            val pem = dir.resolve("client.crt")
+            val client = KeyStore.getInstance("PKCS12")
+                .apply { certificate("client", "5").inputStream().use { load(it, "changeit".toCharArray()) } }.getCertificate("client")
+            Files.writeString(
+                pem,
+                "-----BEGIN CERTIFICATE-----\n${java.util.Base64.getMimeEncoder().encodeToString(
+                    client.encoded,
+                )}\n-----END CERTIFICATE-----\n",
+            )
+            val sooner = HttpHealthProbe(mapOf("sbka" to url), http, clientCertificateExpiry = { HttpHealthProbe.pemExpiry(pem) })
+            assertEquals((client as java.security.cert.X509Certificate).notAfter.toInstant(), sooner.check("sbka").certificateExpiresAt)
+            assertNull(HttpHealthProbe.pemExpiry(dir.resolve("missing.crt")))
+        } finally {
+            server.stop(0)
+        }
     }
 
     @Test

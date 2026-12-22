@@ -24,7 +24,7 @@ beforeEach(() => {
       reported: true,
       items: [
         { service: "gateway", state: "OPERATIONAL", error_rate: "0.0000", answers: 12, latency_ms_p95: 80, last_success_at: "2027-01-13T08:00:00Z" },
-        { service: "connector", state: "DOWN", state_reason: "NO_HEARTBEAT", error_rate: "1.0000", answers: 4, since: "2027-01-13T07:58:00Z" },
+        { service: "connector", state: "DOWN", state_reason: "NO_HEARTBEAT", error_rate: "1.0000", answers: 4, since: "2027-01-13T07:58:00Z", certificate_expires_at: "2027-02-10T00:00:00Z" },
         { service: "iburaq", state: "OPERATIONAL", error_rate: "0.0125", answers: 80, unknown_count: 0, latency_ms_p95: 2400 },
       ],
     },
@@ -56,6 +56,7 @@ describe("integrations", () => {
     expect(connector).toHaveTextContent("Down");
     expect(connector).toHaveTextContent("no heartbeat in the last minute");
     expect(connector).toHaveTextContent("Failed100.00% of 4");
+    expect(within(connector).getByText("Certificate expires").nextElementSibling).toHaveTextContent("10/02/2027, 02:00:00");
     const iburaq = screen.getByRole("heading", { name: "iBURAQ instant payments" }).closest("li")!;
     expect(iburaq).toHaveTextContent("Rejected1.25% of 80");
     expect(iburaq).toHaveTextContent("2400 ms");

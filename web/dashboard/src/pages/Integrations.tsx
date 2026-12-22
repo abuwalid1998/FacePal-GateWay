@@ -120,6 +120,14 @@ export function Integrations({ me }: { me: Me }) {
                   <dd>{s.unknown_count}</dd>
                 </div>
               )}
+              {s.certificate_expires_at && (
+                <div>
+                  <dt>{t("in.certificate")}</dt>
+                  <dd>
+                    <time dateTime={s.certificate_expires_at}>{dateTime(s.certificate_expires_at, locale)}</time>
+                  </dd>
+                </div>
+              )}
             </dl>
           </li>
         ))}

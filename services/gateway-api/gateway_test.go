@@ -62,9 +62,10 @@ func TestTheTableMatchesTheBRD(t *testing.T) {
 	// centre's listHeldPayments, listFraudCases, addFraudCaseEntry, referFraudCase and
 	// getFraudStats (ADR-0041), and the Merchants module's listMerchantPayments and
 	// listMerchantActivity (ADR-0044), the rollout's history listSdkSettingsHistory (ADR-0061)
-	// and the phones per rollout version getSdkDeviceSummary (ADR-0062).
-	if len(ops) != 59 {
-		t.Fatalf("gateway-v1 has 59 operations, table has %d", len(ops))
+	// and the phones per rollout version getSdkDeviceSummary (ADR-0062), the bank's working time
+	// putBankCalendar (ADR-0070).
+	if len(ops) != 60 {
+		t.Fatalf("gateway-v1 has 60 operations, table has %d", len(ops))
 	}
 	// ME-03, ADR-0044: reinstating a merchant is made and checked as suspending it is.
 	for _, id := range []string{"suspendMerchant", "reinstateMerchant"} {
@@ -570,6 +571,37 @@ func TestARolloutChangeReachesThePaymentRequestServiceWithMakerAndChecker(t *tes
 	h := got.Header
 	if h.Get("X-FacePal-Actor-Sub") != "u_eng" || h.Get("X-FacePal-Checker-Sub") != "u_frm" || h.Get("X-FacePal-Tenant") != "sbka" {
 		t.Fatalf("identities: %v", h)
+	}
+}
+
+// BR-13, ADR-0070: one approved calendar goes to each service that counts with it.
+func TestBR13TheBankCalendarReachesEachClockWithMakerAndChecker(t *testing.T) {
+	ups, err := loadUpstreams()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `{"approved_at":"2026-12-22T09:00:00Z"}`
+	sum := sha256.Sum256([]byte(body))
+	for clock, service := range map[string]string{"exceptions": "transaction-engine", "fraud": "risk-engine"} {
+		r := newRig(t)
+		var seen string
+		r.gw.Resolve = func(s string) string { seen = s; return r.upstream.URL }
+		r.gw.Upstreams["putBankCalendar"] = ups["putBankCalendar"]
+		c := call{
+			method: "PUT", path: "/v1/calendars/" + clock, op: "putBankCalendar", body: body,
+			actor: r.sign(actor.ActorType, "u_adm1", "ADM", "putBankCalendar", nil),
+		}
+		if w := r.do(c); w.Code != 403 {
+			t.Fatalf("%s without a checker: %d", clock, w.Code)
+		}
+		c.actor = r.sign(actor.ActorType, "u_adm1", "ADM", "putBankCalendar", nil)
+		c.checker = r.sign(actor.CheckerType, "u_adm2", "ADM", "putBankCalendar", map[string]any{"action": "act_1", "req": base64.RawURLEncoding.EncodeToString(sum[:])})
+		if w := r.do(c); w.Code != 201 {
+			t.Fatalf("%s: %d %s", clock, w.Code, w.Body)
+		}
+		if got := r.got[0]; seen != service || got.URL.Path != "/internal/gateway/v1/calendars/"+clock || got.Header.Get("X-FacePal-Checker-Sub") != "u_adm2" {
+			t.Fatalf("%s went to %s %s", clock, seen, got.URL.Path)
+		}
 	}
 }
 

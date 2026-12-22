@@ -26,6 +26,20 @@ object Texts {
                     "Exception {id} was escalated to you: nobody acknowledged it in time." to
                         "صُعّد إليك الاستثناء {id}: لم يستلمه أحد في الوقت المحدد."
                     ),
+            "hold.raised" to ("Payment {id} is held and waits for your decision." to "الدفعة {id} محجوزة بانتظار قرارك."),
+            "hold.escalated" to
+                (
+                    "Payment {id} is still held and nobody has acknowledged it." to
+                        "الدفعة {id} ما زالت محجوزة ولم يستلمها أحد."
+                    ),
+            "certificate.days_30" to ("The certificate of {id} expires within 30 days." to "تنتهي شهادة {id} خلال 30 يومًا."),
+            "certificate.days_14" to ("The certificate of {id} expires within 14 days." to "تنتهي شهادة {id} خلال 14 يومًا."),
+            "certificate.days_7" to ("The certificate of {id} expires within 7 days." to "تنتهي شهادة {id} خلال 7 أيام."),
+            "certificate.escalated" to
+                (
+                    "The certificate of {id} is about to expire and nobody has acknowledged it." to
+                        "شهادة {id} على وشك الانتهاء ولم يستلم التنبيه أحد."
+                    ),
             "integration.down" to ("{id} is down." to "الخدمة {id} متوقفة."),
             "integration.escalated" to
                 ("{id} is still down and nobody has acknowledged it." to "الخدمة {id} ما زالت متوقفة ولم يستلمها أحد."),

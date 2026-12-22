@@ -161,6 +161,9 @@ export interface BankSettings {
   currencies: string[];
   business_days: Day[];
   holidays: Holiday[];
+  /** Working hours, HH:MM in the bank's own time (BR-13, ADR-0070); versions from before have none. */
+  work_start?: string;
+  work_end?: string;
 }
 
 export interface SettingsVersion {
@@ -191,6 +194,11 @@ export function validZone(z: string): boolean {
     return false;
   }
 }
+
+const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+/** Working hours the BFF takes: both HH:MM, the end after the start. */
+export const validHours = (start: string, end: string) => TIME.test(start) && TIME.test(end) && end > start;
 
 /** "ILS, JOD usd" to ["ILS", "JOD", "USD"]; null unless 1 to 10 distinct three-letter codes. */
 export function parseCurrencies(text: string): string[] | null {

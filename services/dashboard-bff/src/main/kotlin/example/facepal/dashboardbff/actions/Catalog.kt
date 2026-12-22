@@ -430,6 +430,7 @@ object Catalog {
     const val ENABLE_USER = "enable_user"
     const val CHANGE_CUSTOM_ROLE = "change_custom_role"
     const val CHANGE_BANK_SETTINGS = "change_bank_settings"
+    const val PUT_BANK_CALENDAR = "putBankCalendar"
     const val SCHEDULE_MAINTENANCE = "schedule_maintenance"
     const val CANCEL_MAINTENANCE = "cancel_maintenance"
 
@@ -458,9 +459,12 @@ object Catalog {
             CHANGE_NOTIFICATION_ROUTES,
         )
 
+    /** The gateway operation one of the dashboard's own actions also runs (ADR-0070: the calendar in the settings). */
+    private val alsoRuns = mapOf(CHANGE_BANK_SETTINGS to PUT_BANK_CALENDAR)
+
     val actions: Set<String> get() = specs.keys
 
-    fun operationId(action: String): String? = specs[action]?.operationId
+    fun operationId(action: String): String? = specs[action]?.operationId ?: alsoRuns[action]
 
     fun required(action: String): Set<String> = specs[action]?.required.orEmpty()
 

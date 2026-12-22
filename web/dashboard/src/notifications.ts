@@ -48,6 +48,12 @@ export const CODES = [
   "fraud_alert.escalated",
   "exception.raised",
   "exception.escalated",
+  "hold.raised",
+  "hold.escalated",
+  "certificate.days_30",
+  "certificate.days_14",
+  "certificate.days_7",
+  "certificate.escalated",
   "integration.down",
   "integration.escalated",
 ] as const;
@@ -80,6 +86,7 @@ export const RECIPIENTS = [
   "FINANCE",
   "CIO",
   "ENG_ON_CALL",
+  "ENG_LEAD",
 ] as const;
 export const SEVERITIES: Severity[] = ["NORMAL", "HIGH", "CRITICAL"];
 export const CHANNELS = ["EMAIL", "SMS", "CHAT"] as const;
@@ -91,7 +98,15 @@ export interface Route {
   channels: Channel[];
   reference: string;
   language: "en" | "ar";
+  /** Quiet hours in the bank's time zone, HH:MM: outside critical, messages wait for the end (ADR-0070). */
+  quiet_from?: string;
+  quiet_to?: string;
 }
+
+const HOURS = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+/** No quiet hours, or both ends and not the same. */
+export const validQuiet = (r: Route) => (!r.quiet_from && !r.quiet_to) || (HOURS.test(r.quiet_from ?? "") && HOURS.test(r.quiet_to ?? "") && r.quiet_from !== r.quiet_to);
 
 export interface RoutesVersion {
   version: number;
@@ -115,8 +130,14 @@ export const validReference = (r: string) => REFERENCE.test(r) && !/^[0-9]+$/.te
 /** The whole table to propose, or null while a route is incomplete, repeated, or there are none. */
 export function routesParams(routes: Route[]): { routes: Route[] } | null {
   if (routes.length === 0 || routes.length > 50) return null;
-  if (routes.some((r) => r.channels.length === 0 || !validReference(r.reference))) return null;
-  const keys = routes.map((r) => JSON.stringify([r.recipient, r.min_severity, [...r.channels].sort(), r.reference, r.language]));
+  if (routes.some((r) => r.channels.length === 0 || !validReference(r.reference) || !validQuiet(r))) return null;
+  const keys = routes.map((r) => JSON.stringify([r.recipient, r.min_severity, [...r.channels].sort(), r.reference, r.language, r.quiet_from, r.quiet_to]));
   if (new Set(keys).size !== keys.length) return null;
-  return { routes: routes.map((r) => ({ ...r, channels: CHANNELS.filter((c) => r.channels.includes(c)) })) };
+  return {
+    routes: routes.map(({ quiet_from, quiet_to, ...r }) => ({
+      ...r,
+      channels: CHANNELS.filter((c) => r.channels.includes(c)),
+      ...(quiet_from && quiet_to ? { quiet_from, quiet_to } : {}),
+    })),
+  };
 }

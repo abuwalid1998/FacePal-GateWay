@@ -1,17 +1,23 @@
 package example.facepal.dashboardbff.admin
 
 import com.nimbusds.jose.util.JSONObjectUtils
+import example.facepal.common.WorkCalendar
+import example.facepal.crypto.VaultUnavailable
 import example.facepal.dashboardbff.actions.Catalog
 import example.facepal.dashboardbff.actions.DashboardAction
+import example.facepal.dashboardbff.actions.GatewayCall
+import example.facepal.dashboardbff.actions.GatewayClient
 import example.facepal.dashboardbff.actions.GatewayResult
 import example.facepal.dashboardbff.audit.AuditLog
 import example.facepal.dashboardbff.auth.Session
 import example.facepal.dashboardbff.policy.CustomRoles
 import example.facepal.dashboardbff.policy.Policy
+import example.facepal.dashboardbff.signing.ActorHeaders
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
 import java.sql.Timestamp
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -20,10 +26,15 @@ import java.time.format.ResolverStyle
 import java.util.Currency
 
 /**
- * The bank's settings (AD-07, ADR-0045): name, time zone, currencies, business days and holidays.
+ * The bank's settings (AD-07, ADR-0045): name, time zone, currencies, business days, working
+ * hours and holidays.
  * Each approved change is a whole new version, never edited; `change_bank_settings` proposes
  * either every setting or `rollback_to` an earlier version, and a second administrator approves.
  * The target is always `settings`. The logo and masking rules are not settings (ADR-0045).
+ *
+ * An approved version is handed to the cell first (BR-13, ADR-0070): each service that counts
+ * working time takes the calendar through gateway-v1, signed with this action's maker and
+ * checker, and only then is the version in force here. A cell that does not answer is asked again.
  */
 @Component
 class Settings(
@@ -32,6 +43,8 @@ class Settings(
     private val jdbc: JdbcClient,
     private val audit: AuditLog,
     private val clock: Clock,
+    private val headers: ActorHeaders,
+    private val gateway: GatewayClient,
 ) : DashboardAction {
     override val names = setOf(Catalog.CHANGE_BANK_SETTINGS)
 
@@ -67,7 +80,11 @@ class Settings(
             val v = version(params["rollback_to"]) ?: throw badRequest("INVALID_PARAMETER:rollback_to", "a version number")
             val current = currentVersion(s.tenant)
             if (v == current) throw badRequest("ALREADY_CURRENT", "that version is the one in force")
-            if (settingsOf(s.tenant, v) == null) throw badRequest("UNKNOWN_VERSION", "no such version")
+            val old = settingsOf(s.tenant, v) ?: throw badRequest("UNKNOWN_VERSION", "no such version")
+            // Versions from before ADR-0070 have no working hours, and none are guessed for them.
+            if (KEYS.any { it !in JSONObjectUtils.parse(old) }) {
+                throw badRequest("VERSION_INCOMPLETE", "that version has no working hours; propose its values with them")
+            }
             return
         }
         validate(params)
@@ -84,6 +101,10 @@ class Settings(
             } else {
                 JSONObjectUtils.toJSONString(KEYS.associateWith { params[it] })
             }
+        KEYS.firstOrNull { JSONObjectUtils.parse(settings)[it] == null }?.let { return GatewayResult(400, "MISSING_PARAMETER:$it") }
+        val approval = approvalOf(tenant, actionId) ?: return GatewayResult(409, "NOT_APPROVED")
+        if (supersededBy(tenant, approval.at)) return GatewayResult(409, "SUPERSEDED")
+        CLOCKS.forEach { c -> handOver(c, calendarJson(settings, approval.at), actionId, approval).let { if (!it.succeeded) return it } }
         val version = currentVersion(tenant) + 1
         jdbc.sql(
             """
@@ -113,6 +134,65 @@ class Settings(
         )
         return GatewayResult(204, null)
     }
+
+    /** The working time in force; null while the bank has set none, and service levels run around the clock. */
+    fun calendar(tenant: String): WorkCalendar? {
+        val s = JSONObjectUtils.parse(settingsOf(tenant, currentVersion(tenant)) ?: return null)
+        val opens = s["work_start"] as? String ?: return null
+        val closes = s["work_end"] as? String ?: return null
+        return WorkCalendar.of(s["time_zone"] as String, strings(s["business_days"]).orEmpty(), dates(s), opens, closes)
+    }
+
+    /** The bank's time zone, once it has set one. */
+    fun zone(tenant: String): ZoneId? =
+        settingsOf(tenant, currentVersion(tenant))?.let { JSONObjectUtils.parse(it)["time_zone"] as? String }?.let(ZoneId::of)
+
+    private data class Approval(val maker: Triple<String, String, String>, val checker: Triple<String, String, String>, val at: Instant)
+
+    private fun approvalOf(tenant: String, actionId: String): Approval? = jdbc.sql(
+        """
+        SELECT maker_id, maker_role, COALESCE(maker_base, maker_role), checker_id, checker_role, COALESCE(checker_base, checker_role),
+               decided_at
+        FROM actions WHERE tenant_id = :t AND id = :id AND checker_id IS NOT NULL
+        """.trimIndent(),
+    ).param("t", tenant).param("id", actionId)
+        .query { rs, _ ->
+            Approval(
+                Triple(rs.getString(1), rs.getString(2), rs.getString(3)),
+                Triple(rs.getString(4), rs.getString(5), rs.getString(6)),
+                rs.getTimestamp(7).toInstant(),
+            )
+        }.optional().orElse(null)
+
+    /** A version approved after [at] is already in force: this one, held up by a retry, comes too late. */
+    private fun supersededBy(tenant: String, at: Instant): Boolean = jdbc.sql(
+        """
+        SELECT count(*) FROM bank_settings s JOIN actions a ON a.tenant_id = s.tenant_id AND a.id = s.action_id
+        WHERE s.tenant_id = :t AND a.decided_at > :at
+        """.trimIndent(),
+    ).param("t", tenant).param("at", Timestamp.from(at)).query(Long::class.java).single() > 0
+
+    /** gateway-v1 `BankCalendar`; the holidays' names stay here. */
+    private fun calendarJson(settings: String, approvedAt: Instant): ByteArray {
+        val s = JSONObjectUtils.parse(settings)
+        val body = linkedMapOf<String, Any?>("approved_at" to approvedAt.toString())
+        listOf("time_zone", "business_days").forEach { body[it] = s[it] }
+        body["holidays"] = dates(s)
+        listOf("work_start", "work_end").forEach { body[it] = s[it] }
+        return JSONObjectUtils.toJSONString(body).toByteArray()
+    }
+
+    private fun handOver(clockName: String, body: ByteArray, actionId: String, a: Approval): GatewayResult = try {
+        val op = Catalog.PUT_BANK_CALENDAR
+        val actor = headers.actor(a.maker.first, a.maker.second, a.maker.third, op)
+        val checker = headers.checker(a.checker.first, a.checker.second, a.checker.third, op, actionId, body)
+        gateway.send(GatewayCall(op, "PUT", "/calendars/$clockName", body), actionId, actor, checker)
+    } catch (e: VaultUnavailable) {
+        GatewayResult(null, "SIGNING_UNAVAILABLE")
+    }
+
+    private fun dates(settings: Map<String, Any?>): List<String> =
+        (settings["holidays"] as? List<*>).orEmpty().mapNotNull { (it as? Map<*, *>)?.get("date") as? String }
 
     private fun currentVersion(tenant: String): Int = jdbc.sql(
         "SELECT COALESCE(max(version), 0) FROM bank_settings WHERE tenant_id = :t",
@@ -160,13 +240,19 @@ class Settings(
                 }
             }
         if (dates.toSet().size != dates.size) invalid("holidays")
+        listOf("work_start", "work_end").forEach { if ((p[it] as? String)?.matches(TIME) != true) invalid(it) }
+        if (p["work_end"] as String <= p["work_start"] as String) invalid("work_end")
     }
 
     private fun strings(v: Any?): List<String>? = (v as? List<*>)?.takeIf { l -> l.all { it is String } }?.map { it as String }
 
     companion object {
         const val TARGET = "settings"
-        private val KEYS = listOf("name", "time_zone", "currencies", "business_days", "holidays")
+        private val KEYS = listOf("name", "time_zone", "currencies", "business_days", "holidays", "work_start", "work_end")
+
+        /** gateway-v1 `putBankCalendar` clocks: exceptions in the transaction engine, fraud alerts in the risk engine. */
+        private val CLOCKS = listOf("exceptions", "fraud")
+        private val TIME = Regex("^([01][0-9]|2[0-3]):[0-5][0-9]$")
         private val DAYS = setOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
         private val ISO_4217 = Regex("^[A-Z]{3}$")
         private val TEXT = Regex("^[\\p{L}\\p{N}\\p{M} .,'&()/-]{1,80}$")

@@ -7,6 +7,7 @@ import example.facepal.crypto.LocalVault
 import example.facepal.data.LocalPostgres
 import example.facepal.transactionengine.bank.BankAnswer
 import example.facepal.transactionengine.bank.BankUnavailable
+import example.facepal.transactionengine.exceptions.Exceptions
 import example.facepal.transactionengine.payments.Payments
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -26,6 +27,7 @@ import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
 import java.io.File
 import java.time.Duration
 import java.time.Instant
@@ -49,6 +51,7 @@ class ExceptionsTest(
     @Autowired val bank: ScriptedBank,
     @Autowired val clock: TestClock,
     @Autowired val jdbc: JdbcClient,
+    @Autowired val exceptions: Exceptions,
 ) {
     companion object {
         @JvmStatic
@@ -220,6 +223,38 @@ class ExceptionsTest(
             Duration.ofHours(1),
             Duration.between(Instant.parse(all[0]["raised_at"] as String), Instant.parse(all[0]["due_at"] as String)),
         )
+    }
+
+    @Test
+    fun `BR-13 with the bank's calendar EX-08 is due at the close of the third business day, other types as before`() {
+        val calendar = """{"approved_at":"2026-12-01T09:00:00Z","time_zone":"Asia/Hebron",
+            "business_days":["SUN","MON","TUE","WED","THU"],"holidays":["2026-12-14"],"work_start":"08:00","work_end":"16:00"}"""
+        fun put(checker: String?) = mvc.put("/internal/gateway/v1/calendars/exceptions") {
+            header("X-FacePal-Tenant", "sbkb")
+            header("Idempotency-Key", "act_calendar")
+            header("X-FacePal-Actor-Sub", "u_adm1")
+            checker?.let { header("X-FacePal-Checker-Sub", it) }
+            contentType = MediaType.APPLICATION_JSON
+            content = calendar
+        }
+        put(null).andExpect { status { isForbidden() } }
+        put("u_adm2").andExpect { status { isOk() } }
+        val before = clock.now
+        try {
+            clock.now = Instant.parse("2026-12-10T10:00:00Z") // a Thursday; Monday the 14th is a holiday
+            val raised = clock.now
+            exceptions.raise(payments.get(start().also { clock.now = raised }, "sbkb"), "EX-08")
+            exceptions.raise(payments.get(start().also { clock.now = raised }, "sbkb"), "EX-07")
+            exceptions.raise(payments.get(start().also { clock.now = raised }, "sbkb"), "EX-04")
+            val due = list("?status=OPEN&type=EX-04,EX-07,EX-08").filter { it["raised_at"] == raised.toString() }
+                .associate { it["type"] to it["due_at"] }
+            assertEquals("2026-12-16T14:00:00Z", due["EX-08"], "Sunday, Tuesday, Wednesday")
+            assertEquals("2026-12-13T14:00:00Z", due["EX-07"], "the end of the next business day")
+            assertEquals("2026-12-10T14:00:00Z", due["EX-04"], "four hours around the clock")
+        } finally {
+            clock.now = before
+            jdbc.sql("DELETE FROM bank_calendars").update()
+        }
     }
 
     @Test

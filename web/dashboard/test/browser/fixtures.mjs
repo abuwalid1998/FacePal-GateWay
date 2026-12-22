@@ -327,6 +327,8 @@ const settingsV1 = {
     name: "Sandbox Bank A",
     time_zone: "Asia/Hebron",
     currencies: ["ILS", "JOD", "USD"],
+    work_start: "08:00",
+    work_end: "16:00",
     business_days: ["SUN", "MON", "TUE", "WED", "THU"],
     holidays: [
       { date: "2026-12-25", name: "Christmas" },

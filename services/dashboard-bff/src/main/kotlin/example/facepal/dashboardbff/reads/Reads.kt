@@ -312,6 +312,7 @@ class Reads(
                 "error_rate",
                 "answers",
                 "unknown_count",
+                "certificate_expires_at",
             )
         private val SEARCH_QUERY = listOf("q", "status", "merchant_id", "amount_min", "amount_max", "from", "to") + PAGE_QUERY
         private val SUMMARY =

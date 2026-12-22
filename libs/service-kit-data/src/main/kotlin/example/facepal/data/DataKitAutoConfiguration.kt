@@ -21,4 +21,9 @@ class DataKitAutoConfiguration {
     @ConditionalOnBean(JdbcClient::class, PlatformTransactionManager::class)
     @ConditionalOnMissingBean
     fun idempotentResponses(jdbc: JdbcClient, txm: PlatformTransactionManager) = IdempotentResponses(jdbc, TransactionTemplate(txm))
+
+    @Bean
+    @ConditionalOnBean(JdbcClient::class, PlatformTransactionManager::class)
+    @ConditionalOnMissingBean
+    fun serviceCalendars(jdbc: JdbcClient, idempotency: IdempotentResponses) = ServiceCalendars(jdbc, idempotency)
 }

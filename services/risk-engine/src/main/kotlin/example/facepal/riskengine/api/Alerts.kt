@@ -5,6 +5,7 @@ import example.facepal.common.Ids
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
 import example.facepal.data.OutboxEvent
+import example.facepal.data.ServiceCalendars
 import example.facepal.data.StoredResponse
 import example.facepal.kit.ApiProblem
 import example.facepal.kit.TraceHolder
@@ -59,7 +60,8 @@ data class AlertUpdate(val status: String? = null, val assignee: String? = null,
  * The Fraud centre's alert queue (ADR-0041, FD-01, FD-09). Raised in the same transaction as
  * the assessment or the failed check that caused it; worked by the bank's fraud team through
  * gateway-v1. Service levels from the BRD: a P1 is acknowledged within 5 minutes and resolved
- * within an hour, a P2 within 15 minutes and 4 hours; [escalate] moves late ones up.
+ * within an hour around the clock, a P2 within 15 minutes and 4 hours of the bank's working time
+ * once it has a calendar (BR-13, ADR-0070); [escalate] moves late ones up.
  */
 class Alerts(
     private val jdbc: JdbcClient,
@@ -68,10 +70,13 @@ class Alerts(
     private val mapper: ObjectMapper,
     private val clock: Clock,
     private val tx: TransactionTemplate,
+    private val calendars: ServiceCalendars,
 ) {
     fun raise(f: AlertFacts, now: Instant): String {
         val id = Ids.new("fa", now)
         val (ack, resolve) = SERVICE_LEVELS.getValue(f.priority)
+        val calendar = if (f.priority in WORKING_TIME) calendars.of(f.tenantId) else null
+        fun due(within: Duration): Timestamp = Timestamp.from(calendar?.plusWorking(now, within) ?: (now + within))
         jdbc.sql(
             """
             INSERT INTO fraud_alerts (id, tenant_id, type, priority, status, payment_id, device_id, fpid, merchant_id, score, band,
@@ -83,7 +88,7 @@ class Alerts(
             .param("d", f.deviceId).param("fpid", f.fpid).param("m", f.merchantId).param("score", f.score).param("band", f.band)
             .param("action", f.action).param("ff", f.fraudType).param("wl", f.watchlistKind)
             .param("amount", f.amount?.let(::BigDecimal)).param("currency", f.currency).param("at", Timestamp.from(now))
-            .param("ack", Timestamp.from(now + ack)).param("resolve", Timestamp.from(now + resolve))
+            .param("ack", due(ack)).param("resolve", due(resolve))
             .update()
         event(f.tenantId, f.paymentId ?: f.deviceId ?: id, "FRAUD_ALERT_RAISED", now, id, f.paymentId, f.priority, "NEW", f.type)
         return id
@@ -387,5 +392,8 @@ class Alerts(
             "P1" to (Duration.ofMinutes(5) to Duration.ofHours(1)),
             "P2" to (Duration.ofMinutes(15) to Duration.ofHours(4)),
         )
+
+        /** Priorities whose service level is in working hours (BRD); the others run around the clock. */
+        private val WORKING_TIME = setOf("P2")
     }
 }

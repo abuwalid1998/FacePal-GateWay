@@ -19,6 +19,7 @@ import {
   rolesChange,
   startingGrants,
   validEvent,
+  validHours,
   validName,
   validRoleName,
   validSearch,
@@ -892,6 +893,10 @@ function Settings({ me }: { me: Me }) {
                 <dd>{days(current.settings.business_days)}</dd>
               </div>
               <div>
+                <dt>{t("ad.hours")}</dt>
+                <dd>{current.settings.work_start ? <bdi dir="ltr">{`${current.settings.work_start}–${current.settings.work_end}`}</bdi> : t("ad.noHours")}</dd>
+              </div>
+              <div>
                 <dt>{t("ad.holidays")}</dt>
                 <dd>
                   {current.settings.holidays.length === 0 ? (
@@ -991,6 +996,8 @@ function SettingsForm({ me, current, done, cancel }: { me: Me; current?: BankSet
   const [currencies, setCurrencies] = useState(current?.currencies.join(", ") ?? "");
   const [days, setDays] = useState<Day[]>(current?.business_days ?? []);
   const [holidays, setHolidays] = useState(holidaysText(current?.holidays ?? []));
+  const [start, setStart] = useState(current?.work_start ?? "");
+  const [end, setEnd] = useState(current?.work_end ?? "");
   const codes = parseCurrencies(currencies);
   const hs = parseHolidays(holidays);
   const problems = {
@@ -999,11 +1006,20 @@ function SettingsForm({ me, current, done, cancel }: { me: Me; current?: BankSet
     currencies: codes === null,
     days: days.length === 0,
     holidays: hs === null,
+    hours: !validHours(start, end),
   };
   const params =
     Object.values(problems).some(Boolean) || !codes || !hs
       ? null
-      : { name: name.trim(), time_zone: zone.trim(), currencies: codes, business_days: DAYS.filter((d) => days.includes(d)), holidays: hs };
+      : {
+          name: name.trim(),
+          time_zone: zone.trim(),
+          currencies: codes,
+          business_days: DAYS.filter((d) => days.includes(d)),
+          holidays: hs,
+          work_start: start,
+          work_end: end,
+        };
   const field = (tried: boolean, bad: boolean, id: string, message: Key) =>
     tried && bad ? (
       <p id={id} className="field-error">
@@ -1072,6 +1088,24 @@ function SettingsForm({ me, current, done, cancel }: { me: Me; current?: BankSet
             ))}
           </fieldset>
           {field(tried, problems.days, "ad-s-days", "ad.daysInvalid")}
+          {(
+            [
+              ["ad.workStart", start, setStart],
+              ["ad.workEnd", end, setEnd],
+            ] as const
+          ).map(([label, value, change]) => (
+            <label key={label}>
+              {t(label)}
+              <input
+                type="time"
+                value={value}
+                aria-invalid={(tried && problems.hours) || undefined}
+                aria-describedby={tried && problems.hours ? "ad-s-hours" : undefined}
+                onChange={(e) => change(e.target.value)}
+              />
+            </label>
+          ))}
+          {field(tried, problems.hours, "ad-s-hours", "ad.hoursInvalid")}
           <label>
             {t("ad.holidaysField")}
             <textarea

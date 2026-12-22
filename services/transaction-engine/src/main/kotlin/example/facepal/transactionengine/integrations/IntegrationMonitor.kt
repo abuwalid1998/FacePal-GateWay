@@ -6,6 +6,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.sql.Timestamp
+import java.sql.Types
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -34,6 +35,7 @@ class IntegrationMonitor(
         val errorRate: String,
         val answers: Int,
         val unknownCount: Int? = null,
+        val certificateExpiresAt: Instant? = null,
     )
 
     /** Heartbeats, then every bank's states, then old heartbeats go. */
@@ -47,11 +49,17 @@ class IntegrationMonitor(
     fun heartbeat(bank: String) {
         val p = probe.check(bank)
         jdbc
-            .sql("INSERT INTO integration_checks (tenant_id, service, at, ok, latency_ms) VALUES (:t, 'connector', :at, :ok, :ms)")
+            .sql(
+                """
+                INSERT INTO integration_checks (tenant_id, service, at, ok, latency_ms, certificate_expires_at)
+                VALUES (:t, 'connector', :at, :ok, :ms, :cert)
+                """.trimIndent(),
+            )
             .param("t", bank)
             .param("at", ts(clock.instant()))
             .param("ok", p.ok)
             .param("ms", p.latencyMs.coerceIn(0, Int.MAX_VALUE.toLong()).toInt())
+            .param("cert", p.certificateExpiresAt?.let(::ts), Types.TIMESTAMP)
             .update()
     }
 
@@ -85,6 +93,18 @@ class IntegrationMonitor(
                 .single()
                 .orElse(null)
         if (checks.isEmpty() && lastOk == null) return null
+        // The last one seen: a connection that no longer opens is when the date matters most.
+        val certificate =
+            jdbc
+                .sql(
+                    """
+                    SELECT certificate_expires_at FROM integration_checks
+                    WHERE tenant_id = :t AND service = 'connector' AND certificate_expires_at IS NOT NULL ORDER BY at DESC LIMIT 1
+                    """.trimIndent(),
+                ).param("t", bank)
+                .query { rs, _ -> rs.getTimestamp(1).toInstant() }
+                .optional()
+                .orElse(null)
         val failed = checks.count { !it.ok }
         val p95 = p95(checks.filter { it.ok }.map { it.ms.toLong() })
         val (state, reason) =
@@ -94,7 +114,7 @@ class IntegrationMonitor(
                 (p95 ?: 0) > CONNECTOR_SLOW_MS -> "DEGRADED" to "SLOW"
                 else -> "OPERATIONAL" to null
             }
-        return Status("connector", state, reason, lastOk, p95, rate(failed, checks.size), checks.size)
+        return Status("connector", state, reason, lastOk, p95, rate(failed, checks.size), checks.size, certificateExpiresAt = certificate)
     }
 
     internal fun iburaq(bank: String, now: Instant): Status {
@@ -162,12 +182,12 @@ class IntegrationMonitor(
             .sql(
                 """
                 INSERT INTO integration_status (tenant_id, service, state, state_reason, since, last_success_at, latency_ms_p95,
-                    error_rate, answers, unknown_count, checked_at)
-                VALUES (:t, :s, :state, :reason, :since, :last, :p95, :rate, :answers, :unknown, :now)
+                    error_rate, answers, unknown_count, checked_at, certificate_expires_at)
+                VALUES (:t, :s, :state, :reason, :since, :last, :p95, :rate, :answers, :unknown, :now, :cert)
                 ON CONFLICT (tenant_id, service) DO UPDATE SET state = EXCLUDED.state, state_reason = EXCLUDED.state_reason,
                     since = EXCLUDED.since, last_success_at = EXCLUDED.last_success_at, latency_ms_p95 = EXCLUDED.latency_ms_p95,
                     error_rate = EXCLUDED.error_rate, answers = EXCLUDED.answers, unknown_count = EXCLUDED.unknown_count,
-                    checked_at = EXCLUDED.checked_at
+                    checked_at = EXCLUDED.checked_at, certificate_expires_at = EXCLUDED.certificate_expires_at
                 """.trimIndent(),
             ).param("t", bank)
             .param("s", s.service)
@@ -179,6 +199,7 @@ class IntegrationMonitor(
             .param("rate", s.errorRate)
             .param("answers", s.answers)
             .param("unknown", s.unknownCount)
+            .param("cert", s.certificateExpiresAt?.let(::ts), Types.TIMESTAMP)
             .param("now", ts(now))
             .update()
         if (s.state == "OPERATIONAL") {
@@ -240,7 +261,8 @@ class IntegrationMonitor(
     private fun rows(bank: String): List<Map<String, Any?>> = jdbc
         .sql(
             """
-            SELECT service, state, state_reason, since, last_success_at, latency_ms_p95, error_rate, answers, unknown_count, checked_at
+            SELECT service, state, state_reason, since, last_success_at, latency_ms_p95, error_rate, answers, unknown_count, checked_at,
+              certificate_expires_at
             FROM integration_status WHERE tenant_id = :t ORDER BY service
             """.trimIndent(),
         ).param("t", bank)
@@ -256,6 +278,7 @@ class IntegrationMonitor(
                 "answers" to rs.getInt(8),
                 "unknown_count" to rs.getObject(9) as Int?,
                 "checked_at" to rs.getTimestamp(10).toInstant().toString(),
+                "certificate_expires_at" to rs.getTimestamp(11)?.toInstant()?.toString(),
             ).filterValues { it != null }
         }.list()
 

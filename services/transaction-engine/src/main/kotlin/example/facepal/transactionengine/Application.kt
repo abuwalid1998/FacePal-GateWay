@@ -183,7 +183,16 @@ class Application {
             val http = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(500)).build()
             return HttpHealthProbe(HttpHealthProbe.tenantIds(p.tenantsDir).associateWith { url }, http)
         }
-        return HttpHealthProbe(HttpHealthProbe.connectorUrls(p.tenantsDir, p.connectorHealthUrls), connectorHttp(p))
+        return HttpHealthProbe(
+            HttpHealthProbe.connectorUrls(
+                p.tenantsDir,
+                p.connectorHealthUrls,
+            ),
+            connectorHttp(p),
+            clientCertificateExpiry = {
+                HttpHealthProbe.pemExpiry(Path.of(p.connectorTls.certificateFile))
+            },
+        )
     }
 
     @Bean

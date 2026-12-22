@@ -30,20 +30,13 @@ Still left:
     file formats, which the compliance officer is to obtain. Start with a ReportDef in the BFF and
     the query in the service that holds the data; both stay "not available" until then.
   - **Scheduling, PDF and Excel output and the report builder** (RP-F2, RP-F6).
-  - **FD-09 counts value saved per alert.** The Fraud centre's statistics add a payment's amount
-    once for each confirmed alert; RP-16 counts each payment once, so the two can differ. Start in
-    `Alerts.kt` (the stats query), with `DISTINCT ON (payment_id)` as RP-16 does.
-  - **RP-18 has no history.** The watchlist is replaced whole, so a removed entry no longer
-    appears, with its past hits. Keeping removed entries (a `removed_at`) would fix it.
+  - **RP-18** knows removed entries since migration V10 (ADR-0069); those removed earlier are gone.
   - **RP-12** counts only an FPID's latest re-enrolment request (the vault overwrites it); its
     "without iDplus link" is always zero, as the vault enrols only verified customers.
   - **RP-28** can judge breaches only for assessments made since migration V8; older ones are
     counted as "limits not recorded".
   - **Deploy order**: the transaction engine reads the hand-over strictly, so it must be deployed
     before payment requests start sending `channel` (ADR-0050).
-  - **A flaky risk test**: ApplicationTest's shadow-model test once got MEDIUM instead of LOW under
-    parallel load (the 40 ms model budget ran out); it passed on reruns. If it recurs, give that
-    test a longer `risk.model-timeout`.
 - Exceptions EX-04 to EX-09: they come from reconciliation (stage V) and the connector's
   reports; once raised, check their allowed fixes in the dashboard.
 - The BRD acceptance run with a pilot bank's operations and fraud teams.
@@ -51,14 +44,10 @@ Still left:
   - **Account watchlists** (FD-07 names accounts). The risk engine never sees the debited
     account. Start by having the connector report it with the payment's outcome, then accept
     `account` entries in `Watchlists.kt` and in the BFF's `update_watchlists` check.
-  - **P2 service levels in working hours.** They run on the clock until the bank calendar
-    (BR-13) exists; then count only its working hours in `Alerts.kt`.
   - **FacePal's confirmation of model-level proposals.** They wait as `AWAITING_FACEPAL`;
     nothing in FacePal's own console confirms them yet.
 
 - Customers, left out of part 5c (ADR-0043):
-  - **Limits at enrolment.** `createEnrolment` takes limits without checking them against the
-    ceiling; only `changeCustomerLimits` does. Start in `Enrolments.kt` with `Customers.ceiling`.
   - **Fraud-centre rule overrides in the ceiling.** The vault's ceiling reads the tenant file's
     `risk.limits` only, not the risk engine's `fraud_rule_overrides` (FD-08). Have the risk
     engine publish its effective limits, or ask it, before relying on the vault's 422.
@@ -83,16 +72,8 @@ Still left:
     wants refunds allowed while suspended, let `createRefund` through in `caller()`.
   - **Terraform checks were not run here** (registry.terraform.io is not reachable); the helm
     renders for merchant-api and gateway-api were run by hand instead.
-  - **The real-model-server test** in the risk engine (`RISK_PYTHON`) timed out once on a cold
-    start and passed on the rerun; it is older than this part. Raise its start-up budget if it
-    recurs in CI.
 
 - Administration, left out of part 5e (ADR-0045):
-  - **Holidays do not move service levels yet** (AD-07's acceptance criterion). The settings
-    keep business days and holidays in the BFF, but the exception and fraud service levels run
-    in the cells on the clock. Start with a gateway-v1 operation that hands the bank calendar to
-    the cell (a contract change, so an ADR), then count working time in the exception and alert
-    timers; the P2 working-hours entry above is the same work.
   - **The logo and masking rules are not settings.** Masking stays the policy's; a logo needs a
     file store the CSP allows (ADR-0032).
   - **The audit log has no client IP and no before and after values** (AD-05). Both change the
@@ -109,14 +90,8 @@ Still left:
     covers sign-in, reads and the refund flow only.
 
 - Notifications, left out of part 5f (ADR-0046):
-  - **Escalation clocks run on the clock**, not the bank's working hours; the same calendar work
-    as the P2 and holiday entries above.
-  - **Not raised yet:** held payments (the High band, FD-03) and certificate expiry warnings
-    (IN-07). Add them to `CellNotifier.poll` with a plan in `PLANS`.
   - **Chat goes through the bank's relay only.** No direct chat tool (Teams, Slack) is wired.
-  - **No per-user mute or quiet hours.** Routes are per role or contact.
-  - **Only the first 100** open alerts and exceptions are read each poll. Chains are closed only
-    when the page is whole, so nothing is closed wrongly, but a 101st waits until others close.
+  - **No per-user mute** (decided in ADR-0070; routes have quiet hours).
   - **The relay itself is the bank's.** The chart sends `RELAY_URL` and the CA from Vault; a
     bank without a relay gets in-app notifications only.
   - **`make e2e` was not extended** to notifications.
@@ -329,8 +304,8 @@ be done by a coding agent; each item names its owner role, and the matching `TOD
    the PCI DSS assessment of the `pci` zone. Owner: founder; record the decision as an ADR.
 9. **The bank's own security and change approvals.** Owner: head of payments operations, with
    the bank.
-10. **Log retention is 30 days, the design says 90** (`platform/observability/apps/values/loki.yaml`,
-   PMA-13). Fixed in stage Y if this change lands there; otherwise still open.
+10. **Log retention is set to 90 days** (stage Y part 2, `platform/observability/apps/values/loki.yaml`);
+   PMA-13's proof is the first cluster actually keeping them.
 
 ## Stage Y: what is left
 

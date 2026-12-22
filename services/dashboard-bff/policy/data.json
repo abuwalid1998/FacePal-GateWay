@@ -64,7 +64,7 @@
         "disable_user":            {"operation": null, "permission": "admin.users_roles",     "makers": ["ADM"],                      "checkers": ["ADM"],        "expires_minutes": 1440, "moves_money": false},
         "enable_user":             {"operation": null, "permission": "admin.users_roles",     "makers": ["ADM"],                      "checkers": ["ADM"],        "expires_minutes": 1440, "moves_money": false},
         "change_custom_role":      {"operation": null, "permission": "admin.users_roles",     "makers": ["ADM"],                      "checkers": ["ADM"],        "expires_minutes": 1440, "moves_money": false},
-        "change_bank_settings":    {"operation": null, "permission": "admin.users_roles",     "makers": ["ADM"],                      "checkers": ["ADM"],        "expires_minutes": 1440, "moves_money": false},
+        "change_bank_settings":    {"operation": "putBankCalendar", "permission": "admin.users_roles",     "makers": ["ADM"],                      "checkers": ["ADM"],        "expires_minutes": 1440, "moves_money": false},
         "schedule_maintenance":    {"operation": null, "permission": "integrations.pma",      "makers": ["ENG"],                      "checkers": ["ENG"],        "expires_minutes": 1440, "moves_money": false},
         "cancel_maintenance":      {"operation": null, "permission": "integrations.pma",      "makers": ["ENG"],                      "checkers": [],             "expires_minutes": 0,    "moves_money": false},
         "change_notification_routes": {"operation": null, "permission": "admin.users_roles", "makers": ["ADM"],                      "checkers": ["ADM"],        "expires_minutes": 1440, "moves_money": false}

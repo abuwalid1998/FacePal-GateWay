@@ -23,8 +23,12 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneOffset
 import java.util.UUID
 
 /** The Fraud centre's alert queue, risk panel and statistics (ADR-0041), named by BRD FD IDs. */
@@ -96,6 +100,37 @@ class FraudAlertsTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClie
             content = body
         }.andExpect { status { isEqualTo(status) } }.andReturn().response.contentAsString,
     )
+
+    @Test
+    fun `BR-13 with the bank's calendar a P2 counts working time and a P1 does not`() {
+        // Work is one minute a day, two hours ago: whatever the time of day, the bank is closed now.
+        val now = Instant.now()
+        val opens = now.minus(Duration.ofHours(2)).atZone(ZoneOffset.UTC).toLocalTime().withSecond(0).withNano(0)
+            .let { if (it == LocalTime.of(23, 59)) LocalTime.of(23, 58) else it }
+        val days = DayOfWeek.entries.joinToString(",") { "\"${it.name.take(3)}\"" }
+        mvc.put("$GW/calendars/fraud") {
+            header("X-FacePal-Tenant", "sbka")
+            header("Idempotency-Key", UUID.randomUUID().toString())
+            header("X-FacePal-Actor-Sub", "u_adm1")
+            header("X-FacePal-Checker-Sub", "u_adm2")
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"approved_at":"$now","time_zone":"UTC","business_days":[$days],"holidays":[],
+                "work_start":"$opens","work_end":"${opens.plusMinutes(1)}"}"""
+        }.andExpect { status { isOk() } }
+        try {
+            val high = assess(0.8)
+            val critical = assess(0.95)
+            val q = queue().associateBy { it["payment_id"].asText() }
+            fun wait(pay: String) = Duration.between(
+                Instant.parse(q.getValue(pay)["created_at"].asText()),
+                Instant.parse(q.getValue(pay)["ack_due_at"].asText()),
+            )
+            assertEquals(Duration.ofMinutes(5), wait(critical))
+            assertTrue(wait(high) in Duration.ofDays(14)..Duration.ofDays(15), "15 working minutes are 15 working days here: ${wait(high)}")
+        } finally {
+            jdbc.sql("DELETE FROM bank_calendars").update()
+        }
+    }
 
     @Test
     fun `FD-01 High and Critical payments raise alerts, P1 first then oldest, with service level times`() {

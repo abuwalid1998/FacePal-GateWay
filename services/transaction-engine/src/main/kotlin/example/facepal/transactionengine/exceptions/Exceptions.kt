@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import example.facepal.common.Ids
 import example.facepal.data.Outbox
 import example.facepal.data.OutboxEvent
+import example.facepal.data.ServiceCalendars
 import example.facepal.kit.ApiProblem
 import example.facepal.kit.TraceHolder
 import example.facepal.transactionengine.payments.Payment
@@ -46,6 +47,7 @@ class Exceptions(
     private val clock: Clock,
     private val outbox: Outbox,
     private val mapper: ObjectMapper,
+    private val calendars: ServiceCalendars,
 ) {
     companion object {
         val TYPES = (1..10).map { "EX-%02d".format(it) }.toSet()
@@ -82,7 +84,8 @@ class Exceptions(
         val DISPUTABLE = setOf("CREDITED", "FINAL", "REFUNDED")
         private val PAYMENT_ID = Regex("^[A-Za-z0-9_]{1,64}$")
 
-        fun dueAfter(type: String): Duration = DUE[type] ?: DEFAULT_DUE
+        /** Resolve-within for the types the BRD gives in business days: the close of the nth one after today (BR-13). */
+        private val BUSINESS_DAYS = mapOf("EX-07" to 1, "EX-08" to 3)
 
         /** A rejected or declined payment: EX-02 for a technical code, otherwise EX-03. */
         fun forReject(reasonCode: String?): String = if (reasonCode in TECHNICAL) "EX-02" else "EX-03"
@@ -94,6 +97,12 @@ class Exceptions(
         private const val DISPUTE_COLUMNS =
             "d.kind AS dispute_kind, d.channel AS dispute_channel, d.scheme_reference AS dispute_scheme_reference, " +
                 "d.outcome AS dispute_outcome, d.closed_at AS dispute_closed_at"
+    }
+
+    /** When an exception of [type] raised [now] is due; business days need the bank's calendar (ADR-0070). */
+    private fun dueAt(tenant: String, type: String, now: Instant): Instant {
+        val calendar = BUSINESS_DAYS[type]?.let { calendars.of(tenant) } ?: return now + (DUE[type] ?: DEFAULT_DUE)
+        return calendar.endOfBusinessDay(now, BUSINESS_DAYS.getValue(type))
     }
 
     /**
@@ -119,7 +128,7 @@ class Exceptions(
                 .param("type", type)
                 .param("reason", reason, java.sql.Types.VARCHAR)
                 .param("now", Timestamp.from(now))
-                .param("due", Timestamp.from(now + dueAfter(type)))
+                .param("due", Timestamp.from(dueAt(p.tenantId, type, now)))
                 .update()
         if (inserted == 0) return null
         change(
@@ -195,7 +204,7 @@ class Exceptions(
         val now = clock.instant()
         jdbc
             .sql("UPDATE exceptions SET status = 'OPEN', due_at = :due, updated_at = :now WHERE id = :id")
-            .param("due", Timestamp.from(now + dueAfter(type)))
+            .param("due", Timestamp.from(dueAt(p.tenantId, type, now)))
             .param("now", Timestamp.from(now))
             .param("id", id)
             .update()

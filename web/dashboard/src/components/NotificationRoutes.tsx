@@ -5,10 +5,10 @@ import { useEffect, useState } from "react";
 import { getJson, type Me } from "../api";
 import { dateTime } from "../format";
 import { useI18n, type Key } from "../i18n";
-import { CHANNELS, RECIPIENTS, SEVERITIES, routesParams, validReference, type Channel, type Route, type RoutesPage } from "../notifications";
+import { CHANNELS, RECIPIENTS, SEVERITIES, routesParams, validQuiet, validReference, type Channel, type Route, type RoutesPage } from "../notifications";
 import { ActionForm } from "./ActionForm";
 
-const CONTACTS = new Set(["HEAD_OF_RISK", "IBURAQ_OPERATIONS", "FINANCE", "CIO", "ENG_ON_CALL"]);
+const CONTACTS = new Set(["HEAD_OF_RISK", "IBURAQ_OPERATIONS", "FINANCE", "CIO", "ENG_ON_CALL", "ENG_LEAD"]);
 
 /** A role is shown by its code, as everywhere in the dashboard; a contact outside it by name. */
 export function recipientName(t: (k: Key) => string, r: string): string {
@@ -64,6 +64,7 @@ export function NotificationRoutes({ me }: { me: Me }) {
                 <th scope="col">{t("nt.channels")}</th>
                 <th scope="col">{t("nt.reference")}</th>
                 <th scope="col">{t("nt.language")}</th>
+                <th scope="col">{t("nt.quiet")}</th>
               </tr>
             </thead>
             <tbody>
@@ -76,6 +77,7 @@ export function NotificationRoutes({ me }: { me: Me }) {
                     <bdi>{r.reference}</bdi>
                   </td>
                   <td>{t(`nt.lang.${r.language}` as Key)}</td>
+                  <td>{r.quiet_from ? <bdi dir="ltr">{`${r.quiet_from}–${r.quiet_to}`}</bdi> : t("nt.quietNone")}</td>
                 </tr>
               ))}
             </tbody>
@@ -189,6 +191,17 @@ function RoutesForm({ me, start, done, cancel }: { me: Me; start: Route[]; done:
                     <option value="ar">{t("nt.lang.ar")}</option>
                   </select>
                 </label>
+                <label>
+                  {t("nt.quietFrom")}
+                  <input type="time" value={r.quiet_from ?? ""} aria-describedby={`nt-quiet-${n}`} onChange={(e) => set(i, { quiet_from: e.target.value })} />
+                </label>
+                <label>
+                  {t("nt.quietTo")}
+                  <input type="time" value={r.quiet_to ?? ""} aria-describedby={`nt-quiet-${n}`} onChange={(e) => set(i, { quiet_to: e.target.value })} />
+                </label>
+                <p id={`nt-quiet-${n}`} className={tried && !validQuiet(r) ? "field-error" : "muted"}>
+                  {t(tried && !validQuiet(r) ? "nt.quietInvalid" : "nt.quietHelp")}
+                </p>
                 <button type="button" className="quiet" onClick={() => setRoutes(routes.filter((_, j) => j !== i))}>
                   {t("nt.remove", { n })}
                 </button>
@@ -200,7 +213,7 @@ function RoutesForm({ me, start, done, cancel }: { me: Me; start: Route[]; done:
               {t("nt.add")}
             </button>
           )}
-          {tried && params === null && routes.every((r) => validReference(r.reference) && r.channels.length > 0) && <p className="field-error">{t("nt.routesInvalid")}</p>}
+          {tried && params === null && routes.every((r) => validReference(r.reference) && r.channels.length > 0 && validQuiet(r)) && <p className="field-error">{t("nt.routesInvalid")}</p>}
         </>
       )}
     </ActionForm>

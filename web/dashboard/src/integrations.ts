@@ -13,6 +13,8 @@ export interface IntegrationStatus {
   error_rate: string;
   answers: number;
   unknown_count?: number;
+  /** IN-07: when the first certificate of the connection expires (the connector only). */
+  certificate_expires_at?: string;
   /** IN-08: the declared maintenance window this service is in, beside what was measured. */
   maintenance?: { id: string; ends_at: string };
 }

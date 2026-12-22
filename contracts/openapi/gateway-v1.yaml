@@ -53,6 +53,8 @@ tags:
   description: 'Dashboard module: Integrations.'
 - name: Reports
   description: 'Dashboard module: Reports.'
+- name: Administration
+  description: 'Dashboard module: Administration.'
 paths:
   /stats:
     get:
@@ -2136,6 +2138,54 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SdkSettings'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /calendars/{clock}:
+    put:
+      tags:
+      - Administration
+      operationId: putBankCalendar
+      summary: Hand over the bank's working time
+      description: 'Hand over the bank''s working time (BR-13, ADR-0070): the calendar two administrators approved with
+        the bank''s settings (AD-07), so the service levels the BRD gives in working hours or business days are
+        counted in them. `exceptions` is the clock of EX-07 and EX-08, `fraud` that of P2 fraud alerts; the
+        dashboard sends both. Only what is raised afterwards uses it. A calendar approved before the one in
+        force changes nothing; the answer is the one in force. Needs a maker (X-FacePal-Actor) and a different
+        checker (X-FacePal-Checker).'
+      parameters:
+      - $ref: '#/components/parameters/Traceparent'
+      - name: clock
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - exceptions
+          - fraud
+      - $ref: '#/components/parameters/Actor'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/Checker'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BankCalendar'
+      responses:
+        '200':
+          description: The calendar in force
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankCalendar'
         '400':
           $ref: '#/components/responses/Problem'
         '403':
@@ -4410,6 +4460,10 @@ components:
           description: Payments waiting in UNKNOWN (iburaq only).
           type: integer
           minimum: 0
+        certificate_expires_at:
+          description: When the first certificate of the connection expires, the bank connector's or FacePal's client
+            certificate (connector only; IN-07, ADR-0070).
+          $ref: '#/components/schemas/Timestamp'
         state_reason:
           description: Why the state is not OPERATIONAL (ADR-0029).
           type: string
@@ -4422,6 +4476,51 @@ components:
           - SLOW
           - NO_ANSWER
           - ERRORS
+    BankCalendar:
+      type: object
+      description: A bank's working time (BR-13, ADR-0070). Holidays carry no names.
+      additionalProperties: false
+      required:
+      - approved_at
+      - time_zone
+      - business_days
+      - holidays
+      - work_start
+      - work_end
+      properties:
+        approved_at:
+          description: When the second administrator approved it; orders the versions.
+          $ref: '#/components/schemas/Timestamp'
+        time_zone:
+          description: An IANA time zone.
+          type: string
+          maxLength: 60
+          example: Asia/Hebron
+        business_days:
+          type: array
+          minItems: 1
+          maxItems: 7
+          uniqueItems: true
+          items:
+            type: string
+            enum: [MON, TUE, WED, THU, FRI, SAT, SUN]
+        holidays:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: string
+            format: date
+        work_start:
+          description: When a business day opens, in the bank's own time.
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          example: '08:00'
+        work_end:
+          description: When it closes; later than work_start.
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          example: '16:00'
     IntegrationSettings:
       type: object
       description: References only (e.g. vault:pki/bank-ps-001); never secret values.

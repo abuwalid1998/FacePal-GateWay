@@ -15,9 +15,36 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
 import java.sql.Timestamp
 import java.time.Clock
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
 
-/** One route: [recipient]'s notifications of at least [minSeverity] go to the bank's [reference] on [channels]. */
-data class Route(val recipient: String, val minSeverity: String, val channels: List<String>, val reference: String, val language: String)
+/**
+ * One route: [recipient]'s notifications of at least [minSeverity] go to the bank's [reference] on
+ * [channels]. Inside its quiet hours, if it has any, only critical ones go at once; the others
+ * wait for [quietTo].
+ */
+data class Route(
+    val recipient: String,
+    val minSeverity: String,
+    val channels: List<String>,
+    val reference: String,
+    val language: String,
+    val quietFrom: LocalTime? = null,
+    val quietTo: LocalTime? = null,
+) {
+    /** When a message of [severity] raised [now] may go out, in the bank's [zone]. */
+    fun sendAt(severity: String, now: Instant, zone: ZoneId): Instant {
+        if (quietFrom == null || quietTo == null || severity == "CRITICAL") return now
+        val local = now.atZone(zone)
+        val time = local.toLocalTime()
+        val overnight = quietFrom > quietTo
+        val quiet = if (overnight) time >= quietFrom || time < quietTo else time >= quietFrom && time < quietTo
+        if (!quiet) return now
+        val day = if (overnight && time >= quietFrom) local.toLocalDate().plusDays(1) else local.toLocalDate()
+        return day.atTime(quietTo).atZone(zone).toInstant()
+    }
+}
 
 /**
  * NT-02 (ADR-0046): routes to the bank's email, SMS and chat per role (or contact) and severity.
@@ -99,7 +126,9 @@ class Routes(
                                 "channels" to it.channels,
                                 "reference" to it.reference,
                                 "language" to it.language,
-                            )
+                                "quiet_from" to it.quietFrom?.toString(),
+                                "quiet_to" to it.quietTo?.toString(),
+                            ).filterValues { v -> v != null }
                         },
                 ),
             )
@@ -116,7 +145,7 @@ class Routes(
         if (list.isEmpty()) return null
         return list.map { item ->
             val m = item as? Map<*, *> ?: return null
-            if (m.keys != KEYS) return null
+            if (m.keys != KEYS && m.keys != KEYS + QUIET) return null
             val recipient = (m["recipient"] as? String)?.takeIf { it in RECIPIENTS } ?: return null
             val min = (m["min_severity"] as? String)?.takeIf { it in SEVERITIES } ?: return null
             val channels =
@@ -124,7 +153,17 @@ class Routes(
                     ?: return null
             val reference = (m["reference"] as? String)?.takeIf { REFERENCE.matches(it) && !it.all(Char::isDigit) } ?: return null
             val language = (m["language"] as? String)?.takeIf { it == "en" || it == "ar" } ?: return null
-            Route(recipient, min, channels.map { it as String }, reference, language)
+            val quiet = QUIET.map { k ->
+                if (k in
+                    m
+                ) {
+                    (m[k] as? String)?.takeIf { TIME.matches(it) }?.let(LocalTime::parse) ?: return null
+                } else {
+                    null
+                }
+            }
+            if (quiet[0] != null && quiet[0] == quiet[1]) return null
+            Route(recipient, min, channels.map { it as String }, reference, language, quiet[0], quiet[1])
         }
     }
 
@@ -133,6 +172,8 @@ class Routes(
         val SEVERITIES = listOf("NORMAL", "HIGH", "CRITICAL")
         private val CHANNELS = setOf("EMAIL", "SMS", "CHAT")
         private val KEYS = setOf("recipient", "min_severity", "channels", "reference", "language")
+        private val QUIET = listOf("quiet_from", "quiet_to")
+        private val TIME = Regex("^([01][0-9]|2[0-3]):[0-5][0-9]$")
 
         /** A list or rota name the relay resolves: no '@' or '+', and not only digits, so never an address or a number. */
         private val REFERENCE = Regex("^[A-Za-z0-9._-]{1,64}$")
@@ -140,6 +181,6 @@ class Routes(
         /** The BRD's eleven roles and the parties outside the dashboard that escalations reach (ADR-0046). */
         val RECIPIENTS =
             listOf("ADM", "VWR", "OPS", "SUP", "FRA", "FRM", "CMP", "CSA", "ENG", "AUD", "EXE") +
-                listOf("HEAD_OF_RISK", "IBURAQ_OPERATIONS", "FINANCE", "CIO", "ENG_ON_CALL")
+                listOf("HEAD_OF_RISK", "IBURAQ_OPERATIONS", "FINANCE", "CIO", "ENG_ON_CALL", "ENG_LEAD")
     }
 }

@@ -323,6 +323,18 @@
       "FRM"
     ]
   },
+  "putBankCalendar": {
+    "method": "PUT",
+    "path": "/calendars/{clock}",
+    "actor": true,
+    "checker": true,
+    "makers": [
+      "ADM"
+    ],
+    "checkers": [
+      "ADM"
+    ]
+  },
   "putIntegrationSettings": {
     "method": "PUT",
     "path": "/integrations/{service}/settings",

@@ -13,6 +13,7 @@ spec:
   hostnames: ["sandbox.gateway.facepal.example"]
   rules:
     - matches:
+        - { method: PUT, path: { type: RegularExpression, value: "^/v1/calendars/[A-Za-z0-9_.~-]+$" } }  # putBankCalendar
         - { method: GET, path: { type: RegularExpression, value: "^/v1/customers/[A-Za-z0-9_.~-]+$" } }  # getCustomer
         - { method: POST, path: { type: RegularExpression, value: "^/v1/customers/[A-Za-z0-9_.~-]+/blocks$" } }  # blockCustomer
         - { method: DELETE, path: { type: RegularExpression, value: "^/v1/customers/[A-Za-z0-9_.~-]+/blocks/[A-Za-z0-9_.~-]+$" } }  # unblockCustomer

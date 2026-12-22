@@ -178,6 +178,11 @@ describe("notification routes", () => {
     expect(within(second).getByText(/list or rota name/)).toBeTruthy();
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
 
+    // Quiet hours take both ends (ADR-0070).
+    await userEvent.type(within(second).getByLabelText("Quiet from"), "22:00");
+    expect(within(second).getByText("Give both times, not the same, or neither.")).toBeTruthy();
+    await userEvent.type(within(second).getByLabelText("Quiet until"), "07:00");
+    expect(within(second).queryByText("Give both times, not the same, or neither.")).toBeNull();
     const ref = within(second).getByLabelText("The bank's list or rota");
     await userEvent.clear(ref);
     await userEvent.type(ref, "ops-list");
@@ -191,7 +196,7 @@ describe("notification routes", () => {
       params: {
         routes: [
           { recipient: "ENG_ON_CALL", min_severity: "CRITICAL", channels: ["SMS"], reference: "eng-rota", language: "ar" },
-          { recipient: "OPS", min_severity: "HIGH", channels: ["EMAIL"], reference: "ops-list", language: "en" },
+          { recipient: "OPS", min_severity: "HIGH", channels: ["EMAIL"], reference: "ops-list", language: "en", quiet_from: "22:00", quiet_to: "07:00" },
         ],
       },
     });

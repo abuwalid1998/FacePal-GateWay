@@ -3,6 +3,7 @@ package example.facepal.riskengine
 import com.fasterxml.jackson.databind.ObjectMapper
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
+import example.facepal.data.ServiceCalendars
 import example.facepal.kit.workload.WorkloadTls
 import example.facepal.riskengine.api.Alerts
 import example.facepal.riskengine.api.Assessments
@@ -155,7 +156,8 @@ class Application {
         mapper: ObjectMapper,
         clock: Clock,
         tx: TransactionTemplate,
-    ): Alerts = Alerts(jdbc, outbox, idempotency, mapper, clock, tx)
+        calendars: ServiceCalendars,
+    ): Alerts = Alerts(jdbc, outbox, idempotency, mapper, clock, tx, calendars)
 
     /** The tenant files' `risk` blocks with the approved rule changes (FD-08); [policies] checked them at start. */
     @Bean
