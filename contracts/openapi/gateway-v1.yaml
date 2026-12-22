@@ -4,7 +4,9 @@ info:
   title: FacePal Gateway API
   version: 1.0.0
   summary: The bank dashboard's contract with the FacePal Gateway (BRD, 'FacePal Gateway integration contract').
-  description: 'Read by the dashboard''s backend-for-frontend only; the browser never calls the gateway.
+  description: 'Read by the dashboard''s backend-for-frontend; the browser never calls the gateway. One other
+    client may exist per bank, with the bank''s written agreement: FacePal''s pilot reports client, which reads
+    nine aggregate reports and the SDK settings and nothing else (ADR-0087).
 
 
     Conventions: OAuth 2.0 client credentials over mutual TLS, tokens live 10 minutes and are bound to one tenant;

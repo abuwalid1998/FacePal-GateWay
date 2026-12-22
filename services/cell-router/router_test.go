@@ -93,7 +93,7 @@ func newHarness(t *testing.T, mutate ...func(*Config)) *harness {
 func writeTenants(t *testing.T) string {
 	dir := t.TempDir()
 	files := map[string]string{
-		"sbka.yaml": "id: sbka\ncell: cell-01\nrate_limits: {per_second: 1, burst: 3}\nclients:\n  mtls_subjects: [\"CN=connector.sbka.sandbox.facepal.test\"]\n  oauth_client_ids: [sbka-dashboard, sbka-connector]\n",
+		"sbka.yaml": "id: sbka\ncell: cell-01\nrate_limits: {per_second: 1, burst: 3}\nclients:\n  mtls_subjects: [\"CN=connector.sbka.sandbox.facepal.test\"]\n  oauth_client_ids: [sbka-dashboard, sbka-connector, sbka-pilot-reports]\noperations:\n  reports_client_id: sbka-pilot-reports\n",
 		"sbkc.yaml": "id: sbkc\ncell: cell-02\nrate_limits: {per_second: 50, burst: 100}\nclients:\n  oauth_client_ids: [sbkc-dashboard]\n",
 		"sbkx.yaml": "id: sbkx\ncell: cell-01\nsuspended: true\nrate_limits: {per_second: 50, burst: 100}\nclients:\n  oauth_client_ids: [sbkx-dashboard]\n",
 	}
@@ -184,6 +184,7 @@ func TestRefusals(t *testing.T) {
 		code   string
 	}{
 		{"no credentials", call{"gateway-v1", "GET", "/v1/payments", nil}, 401, "UNAUTHENTICATED"},
+		{"the pilot reports client outside gateway-v1", call{"payment-v1", "GET", "/v1/payment-requests/prq_01JF8Q2K9D4X7M5N3P2R6S8T0A", h.bearer(map[string]any{"azp": "sbka-pilot-reports"})}, 403, "OPERATION_NOT_ALLOWED"},
 		{"malformed bearer", call{"gateway-v1", "GET", "/v1/payments", map[string]string{"Authorization": "Bearer abc"}}, 401, "TOKEN_INVALID"},
 		{"signature from another key", call{"gateway-v1", "GET", "/v1/payments", map[string]string{"Authorization": "Bearer " + forged}}, 401, "TOKEN_INVALID"},
 		{"alg none", call{"gateway-v1", "GET", "/v1/payments", map[string]string{"Authorization": "Bearer " + noneAlg}}, 401, "TOKEN_INVALID"},
@@ -249,6 +250,7 @@ func TestEachTenantLandsInItsCell(t *testing.T) {
 		opID    string
 		subject string
 	}{
+		{"FacePal's pilot reports for bank A (ADR-0087)", call{"gateway-v1", "GET", "/v1/reports/RP-01?from=2026-12-01&to=2026-12-01", h.bearer(map[string]any{"azp": "sbka-pilot-reports"})}, "cell-01", "sbka", "oauth", "getReportData", "sbka-pilot-reports"},
 		{"dashboard of bank A", call{"gateway-v1", "GET", "/v1/payments?status=SENT", h.bearer(nil)}, "cell-01", "sbka", "oauth", "searchPayments", "sbka-dashboard"},
 		{"dashboard of bank C", call{"gateway-v1", "GET", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0A", h.bearer(map[string]any{"azp": "sbkc-dashboard"})}, "cell-02", "sbkc", "oauth", "", "sbkc-dashboard"},
 		{"bank connector over mTLS", call{"payment-v1", "POST", "/v1/payment-requests", map[string]string{"X-Forwarded-Client-Cert": `By=spiffe://x;Hash=ab;Subject="CN=connector.sbka.sandbox.facepal.test"`}}, "cell-01", "sbka", "mtls", "createPaymentRequest", "CN=connector.sbka.sandbox.facepal.test"},

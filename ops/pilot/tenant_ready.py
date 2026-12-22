@@ -60,6 +60,9 @@ def problems(t: dict, root: Path = ROOT) -> list:
         out.append("dashboard.client_id must be one of clients.oauth_client_ids")
     if not dash.get("actor_keys"):
         out.append("dashboard.actor_keys is empty: gateway-api refuses every action until the BFF's keys are listed")
+    reports = (t.get("operations") or {}).get("reports_client_id")
+    if reports and (reports not in (clients.get("oauth_client_ids") or []) or reports == dash.get("client_id")):
+        out.append("operations.reports_client_id must be one of clients.oauth_client_ids and not the dashboard's (ADR-0087)")
     apps = t.get("apps") or {}
     android, ios = apps.get("android") or {}, apps.get("ios") or {}
     if not (android.get("package") and android.get("signing_cert_sha256")) and not ios.get("app_id"):

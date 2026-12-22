@@ -25,6 +25,14 @@ type Tenant struct {
 	Clients    Clients    `yaml:"clients" json:"clients"`
 	Cards      Cards      `yaml:"cards" json:"cards"`
 	Dashboard  Dashboard  `yaml:"dashboard" json:"dashboard"`
+	Operations Operations `yaml:"operations" json:"operations"`
+}
+
+// Operations is FacePal's own read access for the bank's pilot (stage Z, ADR-0087): an OAuth
+// client that may read the aggregate reports the daily summary uses, and the rollout. Empty
+// unless the bank has agreed in writing.
+type Operations struct {
+	ReportsClientID string `yaml:"reports_client_id" json:"reports_client_id,omitempty"`
 }
 
 // Dashboard is the bank's dashboard BFF as the gateway knows it (stage U, ADR-0026): its OAuth
@@ -104,6 +112,9 @@ func Load(dir string) ([]Tenant, error) {
 		}
 		if c := t.Dashboard.ClientID; c != "" && !contains(t.Clients.OAuthClientIDs, c) {
 			return nil, fmt.Errorf("%s: dashboard.client_id %q must be one of clients.oauth_client_ids", f, c)
+		}
+		if c := t.Operations.ReportsClientID; c != "" && (!contains(t.Clients.OAuthClientIDs, c) || c == t.Dashboard.ClientID) {
+			return nil, fmt.Errorf("%s: operations.reports_client_id %q must be one of clients.oauth_client_ids and not the dashboard's", f, c)
 		}
 		out = append(out, t)
 	}

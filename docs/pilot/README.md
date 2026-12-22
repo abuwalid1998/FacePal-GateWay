@@ -6,10 +6,17 @@ each step is a reviewed change made by people.
 
 ## Each morning: the pilot summary (Z.2)
 
-1. Export yesterday's reports, and the same reports for the time since the current step began,
-   from the dashboard's Reports module as gateway-v1 ReportData JSON: RP-01, RP-03, RP-05,
-   RP-09, RP-10, RP-11, RP-16, RP-17 and RP-30. Put them in `day/` and `step/`. Exports are
-   aggregates; keep them on the operations share, not in Git.
+1. Fetch yesterday's reports, the same reports since the current step began, and the live
+   rollout. They are aggregates; keep them on the operations share, not in Git.
+
+   ```bash
+   ops/pilot/fetch_reports.py --bank <id> --day <yesterday> --out <folder> --secret-file <file from Vault> \
+     --gateway https://gateway.<env> --token-url https://auth.<env>/oauth2/token
+   ```
+
+   This needs the bank's written agreement and `operations.reports_client_id` in its tenant file
+   (ADR-0087). Without it, export RP-01, RP-03, RP-05, RP-09, RP-10, RP-11, RP-16, RP-17 and RP-30
+   from the dashboard as gateway-v1 ReportData JSON into `day/` and `step/`.
 2. Run the summary:
 
    ```bash
@@ -17,8 +24,8 @@ each step is a reviewed change made by people.
      --rollout <folder>/rollout.json
    ```
 
-   `rollout.json` is what the Integrations page reads (`GET /api/integrations/sdk`), saved as it
-   is. Once the bank has changed its rollout on the dashboard, that change outranks the tenant
+   `rollout.json` is what the Integrations page reads (`GET /api/integrations/sdk`), fetched in
+   step 1 or saved as it is. Once the bank has changed its rollout on the dashboard, that change outranks the tenant
    file's share and cohorts (ADR-0060), so the summary checks and proposes against it.
 
 3. Read `<id>-<day>.md` at the morning call (head of payments operations, fraud lead, the
@@ -93,6 +100,8 @@ fraud lead and the bank sign the change to `face_check` in the tenant file.
 `FacePalCellCapacityHigh` tickets when a cell stays above 60% of its tested peak for 30 minutes
 ([runbook](../../platform/runbooks/cell-capacity-high.md)). For steady growth:
 
+0. In production the new cell needs its own cluster, or its own database, Kafka and Redis first:
+   cells on one cluster share them today (ADR-0085), and a test refuses it.
 1. `make cell CELL=cell-03` writes `platform/cells/cell-03.yaml` from the template.
 2. Add the cell's node group to `infra/live/<env>/<site>/k8s` (a red-zone change: security
    review) and commit both; Argo CD deploys the cell's services and config.

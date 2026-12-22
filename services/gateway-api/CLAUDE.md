@@ -6,7 +6,8 @@ every gateway-v1 operation here except `streamEvents` (notifications). For each 
 1. takes the operation from `X-FacePal-Operation` and the bank from `X-FacePal-Tenant` (both set
    by the cell router); a bank of another cell gets 421 WRONG_CELL;
 2. refuses any caller but the bank's dashboard OAuth client (`dashboard.client_id` in
-   `tenants/<id>.yaml`): NOT_THE_DASHBOARD_CLIENT;
+   `tenants/<id>.yaml`): NOT_THE_DASHBOARD_CLIENT. One exception: `operations.reports_client_id`,
+   FacePal's pilot reports client, for the exact GET paths in `pilotReads` (ADR-0087);
 3. for an action, verifies `X-FacePal-Actor` and, where gateway-v1 asks for one,
    `X-FacePal-Checker` with `libs/go/actor` against the bank's `dashboard.actor_keys`, then
    checks the signed `base` role against `operations.json` (makers and checkers);

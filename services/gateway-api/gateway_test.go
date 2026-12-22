@@ -134,7 +134,8 @@ func newRig(t *testing.T) *rig {
 	r.gw = &Gateway{
 		Cell: "cell-01",
 		Tenants: map[string]tenants.Tenant{
-			"sbka": {ID: "sbka", Cell: "cell-01", Dashboard: tenants.Dashboard{ClientID: "sbka-dashboard"}},
+			"sbka": {ID: "sbka", Cell: "cell-01", Dashboard: tenants.Dashboard{ClientID: "sbka-dashboard"},
+				Operations: tenants.Operations{ReportsClientID: "sbka-pilot-reports"}},
 			"sbkb": {ID: "sbkb", Cell: "cell-01"},
 			"sbkc": {ID: "sbkc", Cell: "cell-02", Dashboard: tenants.Dashboard{ClientID: "sbkc-dashboard"}},
 		},
@@ -144,6 +145,8 @@ func newRig(t *testing.T) *rig {
 			"requestRecall":         {Service: "transaction-engine", Prefix: "/internal/gateway"},
 			"resendMerchantWebhook": {Service: "notifications"},
 			"getPaymentDetail":      {Service: "transaction-engine", Prefix: "/internal/gateway"},
+			"getReportData":         {Service: "transaction-engine", Prefix: "/internal/gateway"},
+			"getSdkSettings":        {Service: "payment-request", Prefix: "/internal/gateway"},
 		},
 		Resolve:   func(string) string { return r.upstream.URL },
 		Transport: http.DefaultTransport,
@@ -247,6 +250,46 @@ func TestARecallSignedByMakerAndCheckerReachesItsOwnerWithVerifiedIdentities(t *
 	}
 	if h.Get("Idempotency-Key") != "act_1" || h.Get("X-FacePal-Tenant") != "sbka" {
 		t.Fatalf("headers: %v", h)
+	}
+}
+
+// Z.2 (ADR-0087): FacePal's own daily pilot summary reads nine aggregate reports and the rollout.
+func TestThePilotReportsClientReadsItsReportsAndTheRolloutAndNothingElse(t *testing.T) {
+	r := newRig(t)
+	pilot := func(method, path, op string) *httptest.ResponseRecorder {
+		return r.do(call{method: method, path: path, op: op, client: "sbka-pilot-reports"})
+	}
+	for _, id := range []string{"RP-01", "RP-03", "RP-05", "RP-09", "RP-10", "RP-11", "RP-16", "RP-17", "RP-30"} {
+		if w := pilot("GET", "/v1/reports/"+id, "getReportData"); w.Code != 201 {
+			t.Fatalf("%s: %d %s", id, w.Code, w.Body)
+		}
+	}
+	if w := pilot("GET", "/v1/sdk/settings", "getSdkSettings"); w.Code != 201 {
+		t.Fatalf("rollout: %d %s", w.Code, w.Body)
+	}
+	served := len(r.got)
+	refused := []struct{ method, path, op string }{
+		{"GET", "/v1/reports/RP-15", "getReportData"}, // the fraud case register
+		{"GET", "/v1/reports/RP-18", "getReportData"}, // the watchlist
+		{"GET", "/v1/reports/RP-01/", "getReportData"},
+		{"GET", "/v1/payments", "searchPayments"},
+		{"GET", "/v1/payments/pay_1", "getPaymentDetail"},
+		{"PUT", "/v1/sdk/settings", "putSdkSettings"},
+		{"POST", "/v1/payments/pay_1/recalls", "requestRecall"},
+	}
+	for _, c := range refused {
+		if w := pilot(c.method, c.path, c.op); w.Code != 403 || problemCode(w) != "NOT_THE_DASHBOARD_CLIENT" {
+			t.Errorf("%s %s: %d %s", c.method, c.path, w.Code, w.Body)
+		}
+	}
+	if w := r.do(call{method: "GET", path: "/v1/reports/RP-01", op: "getReportData", tenant: "sbkb", client: "sbka-pilot-reports"}); w.Code != 403 {
+		t.Errorf("another bank: %d", w.Code)
+	}
+	if w := r.do(call{method: "GET", path: "/v1/reports/RP-01", op: "getReportData", tenant: "sbkb", client: ""}); w.Code != 403 {
+		t.Errorf("a bank without one: %d", w.Code)
+	}
+	if len(r.got) != served {
+		t.Errorf("a refused call was forwarded")
 	}
 }
 
@@ -427,7 +470,7 @@ func TestFraudCentreReachesItsOwners(t *testing.T) {
 		{"getPaymentRisk", "risk-engine", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0D/risk"},
 		{"getPaymentMessages", "transaction-engine", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0D/messages"}, // TX-05, ADR-0075
 		{"getPaymentEvidence", "transaction-engine", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0D/evidence"}, // TX-06, ADR-0076
-		{"getIntegrationSettings", "transaction-engine", "/v1/integrations/iburaq/settings"},                  // IN-04, ADR-0077
+		{"getIntegrationSettings", "transaction-engine", "/v1/integrations/iburaq/settings"},                 // IN-04, ADR-0077
 		{"listIntegrationSettingsHistory", "transaction-engine", "/v1/integrations/iburaq/settings/history"},
 		{"checkIntegrationConnection", "transaction-engine", "/v1/integrations/iburaq/connection"},
 		{"getFraudStats", "risk-engine", "/v1/fraud/stats?from=2026-12-01T00:00:00Z"},

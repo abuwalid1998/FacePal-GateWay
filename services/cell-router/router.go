@@ -239,6 +239,9 @@ func (rt *router) admit(r *http.Request) (*Op, identity, error) {
 		return nil, id, refuse(http.StatusForbidden, "CLIENT_UNKNOWN", "This client belongs to no bank.")
 	case t.Suspended:
 		return nil, id, refuse(http.StatusForbidden, "TENANT_SUSPENDED", "This bank's FacePal service is suspended.")
+	case id.caller == CallerOAuth && id.client == t.Operations.ReportsClientID && spec.Name != "gateway-v1":
+		// FacePal's pilot reports client (ADR-0087); gateway-api narrows it to its reads.
+		return nil, id, refuse(http.StatusForbidden, "OPERATION_NOT_ALLOWED", "This caller may not use this operation.")
 	}
 	switch r.Method {
 	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:

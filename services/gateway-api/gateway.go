@@ -38,7 +38,8 @@ func (u Upstream) For(path string) Upstream {
 // Gateway is gateway-v1's front door in a cell (ADR-0026). The cell router has already
 // authenticated the OAuth client, matched the operation and set X-FacePal-Tenant, -Caller,
 // -Client and -Operation (stripping any the caller sent). The gateway then:
-//  1. accepts only the bank's own dashboard client (tenant file dashboard.client_id);
+//  1. accepts only the bank's own dashboard client (tenant file dashboard.client_id), and for the
+//     reads in pilotReads FacePal's pilot reports client (operations.reports_client_id, ADR-0087);
 //  2. for an action, verifies X-FacePal-Actor and that its standard role may make the
 //     operation; for a money-moving action, X-FacePal-Checker and that its role may check it
 //     (where the operation's checker is optional, whenever one is sent: ADR-0042);
@@ -85,8 +86,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		httpkit.Problem(w, http.StatusMisdirectedRequest, "WRONG_CELL", "this bank is served by another cell")
 		return
 	}
-	client := tenant.Dashboard.ClientID
-	if client == "" || r.Header.Get("X-FacePal-Caller") != "oauth" || r.Header.Get("X-FacePal-Client") != client {
+	if !accepted(r, tenant, opID, op) {
 		httpkit.Problem(w, http.StatusForbidden, "NOT_THE_DASHBOARD_CLIENT", "gateway-v1 is for the bank's dashboard only")
 		return
 	}
@@ -109,6 +109,26 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g.forward(w, r, up.For(r.URL.Path))
+}
+
+// pilotReads is what the daily pilot summary reads (ops/pilot, ADR-0057, ADR-0087): aggregates and
+// the rollout, by exact path. Nothing about one payment, customer, merchant or fraud case.
+var pilotReads = map[string]string{
+	"/v1/reports/RP-01": "getReportData", "/v1/reports/RP-03": "getReportData", "/v1/reports/RP-05": "getReportData",
+	"/v1/reports/RP-09": "getReportData", "/v1/reports/RP-10": "getReportData", "/v1/reports/RP-11": "getReportData",
+	"/v1/reports/RP-16": "getReportData", "/v1/reports/RP-17": "getReportData", "/v1/reports/RP-30": "getReportData",
+	"/v1/sdk/settings": "getSdkSettings",
+}
+
+func accepted(r *http.Request, t tenants.Tenant, opID string, op Operation) bool {
+	client := r.Header.Get("X-FacePal-Client")
+	if client == "" || r.Header.Get("X-FacePal-Caller") != "oauth" {
+		return false
+	}
+	if client == t.Dashboard.ClientID {
+		return true
+	}
+	return client == t.Operations.ReportsClientID && !op.Actor && r.Method == http.MethodGet && pilotReads[r.URL.Path] == opID
 }
 
 func (g *Gateway) checkActors(w http.ResponseWriter, r *http.Request, tenant, opID string, op Operation, body []byte) bool {
