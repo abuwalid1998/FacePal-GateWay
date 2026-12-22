@@ -7,6 +7,9 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -169,6 +172,24 @@ func post(h http.Handler, path, body string, headers ...string) *httptest.Respon
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec
+}
+
+func TestIN08FacePalsHeartbeatIsAnsweredOnTheInstructionPortToFacePalOnly(t *testing.T) {
+	w := newWorld(t)
+	w.s.FacePalClients = map[string]bool{"transaction-engine.facepal": true}
+	ask := func(cn string) int {
+		req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+		req.TLS = &tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{{Subject: pkix.Name{CommonName: cn}}}}}
+		rec := httptest.NewRecorder()
+		w.s.InstructionRoutes().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if got := ask("transaction-engine.facepal"); got != http.StatusOK {
+		t.Fatalf("FacePal's heartbeat: %d", got)
+	}
+	if got := ask("someone.else"); got != http.StatusForbidden {
+		t.Fatalf("another certificate: %d", got)
+	}
 }
 
 // O done-when: a replayed instruction is refused, and the bank sees it once.

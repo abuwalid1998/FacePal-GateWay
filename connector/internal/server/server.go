@@ -66,18 +66,36 @@ func (s *Server) InstructionRoutes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/instructions", s.instruction)
 	mux.HandleFunc("POST /v1/messages", s.messages)
+	mux.HandleFunc("GET /healthz", s.health)
 	return httpkit.Chain(mux, httpkit.Trace)
+}
+
+// health is connector-v1 getHealth for FacePal's heartbeat (ADR-0029), over the same mutual TLS as
+// the instructions, so a bank opens no second way in.
+func (s *Server) health(w http.ResponseWriter, r *http.Request) {
+	if s.fromFacePal(w, r) {
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+// fromFacePal is false, and answered, when the caller's certificate is not FacePal's engine.
+func (s *Server) fromFacePal(w http.ResponseWriter, r *http.Request) bool {
+	if len(s.FacePalClients) == 0 {
+		return true
+	}
+	if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || !s.FacePalClients[r.TLS.VerifiedChains[0][0].Subject.CommonName] {
+		httpkit.Problem(w, http.StatusForbidden, "CLIENT_NOT_ALLOWED", "instructions come from FacePal's engine only")
+		return false
+	}
+	return true
 }
 
 // accept verifies the signed request and spends its jti; false when it has answered the refusal.
 // Each path takes its own acts, so a request for messages can never be sent where money moves.
 func (s *Server) accept(w http.ResponseWriter, r *http.Request, forMessages bool) (claims verify.Claims, ok bool) {
 	ctx := r.Context()
-	if len(s.FacePalClients) > 0 {
-		if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || !s.FacePalClients[r.TLS.VerifiedChains[0][0].Subject.CommonName] {
-			httpkit.Problem(w, http.StatusForbidden, "CLIENT_NOT_ALLOWED", "instructions come from FacePal's engine only")
-			return claims, false
-		}
+	if !s.fromFacePal(w, r) {
+		return claims, false
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 8193))
 	if err != nil || len(raw) > 8192 {

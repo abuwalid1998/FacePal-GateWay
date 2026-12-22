@@ -85,3 +85,9 @@ Card payments (`rail = card`) do not go over iBURAQ and are left out of its figu
   on UNKNOWN payments.
 - Heartbeat rows older than 24 hours are deleted on each run. Incidents are kept (RP-30 and the
   audit want them).
+
+## Changed on 2026-12-22
+The connector served `/healthz` on its management port only, which no bank opens to FacePal, so
+2(b) needed a route of the bank's own that no guide asked for. Since connector-v1 1.1.0 the
+instruction port answers `GET /healthz` too, to FacePal's certificate only. `connector.health_url`
+is then the instruction URL's host with `/healthz`. The end-to-end run checks it that way.

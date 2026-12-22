@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: FacePal Bank Connector API
-  version: 1.0.0
+  version: 1.1.0
   summary: What a bank's FacePal connector accepts, from FacePal and from the bank's own systems.
   description: |
     The connector is FacePal's package that runs inside the bank (connector/, design 4.10,
@@ -298,10 +298,13 @@ paths:
       tags: [Management]
       operationId: getHealth
       summary: The process is alive
-      description: 200 while the process runs.
+      description: |
+        200 while the process runs. Served on the management listener and, for FacePal's heartbeat
+        (ADR-0029), on the instruction listener over its mutual TLS to FacePal's engine only.
       security: []
       responses:
         '200': { description: Alive }
+        '403': { $ref: '#/components/responses/Problem' }
 
   /readyz:
     get:

@@ -69,6 +69,7 @@ Then:
   - Each `jti` is accepted once. A replay gets `409 INSTRUCTION_REPLAYED`, and the bank never sees it.
   - FacePal retries with a new `jti` and the same `idempotency_key`, which the orchestrator receives as its `Idempotency-Key`.
   - The act is `instruct` (a payment or a refund), `inquire`, `cancel` or `recall` (ADR-0047). A recall names only the original transfer and an ISO 20022 reason (`DUPL`, `FRAD`, `TECH`, `CUST` or `AM09`); the orchestrator asks the creditor's bank with camt.056 and answers `SENT`, `ACCEPTED`, `REJECTED` or `DECLINED`. FacePal asks again with the same key until the answer is final.
+- **Heartbeat** (`GET /healthz` on the same port, same certificate check): FacePal asks every 30 seconds whether the connector is up. Give FacePal `https://<your ingress>/healthz` as the health URL.
 - **On the bank network** (`listen.local`):
   - `POST /local/v1/results`: the orchestrator's final answer. It is queued on disk and delivered to FacePal until FacePal confirms.
   - `POST /local/v1/enrolments`, `POST /local/v1/devices/{id}/revocations` and `DELETE /local/v1/fpids/{id}`: forwarded to FacePal with the caller's `Idempotency-Key`.
