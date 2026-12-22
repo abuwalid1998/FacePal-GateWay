@@ -102,16 +102,16 @@ class CustomerReads(
         return candidates.filter { policy.act(user, it).allow }
     }
 
-    private fun devices(row: Map<String, Any?>) = list(row["devices"]).take(MAX_DEVICES)
-
-    private fun deviceIds(row: Map<String, Any?>) = devices(row).mapNotNull { it["id"] as? String }.filter { ID.matches(it) }
-
-    private fun list(v: Any?): List<Map<String, Any?>> =
-        (v as? List<*>).orEmpty().filterIsInstance<Map<*, *>>().map { m -> m.entries.associate { (k, x) -> k.toString() to x } }
-
     private fun strings(m: Map<*, *>): Map<String, Any?> = m.entries.filter { it.value is String }.associate { (k, v) -> k.toString() to v }
 
     companion object {
+        private fun devices(row: Map<String, Any?>) = list(row["devices"]).take(MAX_DEVICES)
+
+        internal fun deviceIds(row: Map<String, Any?>) = devices(row).mapNotNull { it["id"] as? String }.filter { ID.matches(it) }
+
+        private fun list(v: Any?): List<Map<String, Any?>> =
+            (v as? List<*>).orEmpty().filterIsInstance<Map<*, *>>().map { m -> m.entries.associate { (k, x) -> k.toString() to x } }
+
         private const val VIEW = "transactions.view"
         private const val UNMASKED = "customer.unmasked"
 

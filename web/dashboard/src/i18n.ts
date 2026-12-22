@@ -59,7 +59,7 @@ const en = {
   updatedAt: "Updated {time}",
   // Transactions
   search: "Search",
-  searchKey: "Payment ID or end-to-end ID",
+  searchKey: "Payment ID, end-to-end ID or FPID",
   status: "Status",
   anyStatus: "Any status",
   merchant: "Merchant",
@@ -1734,7 +1734,7 @@ const ar: Record<Key, string> = {
   refreshPaused: "التحديث متوقف",
   updatedAt: "آخر تحديث {time}",
   search: "ابحث",
-  searchKey: "رقم الدفعة أو الرقم المرجعي الشامل",
+  searchKey: "رقم الدفعة أو الرقم المرجعي الشامل أو معرّف FPID",
   status: "الحالة",
   anyStatus: "أي حالة",
   merchant: "التاجر",

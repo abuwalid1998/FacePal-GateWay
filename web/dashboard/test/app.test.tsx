@@ -176,7 +176,7 @@ describe("transactions", () => {
     go("/transactions");
     render(<App />);
     const user = userEvent.setup();
-    await user.type(await screen.findByRole("textbox", { name: "Payment ID or end-to-end ID" }), "pay_A");
+    await user.type(await screen.findByRole("textbox", { name: "Payment ID, end-to-end ID or FPID" }), "pay_A");
     await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "CREDITED");
     await user.click(screen.getByRole("button", { name: "Search" }));
     await waitFor(() => expect(window.location.search).toBe("?q=pay_A&status=CREDITED"));

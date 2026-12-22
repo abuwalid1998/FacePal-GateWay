@@ -157,6 +157,32 @@ class CustomersReadTest : BffTest() {
     }
 
     @Test
+    fun `TX-01 an FPID in the search box finds the payments of that customer's devices`() {
+        gateway.answer("/customers/$fpid", 200, customer())
+        gateway.answer("/payments", 200, """{"items":[$payment],"next_cursor":null}""")
+        val ops = signIn("u_ops_tx01f", "OPS")
+        ops.get("/api/payments?q=$fpid&status=CREDITED").andExpect {
+            status { isOk() }
+            jsonPath("$.items[0].customer_fpid") { value(fpid) }
+        }
+        assertEquals("status=CREDITED&device_id=$device&device_id=$old", gateway.calls.last().query)
+
+        // Nobody by that FPID in this bank, or nobody with a device: an empty list, as for any other key.
+        for ((status, body) in listOf(
+            404 to """{"code":"CUSTOMER_NOT_FOUND"}""",
+            200 to """{"fpid":"$fpid","status":"ACTIVE","devices":[]}""",
+        )) {
+            gateway.answer("/customers/$fpid", status, body)
+            val before = gateway.calls.size
+            ops.get("/api/payments?q=$fpid").andExpect {
+                status { isOk() }
+                jsonPath("$.items.length()") { value(0) }
+            }
+            assertEquals(before + 1, gateway.calls.size)
+        }
+    }
+
+    @Test
     fun `CU-03 CU-04 CU-06 the customer actions go to the gateway with their bodies`() {
         gateway.answer("/customers/$fpid/blocks", 201, customer(active = true))
         signIn("u_csa_cu03", "CSA").post(

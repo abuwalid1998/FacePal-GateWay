@@ -44,12 +44,31 @@ class Reads(
     /** One page of the list as [s] may see it; whoever shows it to a person writes the audit entry. */
     fun page(s: Session, query: Map<String, String?>, extra: List<Pair<String, String>> = emptyList()): Map<String, Any?> {
         val d = allowed(s, "transactions.view")
-        val body = ask("/payments", pick(query, SEARCH_QUERY) + extra)
+        // TX-01: the engine knows payments and devices, the FPID vault whose devices they are.
+        val fpid = query["q"]?.trim()?.takeIf { extra.isEmpty() && FPID.matches(it) }
+        val devices = fpid?.let { devicesOf(it) } ?: extra
+        val body =
+            if (fpid != null && devices.isEmpty()) {
+                emptyMap()
+            } else {
+                ask("/payments", pick(if (fpid == null) query else query - "q", SEARCH_QUERY) + devices)
+            }
         return mapOf(
             "items" to items(body).map { shape(it, SUMMARY, d) },
             "next_cursor" to body["next_cursor"],
             "masked" to d.masked,
         )
+    }
+
+    private fun devicesOf(fpid: String): List<Pair<String, String>> {
+        val customer =
+            try {
+                ask("/customers/$fpid", emptyList())
+            } catch (e: ApiProblem) {
+                if (e.status == HttpStatus.NOT_FOUND) return emptyList()
+                throw e
+            }
+        return CustomerReads.deviceIds(customer).map { "device_id" to it }
     }
 
     /** The payment is there, or the gateway's own refusal. */
@@ -351,6 +370,7 @@ class Reads(
 
     companion object {
         private val ID = Regex("^[a-z]{2,4}_[0-9A-Za-z]{1,40}$")
+        private val FPID = Regex("^fp_[0-9A-Za-z]{1,40}$")
 
         /** Refusals a page explains in its own words (ADR-0075, ADR-0076). */
         private val EXPLAINED =
