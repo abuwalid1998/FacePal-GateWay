@@ -17,7 +17,7 @@ calls go or no-go when every item is ticked or has a written, signed exception. 
 ## Sites and infrastructure
 
 - [ ] Site A hardware racked and its modules and settings written ([site-a](../../infra/live/production/site-a/README.md)). Owner: platform-lead
-- [ ] The k8s module gives an untainted node group for the platform add-ons, data and ml (every group is tainted today). Owner: platform-lead
+- [ ] On the first cluster: add-ons land on the untainted `system` nodes, a pod without a policy cannot reach another namespace, and a volume can be claimed ([ADR-0082](../adr/0082-shared-node-groups-network-policy-and-volumes.md)). Owner: platform-lead
 - [ ] Production Site B and Site A applied by a person from `infra/live/production/` (`make site ENV=production`, plan read first). Owner: platform-lead
 - [ ] Private links to the pilot bank and between the sites up and tested. Owner: platform-lead
 - [ ] Every production image built, scanned and signed by build-sign.yml, including `ml/risk`; Kyverno refuses unsigned images in every zone, `ml` included. Owner: platform-lead

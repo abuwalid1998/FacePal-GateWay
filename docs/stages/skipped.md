@@ -308,10 +308,9 @@ notices, config in pods, go-live pack, ADR-0056) are built and checked by `tests
 6. **Site A is not built.** Its hardware, rack and network are not chosen;
    `infra/live/production/site-a/README.md` lists what is needed. `make` targets are ready to
    reuse once the hardware is known. Owner: platform-lead.
-7. **Every Kubernetes node group is tainted** (edge, cell, pci) in the k8s module, so add-ons,
-   data services and the `ml` zone have no node to land on in production. Add an untainted
-   system group (or tolerations) in the module before the first apply; it is a red-zone change.
-   Owner: platform-lead.
+7. **The shared node groups are untried** (ADR-0082). The k8s module now has an untainted
+   `system` group, a `data` group, enforced network policies and a volume driver, tested against a
+   mocked provider only. Site A's own module needs the same. Owner: platform-lead.
 8. **No operator renders platform Secrets from Vault.** `alertmanager-receivers` and
    `grafana-oauth` are named in values but nothing creates them (External Secrets or the Vault
    agent). Owner: platform-lead with security-lead.

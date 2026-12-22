@@ -131,6 +131,87 @@ resource "aws_eks_node_group" "cell" {
   depends_on = [aws_iam_role_policy_attachment.node]
 }
 
+# Everything that belongs to no cell (ADR-0082): `system` is the one untainted group, so add-ons,
+# operators and the ml zone have a node to land on; `data` keeps the database, Kafka and Redis on
+# their own nodes, away from both. A tainted group needs the same toleration on its pods.
+resource "aws_eks_node_group" "shared" {
+  for_each        = var.shared
+  cluster_name    = aws_eks_cluster.this.name
+  node_group_name = each.key
+  node_role_arn   = aws_iam_role.node.arn
+  subnet_ids      = var.subnet_ids
+  instance_types  = each.value.instance_types
+  ami_type        = "BOTTLEROCKET_x86_64"
+
+  scaling_config {
+    min_size     = each.value.min
+    desired_size = each.value.min
+    max_size     = each.value.max
+  }
+
+  labels = { "facepal.io/pool" = each.key }
+
+  dynamic "taint" {
+    for_each = each.value.tainted ? [each.key] : []
+    content {
+      key    = "facepal.io/pool"
+      value  = taint.value
+      effect = "NO_SCHEDULE"
+    }
+  }
+
+  tags       = local.tags
+  depends_on = [aws_iam_role_policy_attachment.node]
+}
+
+# The network plug-in enforces NetworkPolicy only when told to; without this the default-deny
+# policies (platform/security/network) would be accepted by the API and do nothing.
+resource "aws_eks_addon" "vpc_cni" {
+  cluster_name         = aws_eks_cluster.this.name
+  addon_name           = "vpc-cni"
+  configuration_values = jsonencode({ enableNetworkPolicy = "true" })
+  # A new cluster comes with the plug-in's defaults; these settings replace them.
+  resolve_conflicts_on_create = "OVERWRITE"
+  tags                        = local.tags
+}
+
+# Volumes for the database, Kafka, Vault and the metrics store. The driver's own role may manage
+# EBS volumes; the nodes' role may not.
+data "aws_iam_policy_document" "ebs_csi_assume" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.this.arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "${trimprefix(aws_eks_cluster.this.identity[0].oidc[0].issuer, "https://")}:sub"
+      values   = ["system:serviceaccount:kube-system:ebs-csi-controller-sa"]
+    }
+  }
+}
+
+resource "aws_iam_role" "ebs_csi" {
+  name               = "${var.name}-ebs-csi"
+  assume_role_policy = data.aws_iam_policy_document.ebs_csi_assume.json
+  tags               = local.tags
+}
+
+resource "aws_iam_role_policy_attachment" "ebs_csi" {
+  role       = aws_iam_role.ebs_csi.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"
+}
+
+resource "aws_eks_addon" "ebs_csi" {
+  cluster_name             = aws_eks_cluster.this.name
+  addon_name               = "aws-ebs-csi-driver"
+  service_account_role_arn = aws_iam_role.ebs_csi.arn
+  tags                     = local.tags
+  # Its controller needs a node without a taint.
+  depends_on = [aws_iam_role_policy_attachment.ebs_csi, aws_eks_node_group.shared]
+}
+
 resource "aws_iam_openid_connect_provider" "this" {
   url             = aws_eks_cluster.this.identity[0].oidc[0].issuer
   client_id_list  = ["sts.amazonaws.com"]
