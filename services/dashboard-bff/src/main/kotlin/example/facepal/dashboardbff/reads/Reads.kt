@@ -392,7 +392,7 @@ class Reads(
         private val DISPUTE = setOf("kind", "channel", "scheme_reference", "outcome", "closed_at")
         private val DISPUTABLE = setOf("CREDITED", "FINAL", "REFUNDED")
         private val CHANGE = setOf("at", "before_status", "after_status", "owner", "fix", "reason", "actor", "checker")
-        private val RUN = setOf("id", "business_date", "status", "matched", "breaks")
+        private val RUN = setOf("id", "business_date", "rail", "status", "matched", "breaks")
         private val BREAK_QUERY = listOf("run_id") + PAGE_QUERY
         private val BREAK = setOf("id", "run_id", "payment_id", "end_to_end_id", "kind", "exception_id")
         private val FACE_CHECK_QUERY =

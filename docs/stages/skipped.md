@@ -134,11 +134,10 @@ choice in an ADR. Test names start with the BRD requirement ID.
 
 Stage V is built (docs/stages/V.md); these were left out on purpose and are recorded there.
 
-1. **Card settlement.** Card payments never cross iBURAQ (ADR-0035), so nothing matches them
-   against the acquirer's settlement files. Start from the acquirer simulator in `sim/` (stage
-   T) for a file format, add it as a fourth source in `services/reconciliation` (`Parsers.kt`,
-   `Matcher.kt`, ADR-0034's rules table and a new ADR), and seed card breaks in
-   `MillionPaymentDayTest`.
+1. **Card settlement** is built (ADR-0078) against the simulator's acquirer. The settlement file's
+   format is FacePal's own (`contracts/pci/card-acquiring-v1.yaml`): a real acquirer needs an
+   adapter, and its settlement delay may change `cardSettlement` (4 days). Owner: head of payments
+   operations with the acquirer.
 2. **Narrower lakehouse access** (ADR-0039): Trino row filters or a user per cell, and the
    reports build's Kubernetes API egress narrowed to each cluster's API addresses.
 3. **Milestone 2**: a session with real devices, after the face models are chosen and the

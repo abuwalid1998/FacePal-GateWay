@@ -8,7 +8,7 @@ let runsAnswer: { status?: number; body: unknown };
 
 const runs = {
   items: [
-    { id: "rcr_3", business_date: "2026-12-11", status: "MATCHED", matched: 40, breaks: 0 },
+    { id: "rcr_3", business_date: "2026-12-11", rail: "card", status: "MATCHED", matched: 40, breaks: 0 },
     { id: "rcr_2", business_date: "2026-12-10", status: "BREAKS", matched: 11, breaks: 2 },
     { id: "rcr_1", business_date: "2026-12-09", status: "FAILED", matched: 0, breaks: 0 },
   ],
@@ -51,7 +51,7 @@ describe("reconciliation", () => {
     render(<App />);
     const table = (await screen.findByRole("link", { name: "2026-12-11" })).closest("table")!;
     const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows.map((r) => r.textContent)).toEqual(["2026-12-11✓ Matched400", "2026-12-10! Breaks found112", "2026-12-09× Stopped, will retry00"]);
+    expect(rows.map((r) => r.textContent)).toEqual(["2026-12-11Card (acquirers)✓ Matched400", "2026-12-10Account (iBURAQ)! Breaks found112", "2026-12-09Account (iBURAQ)× Stopped, will retry00"]);
     const detail = (await screen.findByRole("heading", { name: /Breaks on/ })).closest("section")!;
     expect(detail).toHaveTextContent("2026-12-10");
     expect(await within(detail).findByText("Missing from the iBURAQ file")).toBeInTheDocument();

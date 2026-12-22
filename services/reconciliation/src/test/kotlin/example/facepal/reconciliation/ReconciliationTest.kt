@@ -44,6 +44,7 @@ class FakeEngine : Engine {
         val currency: String,
         var status: String,
         val settledAt: Instant?,
+        val rail: String = "bank",
     )
 
     val records = ConcurrentHashMap<String, Rec>()
@@ -56,10 +57,10 @@ class FakeEngine : Engine {
     /** The engine refuses outcomes while this is set (its export still works). */
     @Volatile var outcomesDown = false
 
-    override fun records(tenant: String, from: Instant, to: Instant, read: (InputStream) -> Unit) {
+    override fun records(tenant: String, from: Instant, to: Instant, rail: String, read: (InputStream) -> Unit) {
         if (down) throw EngineUnavailable("records: 503")
         val csv = StringBuilder(Parsers.FACEPAL_HEADER).append('\n')
-        for (r in records.values.sortedBy { it.e2e }) {
+        for (r in records.values.filter { it.rail == rail }.sortedBy { it.e2e }) {
             csv.append(
                 listOf(r.kind, r.paymentId, r.e2e, r.amount, r.currency, r.status, r.settledAt?.toString() ?: "").joinToString(","),
             ).append('\n')

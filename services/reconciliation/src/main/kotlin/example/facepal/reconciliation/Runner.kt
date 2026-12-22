@@ -39,12 +39,14 @@ data class Run(
     val error: String?,
     val startedAt: Instant,
     val finishedAt: Instant?,
+    val rail: String = Runner.BANK,
 ) {
     /** gateway-v1 `ReconciliationRun`, plus what only this service knows. */
     fun view() = mapOf(
         "id" to id,
         "tenant_id" to tenantId,
         "business_date" to businessDate.toString(),
+        "rail" to rail,
         "status" to status,
         "matched" to matched,
         "breaks" to breaks,
@@ -86,6 +88,9 @@ class Runner(
     private val copier = Copier(ds)
 
     companion object {
+        const val BANK = "bank"
+        const val CARD = "card"
+
         /** A RUNNING run older than this is taken to have died with its process. */
         private val STALE: Duration = Duration.ofMinutes(30)
         private val FACEPAL_COLUMNS = listOf("run_id", "end_to_end_id", "kind", "payment_id", "amount", "currency", "status", "settled_at")
@@ -107,14 +112,20 @@ class Runner(
     }
 
     /** Claims the date and runs it on another thread; the answer is the run as it starts. */
-    fun start(tenant: String, date: LocalDate): Run {
-        val run = claim(tenant, date)
+    fun start(tenant: String, date: LocalDate, rail: String = BANK): Run {
+        val run = claim(tenant, date, rail)
         executor.submit { execute(run) }
         return run
     }
 
     /** Claims the date and runs it here (tests, and the hand-run in operations). */
-    fun runNow(tenant: String, date: LocalDate): Run = execute(claim(tenant, date))
+    fun runNow(tenant: String, date: LocalDate, rail: String = BANK): Run = execute(claim(tenant, date, rail))
+
+    /** A day that cannot run because its file did not come: a FAILED run with the [code], once per day. */
+    fun failed(tenant: String, date: LocalDate, rail: String, code: String): Run {
+        findByDate(tenant, date, rail)?.let { if (it.status == "FAILED" && it.error == code) return it }
+        return fail(claim(tenant, date, rail, filesNeeded = false), code)
+    }
 
     fun find(tenant: String, id: String): Run? = jdbc
         .sql("SELECT * FROM recon_runs WHERE id = :id AND tenant_id = :t")
@@ -124,44 +135,52 @@ class Runner(
         .optional()
         .orElse(null)
 
-    fun findByDate(tenant: String, date: LocalDate): Run? = jdbc
-        .sql("SELECT * FROM recon_runs WHERE tenant_id = :t AND business_date = :d")
+    fun findByDate(tenant: String, date: LocalDate, rail: String = BANK): Run? = jdbc
+        .sql("SELECT * FROM recon_runs WHERE tenant_id = :t AND business_date = :d AND rail = :rail")
         .param("t", tenant)
         .param("d", date)
+        .param("rail", rail)
         .query { rs, _ -> row(rs) }
         .optional()
         .orElse(null)
 
-    /** A file arrived: start the date once both are in and it has not run (or failed). */
-    fun fileArrived(tenant: String, date: LocalDate) {
+    private fun sources(rail: String) = if (rail == CARD) listOf(FileStore.ACQUIRER) else listOf("iburaq", "bank")
+
+    /** A file arrived: start the date once its rail's files are in and it has not run (or failed). */
+    fun fileArrived(tenant: String, date: LocalDate, source: String) {
         if (!props.autoRun) return
-        if (files.find(tenant, date, "iburaq") == null || files.find(tenant, date, "bank") == null) return
-        val existing = findByDate(tenant, date)
+        val rail = if (source == FileStore.ACQUIRER) CARD else BANK
+        if (sources(rail).any { files.find(tenant, date, it) == null }) return
+        val existing = findByDate(tenant, date, rail)
         if (existing != null && existing.status != "FAILED") return
         runCatching {
-            start(tenant, date)
+            start(tenant, date, rail)
         }.onFailure { log.info("reconciliation not started tenant={} date={} reason={}", tenant, date, it.message) }
     }
 
-    private fun claim(tenant: String, date: LocalDate): Run = tx.execute {
-        files.find(tenant, date, "iburaq")
-            ?: throw ApiProblem(HttpStatus.CONFLICT, "FILES_MISSING", "the iBURAQ file for $date has not arrived")
-        files.find(tenant, date, "bank")
-            ?: throw ApiProblem(HttpStatus.CONFLICT, "FILES_MISSING", "the bank's records for $date have not arrived")
+    private fun claim(tenant: String, date: LocalDate, rail: String, filesNeeded: Boolean = true): Run = tx.execute {
+        if (filesNeeded) {
+            sources(rail).firstOrNull { files.find(tenant, date, it) == null }?.let {
+                throw ApiProblem(HttpStatus.CONFLICT, "FILES_MISSING", "the $it file for $date has not arrived")
+            }
+        }
         val now = clock.instant()
         val existing =
             jdbc
-                .sql("SELECT * FROM recon_runs WHERE tenant_id = :t AND business_date = :d FOR UPDATE")
+                .sql("SELECT * FROM recon_runs WHERE tenant_id = :t AND business_date = :d AND rail = :rail FOR UPDATE")
                 .param("t", tenant)
                 .param("d", date)
+                .param("rail", rail)
                 .query { rs, _ -> row(rs) }
                 .optional()
                 .orElse(null)
         if (existing == null) {
             val id = Ids.new("rcr", now)
             jdbc
-                .sql("INSERT INTO recon_runs (id, tenant_id, business_date, status, started_at) VALUES (:id, :t, :d, 'RUNNING', :now)")
-                .param("id", id)
+                .sql(
+                    "INSERT INTO recon_runs (id, tenant_id, business_date, rail, status, started_at) VALUES (:id, :t, :d, :rail, 'RUNNING', :now)",
+                ).param("id", id)
+                .param("rail", rail)
                 .param("t", tenant)
                 .param("d", date)
                 .param("now", Timestamp.from(now))
@@ -183,7 +202,7 @@ class Runner(
                 .param("id", existing.id)
                 .update()
         }
-        findByDate(tenant, date)!!
+        findByDate(tenant, date, rail)!!
     }!!
 
     private fun execute(run: Run): Run {
@@ -193,7 +212,9 @@ class Runner(
             val dayStart = run.businessDate.atStartOfDay(zone).toInstant()
             val nextDay = run.businessDate.plusDays(1).atStartOfDay(zone).toInstant()
             val records = loadFacePal(run, dayStart.minus(Duration.ofDays(1)), nextDay.plus(props.carryWindow))
-            val counts = match(run, nextDay.minus(props.carryWindow))
+            // A card settles days after its authorisation; an iBURAQ transfer the same day (ADR-0078).
+            val lateFrom = if (run.rail == CARD) nextDay.minus(props.cardSettlement) else nextDay.minus(props.carryWindow)
+            val counts = match(run, lateFrom)
             val status = if (counts.breaks > 0) "BREAKS" else "MATCHED"
             tx.executeWithoutResult {
                 jdbc
@@ -233,24 +254,28 @@ class Runner(
                 "RUN_FAILED"
             }
             log.error("reconciliation failed run_id={} tenant={} date={} code={}", run.id, run.tenantId, run.businessDate, code, e)
-            tx.executeWithoutResult {
-                jdbc
-                    .sql("UPDATE recon_runs SET status = 'FAILED', error = :e, finished_at = :now WHERE id = :id")
-                    .param("e", code)
-                    .param("now", Timestamp.from(clock.instant()))
-                    .param("id", run.id)
-                    .update()
-                val failed = find(run.tenantId, run.id)!!
-                finished(run, "FAILED", failed.facepalRecords, failed.matched, failed.breaks, failed.carried, code)
-            }
-            meters.counter("reconciliation_runs_failed_total").increment()
-            find(run.tenantId, run.id)!!
+            fail(run, code)
         }
+    }
+
+    private fun fail(run: Run, code: String): Run {
+        tx.executeWithoutResult {
+            jdbc
+                .sql("UPDATE recon_runs SET status = 'FAILED', error = :e, finished_at = :now WHERE id = :id")
+                .param("e", code)
+                .param("now", Timestamp.from(clock.instant()))
+                .param("id", run.id)
+                .update()
+            val failed = find(run.tenantId, run.id)!!
+            finished(run, "FAILED", failed.facepalRecords, failed.matched, failed.breaks, failed.carried, code)
+        }
+        meters.counter("reconciliation_runs_failed_total").increment()
+        return find(run.tenantId, run.id)!!
     }
 
     private fun loadFacePal(run: Run, from: Instant, to: Instant): Int {
         var n = 0L
-        engine.records(run.tenantId, from, to) { input ->
+        engine.records(run.tenantId, from, to, run.rail) { input ->
             n =
                 writeTx.execute {
                     copier.copy(
@@ -271,10 +296,12 @@ class Runner(
     private data class Pending(val joined: Joined, val decision: Decision)
 
     private fun match(run: Run, carryFrom: Instant): Counts {
-        val ib = files.find(run.tenantId, run.businessDate, "iburaq")!!
-        val bk = files.find(run.tenantId, run.businessDate, "bank")!!
+        val card = run.rail == CARD
+        // For cards the acquirers' rows take iBURAQ's place and the bank has none (ADR-0078).
+        val ib = files.find(run.tenantId, run.businessDate, if (card) FileStore.ACQUIRER else "iburaq")!!.id
+        val bk = if (card) "" else files.find(run.tenantId, run.businessDate, "bank")!!.id
         // A payment carried past midnight was booked by the bank the day before (ADR-0034).
-        val bkBefore = files.find(run.tenantId, run.businessDate.minusDays(1), "bank") ?: bk
+        val bkBefore = if (card) "" else files.find(run.tenantId, run.businessDate.minusDays(1), "bank")?.id ?: bk
         val counts = Counts()
         var pending = ArrayList<Pending>(props.batchSize)
         var batch = 0
@@ -285,7 +312,7 @@ class Runner(
                 JOIN,
                 { rs ->
                     val j = joined(rs)
-                    val d = Matcher.decide(j, carryFrom)
+                    val d = if (card) Matcher.decideCard(j, carryFrom) else Matcher.decide(j, carryFrom)
                     when (d) {
                         Decision.Skip -> {}
                         Decision.Carry -> counts.carried++
@@ -306,7 +333,7 @@ class Runner(
                         pending = ArrayList(props.batchSize)
                     }
                 },
-                run.tenantId, run.businessDate, run.tenantId, run.businessDate, run.id, ib.id, bk.id, bkBefore.id, bk.id,
+                run.tenantId, run.businessDate, run.tenantId, run.businessDate, run.id, ib, bk, bkBefore, bk,
             )
         }
         if (pending.isNotEmpty()) {
@@ -452,6 +479,7 @@ class Runner(
                 "run_id" to run.id,
                 "attempt" to run.attempt,
                 "business_date" to run.businessDate.toString(),
+                "rail" to run.rail,
             )
         payload.putAll(fields)
         outbox.write(OutboxEvent("facepal.reconciliation.v1", run.tenantId, run.id, type, mapper.writeValueAsString(payload)))
@@ -506,5 +534,6 @@ class Runner(
         error = rs.getString("error"),
         startedAt = rs.getTimestamp("started_at").toInstant(),
         finishedAt = rs.getTimestamp("finished_at")?.toInstant(),
+        rail = rs.getString("rail"),
     )
 }

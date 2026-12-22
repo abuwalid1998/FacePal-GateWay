@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, getJson, type Page } from "../api";
 import { useI18n } from "../i18n";
-import { RUN_ICON, breakKind, pick, runStatus, type Break, type Run } from "../reconciliation";
+import { RUN_ICON, breakKind, pick, railName, runStatus, type Break, type Run } from "../reconciliation";
 import { navigate, useLocation } from "../router";
 
 const go = (href: string) => (e: { preventDefault(): void }) => {
@@ -74,6 +74,7 @@ export function Reconciliation() {
               <thead>
                 <tr>
                   <th scope="col">{t("rc.date")}</th>
+                  <th scope="col">{t("rc.rail")}</th>
                   <th scope="col">{t("status")}</th>
                   <th scope="col" className="num">
                     {t("rc.matched")}
@@ -91,6 +92,7 @@ export function Reconciliation() {
                         <bdi dir="ltr">{r.business_date}</bdi>
                       </a>
                     </td>
+                    <td>{railName(t, r)}</td>
                     <td className={`run-${r.status.toLowerCase()}`}>
                       <span aria-hidden="true">{RUN_ICON[r.status]}</span> {runStatus(t, r.status)}
                     </td>
@@ -131,7 +133,7 @@ function Breaks({ run }: { run: Run }) {
   return (
     <section className="detail" aria-labelledby="rc-breaks">
       <h2 id="rc-breaks">
-        {t("rc.breaksOf")} <bdi dir="ltr">{run.business_date}</bdi>
+        {t("rc.breaksOf")} <bdi dir="ltr">{run.business_date}</bdi>, {railName(t, run)}
       </h2>
       {failed && (
         <p className="notice" role="status">

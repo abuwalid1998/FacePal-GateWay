@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController
 import java.time.LocalDate
 import java.util.Base64
 
-data class RunRequest(@JsonProperty("business_date") val businessDate: String)
+data class RunRequest(@JsonProperty("business_date") val businessDate: String, val rail: String = Runner.BANK)
 
 /**
  * In-cell API (ADR-0034); the bank is in X-FacePal-Tenant. Banks' connectors send files through
@@ -33,6 +33,7 @@ data class RunRequest(@JsonProperty("business_date") val businessDate: String)
 class ReconciliationController(
     private val files: FileStore,
     private val runner: Runner,
+    private val cards: CardRuns,
     private val tenants: Tenants,
     private val jdbc: JdbcClient,
     private val idempotency: IdempotentResponses,
@@ -64,7 +65,7 @@ class ReconciliationController(
     ): ResponseEntity<Map<String, Any?>> {
         val day = date(date)
         val (file, created) = files.load(tenant, day, source, key, request.inputStream)
-        if (created) runner.fileArrived(tenant, day)
+        if (created) runner.fileArrived(tenant, day, source)
         return ResponseEntity.status(if (created) HttpStatus.CREATED else HttpStatus.OK).body(file.view())
     }
 
@@ -79,9 +80,17 @@ class ReconciliationController(
             strict.readValue(raw, RunRequest::class.java)
         }.getOrElse { throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "body") }
         val day = date(req.businessDate)
+        if (req.rail != Runner.BANK && req.rail != Runner.CARD) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "rail")
+        if (req.rail == Runner.CARD) {
+            when (val file = cards.file(tenant, day)) {
+                Settlements.Answer.Read -> {}
+                Settlements.Answer.None -> throw ApiProblem(HttpStatus.CONFLICT, "FILES_MISSING", "no card of this bank has paid lately")
+                is Settlements.Answer.NotYet -> throw ApiProblem(HttpStatus.CONFLICT, file.code, "the card settlement of $day has not come")
+            }
+        }
         val answer =
             idempotency.execute("recon-run", key, tenant, IdempotentResponses.fingerprint("recon-run", raw)) {
-                example.facepal.data.StoredResponse(202, json.writeValueAsString(runner.start(tenant, day).view()))
+                example.facepal.data.StoredResponse(202, json.writeValueAsString(runner.start(tenant, day, req.rail).view()))
             }
         return ResponseEntity.status(answer.status).contentType(MediaType.APPLICATION_JSON).body(answer.body)
     }
@@ -92,7 +101,7 @@ class ReconciliationController(
         return (runner.find(tenant, id) ?: throw ApiProblem(HttpStatus.NOT_FOUND, "RUN_NOT_FOUND", "no such run")).view()
     }
 
-    /** Newest business date first. */
+    /** Newest business date first; a date's bank run before its card run (ADR-0078). */
     @GetMapping("/runs")
     fun listRuns(
         @RequestHeader(TENANT) tenant: String,
@@ -100,18 +109,20 @@ class ReconciliationController(
         @RequestParam(required = false) cursor: String?,
     ): Map<String, Any?> {
         if (limit !in 1..200) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "limit")
-        val before = cursor?.let { date(String(Base64.getUrlDecoder().decode(it))) }
+        // The last run seen: its date, and its rail when it is not the bank's (cursors from before ADR-0078 have none).
+        val seen = cursor?.let { runCatching { String(Base64.getUrlDecoder().decode(it)).split('|') }.getOrDefault(listOf("")) }
+        val before = seen?.let { date(it[0]) }
         var sql = "SELECT id FROM recon_runs WHERE tenant_id = :t"
-        if (before != null) sql += " AND business_date < :before"
-        sql += " ORDER BY business_date DESC LIMIT :n"
+        if (before != null) sql += " AND (business_date < :before OR (business_date = :before AND rail > :rail))"
+        sql += " ORDER BY business_date DESC, rail LIMIT :n"
         var q = jdbc.sql(sql).param("t", tenant).param("n", limit + 1)
-        if (before != null) q = q.param("before", before)
+        if (before != null) q = q.param("before", before).param("rail", seen.getOrElse(1) { Runner.CARD })
         val runs = q.query(String::class.java).list().mapNotNull { runner.find(tenant, it) }
         val page = runs.take(limit)
         val next = if (runs.size >
             limit
         ) {
-            Base64.getUrlEncoder().withoutPadding().encodeToString(page.last().businessDate.toString().toByteArray())
+            Base64.getUrlEncoder().withoutPadding().encodeToString("${page.last().businessDate}|${page.last().rail}".toByteArray())
         } else {
             null
         }

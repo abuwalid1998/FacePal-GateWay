@@ -85,4 +85,26 @@ class MatcherTest {
         assertEquals(Decision.Break("missing_in_iburaq", "iburaq=RJCT bank=BOOKED"), decide(pay("REJECTED"), ib("RJCT"), bk()))
         assertEquals(Decision.Carry, decide(pay("SENT", settled = null), null, bk(at = Instant.parse("2026-12-09T23:59:00Z"))))
     }
+
+    private fun card(f: FacePalRecord?, a: FileRecord?, matchedBefore: Boolean = false, brokenBefore: Boolean = false) =
+        Matcher.decideCard(Joined("FPL1", f, a, null, matchedBefore, brokenBefore), lateFrom = Instant.parse("2026-12-09T00:00:00Z"))
+
+    @Test
+    fun `EX-07 a card payment the acquirer settled is matched, whatever day it was made`() {
+        assertEquals(Decision.Match(finalise = true), card(pay(settled = noon.minusSeconds(3 * 86_400)), ib("SETTLED")))
+        assertEquals(Decision.Match(finalise = false), card(pay("FINAL"), ib("SETTLED")), "a rerun of the day")
+        assertEquals(Decision.Break("amount_differs", "amount"), card(pay(), ib("SETTLED", amount = "9.99")))
+        assertEquals(Decision.Break("missing_in_facepal", "facepal=DECLINED"), card(pay("DECLINED"), ib("SETTLED")))
+        assertEquals(Decision.Break("missing_in_facepal", "facepal=none"), card(null, ib("SETTLED")))
+    }
+
+    @Test
+    fun `EX-07 a card payment not settled yet waits, and is a break once it is late`() {
+        assertEquals(Decision.Carry, card(pay(), null))
+        assertEquals(Decision.Break("missing_in_acquirer", "acquirer=none"), card(pay(settled = noon.minusSeconds(86_400)), null))
+        assertEquals(Decision.Skip, card(pay(settled = noon.minusSeconds(86_400)), null, brokenBefore = true))
+        assertEquals(Decision.Skip, card(pay(settled = noon.minusSeconds(86_400)), null, matchedBefore = true))
+        assertEquals(Decision.Skip, card(pay("FINAL"), null))
+        assertEquals(Decision.Skip, card(pay("UNKNOWN"), null), "the engine is still asking")
+    }
 }

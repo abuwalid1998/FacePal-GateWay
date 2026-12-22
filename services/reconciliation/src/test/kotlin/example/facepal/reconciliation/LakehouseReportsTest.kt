@@ -26,14 +26,15 @@ class LakehouseReportsTest {
             create schema reports;
             create table reports.report_built (as_of_date date, built_at timestamptz);
             insert into reports.report_built values (date '2026-12-12', timestamptz '2026-12-12 03:00:07.5+00');
-            create table reports.rpt_settlement_reconciliation (tenant_id varchar, business_date date, run_id varchar,
+            create table reports.rpt_settlement_reconciliation (tenant_id varchar, business_date date, rail varchar, run_id varchar,
               attempt integer, status varchar, facepal_records integer, matched integer, breaks integer, carried integer,
-              error varchar, missing_in_iburaq integer, missing_in_facepal integer, missing_in_bank integer, amount_differs integer);
+              error varchar, missing_in_iburaq integer, missing_in_facepal integer, missing_in_bank integer,
+              missing_in_acquirer integer, amount_differs integer);
             insert into reports.rpt_settlement_reconciliation values
-              ('sbkb', date '2026-12-10', 'rcr_2', 2, 'BREAKS', 3, 2, 1, 0, null, 0, 0, 1, 0),
-              ('sbkb', date '2026-12-11', 'rcr_3', 1, 'MATCHED', 4, 4, 0, 0, null, 0, 0, 0, 0),
-              ('sbkb', date '2026-12-01', 'rcr_1', 1, 'FAILED', 0, 0, 0, 0, 'ENGINE_UNAVAILABLE', 0, 0, 0, 0),
-              ('sbka', date '2026-12-10', 'rcr_9', 1, 'MATCHED', 9, 9, 0, 0, null, 0, 0, 0, 0);
+              ('sbkb', date '2026-12-10', 'bank', 'rcr_2', 2, 'BREAKS', 3, 2, 1, 0, null, 0, 0, 1, 0, 0),
+              ('sbkb', date '2026-12-11', 'bank', 'rcr_3', 1, 'MATCHED', 4, 4, 0, 0, null, 0, 0, 0, 0, 0),
+              ('sbkb', date '2026-12-01', 'bank', 'rcr_1', 1, 'FAILED', 0, 0, 0, 0, 'ENGINE_UNAVAILABLE', 0, 0, 0, 0, 0),
+              ('sbka', date '2026-12-10', 'bank', 'rcr_9', 1, 'MATCHED', 9, 9, 0, 0, null, 0, 0, 0, 0, 0);
             create table reports.rpt_reconciliation_breaks (tenant_id varchar, business_date date, run_id varchar,
               break_id varchar, end_to_end_id varchar, payment_id varchar, kind varchar, amount decimal(18, 2), currency varchar,
               exception_id varchar, exception_status varchar, owner varchar, age_days integer, is_open boolean);
@@ -82,13 +83,13 @@ class LakehouseReportsTest {
         val r = run("sbkb", "RP-21", "2026-12-02", "2026-12-11")
         assertEquals(
             listOf(
-                "business_date", "run_id", "attempt", "status", "facepal_records", "matched", "breaks", "carried", "error",
-                "missing_in_iburaq", "missing_in_facepal", "missing_in_bank", "amount_differs",
+                "business_date", "rail", "run_id", "attempt", "status", "facepal_records", "matched", "breaks", "carried", "error",
+                "missing_in_iburaq", "missing_in_facepal", "missing_in_bank", "missing_in_acquirer", "amount_differs",
             ),
             r["columns"],
         )
-        assertEquals(listOf("rcr_2", "rcr_3"), rows(r).map { it[1] })
-        assertEquals(listOf("2026-12-10", "rcr_2", "2", "BREAKS", "3", "2", "1", "0", null, "0", "0", "1", "0"), rows(r)[0])
+        assertEquals(listOf("rcr_2", "rcr_3"), rows(r).map { it[2] })
+        assertEquals(listOf("2026-12-10", "bank", "rcr_2", "2", "BREAKS", "3", "2", "1", "0", null, "0", "0", "1", "0", "0"), rows(r)[0])
         assertEquals("2026-12-12T03:00:07Z", r["generated_at"])
         assertEquals("2026-12-02", r["from"])
     }

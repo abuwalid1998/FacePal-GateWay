@@ -71,12 +71,14 @@ Sandbox cards (scheme test numbers; they exist only here):
 - Acquirer: `/acquirer/v1/authorisations` (card-acquiring-v1). The network checks the token,
   its expiry and a one-time cryptogram (10 minutes); the issuer checks the status and the
   funds. ISO 8583 codes: `14` unknown or deleted token, `54` wrong expiry, `63` bad or reused
-  cryptogram, `62` suspended, `05`, `51`.
+  cryptogram, `62` suspended, `05`, `51`. `GET
+  /acquirer/v1/settlements/{date}` is the day's settlement file (UTC day of the approval).
 - Admin: `POST /admin/tokens/{ref}/status {status}` changes a token as the issuer would and
   notifies the token requestor (VTS signed with `x-pay-token`); `GET
   /admin/cards/{last4}/tokens` lists a card's tokens and statuses, never digits.
 - Scenarios: `scheme-unavailable`, `not-eligible` (by card last four or token reference),
-  `acquirer-unavailable`, `acquirer-slow:<dur>`, `issuer-decline` (by payment ID).
+  `acquirer-unavailable`, `acquirer-slow:<dur>`, `issuer-decline`, `settle-missing`,
+  `settle-amount:<amount>` (by payment ID), `settlement-not-ready` (by date).
 - Where VTS and MDES encrypt an answer for the token requestor (`encTokenInfo`,
   `encryptedPayload`), the simulator answers in clear inside the sandbox.
 

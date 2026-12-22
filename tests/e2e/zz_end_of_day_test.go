@@ -82,12 +82,13 @@ func TestTheEndOfTheDayIsReconciled(t *testing.T) {
 		t.Fatalf("nothing matched for the payer's bank: %v", runs[payerBank])
 	}
 	// Every payment of the e2e day is explained: the banks, iBURAQ and FacePal agree. (Card
-	// payments settle through the acquirer and are not in this match, ADR-0035.)
+	// payments settle through the acquirer: cardDay.)
 	for bank, r := range runs {
 		if r["status"] != "MATCHED" || r["breaks"].(float64) != 0 {
 			t.Errorf("%s: %v breaks in a day with none seeded", bank, r["breaks"])
 		}
 	}
+	cardDay(t, recon, day)
 	p := waitFor(t, paymentID, "FINAL", 30*time.Second)
 	t.Logf("%s reconciled: %v", paymentID, p["status"])
 
@@ -125,5 +126,27 @@ func TestTheEndOfTheDayIsReconciled(t *testing.T) {
 	call(t, "POST", payerConnectorLocal+"/local/v1/reconciliation-files", "", map[string]any{"business_date": day, "source": "bank"}, 200, &again)
 	if again["status"] != "LOADED" {
 		t.Fatalf("again: %v", again)
+	}
+}
+
+// cardDay is EX-07 for cards (ADR-0078): reconciliation asks the token service, which asks the
+// acquirer, what was settled today, and every card payment of the e2e day is explained by it.
+func cardDay(t *testing.T, recon, day string) {
+	t.Helper()
+	if os.Getenv("TOKEN_SERVICE_URL") == "" {
+		return
+	}
+	var run map[string]any
+	call(t, "POST", recon+"/internal/v1/reconciliation/runs", payerBank, map[string]any{"business_date": day, "rail": "card"}, 202, &run)
+	id := run["id"].(string)
+	for deadline := time.Now().Add(time.Minute); run["status"] == "RUNNING"; time.Sleep(250 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the card run did not finish: %v", run)
+		}
+		call(t, "GET", recon+"/internal/v1/reconciliation/runs/"+id, payerBank, nil, 200, &run)
+	}
+	t.Logf("%s cards %v: %v matched, %v breaks of %v FacePal records", payerBank, run["status"], run["matched"], run["breaks"], run["facepal_records"])
+	if run["rail"] != "card" || run["status"] != "MATCHED" || run["matched"].(float64) < 1 {
+		t.Errorf("card run: %v", run)
 	}
 }

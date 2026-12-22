@@ -450,8 +450,9 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     },
     "/api/reconciliation/runs": {
       items: [
-        { id: "rcr_2", business_date: "2027-01-12", status: "BREAKS", matched: 196, breaks: 1 },
-        { id: "rcr_1", business_date: "2027-01-11", status: "MATCHED", matched: 188, breaks: 0 },
+        { id: "rcr_2", business_date: "2027-01-12", rail: "bank", status: "BREAKS", matched: 196, breaks: 1 },
+        { id: "rcr_3", business_date: "2027-01-12", rail: "card", status: "MATCHED", matched: 21, breaks: 0 },
+        { id: "rcr_1", business_date: "2027-01-11", rail: "bank", status: "MATCHED", matched: 188, breaks: 0 },
       ],
       next_cursor: null,
     },

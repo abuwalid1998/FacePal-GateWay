@@ -73,11 +73,11 @@ vault:
 outbox:
   enabled: false          # the token service publishes no events: nothing about a card leaves the segment that way
 networkPolicy:
-  # Ingress: only the FPID vault (card links) and the transaction engine (card instructions),
-  # from any cell. Not the edge: scheme notifications get their own mutual TLS ingress once the
+  # Ingress: only the FPID vault (card links), the transaction engine (card instructions) and
+  # reconciliation (the settlement file, ADR-0078), from any cell. Not the edge: scheme notifications get their own mutual TLS ingress once the
   # schemes' certificates are exchanged (ADR-0025, open items).
   allowFromNamespaces: []
-  allowFromCellServices: [fpid-vault, transaction-engine]
+  allowFromCellServices: [fpid-vault, transaction-engine, reconciliation]
   # Egress: its database, the engine's card results, and HTTPS to the schemes and acquirers
   # (public addresses only). DNS, Vault and telemetry come with the chart.
   allowEgressTo: [{ namespace: data, port: 5433 }]

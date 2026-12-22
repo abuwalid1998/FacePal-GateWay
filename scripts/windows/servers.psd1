@@ -107,7 +107,7 @@
         @{ Name = 'reconciliation'; Kind = 'kotlin'; Path = 'services/reconciliation'; Package = ':services:reconciliation';
            Port = 8107; ManagementPort = 9107; Health = '/actuator/health/readiness'; Database = 'reconciliation';
            Needs = @('postgres'); Tools = @('java'); Secrets = @(); DevSecrets = @();
-           Env = @{ TRANSACTION_ENGINE_URL = '{{url:transaction-engine}}' };
+           Env = @{ TRANSACTION_ENGINE_URL = '{{url:transaction-engine}}'; TOKEN_SERVICE_URL = '{{url:token-service}}' };
            Files = @{}; Notes = @('Reports from the lakehouse (RP-08, RP-19, RP-21 to 24) answer 503 locally: run make reports for the dbt models.') }
 
         # ---- Go services ---------------------------------------------------------------------

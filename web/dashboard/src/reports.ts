@@ -131,6 +131,7 @@ const COUNT = new Set([
   "missing_in_iburaq",
   "missing_in_facepal",
   "missing_in_bank",
+  "missing_in_acquirer",
   "amount_differs",
   "fee_differences",
   "age_days",

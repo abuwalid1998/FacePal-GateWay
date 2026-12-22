@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: FacePal Token API (internal, PCI segment)
-  version: 1.0.0
+  version: 1.1.0
   contact:
     name: FacePal security lead
     url: https://facepal.example/developers
@@ -13,6 +13,7 @@ info:
     - the transaction engine: the card instruction operations, which answer like a bank does
       (`SENT`, `DECLINED`), and report the outcome on the engine's
       `POST /internal/v1/card-results`;
+    - reconciliation: `getCardSettlement`, once a day per bank;
     - Visa and Mastercard: token lifecycle notifications.
 
     A card is named by FacePal's `card_ref` (`ctr_` plus a ULID). No request or answer here
@@ -180,6 +181,47 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CardAnswer' }
         '404': { $ref: '#/components/responses/Problem' }
+  /internal/v1/card-settlements/{date}:
+    get:
+      tags: [Card instructions]
+      operationId: getCardSettlement
+      summary: One bank's card payments that the acquirers settled on a day
+      description: |
+        Asks every acquirer that took a card of this bank in the last 45 days for its settlement
+        file, and answers with the lines of this bank's cards only (ADR-0078). All of them must
+        have answered: a part of a day would look like missing payments.
+      parameters:
+        - $ref: '#/components/parameters/Tenant'
+        - name: date
+          in: path
+          required: true
+          schema: { type: string, format: date }
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: The bank's lines; the header alone when nothing settled.
+          content:
+            text/csv:
+              schema:
+                type: string
+                description: '`end_to_end_id,payment_id,amount,currency,settled_at`, without quotes.'
+        '204': { description: No card of this bank has paid in the last 45 days. }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409':
+          description: An acquirer has not published the day yet (`SETTLEMENT_NOT_READY`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '502':
+          description: An acquirer's file does not follow its contract (`SETTLEMENT_INVALID`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503':
+          description: An acquirer does not answer (`ACQUIRER_UNAVAILABLE`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
   /v1/schemes/mastercard/notifications:
     post:
       tags: [Scheme notifications]

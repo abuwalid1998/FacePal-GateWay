@@ -98,13 +98,14 @@ class ReconciliationRecordsTest(
         content = mapper.writeValueAsString(mapOf("payment_id" to id, "status" to status, "reason_code" to "AC04"))
     }.andExpect { status { isNoContent() } }
 
-    private fun records(tenant: String, from: Instant, to: Instant): List<Map<String, String>> {
+    private fun records(tenant: String, from: Instant, to: Instant, rail: String? = null): List<Map<String, String>> {
         val res =
             mvc
                 .get("/internal/v1/reconciliation/records") {
                     header("X-FacePal-Tenant", tenant)
                     param("from", from.toString())
                     param("to", to.toString())
+                    rail?.let { param("rail", it) }
                 }.andReturn()
         val csv = mvc.perform(asyncDispatch(res)).andReturn()
         assertEquals(200, csv.response.status)
@@ -168,6 +169,41 @@ class ReconciliationRecordsTest(
         // Still CREDITED, so still to reconcile, though sent before the window; the others are not.
         val later = records("sbkb", to, to.plusSeconds(60)).map { it["payment_id"] }
         assertTrue(credited in later && rejected !in later && waiting !in later)
+    }
+
+    @Test
+    fun `ADR-0078 the card export lists open card payments however old, and what changed in the window`() {
+        val before = clock.instant()
+        val old = paid()
+        val declined = paid("REJECTED")
+        val account = paid()
+        jdbc.sql("UPDATE payments SET rail = 'card' WHERE id IN (:a, :b)").param("a", old).param("b", declined).update()
+        clock.advance(Duration.ofDays(3))
+        val from = clock.instant()
+        val rows = records("sbkb", from, from.plusSeconds(60), "card").associateBy { it["payment_id"] }
+        assertEquals("CREDITED", rows.getValue(old)["status"], "still to settle after three days")
+        assertFalse(declined in rows, "refused before the window")
+        assertFalse(account in rows, "an account payment settles through iBURAQ")
+        assertTrue(records("sbkb", before, from.minusSeconds(86_400), "card").any { it["payment_id"] == declined })
+
+        answer(outcomes(mapOf("run_id" to "rcr_card", "final" to listOf(old), "breaks" to emptyList<Any>())))
+        assertEquals("FINAL", status(old))
+        val rerun = records("sbkb", from, clock.instant().plusSeconds(60), "card").single { it["payment_id"] == old }
+        assertEquals("FINAL", rerun["status"], "a day run again finds what its first run made final")
+        assertTrue(records("sbka", from, clock.instant().plusSeconds(60), "card").isEmpty(), "never another bank's")
+        mvc.get("/internal/v1/reconciliation/records") {
+            header("X-FacePal-Tenant", "sbkb")
+            param("from", from.toString())
+            param("to", from.plusSeconds(60).toString())
+            param("rail", "cash")
+        }.andExpect { status { isBadRequest() } }
+
+        val late = paid()
+        jdbc.sql("UPDATE payments SET rail = 'card' WHERE id = :id").param("id", late).update()
+        val raised = answer(
+            outcomes(mapOf("run_id" to "rcr_card2", "breaks" to listOf(mapOf("payment_id" to late, "kind" to "missing_in_acquirer")))),
+        )
+        assertTrue((raised["exceptions"] as Map<*, *>)[late] is String, "EX-07 for a card payment never settled")
     }
 
     @Test

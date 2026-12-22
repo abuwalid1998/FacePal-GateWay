@@ -7,12 +7,14 @@ export type RunStatus = "RUNNING" | "MATCHED" | "BREAKS" | "FAILED";
 export interface Run {
   id: string;
   business_date: string;
+  /** Account payments against iBURAQ, or card payments against the acquirers (ADR-0078). */
+  rail?: "bank" | "card";
   status: RunStatus;
   matched?: number;
   breaks?: number;
 }
 
-export type BreakKind = "missing_in_iburaq" | "missing_in_facepal" | "missing_in_bank" | "amount_differs";
+export type BreakKind = "missing_in_iburaq" | "missing_in_facepal" | "missing_in_bank" | "missing_in_acquirer" | "amount_differs";
 
 export interface Break {
   id: string;
@@ -26,6 +28,7 @@ export interface Break {
 export const RUN_ICON: Record<RunStatus, string> = { RUNNING: "…", MATCHED: "✓", BREAKS: "!", FAILED: "×" };
 
 export const runStatus = (t: I18n["t"], s: RunStatus) => t(`rcs.${s}` as Key);
+export const railName = (t: I18n["t"], r: Run) => t(r.rail === "card" ? "rc.card" : "rc.bank");
 export const breakKind = (t: I18n["t"], k: BreakKind) => t(`rck.${k}` as Key);
 
 /** The run to show: the one in the URL, else the newest with breaks, else the newest. */

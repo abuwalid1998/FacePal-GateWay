@@ -30,7 +30,7 @@ class StreamingEngine : Engine {
     val calls = AtomicLong()
     val exceptions: MutableMap<String, String> = java.util.concurrent.ConcurrentHashMap()
 
-    override fun records(tenant: String, from: Instant, to: Instant, read: (InputStream) -> Unit) {
+    override fun records(tenant: String, from: Instant, to: Instant, rail: String, read: (InputStream) -> Unit) {
         Files.newInputStream(export!!).buffered(1 shl 16).use(read)
     }
 

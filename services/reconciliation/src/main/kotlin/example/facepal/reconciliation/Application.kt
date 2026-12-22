@@ -41,6 +41,15 @@ data class ReconciliationProperties(
     val uploadExpiry: Duration = Duration.ofHours(24),
     /** Where RP-21 to RP-24 are read (ADR-0039); none locally, where they answer 503. */
     val lakehouse: Lakehouse = Lakehouse(),
+    /** The token service in the pci zone: settled card payments (ADR-0078). Empty: no card runs. */
+    val tokenServiceUrl: String = "",
+    /** How often the acquirers' files are asked for, and for how many past days. */
+    val cardEvery: Duration = Duration.ofMinutes(15),
+    val cardDays: Int = 3,
+    /** Local time after which yesterday's missing file is shown as a failed run (BR-12). */
+    val cardDeadline: String = "06:00",
+    /** A card payment not settled this long after the end of its day is a break. */
+    val cardSettlement: Duration = Duration.ofDays(4),
 ) {
     val zoneId: ZoneId get() = ZoneId.of(zone)
 
@@ -68,6 +77,16 @@ class Application {
     fun lakehouseReports(p: ReconciliationProperties, tenants: Tenants) = LakehouseReports(LakehouseReports.pool(p.lakehouse)) {
         tenants.find(it) != null
     }
+
+    @Bean
+    fun settlements(p: ReconciliationProperties, builder: RestClient.Builder, tls: WorkloadTls): Settlements = HttpSettlements(
+        builder.baseUrl(p.tokenServiceUrl.ifEmpty { "http://localhost" })
+            .requestFactory(tls.requestFactory("token-service", Duration.ofSeconds(5), Duration.ofMinutes(5))).build(),
+    )
+
+    @Bean(destroyMethod = "close")
+    fun cardRuns(runner: Runner, files: FileStore, settlements: Settlements, tenants: Tenants, p: ReconciliationProperties, clock: Clock) =
+        CardRuns(runner, files, settlements, tenants, p, clock).apply { if (p.tokenServiceUrl.isNotEmpty()) start() }
 
     /** Runs started by a file's arrival or by hand; one thread each (virtual). */
     @Bean(destroyMethod = "shutdown")

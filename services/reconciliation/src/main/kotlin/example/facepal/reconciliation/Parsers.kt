@@ -37,6 +37,7 @@ class ParsedFile<T>(private val rows: (ParsedFile<T>) -> Iterator<T>) : Sequence
  */
 object Parsers {
     const val IBURAQ_HEADER = "end_to_end_id,tx_id,debtor_bic,creditor_bic,amount,currency,status,reason,settled_at"
+    const val ACQUIRER_HEADER = "end_to_end_id,payment_id,amount,currency,settled_at"
     const val BANK_HEADER = "end_to_end_id,amount,currency,status,booked_at"
     const val FACEPAL_HEADER = "kind,payment_id,end_to_end_id,amount,currency,status,settled_at"
 
@@ -74,6 +75,14 @@ object Parsers {
         val status = f[3].takeIf { it == "BOOKED" || it == "REJECTED" } ?: fail(n, "status")
         val at = time(f[4], n, "booked_at", day, zone)
         if (e2e.startsWith(FACEPAL_PREFIX)) StagedRow(e2e, amount, currency, status, null, at) else null
+    }
+
+    /** One bank's settled card payments, from the token service (ADR-0078). Settled whenever the acquirer says. */
+    fun acquirer(input: InputStream): ParsedFile<StagedRow> = read(input, ACQUIRER_HEADER, 5) { f, n ->
+        val e2e = e2e(f[0], n)
+        if (!ID.matches(f[1])) fail(n, "payment_id")
+        val (amount, currency) = money(f[2], f[3], n)
+        StagedRow(e2e, amount, currency, "SETTLED", null, time(f[4], n, "settled_at", null, null))
     }
 
     fun facepal(input: InputStream): ParsedFile<FacePalRow> = read(input, FACEPAL_HEADER, 7) { f, n ->

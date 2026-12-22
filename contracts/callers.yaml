@@ -130,4 +130,5 @@ services:
       /internal/v1/card-instructions: [cell/transaction-engine]
       /internal/v1/card-instructions/*/status-requests: [cell/transaction-engine]
       /internal/v1/card-instructions/*/cancellations: [cell/transaction-engine]
+      /internal/v1/card-settlements/*: [cell/reconciliation]   # a bank's settled card payments (ADR-0078)
       /v1/schemes/**: []                              # card schemes, from outside (ADR-0025 open items)

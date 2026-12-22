@@ -39,7 +39,7 @@ sealed interface Decision {
 
 /** The three-way rules (ADR-0034, design 4.4). Pure, so every case is a unit test. */
 object Matcher {
-    val BREAK_KINDS = listOf("missing_in_iburaq", "missing_in_facepal", "missing_in_bank", "amount_differs")
+    val BREAK_KINDS = listOf("missing_in_iburaq", "missing_in_facepal", "missing_in_bank", "missing_in_acquirer", "amount_differs")
     private val PAYMENT_MOVED = setOf("CREDITED", "FINAL", "REFUNDED")
     private val STILL_ASKING = setOf("SUBMITTED", "SENT", "UNKNOWN")
 
@@ -79,6 +79,26 @@ object Matcher {
             !j.bank!!.at.isBefore(carryFrom) -> Decision.Carry
             else -> Decision.Break("missing_in_iburaq", "iburaq=${j.iburaq?.status ?: "none"} bank=BOOKED")
         }
+    }
+
+    /**
+     * The two-way rules of a card payment (ADR-0078): FacePal against the acquirer, whose row is
+     * in [Joined.iburaq]'s place. Schemes settle one to three days after the authorisation, so a
+     * payment is missing only when it was credited before [lateFrom].
+     */
+    fun decideCard(j: Joined, lateFrom: Instant): Decision {
+        val f = j.facepal
+        val settled = j.iburaq
+        val d =
+            when {
+                settled != null && moved(f) -> compare(f!!, settled, settled)
+                // The money moved although FacePal says the payment did not, or never sent it.
+                settled != null -> Decision.Break("missing_in_facepal", "facepal=${f?.status ?: "none"}")
+                f == null || f.status != "CREDITED" || j.matchedBefore -> Decision.Skip
+                f.settledAt == null || !f.settledAt.isBefore(lateFrom) -> Decision.Carry
+                else -> Decision.Break("missing_in_acquirer", "acquirer=none")
+            }
+        return if (d is Decision.Break && j.brokenBefore) Decision.Skip else d
     }
 
     private fun compare(f: FacePalRecord, i: FileRecord, b: FileRecord): Decision {

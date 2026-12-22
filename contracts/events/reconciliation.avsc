@@ -56,7 +56,16 @@
     {
       "name": "business_date",
       "type": "string",
-      "doc": "The day iBURAQ's file covers, ISO 8601 (YYYY-MM-DD), in the reconciliation's business time zone."
+      "doc": "The day iBURAQ's file (rail card: the acquirers' settlement) covers, ISO 8601 (YYYY-MM-DD), in the reconciliation's business time zone."
+    },
+    {
+      "name": "rail",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null,
+      "doc": "bank: matched against iBURAQ and the bank; card: against the acquirers' settlement (ADR-0078). Null in events from before: bank."
     },
     {
       "name": "status",
@@ -155,7 +164,7 @@
         "string"
       ],
       "default": null,
-      "doc": "break_found: missing_in_iburaq, missing_in_facepal, missing_in_bank or amount_differs (gateway-v1 ReconciliationBreak.kind)."
+      "doc": "break_found: missing_in_iburaq, missing_in_facepal, missing_in_bank, missing_in_acquirer or amount_differs (gateway-v1 ReconciliationBreak.kind)."
     },
     {
       "name": "amount",

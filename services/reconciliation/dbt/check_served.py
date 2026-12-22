@@ -15,7 +15,7 @@ SQL = pathlib.Path(__file__).resolve().parent.parent / "src/main/resources/lakeh
 WIDE = {"from": "2000-01-01", "to": "2100-12-31", "merchant": "", "month": "2026-12-01"}
 # report: (bank, expected table, the bank's column there, extra condition on the expected rows)
 CASES = {
-    "RP-21": ("sbkb", "expected_settlement_reconciliation", "tenant_id", "true", "business_date, run_id"),
+    "RP-21": ("sbkb", "expected_settlement_reconciliation", "tenant_id", "true", "business_date, rail, run_id"),
     "RP-22": ("sbkb", "expected_reconciliation_breaks", "tenant_id", "is_open = 'true'", "business_date, break_id"),
     "RP-23": ("sbka", "expected_fee_statement_by_merchant", "merchant_tenant_id", "true", "billing_month, merchant_id, currency"),
     "RP-24": ("sbkb", "expected_revenue_share_statement", "payer_tenant_id", "true", "billing_month, currency"),

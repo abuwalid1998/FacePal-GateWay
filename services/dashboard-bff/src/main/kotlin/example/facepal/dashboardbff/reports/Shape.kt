@@ -103,7 +103,8 @@ data class Shape(
                     "payments_checked", "declined_per_payment", "declined_daily", "declined_customer_per_payment",
                     "declined_customer_daily", "breaches", "limits_not_recorded", "new_fpids", "idplus_linked", "idplus_not_linked",
                     "devices_added", "reenrolments_requested", "devices_reenrolled", "facepal_records", "matched", "breaks",
-                    "missing_in_iburaq", "missing_in_facepal", "missing_in_bank", "amount_differs", "fee_differences", "incidents",
+                    "missing_in_iburaq", "missing_in_facepal", "missing_in_bank", "missing_in_acquirer", "amount_differs",
+                    "fee_differences", "incidents",
                     "minutes_affected", "sign_ins", "role_changes",
                 )
     }

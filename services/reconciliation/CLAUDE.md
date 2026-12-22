@@ -22,6 +22,10 @@ records, the bank's records and iBURAQ's file by end-to-end ID, amount and curre
   `facepal.reconciliation.v1` through the outbox, in the transaction that records it
   (ADR-0038): IDs, codes, counts and amounts, with the run's `attempt` so the lakehouse keeps
   the latest.
+- `Settlements.kt` (ADR-0078): the card run (`rail` card) beside the bank run of a date. `CardRuns`
+  asks the token service (`GET /internal/v1/card-settlements/{date}`) every 15 minutes for the last
+  three days without a finished run; its file is the `acquirer` source. A missing file is a FAILED
+  run only from 06:00. The acquirers' rows take iBURAQ's place in the join (`decideCard`).
 - `Matcher.kt`: the rules table of ADR-0034, pure and unit tested. Change the table and the ADR
   together.
 - `Uploads.kt`, `UploadsController.kt` (ADR-0035): payment-v1 `createReconciliationFile`,

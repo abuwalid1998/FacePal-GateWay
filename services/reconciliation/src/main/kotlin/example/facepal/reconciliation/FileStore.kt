@@ -40,7 +40,8 @@ data class StoredFile(
 }
 
 /**
- * The iBURAQ file and the bank's records, one of each per bank and business date (ADR-0034).
+ * The iBURAQ file, the bank's records and the acquirers' settlement of its cards, one of each per
+ * bank and business date (ADR-0034, ADR-0078).
  * The body is spooled to a temporary file while its SHA-256 is worked out, then parsed and
  * copied in one transaction: a bad line refuses the whole file and leaves nothing behind.
  */
@@ -54,7 +55,9 @@ class FileStore(
     private val clock: Clock,
 ) {
     companion object {
-        val SOURCES = setOf("iburaq", "bank")
+        /** The card settlement the service fetches itself (ADR-0078); an operator may put one by hand. */
+        const val ACQUIRER = "acquirer"
+        val SOURCES = setOf("iburaq", "bank", ACQUIRER)
         private val KEY = Regex("^[A-Za-z0-9_.:-]{1,255}$")
         private val COLUMNS = listOf("file_id", "end_to_end_id", "amount", "currency", "status", "reason", "at")
     }
@@ -77,7 +80,7 @@ class FileStore(
         id: String? = null,
     ): Pair<StoredFile, Boolean> {
         val bank = tenants.find(tenant) ?: throw ApiProblem(HttpStatus.NOT_FOUND, "TENANT_NOT_FOUND", "no such bank in this cell")
-        if (source !in SOURCES) throw ApiProblem(HttpStatus.NOT_FOUND, "SOURCE_NOT_FOUND", "source is iburaq or bank")
+        if (source !in SOURCES) throw ApiProblem(HttpStatus.NOT_FOUND, "SOURCE_NOT_FOUND", "source is iburaq, bank or acquirer")
         if (!KEY.matches(key)) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "Idempotency-Key")
         val spool = Files.createTempFile("recon-", ".csv")
         try {
@@ -154,9 +157,10 @@ class FileStore(
         if (old != null) {
             val run =
                 jdbc
-                    .sql("SELECT status FROM recon_runs WHERE tenant_id = :t AND business_date = :d")
+                    .sql("SELECT status FROM recon_runs WHERE tenant_id = :t AND business_date = :d AND rail = :rail")
                     .param("t", bank.id)
                     .param("d", date)
+                    .param("rail", if (source == ACQUIRER) Runner.CARD else Runner.BANK)
                     .query(String::class.java)
                     .optional()
                     .orElse(null)
@@ -190,12 +194,10 @@ class FileStore(
             Files.newInputStream(spool).use { input ->
                 val parsed =
                     try {
-                        if (source ==
-                            "iburaq"
-                        ) {
-                            Parsers.iburaq(input, date, props.zoneId, bank.bic)
-                        } else {
-                            Parsers.bank(input, date, props.zoneId)
+                        when (source) {
+                            "iburaq" -> Parsers.iburaq(input, date, props.zoneId, bank.bic)
+                            ACQUIRER -> Parsers.acquirer(input)
+                            else -> Parsers.bank(input, date, props.zoneId)
                         }
                     } catch (e: FileProblem) {
                         throw invalid(e)

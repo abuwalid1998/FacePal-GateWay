@@ -11,6 +11,8 @@ select
     run_id,
     tenant_id,
     cast(business_date as date) as business_date,
+    -- Events from before ADR-0078 have no rail: they were all the bank's.
+    coalesce(rail, 'bank') as rail,
     cast(attempt as integer) as attempt,
     status,
     cast(facepal_records as integer) as facepal_records,

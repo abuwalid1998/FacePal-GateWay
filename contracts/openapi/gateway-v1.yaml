@@ -4461,6 +4461,14 @@ components:
         business_date:
           type: string
           format: date
+        rail:
+          type: string
+          description: |
+            What was matched: account payments against iBURAQ and the bank (`bank`), or card payments
+            against the acquirers' settlement (`card`, ADR-0078). A date can have one run of each.
+          enum:
+          - bank
+          - card
         status:
           type: string
           description: FAILED means the run stopped on an error and is retried (ADR-0034, ADR-0037).
@@ -4494,6 +4502,7 @@ components:
           - missing_in_iburaq
           - missing_in_facepal
           - missing_in_bank
+          - missing_in_acquirer
           - amount_differs
         exception_id:
           type: string

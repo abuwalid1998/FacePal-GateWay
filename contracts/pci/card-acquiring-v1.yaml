@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: FacePal Card Acquiring API (PCI segment)
-  version: 1.0.0
+  version: 1.1.0
   contact:
     name: FacePal security lead
     url: https://facepal.example/developers
@@ -31,6 +31,8 @@ security:
 tags:
   - name: Authorisations
     description: Purchase authorisations and their reversals.
+  - name: Settlement
+    description: What the acquirer settled, once a day.
 paths:
   /v1/authorisations:
     post:
@@ -95,6 +97,42 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Authorisation' }
+  /v1/settlements/{date}:
+    get:
+      tags: [Settlement]
+      operationId: getSettlement
+      summary: The authorisations settled on a day
+      description: |
+        For daily reconciliation (ADR-0078): every FacePal authorisation whose money the acquirer
+        settled on this day, one line each, whenever it was authorised. A day with none is the
+        header alone. A day's file does not change once it is published. It names no card, token,
+        account or person.
+      parameters:
+        - name: date
+          in: path
+          required: true
+          description: The settlement day, in the acquirer's business time zone.
+          schema: { type: string, format: date }
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: The day's file, at most 64 MiB.
+          content:
+            text/csv:
+              schema:
+                type: string
+                description: |
+                  UTF-8, no quotes. First line `authorisation_id,amount,currency,settled_at`; then
+                  FacePal's payment ID, a decimal string with two fraction digits, ISO 4217, and
+                  an RFC 3339 time.
+              example: |
+                authorisation_id,amount,currency,settled_at
+                pay_01JF8Q2K9D4X7M5N3P2R6S8T0C,87.50,ILS,2027-03-02T01:15:00Z
+        '404':
+          description: The day is not published yet (`SETTLEMENT_NOT_READY`); FacePal asks again.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
 components:
   securitySchemes:
     mtls:

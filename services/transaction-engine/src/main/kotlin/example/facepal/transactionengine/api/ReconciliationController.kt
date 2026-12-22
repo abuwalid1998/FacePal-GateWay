@@ -33,12 +33,14 @@ class ReconciliationController(private val records: ReconciliationRecords, mappe
         @RequestHeader(TENANT) tenant: String,
         @RequestParam(required = false) from: String?,
         @RequestParam(required = false) to: String?,
+        @RequestParam(defaultValue = "bank") rail: String,
     ): ResponseEntity<StreamingResponseBody> {
+        if (rail !in ReconciliationRecords.RAILS) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "rail is bank or card")
         val (f, t) = records.window(from, to)
         return ResponseEntity
             .ok()
             .contentType(MediaType("text", "csv"))
-            .body(StreamingResponseBody { out -> records.export(tenant, f, t, out) })
+            .body(StreamingResponseBody { out -> records.export(tenant, f, t, out, rail) })
     }
 
     @PostMapping("/outcomes")

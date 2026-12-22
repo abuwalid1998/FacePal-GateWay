@@ -15,6 +15,7 @@ env:
   DB_URL: jdbc:postgresql://yugabytedb-tserver.data:5433/reconciliation?sslmode=require
   FACEPAL_TENANTS_DIR: /etc/facepal/tenants
   TRANSACTION_ENGINE_URL: https://transaction-engine:8080
+  TOKEN_SERVICE_URL: https://token-service.pci:8080   # settled card payments (ADR-0078)
   RECONCILIATION_ZONE: UTC          # the iBURAQ file's business day; set to the scheme's zone when known
   # RP-21 to RP-24 (ADR-0039): the report tables dbt builds, read-only, through Trino in the data zone.
   RECONCILIATION_LAKEHOUSE_URL: jdbc:trino://trino.data:8443/iceberg?SSL=true
@@ -38,5 +39,5 @@ networkPolicy:
   # gateway-api (ADR-0037); RP-21 to RP-24 too (ADR-0039), read from Trino.
   allowFromNamespaces: [edge]
   allowFromServices: [gateway-api]
-  allowEgressTo: [{ namespace: data, port: 5433 }, { namespace: data, port: 8443 }]   # 8443: Trino (ADR-0039)
+  allowEgressTo: [{ namespace: data, port: 5433 }, { namespace: data, port: 8443 }, { namespace: pci, port: 8080 }]   # 8443: Trino (ADR-0039); pci: card settlement (ADR-0078)
   allowEgressToServices: [transaction-engine]

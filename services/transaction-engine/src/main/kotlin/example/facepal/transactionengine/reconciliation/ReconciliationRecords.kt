@@ -41,7 +41,7 @@ class ReconciliationRecords(
 ) {
     companion object {
         const val HEADER = "kind,payment_id,end_to_end_id,amount,currency,status,settled_at"
-        val KINDS = setOf("missing_in_iburaq", "missing_in_facepal", "missing_in_bank", "amount_differs")
+        val KINDS = setOf("missing_in_iburaq", "missing_in_facepal", "missing_in_bank", "missing_in_acquirer", "amount_differs")
         const val MAX_ITEMS = 1000
         private val ID = Regex("^[A-Za-z0-9_]{1,64}$")
         private val MAX_WINDOW: Duration = Duration.ofDays(3)
@@ -70,6 +70,23 @@ class ReconciliationRecords(
                AND r.created_at >= ? AND r.created_at < ?
              ORDER BY 3
             """.trimIndent()
+
+        /**
+         * The bank's card payments (ADR-0078): every one still open, however old, because an
+         * acquirer settles days later; and those that changed since `from`, so that a day run
+         * again finds what its first run made FINAL. A card refund does not exist yet.
+         */
+        private val CARDS =
+            """
+            SELECT 'payment' AS kind, p.id AS payment_id, p.end_to_end_id, p.amount, p.currency, p.status,
+                   (SELECT max(t.at) FROM payment_transitions t
+                     WHERE t.payment_id = p.id AND t.to_status IN ('CREDITED', 'REJECTED')) AS settled_at
+              FROM payments p
+             WHERE p.tenant_id = ? AND p.rail = 'card' AND p.sent_at IS NOT NULL AND p.sent_at < ?
+               AND (p.status IN ('SUBMITTED', 'SENT', 'UNKNOWN', 'CREDITED') OR p.updated_at >= ?)
+             ORDER BY 3
+            """.trimIndent()
+        val RAILS = setOf("bank", "card")
     }
 
     private val jdbc = JdbcTemplate(dataSource).apply { fetchSize = 5_000 }
@@ -82,13 +99,21 @@ class ReconciliationRecords(
     }
 
     /** Writes the CSV to [out] row by row, from a database cursor, in one read-only transaction. */
-    fun export(tenant: String, from: Instant, to: Instant, out: OutputStream) {
+    fun export(tenant: String, from: Instant, to: Instant, out: OutputStream, rail: String = "bank") {
+        val (start, end) = Timestamp.from(from) to Timestamp.from(to)
+        val (sql, args) = if (rail ==
+            "card"
+        ) {
+            CARDS to arrayOf(tenant, end, start)
+        } else {
+            SQL to arrayOf(tenant, end, start, tenant, start, end)
+        }
         val w = out.bufferedWriter()
         w.write(HEADER)
         w.write("\n")
         tx.execute {
             jdbc.query(
-                SQL,
+                sql,
                 { rs ->
                     val settled = rs.getTimestamp("settled_at")?.toInstant()?.toString() ?: ""
                     w.write(
@@ -104,12 +129,7 @@ class ReconciliationRecords(
                     )
                     w.write("\n")
                 },
-                tenant,
-                Timestamp.from(to),
-                Timestamp.from(from),
-                tenant,
-                Timestamp.from(from),
-                Timestamp.from(to),
+                *args,
             )
         }
         w.flush()

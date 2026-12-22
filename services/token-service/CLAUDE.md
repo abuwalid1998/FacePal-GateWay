@@ -22,6 +22,8 @@ is the only FacePal service that talks to the card schemes and the acquirers. Co
 - The payment ID is the authorisation ID at the acquirer. An attempt that may have reached the
   acquirer is asked about (GET) before another is made; a cancellation reverses at the acquirer
   and answers `CANCELLED` only once the reversal is confirmed (`CANCELLING` blocks new attempts).
+- `settlement.go` (ADR-0078): one bank's lines of the acquirers' daily settlement files, for
+  reconciliation. Every acquirer must answer; a line never names a card.
 - One attempt at a time per instruction (`lease_until`); background work (reports, scheme
   deletions) claims rows by moving their due time forward, so replicas can run together.
 - Unlinking marks the card `DELETED` at once; the scheme deletion is retried with backoff until
@@ -30,7 +32,7 @@ is the only FacePal service that talks to the card schemes and the acquirers. Co
   `MDES_SIGNING_KEY_FILE`, mutual TLS `SCHEME_*`/`ACQUIRER_*` files); never from variables.
 - Deployed once per site, alone in `pci` (`deploy-pci/values.yaml`, ApplicationSet `pci`), not
   per cell: never add a `deploy/` folder, or the services ApplicationSet puts it in every cell.
-  Its NetworkPolicy admits only the cells' FPID vault and transaction engine.
+  Its NetworkPolicy admits only the cells' FPID vault, transaction engine and reconciliation.
 
 Commands: `go test ./services/token-service/` (PostgreSQL and a dev Vault; set `VAULT_BIN` if
 `vault` is not on PATH). The card simulator (`sim/cards`) plays both schemes and the acquirer.

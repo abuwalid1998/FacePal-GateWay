@@ -26,6 +26,7 @@ import (
 	"io"
 	"math/big"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -37,8 +38,9 @@ import (
 )
 
 // Scenarios this simulator knows (simkit). Arm them by card last four digits, token reference
-// or payment ID.
-var Scenarios = []string{"scheme-unavailable", "not-eligible", "acquirer-unavailable", "acquirer-slow:", "issuer-decline"}
+// or payment ID (settlement-not-ready: by date).
+var Scenarios = []string{"scheme-unavailable", "not-eligible", "acquirer-unavailable", "acquirer-slow:", "issuer-decline",
+	"settle-missing", "settle-amount:", "settlement-not-ready"}
 
 // Config is what the token requestor (FacePal) and the simulator agreed at onboarding.
 type Config struct {
@@ -101,6 +103,8 @@ type Authorisation struct {
 	fingerprint       string
 	amount            money.Money
 	card              *Card
+	approvedAt        time.Time
+	settle            string // the settle-* scenario this one was armed with
 }
 
 // Sim is the whole card world.
@@ -149,6 +153,8 @@ func (s *Sim) Routes() http.Handler {
 	mux.Handle("POST /acquirer/v1/authorisations", httpkit.RequireIdempotencyKey(http.HandlerFunc(s.authorise)))
 	mux.HandleFunc("GET /acquirer/v1/authorisations/{id}", s.getAuthorisation)
 	mux.Handle("POST /acquirer/v1/authorisations/{id}/reversals", httpkit.RequireIdempotencyKey(http.HandlerFunc(s.reverse)))
+
+	mux.HandleFunc("GET /acquirer/v1/settlements/{date}", s.settlement)
 
 	mux.Handle("/admin/scenarios", s.book.AdminHandler())
 	mux.HandleFunc("POST /admin/tokens/{ref}/status", s.adminTokenStatus)
@@ -535,6 +541,7 @@ func (s *Sim) authorise(w http.ResponseWriter, r *http.Request) {
 	if a.ResponseCode == "00" {
 		a.Status = "APPROVED"
 		a.AuthorisationCode = strings.ToUpper(hex.EncodeToString(randBytes(3)))
+		a.approvedAt, a.settle = s.Now().UTC(), sc
 	} else {
 		a.Status = "DECLINED"
 	}
@@ -611,6 +618,41 @@ func (s *Sim) reverse(w http.ResponseWriter, r *http.Request) {
 	out := *a
 	s.mu.Unlock()
 	httpkit.JSON(w, 200, out)
+}
+
+// settlement is the day's file (card-acquiring-v1 getSettlement). The sandbox settles an approved
+// authorisation on the day it was made; a real scheme takes one to three days.
+func (s *Sim) settlement(w http.ResponseWriter, r *http.Request) {
+	day := r.PathValue("date")
+	if _, err := time.Parse(time.DateOnly, day); err != nil {
+		httpkit.Problem(w, 400, "INVALID_REQUEST", "date is YYYY-MM-DD")
+		return
+	}
+	sc, err := s.book.Pick(r, day)
+	if err != nil {
+		httpkit.Problem(w, 400, "UNKNOWN_SCENARIO", err.Error())
+		return
+	}
+	if sc == "settlement-not-ready" || day > s.Now().UTC().Format(time.DateOnly) {
+		httpkit.Problem(w, 404, "SETTLEMENT_NOT_READY", "no settlement for this day yet")
+		return
+	}
+	var lines []string
+	s.mu.Lock()
+	for id, a := range s.auths {
+		if a.Status != "APPROVED" || a.approvedAt.Format(time.DateOnly) != day || a.settle == "settle-missing" {
+			continue
+		}
+		amount := a.amount.String()
+		if v, ok := strings.CutPrefix(a.settle, "settle-amount:"); ok {
+			amount = v
+		}
+		lines = append(lines, strings.Join([]string{id, amount, a.amount.Currency, a.approvedAt.Format(time.RFC3339Nano)}, ","))
+	}
+	s.mu.Unlock()
+	sort.Strings(lines)
+	w.Header().Set("Content-Type", "text/csv")
+	_, _ = io.WriteString(w, strings.Join(append([]string{"authorisation_id,amount,currency,settled_at"}, lines...), "\n")+"\n")
 }
 
 // --- admin ---

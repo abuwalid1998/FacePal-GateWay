@@ -26,7 +26,7 @@ models:
       - equals_expected:
           arguments:
             expected: expected_settlement_reconciliation
-            compare_columns: [tenant_id, business_date, run_id, attempt, status, facepal_records, matched, breaks, carried, error, missing_in_iburaq, missing_in_facepal, missing_in_bank, amount_differs]
+            compare_columns: [tenant_id, business_date, rail, run_id, attempt, status, facepal_records, matched, breaks, carried, error, missing_in_iburaq, missing_in_facepal, missing_in_bank, missing_in_acquirer, amount_differs]
           config:
             enabled: "{{ target.name == 'test' }}"
     columns:
@@ -57,7 +57,7 @@ models:
         data_tests:
           - accepted_values:
               arguments:
-                values: [missing_in_iburaq, missing_in_facepal, missing_in_bank, amount_differs]
+                values: [missing_in_iburaq, missing_in_facepal, missing_in_bank, missing_in_acquirer, amount_differs]
   - name: rpt_fee_statement
     description: "RP-23 FacePal fee statement, per payment, for the merchant's bank."
     data_tests:

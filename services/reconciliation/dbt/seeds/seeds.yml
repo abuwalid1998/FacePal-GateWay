@@ -59,6 +59,7 @@ seeds:
         occurred_at: timestamp
         tenant_id: varchar
         type: varchar
+        rail: varchar
         run_id: varchar
         attempt: varchar
         business_date: varchar
@@ -165,6 +166,7 @@ seeds:
       column_types:
         tenant_id: varchar
         business_date: varchar
+        rail: varchar
         run_id: varchar
         attempt: varchar
         status: varchar
@@ -176,4 +178,5 @@ seeds:
         missing_in_iburaq: varchar
         missing_in_facepal: varchar
         missing_in_bank: varchar
+        missing_in_acquirer: varchar
         amount_differs: varchar

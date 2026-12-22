@@ -14,8 +14,8 @@ import (
 
 const tenantHeader = "X-FacePal-Tenant"
 
-// Routes is token-v1. The network policy admits the FPID vault and the transaction engine to
-// /internal/, and the scheme ingress (mutual TLS with the schemes' certificates) to /v1/schemes/.
+// Routes is token-v1. The network policy admits the FPID vault, the transaction engine and
+// reconciliation to /internal/, and the scheme ingress (mutual TLS with the schemes' certificates) to /v1/schemes/.
 func (s *Service) Routes() http.Handler {
 	internal := http.NewServeMux()
 	internal.HandleFunc("POST /internal/v1/cards", s.postCard)
@@ -24,6 +24,7 @@ func (s *Service) Routes() http.Handler {
 	internal.HandleFunc("POST /internal/v1/card-instructions", s.postInstruction)
 	internal.HandleFunc("POST /internal/v1/card-instructions/{paymentId}/status-requests", s.postStatusRequest)
 	internal.HandleFunc("POST /internal/v1/card-instructions/{paymentId}/cancellations", s.postCancellation)
+	internal.HandleFunc("GET /internal/v1/card-settlements/{date}", s.getCardSettlement)
 
 	// Scheme notifications carry no Idempotency-Key: a status is set, not added (x-idempotent-by).
 	root := http.NewServeMux()

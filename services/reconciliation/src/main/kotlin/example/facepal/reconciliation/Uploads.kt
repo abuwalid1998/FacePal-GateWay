@@ -96,7 +96,7 @@ class Uploads(
         val date =
             runCatching { LocalDate.parse(req.businessDate) }
                 .getOrElse { throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "business_date is YYYY-MM-DD") }
-        if (req.source !in FileStore.SOURCES) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "source is iburaq or bank")
+        if (req.source !in setOf("iburaq", "bank")) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "source is iburaq or bank")
         if (!SHA.matches(req.sha256)) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "sha256 is 64 lower-case hex digits")
         if (req.size < 1) throw ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "size")
         val parts = ((req.size + props.partSize - 1) / props.partSize)
@@ -238,7 +238,7 @@ class Uploads(
             jdbc.sql("DELETE FROM recon_upload_parts WHERE upload_id = :id").param("id", id).update()
         }
         log.info("reconciliation upload loaded tenant={} date={} source={} file={}", tenant, u.businessDate, u.source, file.id)
-        if (created) runner.fileArrived(tenant, u.businessDate)
+        if (created) runner.fileArrived(tenant, u.businessDate, u.source)
         return find(tenant, id)!!
     }
 

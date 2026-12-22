@@ -605,8 +605,9 @@ class Reports(
                         "money",
                         "reports.run",
                         "gateway",
-                        gw("business_date", "run_id", "attempt", "status", "facepal_records", "matched", "breaks", "carried", "error") +
-                            gw("missing_in_iburaq", "missing_in_facepal", "missing_in_bank", "amount_differs"),
+                        gw("business_date", "rail", "run_id", "attempt", "status", "facepal_records") +
+                            gw("matched", "breaks", "carried", "error") +
+                            gw("missing_in_iburaq", "missing_in_facepal", "missing_in_bank", "missing_in_acquirer", "amount_differs"),
                     ),
                     ReportDef(
                         "RP-22",

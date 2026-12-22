@@ -20,18 +20,19 @@ data class Applied(
 
 /** The engine in this cell (ADR-0034): FacePal's records and the run's outcomes. */
 interface Engine {
-    /** Streams the bank's records for [from, to) to [read], as the engine's CSV. */
-    fun records(tenant: String, from: Instant, to: Instant, read: (InputStream) -> Unit)
+    /** Streams the bank's records for [from, to) to [read], as the engine's CSV; [rail] is bank or card (ADR-0078). */
+    fun records(tenant: String, from: Instant, to: Instant, rail: String, read: (InputStream) -> Unit)
 
     fun apply(tenant: String, outcomes: Outcomes, idempotencyKey: String): Applied
 }
 
 class HttpEngine(private val client: RestClient) : Engine {
-    override fun records(tenant: String, from: Instant, to: Instant, read: (InputStream) -> Unit) {
+    override fun records(tenant: String, from: Instant, to: Instant, rail: String, read: (InputStream) -> Unit) {
         client
             .get()
             .uri {
-                it.path("/internal/v1/reconciliation/records").queryParam("from", from.toString()).queryParam("to", to.toString()).build()
+                it.path("/internal/v1/reconciliation/records").queryParam("from", from.toString()).queryParam("to", to.toString())
+                    .queryParam("rail", rail).build()
             }
             .header(TENANT, tenant)
             .accept(MediaType("text", "csv"))
