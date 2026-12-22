@@ -54,6 +54,8 @@ through the edge as an OAuth client. Roles and maker-checker are decided here, n
   user waits and keeps nothing. Every file, reports included, needs `data.export`; above the bank's
   `export_approval_rows` it also needs an approved `export_data` action (`ExportApprovals`).
   `notify/UnmaskedViews` names a user over `unmasked_views_per_day` to the supervisors (BR-10).
+- `notes/PaymentNotes` (TX-07, ADR-0081): notes and one PDF or text file each, for roles with
+  `customer.unmasked`; the author corrects for 15 minutes, which a trigger in `V12` enforces too.
 - `web/` and deployment (ADR-0032): the BFF serves web/dashboard's built pages from its own
   origin (`DASHBOARD_STATIC_DIR`, set in the image): `/assets/**` cached for a year, any other
   page path answers `index.html`. `SecurityHeaders` sets the headers in

@@ -62,7 +62,7 @@ class AdminSettingsTest : BffTest() {
         assertTrue(audit.recent("sbka", 5).any { it.event == "audit.read" && it.userId == "u_aud_ad05" })
 
         val from = TestClock.instant().plusSeconds(3600)
-        assertEquals(emptyList<Any>(), items(json(reader, "/api/audit?from=$from")))
+        assertEquals(emptyList<Any>(), items(json(reader, "/api/audit?from=$from&user=${reader.userId}")))
         reader.get("/api/audit?from=yesterday").andExpect { jsonPath("$.code") { value("INVALID_REQUEST") } }
         reader.get("/api/audit?event=DROP TABLE").andExpect { jsonPath("$.code") { value("INVALID_REQUEST") } }
         signIn("u_ops_ad05", "OPS").get("/api/audit").andExpect { status { isForbidden() } }

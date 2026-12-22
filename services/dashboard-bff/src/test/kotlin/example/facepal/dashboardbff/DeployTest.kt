@@ -55,7 +55,7 @@ class DeployTest : BffTest() {
     @Test
     fun `AD-05 the migration job applies every migration with the bank's app role and nothing else`() {
         val url = LocalPostgres.jdbcUrl("dashboard_bff_migrate_test")
-        assertEquals(11, Migrate.run(url, "facepal", "", "dashboard_bff_mt_app"))
+        assertEquals(12, Migrate.run(url, "facepal", "", "dashboard_bff_mt_app"))
         assertEquals(0, Migrate.run(url, "facepal", "", "dashboard_bff_mt_app"), "a second run changes nothing")
         DriverManager.getConnection(url, "facepal", "").use { c ->
             val rs = c.createStatement().executeQuery(

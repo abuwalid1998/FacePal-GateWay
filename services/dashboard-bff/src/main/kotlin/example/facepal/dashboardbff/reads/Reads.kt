@@ -52,6 +52,12 @@ class Reads(
         )
     }
 
+    /** The payment is there, or the gateway's own refusal. */
+    fun exists(id: String) {
+        checkId(id)
+        ask("/payments/$id", emptyList())
+    }
+
     fun detail(s: Session, id: String): Map<String, Any?> {
         checkId(id)
         val d = allowed(s, "transactions.view")

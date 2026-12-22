@@ -3026,3 +3026,21 @@ button.danger:not(.quiet) {
   align-items: center;
   gap: 0.4rem;
 }
+
+/* TX-07 (ADR-0081): notes on a payment */
+.payment-notes ul {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+}
+.payment-notes li {
+  padding-block: 0.6rem;
+  border-block-end: 1px solid var(--rule);
+}
+.payment-notes li p {
+  margin: 0 0 0.25rem;
+}
+.payment-notes .note-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

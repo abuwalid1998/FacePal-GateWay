@@ -235,6 +235,18 @@ describe("accessibility", () => {
     });
   }
 
+  for (const lang of ["en", "ar"]) {
+    it(`TX-07 the notes on a payment and the open form pass in ${lang}`, async () => {
+      const page = await open("/transactions/pay_01JHX4C2Q8", { lang, waitFor: ".payment-notes li" });
+      assert.equal(await page.locator(".payment-notes li").count(), 2);
+      await page.locator(".payment-notes > button").click();
+      await page.locator('.payment-notes form button[type="submit"]').click();
+      await page.locator(".payment-notes .field-error").waitFor();
+      assert.deepEqual(await axe(page), []);
+      await page.close();
+    });
+  }
+
   it("IN-01 every page carries the health strip, naming what is not operational", async () => {
     const page = await open("/transactions", { waitFor: ".health-strip" });
     assert.match(await page.locator(".health-strip").innerText(), /iBURAQ instant payments: Degraded, over 5% of payments rejected/);

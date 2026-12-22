@@ -310,3 +310,5 @@ Disputes (EX-08, RP-29, ME-02, ADR-0063):
   bank changes it) needs a supervisor or a fraud manager first (BR-11, action `export_data`).
 - A user who opens more unmasked customer data in a day than the bank's limit is named to the
   supervisors (BR-10).
+- Notes on a payment with at most one PDF or text file each (TX-07, ADR-0081), for the roles that
+  see the customer unmasked. The author corrects a note for 15 minutes; then the database fixes it.

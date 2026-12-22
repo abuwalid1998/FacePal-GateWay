@@ -411,6 +411,9 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
       recall_until: "2099-01-01T00:00:00Z", allowed_actions: ["open_dispute"],
       recalls: [{ id: "rcl_01JHX5A1", payment_id: "pay_01JHX4C2Q8", status: "REJECTED", reason_code: "DUPL", answer_code: "CUST", requested_at: "2027-01-12T08:00:00Z" }],
       refunds: [{ id: "rfd_01JHX5B2", payment_id: "pay_01JHX4C2Q8", status: "COMPLETED", amount: "23.40", currency: "ILS" }] },
+    "/api/payments/pay_01JHX4C2Q8/notes": { items: [
+      { id: "note_1", author_id: "u_sup", author_name: "Rami N.", text: "Shop called: goods returned the same day.", created_at: at(-7_200_000), file: { name: "letter.pdf", size: 9, sha256: "ab" } },
+      { id: "note_2", author_id: "u_1042", author_name: "Lina K.", text: "سيتصل العميل غدًا.", created_at: at(-300_000), editable_until: at(600_000) } ] },
     "/api/payments/pay_01JHX4C2Q8/journey": { items: journey, next_cursor: null },
     "/api/events": liveEvents,
     "/api/exceptions": { items: exceptions, next_cursor: null },

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ApiError, getJson, withQuery, type Me, type Page, type PaymentDetail, type PaymentSummary } from "../api";
 import { ExportList } from "../components/ExportList";
+import { PaymentNotes } from "../components/PaymentNotes";
 import { JourneyReplay } from "../components/JourneyReplay";
 import { OpenDispute } from "../components/OpenDispute";
 import { PaymentLinks } from "../components/PaymentLinks";
@@ -382,6 +383,7 @@ function Detail({ id, back, customers, me }: { id: string; back: string; custome
       <PaymentLinks payment={p} />
       {me && p.allowed_actions?.includes("open_dispute") && <OpenDispute key={p.id} me={me} payment={p} />}
       <RiskPanel paymentId={p.id} />
+      {me && <PaymentNotes key={`notes-${p.id}`} me={me} paymentId={p.id} />}
       <JourneyReplay paymentId={p.id} amountLabel={amount} events={events} reasonCode={p.reason_code} />
       <h3>{t("history")}</h3>
       <ol className="history">
