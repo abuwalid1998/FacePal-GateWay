@@ -20,10 +20,12 @@ import {
   isNumeric,
   validPeriod,
   type CatalogueItem,
+  type CustomReport,
   type Run,
   type RunSummary,
 } from "../reports";
 import { navigate, useLocation } from "../router";
+import { ReportBuilder } from "./ReportBuilder";
 
 const nameKey = (id: string) => `rpn.${id}` as Key;
 
@@ -51,8 +53,10 @@ function Catalogue({ me }: { me: Me }) {
   const { search } = useLocation();
   const [items, setItems] = useState<CatalogueItem[] | null>(null);
   const [runs, setRuns] = useState<RunSummary[] | null>(null);
+  const [saved, setSaved] = useState<CustomReport[]>([]);
   const [failed, setFailed] = useState(false);
   const chosen = items?.find((i) => i.id === search.get("report") && i.available);
+  const custom = saved.find((c) => c.id === search.get("custom") && c.report_id === chosen?.id);
 
   useEffect(() => {
     getJson<{ items: CatalogueItem[] }>("/api/reports")
@@ -60,6 +64,9 @@ function Catalogue({ me }: { me: Me }) {
       .catch(() => setFailed(true));
     getJson<{ items: RunSummary[] }>("/api/reports/runs")
       .then((r) => setRuns(r.items))
+      .catch(() => setFailed(true));
+    getJson<{ items: CustomReport[] }>("/api/reports/custom")
+      .then((r) => setSaved(r.items))
       .catch(() => setFailed(true));
   }, []);
 
@@ -107,9 +114,45 @@ function Catalogue({ me }: { me: Me }) {
               </ul>
             </div>
           ))}
+          {saved.length > 0 && (
+            <div className="report-group">
+              <h3 id="rpg-own">{t("rb.own")}</h3>
+              <ul aria-labelledby="rpg-own">
+                {saved.map((c) => (
+                  <li key={c.id}>
+                    <a
+                      href={`/reports?report=${c.report_id}&custom=${c.id}`}
+                      aria-current={custom?.id === c.id ? "true" : undefined}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigate(`/reports?report=${c.report_id}&custom=${c.id}`);
+                      }}
+                    >
+                      <span className="report-id">{c.report_id}</span> <bdi>{c.name}</bdi>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
         <section className="report-run" aria-labelledby="run-title">
-          {chosen ? <RunForm key={chosen.id} report={chosen} me={me} /> : <p id="run-title">{t("rp.choose")}</p>}
+          {!chosen ? (
+            <p id="run-title">{t("rp.choose")}</p>
+          ) : search.get("build") ? (
+            <ReportBuilder key={`build-${chosen.id}`} report={chosen} me={me} onSaved={(r) => setSaved((all) => [r, ...all])} />
+          ) : (
+            <RunForm
+              key={custom?.id ?? chosen.id}
+              report={chosen}
+              custom={custom}
+              me={me}
+              onDeleted={(id) => {
+                setSaved((all) => all.filter((c) => c.id !== id));
+                navigate(`/reports?report=${chosen.id}`);
+              }}
+            />
+          )}
         </section>
       </div>
       <section aria-labelledby="history-title" className="report-history">
@@ -141,7 +184,7 @@ function Catalogue({ me }: { me: Me }) {
                         navigate(`/reports/runs/${r.id}`);
                       }}
                     >
-                      <bdi>{r.report_id}</bdi> {t(nameKey(r.report_id))}
+                      <bdi>{r.report_id}</bdi> {r.custom_name ? <bdi>{r.custom_name}</bdi> : t(nameKey(r.report_id))}
                     </a>
                   </td>
                   <td>
@@ -175,7 +218,7 @@ function Catalogue({ me }: { me: Me }) {
 /** UTC, the bank's own zone, or another zone an earlier run was made in. */
 const zoneName = (t: ReturnType<typeof useI18n>["t"], z: string) => (z === "UTC" ? t("rp.zone.UTC") : z === ZONE ? t("rp.zone.bank", { zone: z }) : z);
 
-function RunForm({ report, me }: { report: CatalogueItem; me: Me }) {
+function RunForm({ report, custom, me, onDeleted }: { report: CatalogueItem; custom?: CustomReport; me: Me; onDeleted: (id: string) => void }) {
   const { t } = useI18n();
   const [form, setForm] = useState({ ...defaultPeriod(), time_zone: zones()[0]!, merchant_id: "" });
   const [key] = useState(newKey);
@@ -197,6 +240,7 @@ function RunForm({ report, me }: { report: CatalogueItem; me: Me }) {
         from: form.from,
         to: form.to,
         time_zone: form.time_zone,
+        ...(custom ? { custom_id: custom.id } : {}),
         ...(BY_MERCHANT.has(report.id) && form.merchant_id ? { merchant_id: form.merchant_id } : {}),
       };
       const run = await postJson<Run>("/api/reports/runs", me.csrf_token, body, key);
@@ -209,11 +253,23 @@ function RunForm({ report, me }: { report: CatalogueItem; me: Me }) {
     }
   };
 
+  const remove = async (id: string) => {
+    setBusy(true);
+    try {
+      await postJson<void>(`/api/reports/custom/${encodeURIComponent(id)}/delete`, me.csrf_token, {}, newKey());
+      onDeleted(id);
+    } catch (err) {
+      setError(t("rb.refused", { code: err instanceof ApiError ? err.code : "NETWORK" }));
+      setBusy(false);
+    }
+  };
+
   return (
     <form className="run-form" onSubmit={(ev) => void submit(ev)} noValidate aria-labelledby="run-title">
       <h2 id="run-title">
-        <span className="report-id">{report.id}</span> {t(nameKey(report.id))}
+        <span className="report-id">{report.id}</span> {custom ? <bdi>{custom.name}</bdi> : t(nameKey(report.id))}
       </h2>
+      {custom && <p className="hint">{t("rb.basedOn", { name: t(nameKey(report.id)) })}</p>}
       {SNAPSHOT.has(report.id) && <p className="hint">{t("rp.snapshot")}</p>}
       {LAKEHOUSE.has(report.id) && <p className="hint">{t(MONTHLY.has(report.id) ? "rp.monthly" : "rp.businessDays")}</p>}
       <fieldset aria-describedby={periodBad ? "period-error" : undefined}>
@@ -275,6 +331,23 @@ function RunForm({ report, me }: { report: CatalogueItem; me: Me }) {
       <button type="submit" disabled={busy}>
         {busy ? t("rp.running") : t("rp.run")}
       </button>
+      {custom ? (
+        <button type="button" className="quiet" disabled={busy} onClick={() => void remove(custom.id)}>
+          {t("rb.delete")}
+        </button>
+      ) : (
+        report.columns && (
+          <a
+            href={`/reports?report=${report.id}&build=1`}
+            onClick={(e) => {
+              e.preventDefault();
+              navigate(`/reports?report=${report.id}&build=1`);
+            }}
+          >
+            {t("rb.start")}
+          </a>
+        )
+      )}
     </form>
   );
 }
@@ -317,7 +390,7 @@ function RunView({ id }: { id: string }) {
       {back}
       <header className="page-head">
         <h1 id="report-title">
-          <span className="report-id">{run.report_id}</span> {t(nameKey(run.report_id))}
+          <span className="report-id">{run.report_id}</span> {run.custom_name ? <bdi>{run.custom_name}</bdi> : t(nameKey(run.report_id))}
         </h1>
         <div className="report-tools">
           {FORMATS.map((f) => (

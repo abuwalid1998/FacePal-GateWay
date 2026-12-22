@@ -10,11 +10,47 @@ export interface CatalogueItem {
   group: string;
   available: boolean;
   regulatory: boolean;
+  /** What the report builder may choose from, and which of them may be added up (ADR-0073). */
+  columns?: string[];
+  summable?: string[];
+}
+
+export const FILTER_OPS = ["eq", "ne", "contains", "gte", "lte"] as const;
+export type FilterOp = (typeof FILTER_OPS)[number];
+
+export interface Shape {
+  columns: string[];
+  filters: { column: string; op: FilterOp; value: string }[];
+  group_by: string[];
+  sums: string[];
+}
+
+export interface CustomReport {
+  id: string;
+  name: string;
+  report_id: string;
+  shape: Shape;
+}
+
+export interface Draft extends Shape {
+  name: string;
+  mode: "rows" | "totals";
+}
+
+/** A builder draft as the BFF takes it: columns in the report's own order, and only what its mode uses. */
+export function shapeOf(d: Draft, order: string[]): Shape {
+  const sorted = (list: string[]) => order.filter((c) => list.includes(c));
+  const filters = d.filters.map((f) => ({ ...f, value: f.value.trim() }));
+  return d.mode === "rows"
+    ? { columns: sorted(d.columns), filters, group_by: [], sums: [] }
+    : { columns: [], filters, group_by: sorted(d.group_by), sums: sorted(d.sums) };
 }
 
 export interface RunSummary {
   id: string;
   report_id: string;
+  /** The saved report it was made from, if any. */
+  custom_name?: string | null;
   from: string;
   to: string;
   time_zone: string;
@@ -55,7 +91,7 @@ export const SNAPSHOT = new Set(["RP-05"]);
 export const zones = () => [...new Set([ZONE, "UTC"])];
 
 const RATE = new Set(["refund_rate", "dispute_rate", "success_rate", "share_of_all", "availability", "capacity_used", "share_of_month", "pass_rate", "step_up_rate", "fail_rate"]);
-const MONEY = new Set([
+export const MONEY = new Set([
   "credited_value",
   "amount",
   "payment_value",
@@ -71,6 +107,7 @@ const MONEY = new Set([
   "net",
 ]);
 const COUNT = new Set([
+  "row_count",
   "payments",
   "credited",
   "failed",

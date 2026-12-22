@@ -37,7 +37,15 @@ data class ReportDef(
     val regulatory: Boolean get() = permission == "reports.regulatory"
 }
 
-data class RunRequest(val reportId: String, val from: String, val to: String, val timeZone: String? = null, val merchantId: String? = null)
+/** [customId]: a saved report of the user's own, made from [reportId] (RP-F6). */
+data class RunRequest(
+    val reportId: String,
+    val from: String,
+    val to: String,
+    val timeZone: String? = null,
+    val merchantId: String? = null,
+    val customId: String? = null,
+)
 
 /**
  * Reports (BRD 'Report catalogue', RP-F1 and RP-F3 to RP-F5, ADR-0030). The policy decides who may
@@ -56,6 +64,7 @@ class Reports(
     private val mapper: ObjectMapper,
     private val clock: Clock,
     private val settings: Settings,
+    private val custom: CustomReports,
 ) {
     private val labels = ReportLabels(mapper)
 
@@ -66,18 +75,26 @@ class Reports(
         return mapOf(
             "items" to
                 CATALOGUE.filter { may[it.permission] == true }.map {
-                    mapOf("id" to it.id, "group" to it.group, "available" to (it.source != null), "regulatory" to it.regulatory)
+                    mapOf(
+                        "id" to it.id,
+                        "group" to it.group,
+                        "available" to (it.source != null),
+                        "regulatory" to it.regulatory,
+                        "columns" to it.columns,
+                        "summable" to it.columns.filter { c -> c in Shape.SUMMABLE },
+                    )
                 },
         )
     }
 
     fun run(s: Session, idempotencyKey: String, req: RunRequest): Map<String, Any?> {
         if (idempotencyKey.isBlank() || idempotencyKey.length > 255) bad("Idempotency-Key is 1 to 255 characters")
-        val def = CATALOGUE.firstOrNull { it.id == req.reportId } ?: throw ApiProblem(HttpStatus.NOT_FOUND, "NOT_FOUND", "no such report")
-        permitted(s, def)
-        if (def.source == null) throw ApiProblem(HttpStatus.CONFLICT, "REPORT_NOT_AVAILABLE", "this report comes with a later release")
+        val def = runnable(s, req.reportId)
         val params = params(req, settings.zone(s.tenant) ?: Settings.DEFAULT_ZONE)
-        val paramsJson = mapper.writeValueAsString(params)
+        val saved = req.customId?.let { custom.find(s.tenant, s.userId, it) }
+        if (saved != null && saved.reportId != def.id) bad("that custom report is made from ${saved.reportId}")
+        val how = saved?.let { mapOf("custom_id" to it.id, "custom_name" to it.name, "shape" to it.shape) }.orEmpty()
+        val paramsJson = mapper.writeValueAsString(params + how)
         val id = "rpr_" + sha256("${s.tenant}\u0000${s.userId}\u0000$idempotencyKey").take(24)
         find(s, id)?.let { existing ->
             if (existing.reportId != def.id || existing.params != paramsJson) {
@@ -88,16 +105,19 @@ class Reports(
         val now = clock.instant().truncatedTo(ChronoUnit.SECONDS)
         // generated_at: when the source worked out the figures (for RP-21 to RP-24, the lakehouse
         // build, ADR-0039), shown with the run so its age is visible.
-        val (columns, rows, generatedAt) =
+        val (baseColumns, baseRows, generatedAt) =
             when (def.source) {
                 "gateway" -> fromGateway(def, params)
                 else -> fromBff(s, def, params, now).let { Triple(it.first, it.second, null) }
             }
-        if (rows.size > MAX_ROWS) {
+        if (baseRows.size > MAX_ROWS) {
             throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "TOO_MANY_ROWS", "over $MAX_ROWS rows; choose a shorter period")
         }
+        val (columns, rows) = saved?.shape?.apply(def, baseRows) ?: (baseColumns to baseRows)
         val watermark = watermark(s, now)
-        val title = "FacePal ${def.id} from ${params["from"]} to ${params["to"]} (${params["time_zone"]})"
+        val title = "FacePal ${def.id}${saved?.let {
+            " (${it.name})"
+        } ?: ""} from ${params["from"]} to ${params["to"]} (${params["time_zone"]})"
         val csv = csv(title, watermark, columns, rows)
         val hash = MessageDigest.getInstance("SHA-256").digest(csv.toByteArray()).joinToString("") { "%02x".format(it) }
         val keep = now.atOffset(ZoneOffset.UTC).let { if (def.regulatory) it.plusYears(10) else it.plusMonths(13) }.toInstant()
@@ -128,6 +148,14 @@ class Reports(
         // RP-F5: files past their keeping time go as new ones arrive.
         jdbc.sql("DELETE FROM report_runs WHERE keep_until < :now").param("now", Timestamp.from(now)).update()
         return find(s, id)!!.view(withData = true)
+    }
+
+    /** The report [id], when this user's roles may run it and it has a source. */
+    fun runnable(s: Session, id: String): ReportDef {
+        val def = CATALOGUE.firstOrNull { it.id == id } ?: throw ApiProblem(HttpStatus.NOT_FOUND, "NOT_FOUND", "no such report")
+        permitted(s, def)
+        if (def.source == null) throw ApiProblem(HttpStatus.CONFLICT, "REPORT_NOT_AVAILABLE", "this report comes with a later release")
+        return def
     }
 
     /** The user's own runs, newest first. */
@@ -331,6 +359,7 @@ class Reports(
             "to" to p["to"],
             "time_zone" to p["time_zone"],
             "merchant_id" to p["merchant_id"],
+            "custom_name" to p["custom_name"],
             "requested_by" to requestedBy,
             "requested_name" to requestedName,
             "requested_at" to requestedAt.toString(),

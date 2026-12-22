@@ -108,7 +108,7 @@ export async function postJson<T>(path: string, csrf: string, body: unknown, ide
     const b = (await r.json().catch(() => ({}))) as { code?: string };
     throw new ApiError(r.status, b.code ?? `HTTP_${r.status}`);
   }
-  return (await r.json()) as T;
+  return (r.status === 204 ? undefined : await r.json()) as T;
 }
 
 /** A new key per proposal; a retry of the same proposal reuses it so the BFF answers once. */

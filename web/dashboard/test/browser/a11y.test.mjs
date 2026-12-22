@@ -69,6 +69,7 @@ describe("accessibility", () => {
       ["/exceptions/reconciliation", ".detail table.data tbody tr"],
       ["/integrations", ".mw-list tbody tr"],
       ["/reports?report=RP-01", ".run-form"],
+      ["/reports?report=RP-01&build=1", ".builder"],
       ["/face-checks/fc_01JHX4BZ7T", ".fc-steps li"],
       ["/face-checks/fraud", ".ff-counts li"],
       ["/face-checks/stats", ".fc-rates"],

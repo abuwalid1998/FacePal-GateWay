@@ -32,6 +32,13 @@ const rp23 = {
   rows: [["2026-11-01", "mer_001", "ILS", "2", "150.00", "1.35", "0"]],
 };
 
+const custom = {
+  id: "rpc_0123456789abcdef01234567",
+  name: "Value by currency",
+  report_id: "RP-01",
+  shape: { columns: [], filters: [], group_by: ["currency"], sums: ["credited_value"] },
+};
+
 let posts: { path: string; headers: Record<string, string>; body: unknown }[];
 let postAnswer: { status: number; body: unknown };
 
@@ -43,19 +50,20 @@ beforeEach(() => {
     const url = new URL(input, "https://dashboard.test");
     if (init?.method === "POST") {
       posts.push({ path: url.pathname, headers: init.headers as Record<string, string>, body: JSON.parse(init.body as string) });
-      return new Response(JSON.stringify(postAnswer.body), { status: postAnswer.status, headers: { "Content-Type": "application/json" } });
+      return new Response(postAnswer.status === 204 ? null : JSON.stringify(postAnswer.body), { status: postAnswer.status, headers: { "Content-Type": "application/json" } });
     }
     const routes: Record<string, unknown> = {
       "/api/me": { user_id: "u_7", display_name: "Rana Haddad", roles: ["OPS"], modules: ["reports"], csrf_token: "c", expires_at: "2027-01-01T00:00:00Z" },
       "/api/reports": {
         items: [
-          { id: "RP-01", group: "payments", available: true, regulatory: false },
+          { id: "RP-01", group: "payments", available: true, regulatory: false, columns: run.columns, summable: ["payments", "credited", "credited_value"] },
           { id: "RP-02", group: "payments", available: false, regulatory: false },
           { id: "RP-05", group: "payments", available: true, regulatory: false },
           { id: "RP-09", group: "face", available: false, regulatory: false },
           { id: "RP-23", group: "money", available: true, regulatory: false },
         ],
       },
+      "/api/reports/custom": { items: [custom] },
       "/api/reports/runs": { items: [run] },
       [`/api/reports/runs/${run.id}`]: run,
       [`/api/reports/runs/${rp23.id}`]: rp23,
@@ -108,6 +116,56 @@ describe("reports", () => {
     expect(posts[0]!.headers["X-CSRF-Token"]).toBe("c");
     expect(posts[0]!.headers["Idempotency-Key"]).toMatch(/^[0-9a-f-]{36}$/);
     expect(posts[0]!.body).toMatchObject({ report_id: "RP-01", from: "2027-01-01", to: "2027-01-12", time_zone: "Asia/Hebron", merchant_id: "mer_001" });
+  });
+
+  it("RP-F6 a report is built from the catalogue's columns, with amounts per currency", async () => {
+    postAnswer = { status: 201, body: { ...custom, id: "rpc_new", name: "November" } };
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/reports?report=RP-01");
+    render(<App />);
+    await user.click(await screen.findByRole("link", { name: "Build your own report from this one" }));
+    const form = (await screen.findByRole("heading", { name: "Build a report from RP-01" })).closest("form")!;
+    await user.click(within(form).getByRole("button", { name: "Save report" }));
+    expect(within(form).getByRole("alert")).toHaveTextContent("Give the report a name.");
+    await user.type(within(form).getByLabelText("Name"), "November");
+    await user.click(within(form).getByLabelText("Totals per group"));
+    await user.click(within(form).getByLabelText("Credited value"));
+    const currency = within(form).getByLabelText("Currency");
+    expect(currency).toBeChecked();
+    expect(currency).toBeDisabled();
+    await user.click(within(form).getByLabelText("Date"));
+    await user.click(within(form).getByRole("button", { name: "Add a filter" }));
+    await user.selectOptions(within(form).getByLabelText("Column"), "payments");
+    await user.selectOptions(within(form).getByLabelText("Condition"), "gte");
+    await user.type(within(form).getByLabelText("Value"), "10");
+    await user.click(within(form).getByRole("button", { name: "Save report" }));
+    expect(await screen.findByRole("heading", { name: "RP-01 November", level: 2 })).toBeInTheDocument();
+    expect(posts[0]!.path).toBe("/api/reports/custom");
+    expect(posts[0]!.body).toEqual({
+      name: "November",
+      report_id: "RP-01",
+      columns: [],
+      group_by: ["date", "currency"],
+      sums: ["credited_value"],
+      filters: [{ column: "payments", op: "gte", value: "10" }],
+    });
+  });
+
+  it("RP-F6 a saved report is run by its ID and can be deleted", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/reports");
+    render(<App />);
+    await user.click(await screen.findByRole("link", { name: "RP-01 Value by currency" }));
+    const form = (await screen.findByRole("heading", { name: "RP-01 Value by currency", level: 2 })).closest("form")!;
+    expect(form).toHaveTextContent("Made from Daily payments summary.");
+    await user.click(within(form).getByRole("button", { name: "Run report" }));
+    await waitFor(() => expect(posts[0]?.body).toMatchObject({ report_id: "RP-01", custom_id: custom.id }));
+    window.history.replaceState(null, "", `/reports?report=RP-01&custom=${custom.id}`);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    postAnswer = { status: 204, body: undefined };
+    await user.click(await screen.findByRole("button", { name: "Delete saved report" }));
+    await waitFor(() => expect(screen.queryByRole("link", { name: "RP-01 Value by currency" })).toBeNull());
+    expect(posts[1]!.path).toBe(`/api/reports/custom/${custom.id}/delete`);
   });
 
   it("RP-F1 a refusal says what to do next", async () => {

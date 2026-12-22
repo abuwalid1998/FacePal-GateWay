@@ -138,7 +138,7 @@ export const reportRun = {
 };
 
 const reportCatalogue = [
-  ...["RP-01", "RP-02", "RP-03", "RP-04", "RP-05", "RP-06", "RP-07", "RP-08"].map((id) => ({ id, group: "payments", available: ["RP-01", "RP-03", "RP-04", "RP-05"].includes(id), regulatory: false })),
+  ...["RP-01", "RP-02", "RP-03", "RP-04", "RP-05", "RP-06", "RP-07", "RP-08"].map((id) => ({ id, group: "payments", available: ["RP-01", "RP-03", "RP-04", "RP-05"].includes(id), regulatory: false, columns: reportRun.columns, summable: ["payments", "credited", "credited_value"] })),
   ...["RP-09", "RP-10", "RP-11", "RP-12"].map((id) => ({ id, group: "face", available: false, regulatory: false })),
   { id: "RP-29", group: "regulatory", available: false, regulatory: false },
   { id: "RP-30", group: "platform", available: true, regulatory: false },
@@ -461,6 +461,9 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     },
     "/api/actions": pendingActions,
     "/api/reports": { items: reportCatalogue },
+    "/api/reports/custom": {
+      items: [{ id: "rpc_0123456789abcdef01234567", name: "Value by currency", report_id: "RP-01", shape: { columns: [], filters: [], group_by: ["currency"], sums: ["credited_value"] } }],
+    },
     "/api/reports/runs": { items: [reportRun] },
     [`/api/reports/runs/${reportRun.id}`]: reportRun,
     "/api/face-checks": { items: faceChecks, next_cursor: null, fraud_queue: true },

@@ -1,5 +1,8 @@
 package example.facepal.dashboardbff.web
 
+import example.facepal.dashboardbff.reports.CustomReport
+import example.facepal.dashboardbff.reports.CustomReports
+import example.facepal.dashboardbff.reports.CustomRequest
 import example.facepal.dashboardbff.reports.Reports
 import example.facepal.dashboardbff.reports.RunRequest
 import jakarta.servlet.http.HttpServletRequest
@@ -18,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController
 
 /** Reports (ADR-0030): the catalogue, runs, the user's history and the stored files. */
 @RestController
-class ReportsController(private val reports: Reports) {
+class ReportsController(private val reports: Reports, private val custom: CustomReports) {
     @GetMapping("/api/reports")
     fun catalogue(request: HttpServletRequest): Map<String, Any?> = reports.catalogue(SessionInterceptor.session(request))
 
@@ -35,6 +38,31 @@ class ReportsController(private val reports: Reports) {
 
     @GetMapping("/api/reports/runs/{id}")
     fun get(request: HttpServletRequest, @PathVariable id: String): Map<String, Any?> = reports.get(SessionInterceptor.session(request), id)
+
+    /** RP-F6 (ADR-0073): the user's own saved reports, made from catalogue reports they may run. */
+    @GetMapping("/api/reports/custom")
+    fun customReports(request: HttpServletRequest): Map<String, Any?> = mapOf("items" to custom.list(SessionInterceptor.session(request)))
+
+    @PostMapping("/api/reports/custom")
+    fun saveCustom(
+        request: HttpServletRequest,
+        @RequestHeader("Idempotency-Key") key: String,
+        @RequestBody body: CustomRequest,
+    ): ResponseEntity<CustomReport> {
+        val s = SessionInterceptor.session(request)
+        return ResponseEntity.status(HttpStatus.CREATED).body(custom.create(s, key, reports.runnable(s, body.reportId), body))
+    }
+
+    /** Deleting twice is a 404 the second time; the header is asked for like on every write. */
+    @PostMapping("/api/reports/custom/{id}/delete")
+    fun deleteCustom(
+        request: HttpServletRequest,
+        @Suppress("UNUSED_PARAMETER") @RequestHeader("Idempotency-Key") key: String,
+        @PathVariable id: String,
+    ): ResponseEntity<Void> {
+        custom.delete(SessionInterceptor.session(request), id)
+        return ResponseEntity.noContent().build()
+    }
 
     /** The file exactly as stored (`format` csv, xlsx or pdf; `lang` en or ar); `X-Content-SHA256` is its hash (RP-F4). */
     @GetMapping("/api/reports/runs/{id}/file")
