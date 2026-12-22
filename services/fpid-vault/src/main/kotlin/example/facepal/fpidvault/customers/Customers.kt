@@ -54,7 +54,7 @@ class Customers(
                 .sql(
                     """
                     SELECT id, key_id, status, platform, model, os_version, sdk_version, attestation_type, attestation_sha256,
-                           created_at, revoked_at
+                           created_at, revoked_at, last_used_at
                     FROM devices WHERE fpid = :fpid ORDER BY created_at DESC, id
                     """.trimIndent(),
                 ).param("fpid", fpid)
@@ -77,6 +77,7 @@ class Customers(
                         "os" to rs.getString("os_version"),
                         "sdk_version" to rs.getString("sdk_version"),
                         "enrolled_at" to created.toString(),
+                        "last_used_at" to rs.getTimestamp("last_used_at")?.toInstant()?.toString(),
                         "revoked_at" to rs.getTimestamp("revoked_at")?.toInstant()?.toString(),
                         // The attestation at enrolment: its type and the digest of the token, never the token.
                         "attestations" to listOf(

@@ -41,7 +41,8 @@ class CustomerReads(
             )
             if (!checks || id == null) return@map kept
             val last = items(reads.faceChecks(s, emptyMap(), listOf("device_id" to id, "limit" to "10")))
-            kept + mapOf("face_checks" to last, "last_used_at" to last.firstOrNull()?.get("created_at"))
+            // The newest check is exact; the vault's own last use is to the hour (ADR-0079).
+            kept + mapOf("face_checks" to last, "last_used_at" to (last.firstOrNull()?.get("created_at") ?: kept["last_used_at"]))
         }
         if (unmasked) audit.append(s.tenant, s.userId, s.roles, "customer.view", fpid, "OK", unmasked = true)
         val blocks = list(row["blocks"]).map { b ->
@@ -125,7 +126,7 @@ class CustomerReads(
             "id", "scope", "device_id", "reason_code", "reason", "created_at", "created_by", "expires_at", "lifted_at", "lifted_by",
             "active",
         )
-        private val DEVICE = setOf("model", "os", "platform", "sdk_version", "status", "enrolled_at", "revoked_at")
+        private val DEVICE = setOf("model", "os", "platform", "sdk_version", "status", "enrolled_at", "revoked_at", "last_used_at")
         private val ATTESTATION = setOf("at", "type", "sha256")
         private val CUSTOMER_ACTIONS = listOf("block_customer", "unblock_customer", "change_customer_limits", "force_re_enrolment")
     }

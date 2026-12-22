@@ -24,6 +24,8 @@ data class RiskRequest(
     val faceCheck: FaceCheckContext,
     /** The customer's own limits (CU-04, ADR-0043); absent, the bank's limits alone apply. */
     val customerLimits: CustomerLimits? = null,
+    /** ADR-0079: for the bank's account watchlist; the reference itself never leaves the payment path. */
+    val accountFingerprint: String? = null,
 )
 
 /**

@@ -3867,9 +3867,13 @@ components:
           - device
           - fpid
           - merchant
+          - account
         value:
           type: string
           maxLength: 80
+          description: |
+            For an account, its fingerprint (`acf_` and 40 hex digits, ADR-0079): never the bank's
+            account reference, an IBAN or a card number.
         expires_at:
           $ref: '#/components/schemas/Timestamp'
         reason:
@@ -4098,6 +4102,10 @@ components:
                 $ref: '#/components/schemas/Timestamp'
               revoked_at:
                 $ref: '#/components/schemas/Timestamp'
+              last_used_at:
+                allOf:
+                - $ref: '#/components/schemas/Timestamp'
+                description: When an approval from the device was last checked, to the hour (ADR-0079).
               attestations:
                 type: array
                 description: CU-02 attestation history. The type and the SHA-256 of the evidence, never the evidence.

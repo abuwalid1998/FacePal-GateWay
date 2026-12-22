@@ -27,6 +27,7 @@ import example.facepal.riskengine.policy.TenantPolicies
 import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.ConfigurationProperties
@@ -177,6 +178,9 @@ class Application {
         clock: Clock,
         rulePolicies: RulePolicies,
     ): Rules = Rules(jdbc, outbox, idempotency, mapper, clock, rulePolicies)
+
+    @Bean
+    fun ruleDecisions(rules: Rules, tx: TransactionTemplate) = ApplicationRunner { rules.decide(tx) }
 
     @Bean
     fun cases(

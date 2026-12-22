@@ -86,6 +86,28 @@ paths:
               schema: { $ref: '#/components/schemas/Assessment' }
         '404':
           $ref: '#/components/responses/Problem'
+  /internal/v1/risk/limits:
+    get:
+      tags: [Limits]
+      operationId: getBankLimits
+      summary: The most one payment and one day may move for a bank now
+      description: |
+        The bank's limits with its fraud centre's approved changes (FD-08) applied. The FPID vault
+        holds a customer's limits under them (CU-04, ADR-0079).
+      parameters:
+        - name: X-FacePal-Tenant
+          in: header
+          required: true
+          schema: { type: string, maxLength: 40 }
+        - $ref: '#/components/parameters/Traceparent'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BankLimits' }
+        '404':
+          $ref: '#/components/responses/Problem'
   /internal/v1/risk/face-check-failures:
     post:
       tags: [Face check failures]
@@ -195,6 +217,25 @@ components:
           description: The check that passed the bank's thresholds. Scores only, never images.
         customer_limits:
           $ref: '#/components/schemas/CustomerLimits'
+        account_fingerprint:
+          type: string
+          pattern: '^acf_[0-9a-f]{40}$'
+          description: >-
+            Fingerprint of the debited account's reference, bound to the bank (ADR-0079), for its
+            account watchlist (FD-07). Never the reference.
+    BankLimits:
+      type: object
+      required: [limits]
+      properties:
+        limits:
+          type: object
+          description: By ISO 4217 currency code.
+          additionalProperties:
+            type: object
+            required: [max_payment, max_daily]
+            properties:
+              max_payment: { $ref: '#/components/schemas/Amount' }
+              max_daily: { $ref: '#/components/schemas/Amount' }
     CustomerLimits:
       type: object
       additionalProperties: false

@@ -408,6 +408,7 @@ class Enrolments(
             if (status != "ACTIVE") {
                 emptyList()
             } else {
+                used(row.id)
                 jdbc
                     .sql("SELECT reference_enc FROM accounts WHERE fpid = :id ORDER BY is_default DESC, id")
                     .param("id", row.fpid)
@@ -475,6 +476,17 @@ class Enrolments(
             )
         }.optional()
         .orElse(null)
+
+    /** CU-02 (ADR-0079): the hour a device last had an approval checked; one write an hour at most. */
+    private fun used(deviceId: String) {
+        val now = clock.instant()
+        jdbc
+            .sql("UPDATE devices SET last_used_at = :now WHERE id = :id AND (last_used_at IS NULL OR last_used_at < :before)")
+            .param("now", Timestamp.from(now))
+            .param("before", Timestamp.from(now.minusSeconds(3600)))
+            .param("id", deviceId)
+            .update()
+    }
 
     private fun deviceIdByKey(keyId: String): String? =
         jdbc.sql("SELECT id FROM devices WHERE key_id = :kid").param("kid", keyId).query(String::class.java).optional().orElse(null)

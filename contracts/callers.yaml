@@ -66,6 +66,7 @@ services:
       /internal/gateway/v1/**: [cell/gateway-api]
       /internal/v1/risk/assessments: [cell/payment-request]
       /internal/v1/risk/face-check-failures: [cell/payment-request]
+      /internal/v1/risk/limits: [cell/fpid-vault]     # the ceiling of a customer's limits (ADR-0079)
       /internal/v1/risk/assessments/*: []
 
   merchant-api:

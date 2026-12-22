@@ -1,6 +1,7 @@
 package example.facepal.paymentrequest.requests
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import example.facepal.common.AccountFingerprint
 import example.facepal.common.Ids
 import example.facepal.common.Money
 import example.facepal.data.IdempotentResponses
@@ -227,6 +228,7 @@ class PaymentRequests(
             stepUp = v.stepUp ?: false,
             faceCheck = FaceCheckContext.of(fc),
             customerLimits = v.customerLimits,
+            accountFingerprint = v.sourceAccountRef?.let { AccountFingerprint.of(payerTenantId, it) },
         )
     }
 

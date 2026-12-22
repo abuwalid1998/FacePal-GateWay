@@ -1,6 +1,7 @@
 package example.facepal.riskengine.api
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import example.facepal.common.AccountFingerprint
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.StoredResponse
 import example.facepal.kit.ApiProblem
@@ -14,7 +15,8 @@ import java.time.temporal.ChronoUnit
 data class WatchlistEntry(val kind: String, val value: String, val expiresAt: Instant? = null, val reason: String? = null)
 
 /**
- * The bank's watchlists (FD-07, ADR-0041): devices, FPIDs and merchants. Replaced as a whole by
+ * The bank's watchlists (FD-07, ADR-0041): devices, FPIDs, merchants and accounts (by fingerprint,
+ * ADR-0079). Replaced as a whole by
  * `putWatchlists`; an entry kept from before keeps who added it and when. Matched at every
  * assessment ([match]); an expired entry is ignored and dropped at the next change. What a change
  * drops is kept in `fraud_watchlist_removed` for RP-18 (ADR-0069).
@@ -51,6 +53,7 @@ class Watchlists(
             if (entries.size > MAX) throw invalid("entries")
             for (e in entries) {
                 if (e.kind !in KINDS || !Cases.PARTY.matches(e.value) || (e.reason?.length ?: 0) > 200) throw invalid("entries")
+                if (e.kind == "account" && !AccountFingerprint.isOne(e.value)) throw invalid("entries")
                 if (e.expiresAt != null && !e.expiresAt.isAfter(now)) throw invalid("entries.expires_at")
             }
             if (entries.map { it.kind to it.value }.toSet().size != entries.size) throw invalid("entries")
@@ -83,20 +86,22 @@ class Watchlists(
             StoredResponse(200, mapper.writeValueAsString(get(tenant)))
         }
 
-    /** The first watched kind among the payment's FPID, device and merchant, or null. */
-    fun match(tenant: String, fpid: String, deviceId: String, merchantId: String, now: Instant): String? = jdbc.sql(
+    /** The first watched kind among the payment's FPID, device, account and merchant, or null. */
+    fun match(tenant: String, fpid: String, deviceId: String, merchantId: String, account: String?, now: Instant): String? = jdbc.sql(
         """
         SELECT kind FROM fraud_watchlist
         WHERE tenant_id = :t AND (expires_at IS NULL OR expires_at > :now)
-          AND ((kind = 'fpid' AND value = :f) OR (kind = 'device' AND value = :d) OR (kind = 'merchant' AND value = :m))
+          AND ((kind = 'fpid' AND value = :f) OR (kind = 'device' AND value = :d) OR (kind = 'merchant' AND value = :m)
+            OR (kind = 'account' AND value = :a))
         """.trimIndent(),
     ).param("t", tenant).param("now", Timestamp.from(now)).param("f", fpid).param("d", deviceId).param("m", merchantId)
+        .param("a", account)
         .query(String::class.java).list().minByOrNull { KINDS.indexOf(it) }
 
     private fun invalid(field: String) = ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "$field does not follow the contract")
 
     companion object {
         const val MAX = 5000
-        val KINDS = listOf("fpid", "device", "merchant")
+        val KINDS = listOf("fpid", "device", "account", "merchant")
     }
 }

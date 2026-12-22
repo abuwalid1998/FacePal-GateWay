@@ -86,6 +86,8 @@ data class AssessmentRequest(
     val stepUp: Boolean,
     val faceCheck: FaceCheckScores,
     val customerLimits: CustomerLimitsIn? = null,
+    /** ADR-0079: the debited account's fingerprint, matched with the watchlist; never the reference. */
+    val accountFingerprint: String? = null,
 )
 
 /** risk-v1 `CustomerLimits` (CU-04, ADR-0043): the customer's own limits, decimal strings. */
@@ -396,14 +398,15 @@ class Assessments(
         )
     }
 
-    /** FD-07: a watched FPID, device or merchant raises a P2 alert; a step-up waits for its answer. */
+    /** FD-07: a watched FPID, device, account or merchant raises a P2 alert; a step-up waits for its answer. */
     private fun watchlistHit(b: AssessmentRequest, d: Decision, now: Instant) {
         if (d.action == "STEP_UP") return
-        val kind = watchlists.match(b.tenantId, b.fpid, b.deviceId, b.merchantId, now) ?: return
+        val kind = watchlists.match(b.tenantId, b.fpid, b.deviceId, b.merchantId, b.accountFingerprint, now) ?: return
         alerts.raise(
             AlertFacts(
                 b.tenantId, "WATCHLIST_HIT", "P2", b.paymentId, b.deviceId, b.fpid, b.merchantId, d.score, d.band, d.action,
-                d.fraudType, watchlistKind = kind, amount = b.amount, currency = b.currency,
+                d.fraudType, watchlistKind = kind,
+                accountFingerprint = b.accountFingerprint.takeIf { kind == "account" }, amount = b.amount, currency = b.currency,
             ),
             now,
         )

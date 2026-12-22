@@ -1,6 +1,7 @@
 package example.facepal.dashboardbff.actions
 
 import com.nimbusds.jose.util.JSONObjectUtils
+import example.facepal.common.AccountFingerprint
 import example.facepal.common.Secrets
 import example.facepal.kit.ApiProblem
 import org.springframework.http.HttpStatus
@@ -97,8 +98,8 @@ object Catalog {
             v.all { e ->
                 e is Map<*, *> &&
                     e.keys.all { it in setOf("kind", "value", "expires_at", "reason") } &&
-                    e["kind"] in setOf("device", "fpid", "merchant") &&
-                    (e["value"] as? String)?.let(ID::matches) == true &&
+                    e["kind"] in setOf("device", "fpid", "merchant", "account") &&
+                    (e["value"] as? String)?.let(if (e["kind"] == "account") AccountFingerprint::isOne else ID::matches) == true &&
                     (e["expires_at"] == null || (e["expires_at"] as? String)?.let(TIMESTAMP::matches) == true) &&
                     (e["reason"] == null || text(200)(e["reason"]))
             }
@@ -491,6 +492,27 @@ object Catalog {
 
     /** Free text, references a person typed and long lists: they stay with the action and its owner. */
     val NOT_AUDITED = setOf("note", "title", "evidence", "parties", "entries", "payment_ids", "alert_ids", "scheme_reference")
+
+    /**
+     * FD-07 (ADR-0079): an account reference an analyst typed becomes its fingerprint before the
+     * proposal is checked, stored or shown; one already on the list is not added twice. An IBAN or a
+     * card number is left as it is, and refused.
+     */
+    fun prepared(tenant: String, action: String, params: Map<String, Any?>): Map<String, Any?> {
+        val entries = params["entries"] as? List<*>
+        if (action != "update_watchlists" || entries == null) return params
+        val kept = entries.mapNotNull { e -> (e as? Map<*, *>)?.get("value") }.toSet()
+        return params + (
+            "entries" to entries.mapNotNull { e ->
+                val value = (e as? Map<*, *>)?.get("value") as? String
+                if (value == null || e["kind"] != "account" || AccountFingerprint.isOne(value) || !AccountFingerprint.isReference(value)) {
+                    e
+                } else {
+                    AccountFingerprint.of(tenant, value).takeIf { it !in kept }?.let { e + ("value" to it) }
+                }
+            }
+            )
+    }
 
     fun operationId(action: String): String? = specs[action]?.operationId ?: alsoRuns[action]
 

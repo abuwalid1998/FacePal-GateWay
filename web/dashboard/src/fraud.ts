@@ -16,7 +16,7 @@ export const CASE_STATUSES: CaseStatus[] = ["OPEN", "INVESTIGATING", "CONFIRMED_
 /** The reason codes a closing takes (FD-06): an FF code or a pattern when fraud, else why not. */
 export const FRAUD_REASONS = ["FF-01", "FF-02", "FF-03", "FF-04", "FF-05", "FF-06", "FF-07", "FF-08", "FF-09", "ACCOUNT_TAKEOVER", "SOCIAL_ENGINEERING", "OTHER"] as const;
 export const CLOSING_REASONS = ["GENUINE", "INSUFFICIENT_EVIDENCE", "DUPLICATE", "OTHER"] as const;
-export const WATCH_KINDS = ["device", "fpid", "merchant"] as const;
+export const WATCH_KINDS = ["device", "fpid", "account", "merchant"] as const;
 export type WatchKind = (typeof WATCH_KINDS)[number];
 export const MAX_CASE_PAYMENTS = 500;
 

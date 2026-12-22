@@ -11,8 +11,10 @@ import example.facepal.kit.TraceHolder
 import example.facepal.riskengine.policy.PolicyError
 import example.facepal.riskengine.policy.RiskPolicy
 import example.facepal.riskengine.policy.RulePolicies
+import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.sql.Timestamp
 import java.time.Clock
@@ -43,7 +45,7 @@ data class ProposalCreate(
 /**
  * The bank's rules and their changes (FD-08, ADR-0041). A proposal reaches the engine only once
  * a fraud manager approved it (the checker). Bank-level settings apply at once, model-level
- * ones (the band edges) wait for FacePal as AWAITING_FACEPAL; either way a value looser than
+ * ones (the band edges) wait for FacePal as AWAITING_FACEPAL until [decide]; either way a value looser than
  * FacePal allows is refused with the tenant file's own checks.
  */
 class Rules(
@@ -54,6 +56,8 @@ class Rules(
     private val clock: Clock,
     private val policies: RulePolicies,
 ) {
+    private val log = LoggerFactory.getLogger(Rules::class.java)
+
     fun list(tenant: String, limit: Int, cursor: String?): Map<String, Any?> {
         if (limit !in 1..200) throw invalid("limit")
         val policy = policies.of(tenant) ?: throw ApiProblem(HttpStatus.NOT_FOUND, "TENANT_UNKNOWN", "no such bank")
@@ -100,14 +104,10 @@ class Rules(
                 .param("j", p.justification).param("e", p.evidence).param("by", actor.sub).param("ok", c.sub)
                 .param("now", Timestamp.from(now)).update()
             if (status == "APPROVED") {
-                jdbc.sql(
-                    """
-                    INSERT INTO fraud_rule_overrides (tenant_id, rule_id, value, proposal_id, updated_at) VALUES (:t, :r, :v, :p, :now)
-                    ON CONFLICT (tenant_id, rule_id) DO UPDATE SET value = :v, proposal_id = :p, updated_at = :now
-                    """.trimIndent(),
-                ).param("t", tenant).param("r", rule.id).param("v", value).param("p", id).param("now", Timestamp.from(now)).update()
-                event(tenant, rule.id, now)
-                policies.forget(tenant)
+                apply(tenant, rule.id, value, id, now)
+            } else {
+                // FacePal answers in the bank's tenant file (rule_decisions, ADR-0079). Never the value or who asked.
+                log.warn("a model-level rule change waits for FacePal tenant={} rule={} proposal={}", tenant, rule.id, id)
             }
             val answer = linkedMapOf(
                 "id" to id,
@@ -124,6 +124,50 @@ class Rules(
             ).filterValues { it != null }
             StoredResponse(201, mapper.writeValueAsString(answer))
         }
+
+    /**
+     * FD-08, ADR-0079: applies FacePal's answers in the tenant files to the proposals that wait for
+     * them, once each. Run at start, as a changed file reaches the engine with a restart. An
+     * approval FacePal's own limits refuse stays waiting and is logged.
+     */
+    fun decide(tx: TransactionTemplate) {
+        for ((tenant, decisions) in policies.decisions()) {
+            for ((id, approved) in decisions) {
+                try {
+                    tx.executeWithoutResult { decide(tenant, id, approved) }
+                } catch (e: PolicyError) {
+                    log.error("an approved rule change is outside FacePal's limits tenant={} proposal={}", tenant, id)
+                }
+            }
+        }
+    }
+
+    private fun decide(tenant: String, id: String, approved: Boolean) {
+        val now = clock.instant().truncatedTo(ChronoUnit.MILLIS)
+        val (rule, value) = jdbc.sql(
+            """
+            UPDATE fraud_rule_proposals SET status = :s, decided_at = :now
+            WHERE id = :id AND tenant_id = :t AND status = 'AWAITING_FACEPAL' RETURNING rule_id, proposed_value
+            """.trimIndent(),
+        ).param("s", if (approved) "APPROVED" else "REJECTED").param("now", Timestamp.from(now)).param("id", id).param("t", tenant)
+            .query { rs, _ -> rs.getString(1) to rs.getString(2) }.optional().orElse(null) ?: return
+        if (approved) {
+            policies.effective(tenant, policies.overrides(tenant) + (rule to value))
+            apply(tenant, rule, value, id, now)
+        }
+        log.info("FacePal answered a rule change tenant={} rule={} proposal={} approved={}", tenant, rule, id, approved)
+    }
+
+    private fun apply(tenant: String, ruleId: String, value: String, proposal: String, now: java.time.Instant) {
+        jdbc.sql(
+            """
+            INSERT INTO fraud_rule_overrides (tenant_id, rule_id, value, proposal_id, updated_at) VALUES (:t, :r, :v, :p, :now)
+            ON CONFLICT (tenant_id, rule_id) DO UPDATE SET value = :v, proposal_id = :p, updated_at = :now
+            """.trimIndent(),
+        ).param("t", tenant).param("r", ruleId).param("v", value).param("p", proposal).param("now", Timestamp.from(now)).update()
+        event(tenant, ruleId, now)
+        policies.forget(tenant)
+    }
 
     /** The value as the tenant file holds it: an amount with two decimals, anything else whole. */
     private fun normalise(rule: RuleDef, p: ProposalCreate): String {

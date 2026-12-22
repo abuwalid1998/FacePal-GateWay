@@ -2,6 +2,7 @@ package example.facepal.paymentrequest
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import example.facepal.common.AccountFingerprint
 import example.facepal.crypto.JwsSigner
 import example.facepal.crypto.StrictJws
 import example.facepal.crypto.TestKeys
@@ -671,6 +672,9 @@ class ApplicationTest(
         trust.answer = { ScriptedTrustEngine.accept(it).copy(customerLimits = limits) }
         approve(newRequest()["id"].asText()).andExpect { status { isAccepted() } }
         assertEquals(limits, risk.calls.single().customerLimits)
+        // FD-07 (ADR-0079): the account goes to the risk engine as a fingerprint, never as its reference.
+        assertTrue(AccountFingerprint.isOne(risk.calls.single().accountFingerprint!!))
+        assertFalse(risk.calls.single().toString().contains("acct_tok_A1"))
     }
 
     @Test

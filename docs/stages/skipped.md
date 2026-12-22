@@ -38,20 +38,7 @@ Still left:
 - Exceptions EX-04 to EX-09: they come from reconciliation (stage V) and the connector's
   reports; once raised, check their allowed fixes in the dashboard.
 - The BRD acceptance run with a pilot bank's operations and fraud teams.
-- Fraud centre, left out of part 5b (ADR-0041):
-  - **Account watchlists** (FD-07 names accounts). The risk engine never sees the debited
-    account. Start by having the connector report it with the payment's outcome, then accept
-    `account` entries in `Watchlists.kt` and in the BFF's `update_watchlists` check.
-  - **FacePal's confirmation of model-level proposals.** They wait as `AWAITING_FACEPAL`;
-    nothing in FacePal's own console confirms them yet.
-
 - Customers, left out of part 5c (ADR-0043):
-  - **Fraud-centre rule overrides in the ceiling.** The vault's ceiling reads the tenant file's
-    `risk.limits` only, not the risk engine's `fraud_rule_overrides` (FD-08). Have the risk
-    engine publish its effective limits, or ask it, before relying on the vault's 422.
-  - **"Last used" without face checks.** A device's last use is its newest face check, so
-    roles without `face_checks.view` see none. Record `last_used_at` in the vault from the
-    trust engine's lookup if that matters.
   - **iOS strings** for FACEPAL_BLOCKED and REENROLMENT_REQUIRED were not run here (no Swift);
     `make sdk-ios` on macOS or Linux with Swift checks them.
 
@@ -77,15 +64,15 @@ Still left:
   - **A clone needs its group created by the bank.** The BFF's Keycloak client has no realm
     management, so `dashboard-<name>` and the realm role come from the realm configuration; the
     Roles tab says when one is missing.
-  - **`make e2e` was not extended** to the new actions; `tests/e2e/dashboard_test.go` still
-    covers sign-in, reads and the refund flow only.
+  - **What `make e2e` does not drive**: creating users, role changes and cloned roles, which
+    need a real Keycloak (`tests/e2e/dashboard_modules_test.go` drives the rest).
 
 - Notifications, left out of part 5f (ADR-0046):
   - **Chat goes through the bank's relay only.** No direct chat tool (Teams, Slack) is wired.
   - **No per-user mute** (decided in ADR-0070; routes have quiet hours).
   - **The relay itself is the bank's.** The chart sends `RELAY_URL` and the CA from Vault; a
     bank without a relay gets in-app notifications only.
-  - **`make e2e` was not extended** to notifications.
+  - **`make e2e` checks in-app notifications only**; no relay runs in it.
 
 How to add a served operation (rules from `services/gateway-api/CLAUDE.md`, red zone):
 serve it under `/internal/gateway` plus the gateway-v1 path in the owning service, then add
@@ -470,8 +457,3 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
     - The plans show the fee rates only; volume thresholds for each plan, and any monthly or
       set-up fees, are not defined in the repository yet.
     Owner: founder.
-
-## Housekeeping
-
-- An empty `/policy` directory was left on the build machine by a failed script during part
-  4g (outside the repository). Remove it with `rmdir /policy` if it is still there.

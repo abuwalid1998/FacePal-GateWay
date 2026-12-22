@@ -3,9 +3,11 @@ package example.facepal.riskengine.api
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
+import example.facepal.common.AccountFingerprint
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.StoredResponse
 import example.facepal.kit.ApiProblem
+import example.facepal.riskengine.policy.RulePolicies
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -21,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController
  * same cell reaches it (network policy, SPIFFE). Never logs the FPID, the device or the amount.
  */
 @RestController
-class RiskController(private val assessments: Assessments, mapper: ObjectMapper) {
+class RiskController(private val assessments: Assessments, private val policies: RulePolicies, mapper: ObjectMapper) {
     private val strict = mapper.copy()
         .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
         .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
@@ -44,6 +46,7 @@ class RiskController(private val assessments: Assessments, mapper: ObjectMapper)
             } ?: true,
             "customer_limits",
         )
+        check(b.accountFingerprint?.let(AccountFingerprint::isOne) ?: true, "account_fingerprint")
         return render(assessments.assess(key, b, IdempotentResponses.fingerprint("assessment", raw)))
     }
 
@@ -51,6 +54,17 @@ class RiskController(private val assessments: Assessments, mapper: ObjectMapper)
     fun latest(@PathVariable paymentId: String): Map<String, Any?> {
         if (!PAYMENT.matches(paymentId)) throw ApiProblem(HttpStatus.NOT_FOUND, "ASSESSMENT_NOT_FOUND", "no assessment for this payment")
         return assessments.latest(paymentId)
+    }
+
+    /** getBankLimits: what the bank's payments may be at most now, for the vault's ceiling (CU-04, ADR-0079). */
+    @GetMapping("/internal/v1/risk/limits")
+    fun limits(@RequestHeader("X-FacePal-Tenant") tenant: String): Map<String, Any?> {
+        val policy = policies.of(tenant) ?: throw ApiProblem(HttpStatus.NOT_FOUND, "TENANT_UNKNOWN", "no such bank")
+        return mapOf(
+            "limits" to policy.limits.toSortedMap().mapValues { (_, l) ->
+                mapOf("max_payment" to l.maxPayment.setScale(2).toPlainString(), "max_daily" to l.maxDaily.setScale(2).toPlainString())
+            },
+        )
     }
 
     @PostMapping("/internal/v1/risk/face-check-failures")

@@ -77,7 +77,7 @@ class Actions(
     private val log = LoggerFactory.getLogger(Actions::class.java)
 
     fun propose(s: Session, idempotencyKey: String, req: ProposeRequest): ActionView {
-        val params = req.params.orEmpty()
+        val params = Catalog.prepared(s.tenant, req.action, req.params.orEmpty())
         // Refuses a malformed request now; the dashboard's own actions are checked by their executor.
         val mine = own[req.action]
         if (mine != null) {

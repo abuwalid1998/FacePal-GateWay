@@ -166,8 +166,22 @@ class CatalogTest {
         assertEquals(
             "INVALID_PARAMETER:entries",
             refusal("update_watchlists", "watchlists", mapOf("entries" to listOf(mapOf("kind" to "account", "value" to "acc_1")))),
-            "no account watchlists yet",
+            "an account only by its fingerprint",
         )
+        fun account(v: String) = Catalog.prepared(
+            "sbkb",
+            "update_watchlists",
+            mapOf(
+                "entries" to listOf(mapOf("kind" to "account", "value" to v)),
+            ),
+        )
+        val typed = account("acct_tok_9f2c1e")
+        assertEquals("PUT", Catalog.build("update_watchlists", "watchlists", typed, "mule account").method)
+        assertFalse(typed.toString().contains("9f2c1e"), "the reference is gone before anything is stored")
+        val again = (typed["entries"] as List<*>) + mapOf("kind" to "account", "value" to "acct_tok_9f2c1e")
+        assertEquals(typed, Catalog.prepared("sbkb", "update_watchlists", mapOf("entries" to again)), "not listed twice")
+        assertEquals(typed, Catalog.prepared("sbkb", "update_watchlists", typed), "a kept fingerprint stays as it is")
+        assertEquals("INVALID_PARAMETER:entries", refusal("update_watchlists", "watchlists", account("PS86SBKB000000000000000000002")))
         val rule = Catalog.build("propose_rule_change", "rules.velocity_points", mapOf("proposed_value" to "35"), "card testing wave")
         assertEquals(
             """{"rule_id":"rules.velocity_points","proposed_value":"35","justification":"card testing wave"}""",

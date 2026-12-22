@@ -887,6 +887,7 @@ export function Watchlists({ me }: { me: Me }) {
               {t("fd.watchReason")}
               <input value={why} maxLength={200} onChange={(e) => setWhy(e.target.value)} />
             </label>
+            {kind === "account" && <p className="muted">{t("fd.accountHelp")}</p>}
             {addTried && (!valueOk || !expiryOk) && <p className="field-error">{t(valueOk ? "fd.expiryPast" : "fd.valueRequired")}</p>}
             <div className="filter-actions">
               <button type="submit" className="quiet">

@@ -1073,6 +1073,9 @@ const en = {
   "fdw.device": "Devices",
   "fdw.fpid": "Customers (FPID)",
   "fdw.merchant": "Merchants",
+  "fdw.account": "Accounts",
+  "fd.accountHelp":
+    "Enter the bank's account reference, never an IBAN or a card number. FacePal keeps a fingerprint of it, so the list shows a code instead.",
   "fdr.ACCOUNT_TAKEOVER": "Account takeover",
   "fdr.SOCIAL_ENGINEERING": "Social engineering",
   "fdr.OTHER": "Other",
@@ -2706,6 +2709,8 @@ const ar: Record<Key, string> = {
   "fdw.device": "الأجهزة",
   "fdw.fpid": "العملاء (FPID)",
   "fdw.merchant": "التجار",
+  "fdw.account": "الحسابات",
+  "fd.accountHelp": "أدخل مرجع الحساب لدى البنك، وليس رقم IBAN أو رقم بطاقة. يحتفظ FacePal ببصمة للمرجع، فتظهر في القائمة كرمز بدلًا منه.",
   "fdr.ACCOUNT_TAKEOVER": "الاستيلاء على الحساب",
   "fdr.SOCIAL_ENGINEERING": "الهندسة الاجتماعية",
   "fdr.OTHER": "أخرى",

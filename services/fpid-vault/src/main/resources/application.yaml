@@ -22,6 +22,8 @@ spring:
 fpid-vault:
   tenants-dir: ${FACEPAL_TENANTS_DIR:/etc/facepal/tenants}
   trust-engine-url: ${TRUST_ENGINE_URL:http://trust-engine:8080}
+  # The bank's limits with its fraud centre's changes (ADR-0079).
+  risk-engine-url: ${RISK_ENGINE_URL:http://risk-engine:8080}
   # Stage T (ADR-0025): card links are tokenised by the token service in the PCI segment.
   token-service-url: ${TOKEN_SERVICE_URL:http://token-service.pci:8080}
   transit:

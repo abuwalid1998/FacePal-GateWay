@@ -179,6 +179,15 @@ class FraudCentreTest : BffTest() {
             jsonPath("$.masked") { value(true) }
             jsonPath("$.allowed_actions.length()") { value(0) }
         }
+        // ADR-0079: an account reference becomes its fingerprint before it is stored or sent.
+        gateway.answer("/fraud/watchlists", 200, lists)
+        val account = signIn("u_fra_fd07b", "FRA").post(
+            "/api/actions",
+            """{"action":"update_watchlists","target":"watchlists","params":{"entries":[{"kind":"account","value":"acct_tok_9f2c1e"}]},
+               "reason":"mule account"}""",
+        ).andExpect { jsonPath("$.status") { value("DONE") } }.andReturn().response.contentAsString
+        assertFalse("acct_tok_9f2c1e" in account + gateway.calls.last().body)
+        assertTrue(Regex("\"value\":\"acf_[0-9a-f]{40}\"").containsMatchIn(gateway.calls.last().body!!), gateway.calls.last().body)
 
         gateway.answer(
             "/fraud/rules",

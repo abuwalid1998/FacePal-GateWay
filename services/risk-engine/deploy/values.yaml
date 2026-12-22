@@ -31,7 +31,8 @@ outbox:
 networkPolicy:
   # Only the payment request service scores payments and reports failed checks; gateway-api
   # reads and labels the bank's face checks for its dashboard (ADR-0040).
-  allowFromServices: [payment-request, gateway-api]
+  # The FPID vault asks for the bank's limits (ADR-0079).
+  allowFromServices: [payment-request, gateway-api, fpid-vault]
   allowEgressTo:
     - { namespace: data, port: 5433 }   # YugabyteDB
     - { namespace: data, port: 6379 }   # Redis: realtime features

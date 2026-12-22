@@ -25,7 +25,11 @@ class RulePolicies(
     private val clock: Clock,
     private val ttl: Duration = Duration.ofSeconds(5),
 ) {
-    data class TenantFile(val risk: JsonNode?, val faceCheck: JsonNode?)
+    /**
+     * [decisions] are FacePal's answers to model-level proposals (`rule_decisions`, ADR-0079):
+     * proposal ID to approved (true) or rejected.
+     */
+    data class TenantFile(val risk: JsonNode?, val faceCheck: JsonNode?, val decisions: Map<String, Boolean> = emptyMap())
 
     private data class Cached(val policy: RiskPolicy, val at: Instant)
 
@@ -53,6 +57,9 @@ class RulePolicies(
         return TenantPolicies.parse(tenant, node, file.faceCheck)
     }
 
+    /** FacePal's answers in every bank's file: bank to proposal ID to approved. */
+    fun decisions(): Map<String, Map<String, Boolean>> = files.mapValues { it.value.decisions }.filterValues { it.isNotEmpty() }
+
     fun forget(tenant: String) {
         cache.remove(tenant)
     }
@@ -74,7 +81,22 @@ class RulePolicies(
             return (dir.listFiles { f -> f.name.endsWith(".yaml") } ?: emptyArray())
                 .map { yaml.readTree(it) }
                 .filter { it.hasNonNull("id") }
-                .associate { it["id"].asText() to TenantFile(it["risk"], it["face_check"]) }
+                .associate {
+                    it["id"].asText() to
+                        TenantFile(it["risk"], it["face_check"], decisions(it["id"].asText(), it["rule_decisions"]))
+                }
         }
+
+        private fun decisions(tenant: String, n: JsonNode?): Map<String, Boolean> = n.orEmpty().associate { d ->
+            val id = d.path("proposal").textValue() ?: throw PolicyError("$tenant: a rule decision names its proposal")
+            val approved = when (d.path("decision").textValue()) {
+                "approved" -> true
+                "rejected" -> false
+                else -> throw PolicyError("$tenant: a rule decision is approved or rejected")
+            }
+            id to approved
+        }
+
+        private fun JsonNode?.orEmpty(): List<JsonNode> = this?.toList() ?: emptyList()
     }
 }

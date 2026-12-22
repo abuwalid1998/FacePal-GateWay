@@ -453,7 +453,8 @@ class RiskReports(private val jdbc: JdbcClient, private val clock: Clock) {
                             WHERE a.tenant_id = w.tenant_id AND a.type = 'WATCHLIST_HIT' AND a.watchlist_kind = w.kind
                               AND a.created_at >= :start AND a.created_at < :end
                               AND a.created_at >= w.added_at AND (w.removed_at IS NULL OR a.created_at < w.removed_at)
-                              AND CASE w.kind WHEN 'device' THEN a.device_id WHEN 'fpid' THEN a.fpid ELSE a.merchant_id END = w.value
+                              AND CASE w.kind WHEN 'device' THEN a.device_id WHEN 'fpid' THEN a.fpid
+                                               WHEN 'account' THEN a.account_fingerprint ELSE a.merchant_id END = w.value
                            ) AS hits
                     FROM w
                     ORDER BY w.kind, w.added_at, w.value COLLATE "C"

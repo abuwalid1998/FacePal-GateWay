@@ -346,6 +346,7 @@ start fpid-vault $VAULT_SVC_PORT 9095 DB_URL=jdbc:postgresql://127.0.0.1:$PG_POR
 start trust-engine $TRUST_PORT 9096
 start transaction-engine $ENGINE_PORT 9098 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/transaction_engine \
   BANK_MODE=connector CONNECTOR_URLS="sbka=https://127.0.0.1:$CONN_A_PORT,sbkb=https://127.0.0.1:$CONN_B_PORT" \
+  CONNECTOR_HEALTH_URLS="sbka=https://127.0.0.1:$CONN_A_PORT/healthz,sbkb=https://127.0.0.1:$CONN_B_PORT/healthz" \
   CONNECTOR_TLS_CERT_FILE="$PKI/engine.crt" CONNECTOR_TLS_KEY_FILE="$PKI/engine.key" CONNECTOR_CA_FILE="$PKI/ca.crt" \
   PKCS11_LIBRARY="$SOFTHSM_LIB" PKCS11_PIN_FILE="$WORK/softhsm/pin" TRANSACTION_ENGINE_SIGNING_SLOT="$SLOT" INSTRUCTION_KEY_CREATE=true
 start payment-request $PR_PORT 9097 DB_URL=jdbc:postgresql://127.0.0.1:$PG_PORT/payment_request \

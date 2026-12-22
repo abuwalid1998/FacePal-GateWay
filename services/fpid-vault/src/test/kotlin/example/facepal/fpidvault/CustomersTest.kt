@@ -2,6 +2,7 @@ package example.facepal.fpidvault
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.sun.net.httpserver.HttpServer
 import example.facepal.crypto.LocalVault
 import example.facepal.data.LocalPostgres
 import example.facepal.fpidvault.tenants.FACEPAL_LIMITS
@@ -24,6 +25,7 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import java.io.File
+import java.net.InetSocketAddress
 import java.util.UUID
 
 /** gateway-v1 Customers served by the vault (CU-01 to CU-06, ADR-0043), and what the trust engine then sees. */
@@ -32,6 +34,19 @@ import java.util.UUID
 @Import(ApplicationTest.Fakes::class)
 class CustomersTest(@Autowired val mvc: MockMvc, @Autowired val mapper: ObjectMapper) {
     companion object {
+        /** The risk engine's getBankLimits (ADR-0079); down until a test gives it an answer. */
+        @Volatile var liveLimits: String? = null
+        private val risk = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/internal/v1/risk/limits") { x ->
+                val answer = liveLimits.takeIf { x.requestHeaders.getFirst("X-FacePal-Tenant") == "sbka" }?.toByteArray()
+                x.responseHeaders.add("Content-Type", "application/json")
+                x.sendResponseHeaders(if (answer == null) 503 else 200, answer?.size?.toLong() ?: -1)
+                answer?.let { x.responseBody.write(it) }
+                x.close()
+            }
+            start()
+        }
+
         @JvmStatic
         @DynamicPropertySource
         fun props(registry: DynamicPropertyRegistry) {
@@ -40,6 +55,7 @@ class CustomersTest(@Autowired val mvc: MockMvc, @Autowired val mapper: ObjectMa
             registry.add("fpid-vault.transit.address") { vault.address }
             registry.add("fpid-vault.transit.token-file") { vault.tokenFile }
             registry.add("fpid-vault.tenants-dir") { File(System.getProperty("facepal.root"), "tenants").path }
+            registry.add("fpid-vault.risk-engine-url") { "http://127.0.0.1:${risk.address.port}" }
             registry.add("fpid-vault.attestation.allow-sandbox") { "true" }
         }
 
@@ -214,6 +230,37 @@ class CustomersTest(@Autowired val mvc: MockMvc, @Autowired val mapper: ObjectMa
         write("POST", "$fpid/blocks", mapOf("scope" to "customer", "reason" to "x", "face" to "no")).andExpect { status { isBadRequest() } }
         write("POST", "$fpid/blocks", mapOf("scope" to "customer", "reason" to "x"), actor = null).andExpect { status { isForbidden() } }
         write("POST", "$fpid/blocks", mapOf("scope" to "customer", "reason" to "x"), key = null).andExpect { status { isBadRequest() } }
+    }
+
+    @Test
+    fun `CU-04 a limit the fraud centre lowered is the ceiling at once, the bank's file while the risk engine is away`() {
+        val fpid = enrol()
+        fun change() = write(
+            "PATCH",
+            "$fpid/limits",
+            mapOf("per_payment" to "400.00", "per_day" to "900.00", "currency" to "ILS"),
+            checker = "u_checker",
+        )
+        liveLimits = """{"limits":{"ILS":{"max_payment":"300.00","max_daily":"900.00"}}}"""
+        try {
+            assertEquals("300.00", json(profile(fpid))["limit_caps"]["per_payment"].asText())
+            val refused = json(change().andExpect { status { isUnprocessableEntity() } })
+            assertEquals("LIMIT_ABOVE_BANK_LIMIT", refused["code"].asText())
+        } finally {
+            liveLimits = null
+        }
+        change().andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `CU-02 a device shows when it was last used, without the face checks`() {
+        val device = TestDevice()
+        val fpid = enrol(device)
+        assertFalse(json(profile(fpid))["devices"][0].has("last_used_at"))
+        lookup(device)
+        val first = json(profile(fpid))["devices"][0]["last_used_at"].asText()
+        lookup(device)
+        assertEquals(first, json(profile(fpid))["devices"][0]["last_used_at"].asText(), "written once an hour at most")
     }
 
     @Test

@@ -2,12 +2,19 @@ package example.facepal.riskengine
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import example.facepal.common.AccountFingerprint
 import example.facepal.common.Ids
+import example.facepal.data.IdempotentResponses
 import example.facepal.data.LocalPostgres
+import example.facepal.data.Outbox
+import example.facepal.riskengine.api.Rules
+import example.facepal.riskengine.policy.PolicyError
+import example.facepal.riskengine.policy.RulePolicies
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -21,13 +28,20 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 import java.util.UUID
 
 /** Watchlists matched at assessment (FD-07) and approved rule changes (FD-08), ADR-0041. */
 @SpringBootTest(properties = ["management.server.port=", "management.tracing.enabled=false", "risk.escalation-interval=1h"])
 @AutoConfigureMockMvc
-class FraudWatchlistsRulesTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClient) {
+class FraudWatchlistsRulesTest(
+    @Autowired val mvc: MockMvc,
+    @Autowired val jdbc: JdbcClient,
+    @Autowired val outbox: Outbox,
+    @Autowired val idempotency: IdempotentResponses,
+    @Autowired val tx: TransactionTemplate,
+) {
     companion object {
         val live = FakeModelServer()
 
@@ -50,7 +64,7 @@ class FraudWatchlistsRulesTest(@Autowired val mvc: MockMvc, @Autowired val jdbc:
 
     private val mapper = ObjectMapper()
 
-    private fun assess(fpid: String, device: String, merchant: String = "M-12345"): JsonNode {
+    private fun assess(fpid: String, device: String, merchant: String = "M-12345", account: String? = null): JsonNode {
         live.probability = 0.05
         val pay = "pay_" + Ids.ulid()
         return mapper.readTree(
@@ -58,7 +72,9 @@ class FraudWatchlistsRulesTest(@Autowired val mvc: MockMvc, @Autowired val jdbc:
                 header("Idempotency-Key", UUID.randomUUID().toString())
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"payment_id":"$pay","tenant_id":"sbka","merchant_id":"$merchant","amount":"20.00","currency":"ILS",
-                    "channel":"pos_nfc_qr","fpid":"$fpid","device_id":"$device","step_up":false,
+                    "channel":"pos_nfc_qr","fpid":"$fpid","device_id":"$device","step_up":false,${account?.let {
+                    "\"account_fingerprint\":\"$it\","
+                } ?: ""}
                     "face_check":{"match_score":0.96,"deepfake_score":0.01}}"""
             }.andExpect { status { isCreated() } }.andReturn().response.contentAsString,
         )
@@ -143,9 +159,68 @@ class FraudWatchlistsRulesTest(@Autowired val mvc: MockMvc, @Autowired val jdbc:
         assertTrue(listOf("device", device, "u_fra_1", "u_fra_1") in gone, "$gone")
         assertFalse(gone.any { it[1] == "M-77777" })
 
-        putLists("""{"entries":[{"kind":"account","value":"x"}]}""", status = 400)
+        putLists("""{"entries":[{"kind":"account","value":"acct_tok_1"}]}""", status = 400)
         putLists("""{"entries":[{"kind":"device","value":"$device"},{"kind":"device","value":"$device"}]}""", status = 400)
         putLists("""{"entries":[{"kind":"device","value":"$device","expires_at":"2020-01-01T00:00:00Z"}]}""", status = 400)
+    }
+
+    @Test
+    fun `FD-07 a watched account raises a P2 alert by its fingerprint, and RP-18 counts its hits`() {
+        val account = AccountFingerprint.of("sbka", "acct_tok_watched")
+        val other = AccountFingerprint.of("sbka", "acct_tok_other")
+        putLists("""{"entries":[{"kind":"account","value":"$account","reason":"mule account"}]}""")
+        val before = hits().size
+        assess("fp_acc_1", "dev_acc_00000000000000001", account = other)
+        assertEquals(before, hits().size)
+        val pay = assess("fp_acc_2", "dev_acc_00000000000000002", account = account)["payment_id"].asText()
+        val hit = hits().single { it["payment_id"].asText() == pay }
+        assertEquals(listOf("P2", "account"), listOf("priority", "watchlist_kind").map { hit[it].asText() })
+        assertFalse(hit.toString().contains(account), "the alert names the kind, not the account")
+
+        val today = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+        val report = read("/internal/gateway/v1/reports/RP-18?from=${today.minusDays(1)}&to=${today.plusDays(1)}")
+        val row = report["rows"].single { it[0].asText() == "account" }
+        assertEquals("1", row[2].asText())
+        assertNotEquals(account, row[1].asText(), "masked")
+        putLists("""{"entries":[]}""")
+    }
+
+    @Test
+    fun `CU-04 the vault reads the bank's limits with its approved changes`() {
+        fun limits() = read("/internal/v1/risk/limits")["limits"]["USD"]
+        assertEquals("1400.00", limits()["max_payment"].asText())
+        propose("""{"rule_id":"limits.USD.max_payment","proposed_value":"900.00"}""", 201)
+        assertEquals("900.00", limits()["max_payment"].asText())
+        mvc.get("/internal/v1/risk/limits") { header("X-FacePal-Tenant", "nobody") }.andExpect { status { isNotFound() } }
+    }
+
+    @Test
+    fun `FD-08 FacePal's answer in the tenant file decides a waiting model-level change, once`() {
+        fun waiting(value: String) = propose("""{"rule_id":"bands.critical_from","proposed_value":"$value"}""", 201)["id"].asText()
+        val yes = waiting("86")
+        val no = waiting("84")
+        val untouched = waiting("82")
+        val dir = java.nio.file.Files.createTempDirectory("tenants").toFile()
+        java.io.File(Fixtures.tenantsDir, "sbka.yaml").readText().let {
+            java.io.File(dir, "sbka.yaml").writeText(
+                "$it\nrule_decisions:\n  - { proposal: $yes, decision: approved }\n  - { proposal: $no, decision: rejected }\n",
+            )
+        }
+        val clock = java.time.Clock.systemUTC()
+        val policies = RulePolicies(RulePolicies.load(dir), jdbc, clock)
+        val rules = Rules(jdbc, outbox, idempotency, mapper, clock, policies)
+        repeat(2) { rules.decide(tx) }
+        fun status(id: String) =
+            jdbc.sql("SELECT status FROM fraud_rule_proposals WHERE id = :id").param("id", id).query(String::class.java).single()
+        assertEquals(listOf("APPROVED", "REJECTED", "AWAITING_FACEPAL"), listOf(yes, no, untouched).map(::status))
+        assertEquals("86", policies.overrides("sbka")["bands.critical_from"])
+        assertEquals(86, policies.of("sbka")!!.bands.criticalFrom)
+        val events = jdbc.sql("SELECT payload FROM outbox WHERE event_type = 'FRAUD_RULE_CHANGED'").query(String::class.java).list()
+        assertEquals(1, events.count { mapper.readTree(it)["rule_id"].asText() == "bands.critical_from" }, "applied once")
+        jdbc.sql("DELETE FROM fraud_rule_overrides WHERE rule_id = 'bands.critical_from'").update()
+
+        java.io.File(dir, "sbka.yaml").appendText("  - { proposal: frp_x, decision: maybe }\n")
+        assertThrows(PolicyError::class.java) { RulePolicies.load(dir) }
     }
 
     @Test
@@ -186,7 +261,8 @@ class FraudWatchlistsRulesTest(@Autowired val mvc: MockMvc, @Autowired val jdbc:
             assess("fp_r2", "dev_r_0000000000000000002")["rules_version"].asText(),
             "decisions name the new rules",
         )
-        val event = jdbc.sql("SELECT payload FROM outbox WHERE event_type = 'FRAUD_RULE_CHANGED'").query(String::class.java).single()
+        val event = jdbc.sql("SELECT payload FROM outbox WHERE event_type = 'FRAUD_RULE_CHANGED'").query(String::class.java).list()
+            .first { it.contains("rules.velocity_points") }
         assertEquals("rules.velocity_points", mapper.readTree(event)["rule_id"].asText())
         assertFalse(event.contains("card testing"))
 

@@ -26,8 +26,10 @@ for the trust engine (with the customer's limits and any `refusal`) and `GET /in
   `refusal` FACEPAL_BLOCKED or REENROLMENT_REQUIRED (devices enrolled before the request); the
   router's `/public` lookup is unchanged. Lifting a block and changing limits need a checker who
   is not the maker. Limits stay within the lower of the bank's `risk.limits` and the iBURAQ caps
-  (`fpid-vault.iburaq.caps`, 422 LIMIT_ABOVE_IBURAQ_CAP / LIMIT_ABOVE_BANK_LIMIT). The profile
+  (`fpid-vault.iburaq.caps`; the bank's limits come live from the risk engine, its file while that
+  is away, ADR-0079; 422 LIMIT_ABOVE_IBURAQ_CAP / LIMIT_ABOVE_BANK_LIMIT). The profile
   never decrypts a reference: payment methods are ID, type and label.
+- A device's `last_used_at` is written by the trust engine's lookup, once an hour at most (CU-02).
 - Reports (ADR-0050, `api/ReportsController.kt`): gateway-v1 `getReportData` for RP-12 only
   (enrolments per week: new FPIDs and their iDplus link, devices added to an FPID that had one,
   re-enrolments requested and answered), through gateway-api. Counts only; the vault keeps the

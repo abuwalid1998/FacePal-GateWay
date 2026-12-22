@@ -34,6 +34,8 @@ data class AlertFacts(
     val action: String? = null,
     val fraudType: String? = null,
     val watchlistKind: String? = null,
+    /** The watched account of an account hit (ADR-0079); no read answers it. */
+    val accountFingerprint: String? = null,
     val amount: String? = null,
     val currency: String? = null,
 )
@@ -80,13 +82,13 @@ class Alerts(
         jdbc.sql(
             """
             INSERT INTO fraud_alerts (id, tenant_id, type, priority, status, payment_id, device_id, fpid, merchant_id, score, band,
-              action, fraud_type, watchlist_kind, amount, currency, created_at, ack_due_at, resolve_due_at, updated_at)
-            VALUES (:id, :t, :type, :priority, 'NEW', :p, :d, :fpid, :m, :score, :band, :action, :ff, :wl, :amount, :currency,
+              action, fraud_type, watchlist_kind, account_fingerprint, amount, currency, created_at, ack_due_at, resolve_due_at, updated_at)
+            VALUES (:id, :t, :type, :priority, 'NEW', :p, :d, :fpid, :m, :score, :band, :action, :ff, :wl, :af, :amount, :currency,
               :at, :ack, :resolve, :at)
             """.trimIndent(),
         ).param("id", id).param("t", f.tenantId).param("type", f.type).param("priority", f.priority).param("p", f.paymentId)
             .param("d", f.deviceId).param("fpid", f.fpid).param("m", f.merchantId).param("score", f.score).param("band", f.band)
-            .param("action", f.action).param("ff", f.fraudType).param("wl", f.watchlistKind)
+            .param("action", f.action).param("ff", f.fraudType).param("wl", f.watchlistKind).param("af", f.accountFingerprint)
             .param("amount", f.amount?.let(::BigDecimal)).param("currency", f.currency).param("at", Timestamp.from(now))
             .param("ack", due(ack)).param("resolve", due(resolve))
             .update()

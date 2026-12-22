@@ -44,14 +44,16 @@ and the Fraud centre (ADR-0041): `getPaymentRisk`, `listFraudAlerts`, `updateFra
   alerts as CLOSED_FRAUD; CLOSED as GENUINE closes them as genuine. A
   closed case takes nothing but a reopen (INVESTIGATING), by FRM only. Referral (FD-10) answers
   the report draft from the engine's own records. `fraud.case.updated` carries the status only.
-- Watchlists (FD-07, `fraud_watchlist`): device, FPID and merchant entries, optionally expiring,
+- Watchlists (FD-07, `fraud_watchlist`): device, FPID, merchant and account entries, optionally expiring,
   replaced as a whole; matched at every assessment but a step-up, raising a P2 WATCHLIST_HIT.
-  Never an account entry until the connector reports the debited account.
+  An account is only ever its fingerprint (`AccountFingerprint` in kotlin-common, ADR-0079): the BFF
+  makes it from what the analyst typed, payment-request from the signed reference.
 - Rules (FD-08): `Rules.CATALOG` lists every `risk` setting a bank may tune. A proposal arrives
   already approved (the checker must be FRM, not the maker). Bank-level settings become
   `fraud_rule_overrides`, laid over the tenant file by `RulePolicies` and checked by
   `TenantPolicies.parse`, so nothing looser than FacePal allows ever applies (422
-  RULE_OUTSIDE_FACEPAL_LIMITS); the band edges wait as AWAITING_FACEPAL. `rules_version`
+  RULE_OUTSIDE_FACEPAL_LIMITS); the band edges wait as AWAITING_FACEPAL until
+  FacePal answers in the bank's tenant file (`rule_decisions`), read at start by `Rules.decide`. `rules_version`
   changes with every override. Amounts stay decimal strings; `proposed_threshold` is in minor units.
 - Statistics (FD-09): true positives are CLOSED_FRAUD; value saved sums their amounts where the
   action was DECLINE or HOLD, per currency, as decimal strings.
@@ -73,6 +75,8 @@ and the Fraud centre (ADR-0041): `getPaymentRisk`, `listFraudAlerts`, `updateFra
   An assessment keeps the limits it applied (the lower of the customer's and the bank's) and the
   day's total (`limit_per_payment`, `limit_daily`, `daily_total`, V8) for RP-28. Periods come
   from `ReportPeriod` (service-kit); none of these reports takes a `merchant_id`.
+- `getBankLimits` (`/internal/v1/risk/limits`, ADR-0079): the bank's limits with its overrides, for
+  the FPID vault's ceiling only.
 - Never log the FPID, the device, the amount or the features.
 
 Commands: `./gradlew :services:risk-engine:test` (PostgreSQL and redis-server; set
