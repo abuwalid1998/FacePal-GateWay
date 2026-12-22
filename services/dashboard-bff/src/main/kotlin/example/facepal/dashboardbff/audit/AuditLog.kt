@@ -162,13 +162,14 @@ class AuditLog(private val jdbc: JdbcClient, private val tx: TransactionTemplate
         return ChainCheck(broken == null, count, broken)
     }
 
-    /** BR-10: how often customer data was shown unmasked since [since]. */
-    fun unmaskedViews(tenant: String, since: Instant): Long =
-        jdbc.sql("SELECT count(*) FROM audit_log WHERE tenant_id = :t AND unmasked AND at >= :since")
+    /** BR-10: the users who were shown unmasked customer data more than [over] times since [since]. */
+    fun unmaskedViewers(tenant: String, since: Instant, over: Int): List<String> =
+        jdbc.sql("SELECT user_id FROM audit_log WHERE tenant_id = :t AND unmasked AND at >= :since GROUP BY user_id HAVING count(*) > :n")
             .param("t", tenant)
             .param("since", Timestamp.from(since))
-            .query(Long::class.java)
-            .single()
+            .param("n", over)
+            .query(String::class.java)
+            .list()
 
     companion object {
         const val GENESIS = "0000000000000000000000000000000000000000000000000000000000000000"

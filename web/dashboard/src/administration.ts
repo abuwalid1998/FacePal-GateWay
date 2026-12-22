@@ -167,6 +167,9 @@ export interface BankSettings {
   /** Working hours, HH:MM in the bank's own time (BR-13, ADR-0070); versions from before have none. */
   work_start?: string;
   work_end?: string;
+  /** BR-10 and BR-11 (ADR-0080); absent while the bank keeps the defaults. */
+  unmasked_views_per_day?: number;
+  export_approval_rows?: number;
 }
 
 export interface SettingsVersion {
@@ -184,6 +187,16 @@ export interface SettingsPage {
 }
 
 const TEXT = /^[\p{L}\p{N}\p{M} .,'&()/-]{1,80}$/u;
+
+/** The two limits: the default and what the BFF accepts (ADR-0080). */
+export const LIMITS = {
+  unmasked_views_per_day: { first: 200, min: 10, max: 1000 },
+  export_approval_rows: { first: 10000, min: 100, max: 50000 },
+} as const;
+
+export function validLimit(key: keyof typeof LIMITS, text: string): boolean {
+  return /^[1-9][0-9]{0,5}$/.test(text) && Number(text) >= LIMITS[key].min && Number(text) <= LIMITS[key].max;
+}
 
 export const validName = (n: string) => TEXT.test(n);
 

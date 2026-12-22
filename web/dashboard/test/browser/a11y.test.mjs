@@ -221,6 +221,20 @@ describe("accessibility", () => {
     });
   }
 
+  for (const lang of ["en", "ar"]) {
+    it(`TX-02 TX-08 the open column chooser and a large export's approval form pass in ${lang}`, async () => {
+      const page = await open("/transactions", { lang, waitFor: ".list-tools" });
+      await page.route("**/api/payments/export?*", (r) => r.fulfill({ status: 409, json: { code: "EXPORT_NEEDS_APPROVAL" } }));
+      await page.locator(".column-chooser summary").click();
+      await page.locator(".column-chooser input").nth(5).check();
+      assert.equal(await page.locator("table thead th").count(), 6);
+      await page.getByRole("button", { name: lang === "en" ? "Export CSV" : "صدّر CSV" }).click();
+      await page.locator(".list-tools form.fd-form").waitFor();
+      assert.deepEqual(await axe(page), []);
+      await page.close();
+    });
+  }
+
   it("IN-01 every page carries the health strip, naming what is not operational", async () => {
     const page = await open("/transactions", { waitFor: ".health-strip" });
     assert.match(await page.locator(".health-strip").innerText(), /iBURAQ instant payments: Degraded, over 5% of payments rejected/);

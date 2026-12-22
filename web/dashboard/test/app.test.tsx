@@ -5,7 +5,7 @@ import { App } from "../src/App";
 import { JourneyReplay } from "../src/components/JourneyReplay";
 import { I18nContext, i18n } from "../src/i18n";
 import type { JourneyEvent } from "../src/journey";
-import { savedKey } from "../src/pages/Transactions";
+import { columnsKey, savedKey } from "../src/pages/Transactions";
 
 type Answer = { status?: number; body: unknown };
 let routes: Record<string, Answer | ((url: URL) => Answer)>;
@@ -195,6 +195,47 @@ describe("transactions", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save these filters" }));
     expect(JSON.parse(window.localStorage.getItem(savedKey("u_1042"))!)).toEqual({ status: "DECLINED" });
     expect(window.localStorage.getItem(savedKey("u_other"))).toBeNull();
+  });
+
+  it("TX-02 the columns a person chooses are shown and remembered for them", async () => {
+    go("/transactions");
+    render(<App />);
+    const table = await screen.findByRole("table");
+    expect(within(table).queryByRole("columnheader", { name: "Channel" })).toBeNull();
+    await userEvent.click(screen.getByText("Columns", { selector: "summary" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Channel" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Merchant" }));
+    expect(within(table).getByRole("columnheader", { name: "Channel" })).toBeInTheDocument();
+    expect(within(table).queryByText("mer_001")).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem(columnsKey("u_1042"))!)).toEqual(["status", "amount", "created_at", "channel"]);
+  });
+
+  it("TX-08 BR-11 the list is exported as it is shown, and a large one asks for approval first", async () => {
+    const page = (routes["/api/payments"] as { body: object }).body;
+    routes["/api/payments"] = { body: { ...page, may_export: true } };
+    routes["/api/payments/export"] = { status: 409, body: { code: "EXPORT_NEEDS_APPROVAL" } };
+    routes["/api/actions"] = { status: 201, body: { id: "act_1", status: "PENDING", checkers: ["SUP", "FRM"] } };
+    go("/transactions?status=CREDITED");
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Export CSV" }));
+    const asked = calls.find((c) => c.pathname === "/api/payments/export")!;
+    expect(Object.fromEntries(asked.searchParams)).toEqual({
+      status: "CREDITED",
+      format: "csv",
+      columns: "payment_id,status,amount,currency,merchant_id,created_at",
+      lang: "en",
+    });
+    expect(await screen.findByRole("heading", { name: "This file needs approval" })).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: /Reason/ }), "month end");
+    await userEvent.click(screen.getByRole("button", { name: "Ask for approval" }));
+    expect(await screen.findByText(/SUP, FRM/)).toBeInTheDocument();
+  });
+
+  it("TX-08 a role that may not export sees no export button", async () => {
+    go("/transactions");
+    render(<App />);
+    await screen.findByRole("table");
+    expect(screen.queryByRole("button", { name: "Export CSV" })).toBeNull();
   });
 
   it("ASVS 8.2.2 a saved filter never keeps the free-text search, which can name a customer", async () => {

@@ -153,11 +153,14 @@ class AuditTest : BffTest() {
     }
 
     @Test
-    fun `BR-10 unmasked views are counted`() {
+    fun `BR-10 users over the number of unmasked views are found`() {
         val since = Instant.now().minusSeconds(3600 * 24 * 365)
         audit.append("t_br10", "u1", listOf("OPS"), "view", "payment:pay_1", "OK", unmasked = true)
         audit.append("t_br10", "u1", listOf("CSA"), "view", "payment:pay_2", "OK", unmasked = false)
-        assertEquals(1L, audit.unmaskedViews("t_br10", since))
+        audit.append("t_br10", "u1", listOf("OPS"), "view", "payment:pay_3", "OK", unmasked = true)
+        audit.append("t_br10", "u2", listOf("OPS"), "view", "payment:pay_1", "OK", unmasked = true)
+        assertEquals(listOf("u1"), audit.unmaskedViewers("t_br10", since, 1))
+        assertEquals(emptyList<String>(), audit.unmaskedViewers("t_br10", since, 2))
     }
 
     @Test

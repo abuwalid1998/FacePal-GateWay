@@ -500,6 +500,11 @@ function Approvals({ me }: { me: Me }) {
     if (typeof p.reason_code === "string") parts.push(`${p.reason_code} ${t(`recall.${p.reason_code}` as Key)}`);
     if (typeof p.status === "string") parts.push(t(`exs.${p.status}` as Key));
     if (typeof p.owner === "string") parts.push(t("ex.ownerIs", { who: p.owner }));
+    // BR-11: the checker sees which list leaves the bank, not only that one does.
+    if (a.action === "export_data") {
+      const list = Object.entries((p.filters ?? {}) as Record<string, string>).map(([k, v]) => `${k}=${v}`);
+      parts.push(...list, ...(Array.isArray(p.columns) ? [p.columns.join(" ")] : []));
+    }
     return parts.join(", ");
   };
 

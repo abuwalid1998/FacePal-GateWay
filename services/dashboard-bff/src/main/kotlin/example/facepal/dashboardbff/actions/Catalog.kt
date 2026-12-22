@@ -451,6 +451,9 @@ object Catalog {
     const val SCHEDULE_MAINTENANCE = "schedule_maintenance"
     const val CANCEL_MAINTENANCE = "cancel_maintenance"
 
+    /** TX-08 and BR-11, ADR-0080: a file above the bank's row limit. */
+    const val EXPORT_DATA = "export_data"
+
     /** EX-08, ADR-0063: a customer dispute opened from the payment's detail. */
     const val OPEN_DISPUTE = "open_dispute"
 
@@ -469,6 +472,7 @@ object Catalog {
     /** Actions the dashboard runs itself rather than through the gateway. */
     val notThroughGateway =
         setOf(
+            EXPORT_DATA,
             CHANGE_USER_ROLES,
             DISABLE_USER,
             ENABLE_USER,

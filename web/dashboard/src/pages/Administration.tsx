@@ -19,6 +19,8 @@ import {
   startingGrants,
   validEvent,
   validHours,
+  validLimit,
+  LIMITS,
   validName,
   validRoleName,
   validSearch,
@@ -103,7 +105,10 @@ export function Administration({ me, path }: { me: Me; path: string }) {
 
 // AD-02 ----------------------------------------------------------------------------------------
 
-type UserMove = { user: AdminUser; action: "change_user_roles" | "disable_user" | "enable_user" };
+type UserMove = {
+  user: AdminUser;
+  action: "change_user_roles" | "disable_user" | "enable_user";
+};
 
 function Users({ me }: { me: Me }) {
   const { t, locale } = useI18n();
@@ -144,7 +149,10 @@ function Users({ me }: { me: Me }) {
 
   const more = async () => {
     if (!page?.next_cursor) return;
-    const p = await getJson<UsersPage>("/api/admin/users", { q: validSearch(q) ? q : undefined, cursor: page.next_cursor });
+    const p = await getJson<UsersPage>("/api/admin/users", {
+      q: validSearch(q) ? q : undefined,
+      cursor: page.next_cursor,
+    });
     setRows((r) => [...r, ...p.items]);
     setPage(p);
   };
@@ -221,7 +229,9 @@ function Users({ me }: { me: Me }) {
                           <button
                             type="button"
                             className="quiet"
-                            aria-label={t("ad.changeRolesOf", { name: u.name || u.username })}
+                            aria-label={t("ad.changeRolesOf", {
+                              name: u.name || u.username,
+                            })}
                             onClick={() => setMove({ user: u, action: "change_user_roles" })}
                           >
                             {t("ad.changeRoles")}
@@ -490,7 +500,11 @@ function Roles({ me }: { me: Me }) {
                 </p>
                 {c.in_sign_on === false && (
                   <p className="note ad-missing">
-                    <span aria-hidden="true">!</span> {t("ad.notInSignOn", { name: c.name, group: `dashboard-${c.name.toLowerCase()}` })}
+                    <span aria-hidden="true">!</span>{" "}
+                    {t("ad.notInSignOn", {
+                      name: c.name,
+                      group: `dashboard-${c.name.toLowerCase()}`,
+                    })}
                   </p>
                 )}
                 <ul className="ad-grants">
@@ -631,7 +645,12 @@ function Audit() {
     return v && ok(v) ? v : undefined;
   };
   const isInstant = (v: string) => !Number.isNaN(Date.parse(v));
-  const query = { event: pick("event", validEvent), user: pick("user", validUser), from: pick("from", isInstant), to: pick("to", isInstant) };
+  const query = {
+    event: pick("event", validEvent),
+    user: pick("user", validUser),
+    from: pick("from", isInstant),
+    to: pick("to", isInstant),
+  };
   const [rows, setRows] = useState<AuditEntry[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [state, setState] = useState<Load>("loading");
@@ -928,6 +947,12 @@ function Settings({ me }: { me: Me }) {
                 <dt>{t("ad.hours")}</dt>
                 <dd>{current.settings.work_start ? <bdi dir="ltr">{`${current.settings.work_start}–${current.settings.work_end}`}</bdi> : t("ad.noHours")}</dd>
               </div>
+              {LIMIT_KEYS.map((k) => (
+                <div key={k}>
+                  <dt>{t(`ad.${k}`)}</dt>
+                  <dd>{current.settings[k] ?? LIMITS[k].first}</dd>
+                </div>
+              ))}
               <div>
                 <dt>{t("ad.holidays")}</dt>
                 <dd>
@@ -1021,6 +1046,8 @@ function Settings({ me }: { me: Me }) {
   );
 }
 
+const LIMIT_KEYS = ["unmasked_views_per_day", "export_approval_rows"] as const;
+
 function SettingsForm({ me, current, done, cancel }: { me: Me; current?: BankSettings; done: (m: string) => void; cancel: () => void }) {
   const { t } = useI18n();
   const [name, setName] = useState(current?.name ?? "");
@@ -1030,6 +1057,10 @@ function SettingsForm({ me, current, done, cancel }: { me: Me; current?: BankSet
   const [holidays, setHolidays] = useState(holidaysText(current?.holidays ?? []));
   const [start, setStart] = useState(current?.work_start ?? "");
   const [end, setEnd] = useState(current?.work_end ?? "");
+  const [limits, setLimits] = useState(() => ({
+    unmasked_views_per_day: String(current?.unmasked_views_per_day ?? LIMITS.unmasked_views_per_day.first),
+    export_approval_rows: String(current?.export_approval_rows ?? LIMITS.export_approval_rows.first),
+  }));
   const codes = parseCurrencies(currencies);
   const hs = parseHolidays(holidays);
   const problems = {
@@ -1039,6 +1070,7 @@ function SettingsForm({ me, current, done, cancel }: { me: Me; current?: BankSet
     days: days.length === 0,
     holidays: hs === null,
     hours: !validHours(start, end),
+    limits: LIMIT_KEYS.some((k) => !validLimit(k, limits[k])),
   };
   const params =
     Object.values(problems).some(Boolean) || !codes || !hs
@@ -1051,6 +1083,8 @@ function SettingsForm({ me, current, done, cancel }: { me: Me; current?: BankSet
           holidays: hs,
           work_start: start,
           work_end: end,
+          unmasked_views_per_day: Number(limits.unmasked_views_per_day),
+          export_approval_rows: Number(limits.export_approval_rows),
         };
   const field = (tried: boolean, bad: boolean, id: string, message: Key) =>
     tried && bad ? (
@@ -1138,6 +1172,30 @@ function SettingsForm({ me, current, done, cancel }: { me: Me; current?: BankSet
             </label>
           ))}
           {field(tried, problems.hours, "ad-s-hours", "ad.hoursInvalid")}
+          {LIMIT_KEYS.map((k) => {
+            const bad = tried && !validLimit(k, limits[k]);
+            return (
+              <label key={k}>
+                {t(`ad.${k}`)}
+                <input
+                  inputMode="numeric"
+                  dir="ltr"
+                  value={limits[k]}
+                  maxLength={6}
+                  autoComplete="off"
+                  aria-invalid={bad || undefined}
+                  aria-describedby={`ad-s-${k}`}
+                  onChange={(e) => setLimits((l) => ({ ...l, [k]: e.target.value.trim() }))}
+                />
+                <span id={`ad-s-${k}`} className={bad ? "field-error" : "muted"}>
+                  {t("ad.limitRange", {
+                    min: LIMITS[k].min,
+                    max: LIMITS[k].max,
+                  })}
+                </span>
+              </label>
+            );
+          })}
           <label>
             {t("ad.holidaysField")}
             <textarea

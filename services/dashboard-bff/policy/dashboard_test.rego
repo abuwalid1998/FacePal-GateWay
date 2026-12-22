@@ -386,3 +386,16 @@ test_open_dispute if {
 	not act("u", ["EXE"], "open_dispute").allow
 	not act("u", ["CMP"], "open_dispute").allow
 }
+
+# BR-11 (ADR-0080): a large export needs a supervisor or a fraud manager, never the one who asked.
+test_br_11_a_large_export_needs_a_supervisor_or_a_fraud_manager if {
+	every role in ["OPS", "SUP", "FRA", "FRM", "CMP", "AUD", "EXE"] {
+		act("a", [role], "export_data").needs_checker
+	}
+	approve("b", ["SUP"], "export_data", "a").allow
+	approve("b", ["FRM"], "export_data", "a").allow
+	not approve("a", ["SUP"], "export_data", "a").allow
+	not approve("b", ["OPS"], "export_data", "a").allow
+	not act("a", ["ENG"], "export_data").allow
+	not act("a", ["CSA"], "export_data").allow
+}

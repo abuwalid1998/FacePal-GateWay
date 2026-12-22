@@ -101,12 +101,15 @@ class ReportsController(private val reports: Reports, private val custom: Custom
         @RequestParam(required = false) lang: String?,
     ): ResponseEntity<ByteArray> {
         val file = reports.file(SessionInterceptor.session(request), id, format, lang)
-        return ResponseEntity
-            .ok()
-            .contentType(MediaType.parseMediaType(file.mediaType))
-            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.name).build().toString())
-            .header("X-Content-SHA256", file.sha256)
-            .header(HttpHeaders.CACHE_CONTROL, "no-store")
-            .body(file.bytes)
+        return download(file)
     }
 }
+
+/** A file made here: never cached, never shown in the page, with its own hash. */
+internal fun download(file: Reports.StoredFile): ResponseEntity<ByteArray> = ResponseEntity
+    .ok()
+    .contentType(MediaType.parseMediaType(file.mediaType))
+    .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.name).build().toString())
+    .header("X-Content-SHA256", file.sha256)
+    .header(HttpHeaders.CACHE_CONTROL, "no-store")
+    .body(file.bytes)

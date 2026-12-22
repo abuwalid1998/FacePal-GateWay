@@ -3,6 +3,7 @@
 // every printed page. The CSV, Excel and PDF are the BFF's stored files (ADR-0072).
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, getJson, newKey, postJson, type Me } from "../api";
+import { ExportApproval } from "../components/ExportList";
 import { ZONE, dateTime, shortTime } from "../format";
 import { useI18n, type Key } from "../i18n";
 import {
@@ -46,7 +47,7 @@ const VALUES = new Set(["account", "card", "gateway", "bank", "iburaq", "connect
 
 export function Reports({ me, path }: { me: Me; path: string }) {
   const runId = path.startsWith("/reports/runs/") ? decodeURIComponent(path.split("/")[3] ?? "") : undefined;
-  return runId ? <RunView id={runId} /> : <Catalogue me={me} />;
+  return runId ? <RunView id={runId} me={me} /> : <Catalogue me={me} />;
 }
 
 function Catalogue({ me }: { me: Me }) {
@@ -206,11 +207,13 @@ function Catalogue({ me }: { me: Me }) {
                   </td>
                   <td>
                     <span className="report-files">
-                      {FORMATS.map((f) => (
-                        <a key={f} href={fileUrl(r.id, f, lang)} download aria-label={`${t(`rp.download.${f}`)} ${r.report_id} ${r.from}`}>
-                          {t(`rp.format.${f}`)}
-                        </a>
-                      ))}
+                      {r.export === "needs_approval" && t("rp.needsApproval")}
+                      {(r.export ?? "allowed") === "allowed" &&
+                        FORMATS.map((f) => (
+                          <a key={f} href={fileUrl(r.id, f, lang)} download aria-label={`${t(`rp.download.${f}`)} ${r.report_id} ${r.from}`}>
+                            {t(`rp.format.${f}`)}
+                          </a>
+                        ))}
                     </span>
                   </td>
                 </tr>
@@ -228,7 +231,11 @@ const zoneName = (t: ReturnType<typeof useI18n>["t"], z: string) => (z === "UTC"
 
 function RunForm({ report, custom, me, onDeleted }: { report: CatalogueItem; custom?: CustomReport; me: Me; onDeleted: (id: string) => void }) {
   const { t } = useI18n();
-  const [form, setForm] = useState({ ...defaultPeriod(), time_zone: zones()[0]!, merchant_id: "" });
+  const [form, setForm] = useState({
+    ...defaultPeriod(),
+    time_zone: zones()[0]!,
+    merchant_id: "",
+  });
   const [key] = useState(newKey);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -267,7 +274,11 @@ function RunForm({ report, custom, me, onDeleted }: { report: CatalogueItem; cus
       await postJson<void>(`/api/reports/custom/${encodeURIComponent(id)}/delete`, me.csrf_token, {}, newKey());
       onDeleted(id);
     } catch (err) {
-      setError(t("rb.refused", { code: err instanceof ApiError ? err.code : "NETWORK" }));
+      setError(
+        t("rb.refused", {
+          code: err instanceof ApiError ? err.code : "NETWORK",
+        }),
+      );
       setBusy(false);
     }
   };
@@ -369,10 +380,11 @@ function RunForm({ report, custom, me, onDeleted }: { report: CatalogueItem; cus
   );
 }
 
-function RunView({ id }: { id: string }) {
+function RunView({ id, me }: { id: string; me: Me }) {
   const { t, locale, lang } = useI18n();
   const [run, setRun] = useState<Run | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [asked, setAsked] = useState<string | null>(null);
 
   useEffect(() => {
     getJson<Run>(`/api/reports/runs/${encodeURIComponent(id)}`)
@@ -401,7 +413,11 @@ function RunView({ id }: { id: string }) {
       </div>
     );
   }
-  const watermark = t("rp.watermark", { name: run.requested_name ?? run.requested_by, id: run.requested_by, time: dateTime(run.requested_at, locale) });
+  const watermark = t("rp.watermark", {
+    name: run.requested_name ?? run.requested_by,
+    id: run.requested_by,
+    time: dateTime(run.requested_at, locale),
+  });
   return (
     <article className="page reports report-view" aria-labelledby="report-title">
       {back}
@@ -410,16 +426,25 @@ function RunView({ id }: { id: string }) {
           <span className="report-id">{run.report_id}</span> {run.custom_name ? <bdi>{run.custom_name}</bdi> : t(nameKey(run.report_id))}
         </h1>
         <div className="report-tools">
-          {FORMATS.map((f) => (
-            <a key={f} className="button" href={fileUrl(run.id, f, lang)} download>
-              {t(`rp.download.${f}`)}
-            </a>
-          ))}
+          {(run.export ?? "allowed") === "allowed" &&
+            FORMATS.map((f) => (
+              <a key={f} className="button" href={fileUrl(run.id, f, lang)} download>
+                {t(`rp.download.${f}`)}
+              </a>
+            ))}
           <button type="button" className="quiet" onClick={() => window.print()}>
             {t("rp.print")}
           </button>
         </div>
       </header>
+      {run.export === "needs_approval" &&
+        (asked ? (
+          <p className="outcome" role="status">
+            {asked}
+          </p>
+        ) : (
+          <ExportApproval me={me} target={run.id} params={{}} done={setAsked} />
+        ))}
       <dl className="fields report-meta">
         <div>
           <dt>{t("rp.col.period")}</dt>

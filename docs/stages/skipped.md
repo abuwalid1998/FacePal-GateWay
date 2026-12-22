@@ -457,3 +457,9 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
     - The plans show the fee rates only; volume thresholds for each plan, and any monthly or
       set-up fees, are not defined in the repository yet.
     Owner: founder.
+
+## Housekeeping
+
+- An empty `/policy` directory was left on the build machine by a failed script during part
+  4g (outside the repository). Removing it needs a person: a safety check refused it to the
+  coding agent on 2026-12-22. It goes with the build container in any case.

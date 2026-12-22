@@ -50,6 +50,10 @@ through the edge as an OAuth client. Roles and maker-checker are decided here, n
   role notifications to the bank's relay (`RELAY_URL`, CA in `RELAY_CA_FILE`) from the
   `notification_deliveries` outbox. Never keep an address or phone number: a route names the
   bank's list or rota.
+- Files (ADR-0080): `reports/PaymentExport` makes the Transactions list as CSV or Excel while the
+  user waits and keeps nothing. Every file, reports included, needs `data.export`; above the bank's
+  `export_approval_rows` it also needs an approved `export_data` action (`ExportApprovals`).
+  `notify/UnmaskedViews` names a user over `unmasked_views_per_day` to the supervisors (BR-10).
 - `web/` and deployment (ADR-0032): the BFF serves web/dashboard's built pages from its own
   origin (`DASHBOARD_STATIC_DIR`, set in the image): `/assets/**` cached for a year, any other
   page path answers `index.html`. `SecurityHeaders` sets the headers in

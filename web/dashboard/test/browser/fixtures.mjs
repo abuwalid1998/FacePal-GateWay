@@ -406,7 +406,7 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
   return {
     "/api/me": { user_id: "u_1042", display_name: "Rana Haddad", roles: ["OPS"], modules, csrf_token: "csrf", expires_at: "2027-01-13T16:00:00Z" },
     "/api/stats": { period: "today", totals: { count: 203, approved: 196, declined: 7, value: "12871.50", currency: "ILS" }, series },
-    "/api/payments": { items: payments, next_cursor: null, masked: false },
+    "/api/payments": { items: payments, next_cursor: null, masked: false, may_export: true },
     "/api/payments/pay_01JHX4C2Q8": { ...payments[0], terminal_id: "term_001_01", funding_source_type: "account", station: "settled", masked: false,
       recall_until: "2099-01-01T00:00:00Z", allowed_actions: ["open_dispute"],
       recalls: [{ id: "rcl_01JHX5A1", payment_id: "pay_01JHX4C2Q8", status: "REJECTED", reason_code: "DUPL", answer_code: "CUST", requested_at: "2027-01-12T08:00:00Z" }],

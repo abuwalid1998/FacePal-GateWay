@@ -28,7 +28,7 @@ import java.util.Currency
 
 /**
  * The bank's settings (AD-07, ADR-0045): name, time zone, currencies, business days, working
- * hours and holidays.
+ * hours and holidays, and the two limits of ADR-0080 when the bank changes them.
  * Each approved change is a whole new version, never edited; `change_bank_settings` proposes
  * either every setting or `rollback_to` an earlier version, and a second administrator approves.
  * The target is always `settings`. The logo and masking rules are not settings (ADR-0045).
@@ -100,7 +100,7 @@ class Settings(
             if (from != null) {
                 settingsOf(tenant, from) ?: return GatewayResult(404, "UNKNOWN_VERSION")
             } else {
-                JSONObjectUtils.toJSONString(KEYS.associateWith { params[it] })
+                JSONObjectUtils.toJSONString((KEYS + LIMITS.keys.filter { it in params }).associateWith { params[it] })
             }
         KEYS.firstOrNull { JSONObjectUtils.parse(settings)[it] == null }?.let { return GatewayResult(400, "MISSING_PARAMETER:$it") }
         val approval = approvalOf(tenant, actionId) ?: return GatewayResult(409, "NOT_APPROVED")
@@ -143,6 +143,11 @@ class Settings(
     /** The bank's time zone, once it has set one. */
     fun zone(tenant: String): ZoneId? =
         settingsOf(tenant, currentVersion(tenant))?.let { JSONObjectUtils.parse(it)["time_zone"] as? String }?.let(ZoneId::of)
+
+    /** One of [LIMITS] as the bank has set it, or the BRD's default. */
+    fun number(tenant: String, key: String): Int =
+        (settingsOf(tenant, currentVersion(tenant))?.let { JSONObjectUtils.parse(it)[key] } as? Number)?.toInt()
+            ?: LIMITS.getValue(key).first
 
     private data class Approval(val maker: Triple<String, String, String>, val checker: Triple<String, String, String>, val at: Instant)
 
@@ -204,7 +209,7 @@ class Settings(
     }?.toInt()
 
     private fun validate(p: Map<String, Any?>) {
-        p.keys.firstOrNull { it !in KEYS }?.let { throw badRequest("UNKNOWN_PARAMETER:$it", "parameter not allowed") }
+        p.keys.firstOrNull { it !in KEYS && it !in LIMITS }?.let { throw badRequest("UNKNOWN_PARAMETER:$it", "parameter not allowed") }
         KEYS.firstOrNull { it !in p }?.let { throw badRequest("MISSING_PARAMETER:$it", "every setting is sent, as a whole version") }
         fun invalid(key: String): Nothing = throw badRequest("INVALID_PARAMETER:$key", "see the settings page")
 
@@ -239,6 +244,10 @@ class Settings(
         if (dates.toSet().size != dates.size) invalid("holidays")
         listOf("work_start", "work_end").forEach { if ((p[it] as? String)?.matches(TIME) != true) invalid(it) }
         if (p["work_end"] as String <= p["work_start"] as String) invalid("work_end")
+        LIMITS.forEach { (key, limit) ->
+            val v = p[key] ?: return@forEach
+            if (v !is Number || v.toDouble() != v.toInt().toDouble() || v.toInt() !in limit.second) invalid(key)
+        }
     }
 
     private fun strings(v: Any?): List<String>? = (v as? List<*>)?.takeIf { l -> l.all { it is String } }?.map { it as String }
@@ -249,6 +258,11 @@ class Settings(
         /** OV-02: until a bank sets its own. */
         val DEFAULT_ZONE: ZoneId = ZoneId.of("Asia/Hebron")
         private val KEYS = listOf("name", "time_zone", "currencies", "business_days", "holidays", "work_start", "work_end")
+
+        /** BR-10 and BR-11 (ADR-0080): the default and what the bank may set; a version may leave them out. */
+        const val UNMASKED_VIEWS = "unmasked_views_per_day"
+        const val EXPORT_ROWS = "export_approval_rows"
+        val LIMITS = mapOf(UNMASKED_VIEWS to (200 to 10..1_000), EXPORT_ROWS to (10_000 to 100..50_000))
 
         /** gateway-v1 `putBankCalendar` clocks: exceptions in the transaction engine, fraud alerts in the risk engine. */
         private val CLOCKS = listOf("exceptions", "fraud")

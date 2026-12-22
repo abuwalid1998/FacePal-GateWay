@@ -2994,3 +2994,35 @@ button.danger:not(.quiet) {
 .cs-field .field-error {
   margin-block: 0.35rem 0;
 }
+
+/* TX-02, TX-08 (ADR-0080): the column chooser and the export buttons above the list */
+.list-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block: 0.5rem;
+}
+.list-tools .fix-form,
+.list-tools .notice {
+  flex-basis: 100%;
+}
+.column-chooser fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0.5rem 0;
+  border: 0;
+}
+.column-chooser summary {
+  min-block-size: 2.75rem;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.column-chooser .check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}

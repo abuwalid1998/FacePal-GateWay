@@ -302,3 +302,11 @@ Disputes (EX-08, RP-29, ME-02, ADR-0063):
 - The lakehouse counts disputes per merchant and month (`stg_disputes`, `rpt_merchant_activity`):
   RP-08 gains the count, RP-19 the count and the rate, and the Merchants page shows both in the
   merchant's month and the count in the totals.
+
+## Files, columns and unmasked views (ADR-0080)
+
+- Transactions: a column chooser (TX-02) and the list as CSV or Excel (TX-08), masked like the page.
+- `data.export` is now needed for every file, and one above the bank's row limit (10,000 unless the
+  bank changes it) needs a supervisor or a fraud manager first (BR-11, action `export_data`).
+- A user who opens more unmasked customer data in a day than the bank's limit is named to the
+  supervisors (BR-10).

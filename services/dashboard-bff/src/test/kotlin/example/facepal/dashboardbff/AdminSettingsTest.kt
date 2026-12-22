@@ -99,6 +99,11 @@ class AdminSettingsTest : BffTest() {
         propose(maker, "change_bank_settings", "settings", v1.replace("16:00", "07:00")).andExpect {
             jsonPath("$.code") { value("INVALID_PARAMETER:work_end") }
         }
+        listOf("unmasked_views_per_day" to "5", "export_approval_rows" to "60000", "export_approval_rows" to "\"100\"").forEach { (k, v) ->
+            propose(maker, "change_bank_settings", "settings", v1.replace("{\"name\"", "{\"$k\":$v,\"name\"")).andExpect {
+                jsonPath("$.code") { value("INVALID_PARAMETER:$k") }
+            }
+        }
         propose(maker, "change_bank_settings", "settings", v1.replace("\"name\"", "\"logo\"")).andExpect {
             jsonPath("$.code") { value("UNKNOWN_PARAMETER:logo") }
         }

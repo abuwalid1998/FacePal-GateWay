@@ -63,6 +63,8 @@ export interface RunSummary {
   regulatory: boolean;
   keep_until: string;
   watermark: string;
+  /** What this user may do about the file: BR-11 and the export permission (ADR-0080). */
+  export?: "allowed" | "needs_approval" | "denied";
 }
 
 export interface Run extends RunSummary {

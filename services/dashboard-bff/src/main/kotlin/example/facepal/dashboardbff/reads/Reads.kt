@@ -8,6 +8,7 @@ import example.facepal.dashboardbff.auth.Session
 import example.facepal.dashboardbff.policy.CustomRoles
 import example.facepal.dashboardbff.policy.Decision
 import example.facepal.dashboardbff.policy.Policy
+import example.facepal.dashboardbff.reports.ExportApprovals
 import example.facepal.kit.ApiProblem
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
@@ -35,9 +36,15 @@ class Reads(
 
     /** [extra] carries what the BFF itself adds, such as a customer's device IDs (CU-05). */
     fun search(s: Session, query: Map<String, String?>, extra: List<Pair<String, String>> = emptyList()): Map<String, Any?> {
+        val page = page(s, query, extra)
+        if (page["masked"] == false) audit.append(s.tenant, s.userId, s.roles, "payments.search", "payments", "OK", unmasked = true)
+        return page + ("may_export" to policy.view(customRoles.user(s), ExportApprovals.PERMISSION).allow)
+    }
+
+    /** One page of the list as [s] may see it; whoever shows it to a person writes the audit entry. */
+    fun page(s: Session, query: Map<String, String?>, extra: List<Pair<String, String>> = emptyList()): Map<String, Any?> {
         val d = allowed(s, "transactions.view")
         val body = ask("/payments", pick(query, SEARCH_QUERY) + extra)
-        if (!d.masked) audit.append(s.tenant, s.userId, s.roles, "payments.search", "payments", "OK", unmasked = true)
         return mapOf(
             "items" to items(body).map { shape(it, SUMMARY, d) },
             "next_cursor" to body["next_cursor"],

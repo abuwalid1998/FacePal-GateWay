@@ -360,6 +360,14 @@ describe("administration: audit log and settings", () => {
     await userEvent.type(within(form).getByLabelText("Work starts"), "08:00");
     await userEvent.clear(within(form).getByLabelText("Work ends"));
     await userEvent.type(within(form).getByLabelText("Work ends"), "15:30");
+    const views = within(form).getByRole("textbox", { name: /Unmasked views a day/ });
+    await userEvent.clear(views);
+    await userEvent.type(views, "5");
+    await userEvent.click(within(form).getByRole("button", { name: "Propose" }));
+    expect(views).toHaveAttribute("aria-invalid", "true");
+    expect(posted()).toHaveLength(1);
+    await userEvent.clear(views);
+    await userEvent.type(views, "50");
     await userEvent.click(within(form).getByRole("button", { name: "Propose" }));
     expect(posted()[1]).toMatchObject({
       action: "change_bank_settings",
@@ -375,6 +383,8 @@ describe("administration: audit log and settings", () => {
         ],
         work_start: "08:00",
         work_end: "15:30",
+        unmasked_views_per_day: 50,
+        export_approval_rows: 10000,
       },
     });
   });

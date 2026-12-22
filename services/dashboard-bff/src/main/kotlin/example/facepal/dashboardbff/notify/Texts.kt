@@ -20,6 +20,16 @@ object Texts {
                 ("Your scheduled report {id} has stopped: your access changed." to "توقف تقريرك المجدول {id}: تغيّرت صلاحياتك."),
             "report.not_delivered" to
                 ("The report {id} could not be sent to the bank's file server." to "تعذّر إرسال التقرير {id} إلى خادم ملفات البنك."),
+            "report.needs_approval" to
+                (
+                    "The report {id} is too large to send by itself: ask for approval, then download it." to
+                        "التقرير {id} أكبر من أن يُرسل تلقائيًا: اطلب الموافقة ثم نزّله."
+                    ),
+            "views.over_limit" to
+                (
+                    "User {id} has opened more unmasked customer data today than the bank's limit." to
+                        "اطّلع المستخدم {id} اليوم على بيانات عملاء غير محجوبة أكثر من حد البنك."
+                    ),
             "fraud_alert.new" to ("New fraud alert {id}." to "تنبيه احتيال جديد {id}."),
             "fraud_alert.escalated" to
                 (

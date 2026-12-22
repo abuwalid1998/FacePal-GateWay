@@ -2,6 +2,7 @@ package example.facepal.dashboardbff.reports
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
+import example.facepal.dashboardbff.auth.Session
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -49,6 +50,34 @@ class ReportLabels(mapper: ObjectMapper) {
                 .replace("{name}", run.requestedName ?: run.requestedBy)
                 .replace("{id}", ltr(run.requestedBy))
                 .replace("{time}", ltr(time(run.requestedAt, zone))),
+            headings = columns.map { w["col.$it"] ?: it },
+            rows = rows,
+            empty = w.getValue("rp.empty"),
+            rightToLeft = language == "ar",
+        )
+    }
+
+    /** TX-08 (ADR-0080): the Transactions list as one sheet, with its filters where a report has its period. */
+    fun payments(
+        s: Session,
+        at: Instant,
+        zone: String,
+        filters: Map<String, String>,
+        columns: List<String>,
+        rows: List<List<String?>>,
+        language: String,
+    ): ReportDocument {
+        val w = words.getValue(language)
+        fun ltr(v: Any?) = if (language == "ar") "\u200E$v\u200E" else "$v"
+        return ReportDocument(
+            reportId = "Payments",
+            title = w.getValue("rpn.payments"),
+            period = filters.entries.joinToString(", ") { ltr("${it.key}=${it.value}") },
+            watermark =
+            w.getValue("rp.watermark")
+                .replace("{name}", s.displayName ?: s.userId)
+                .replace("{id}", ltr(s.userId))
+                .replace("{time}", ltr(time(at, zone))),
             headings = columns.map { w["col.$it"] ?: it },
             rows = rows,
             empty = w.getValue("rp.empty"),

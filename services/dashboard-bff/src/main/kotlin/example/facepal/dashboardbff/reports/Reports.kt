@@ -65,6 +65,7 @@ class Reports(
     private val clock: Clock,
     private val settings: Settings,
     private val custom: CustomReports,
+    private val approvals: ExportApprovals,
 ) {
     private val labels = ReportLabels(mapper)
 
@@ -89,7 +90,7 @@ class Reports(
 
     fun run(s: Session, idempotencyKey: String, req: RunRequest): Map<String, Any?> {
         if (idempotencyKey.isBlank() || idempotencyKey.length > 255) bad("Idempotency-Key is 1 to 255 characters")
-        return make(s, idempotencyKey, req).view(withData = true)
+        return shown(s, make(s, idempotencyKey, req), withData = true)
     }
 
     /** Makes and keeps the run, or finds the one [idempotencyKey] already made; schedules call it directly (ADR-0074). */
@@ -155,6 +156,9 @@ class Reports(
         return find(s, id)!!
     }
 
+    /** A run with what this user may do about its file: `allowed`, `needs_approval` (BR-11) or `denied` (ADR-0080). */
+    private fun shown(s: Session, run: Run, withData: Boolean) = run.view(withData) + ("export" to approvals.state(s, run.id, run.rowCount))
+
     /** The report [id], when this user's roles may run it and it has a source. */
     fun runnable(s: Session, id: String): ReportDef {
         val def = CATALOGUE.firstOrNull { it.id == id } ?: throw ApiProblem(HttpStatus.NOT_FOUND, "NOT_FOUND", "no such report")
@@ -182,7 +186,7 @@ class Reports(
                     .query { rs, _ -> row(rs) }
                     .list()
                     .filter { it.requestedBy == s.userId || it.reportId in open }
-                    .map { it.view(withData = false) },
+                    .map { shown(s, it, withData = false) },
         )
     }
 
@@ -193,7 +197,7 @@ class Reports(
         jdbc.sql("SELECT count(*) FROM report_run_readers WHERE run_id = :id AND role IN (:roles)")
             .param("id", id).param("roles", families(s)).query(Int::class.java).single() > 0
 
-    fun get(s: Session, id: String): Map<String, Any?> = own(s, id).view(withData = true)
+    fun get(s: Session, id: String): Map<String, Any?> = shown(s, own(s, id), withData = true)
 
     /**
      * A run's file exactly as stored; the policy is asked again, as roles may have changed since the
@@ -206,6 +210,9 @@ class Reports(
         val lang = language ?: "en"
         if (f !in FORMATS) bad("format is csv, xlsx or pdf")
         if (lang !in ReportLabels.LANGUAGES) bad("lang is en or ar")
+        // BRD "Export data to file" and BR-11 (ADR-0080): the page shows a run; only an exporter takes the file.
+        approvals.permitted(s)
+        approvals.require(s, run.id, emptyMap(), run.rowCount)
         val file = stored(run, f, lang)
         audit.append(
             s.tenant,

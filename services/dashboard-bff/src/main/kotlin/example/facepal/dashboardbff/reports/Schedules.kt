@@ -94,6 +94,7 @@ class Schedules(
     private val customRoles: CustomRoles,
     private val policy: Policy,
     private val settings: Settings,
+    private val approvals: ExportApprovals,
     private val notifications: Notifications,
     private val audit: AuditLog,
     private val jdbc: JdbcClient,
@@ -197,6 +198,7 @@ class Schedules(
                 throw ApiProblem(HttpStatus.BAD_REQUEST, "RECIPIENT_NOT_PERMITTED:$role", "that role may not read this report")
             }
         }
+        if (r.sftp) approvals.permitted(s)
         if (r.sftp && !sftp.configured) throw ApiProblem(HttpStatus.CONFLICT, "SFTP_NOT_CONFIGURED", "the bank has no SFTP server set up")
     }
 
@@ -264,7 +266,13 @@ class Schedules(
                 ),
             )
         }
-        if (r.sftp) {
+        // BR-11 (ADR-0080): nobody approves a file at night, so a large one waits on the page for a person.
+        val export = if (r.sftp) approvals.state(owner, run.id, run.rowCount) else ""
+        if (export == "needs_approval" || export == "denied") {
+            val code = if (export == "denied") "NOT_PERMITTED" else ExportApprovals.NEEDS_APPROVAL
+            audit.append(props.tenant, "system", emptyList(), "report.not_delivered", "${run.reportId}:${run.id}", code)
+            tell(row, if (export == "denied") "report.not_delivered" else "report.needs_approval", "report_run:${run.id}", run.id)
+        } else if (r.sftp) {
             jdbc.sql(
                 """
                 INSERT INTO report_deliveries (run_id, tenant_id, owner_id, format, language, next_at, created_at)
@@ -326,8 +334,8 @@ class Schedules(
         tell(row, "report.schedule_stopped", "schedule:${row.id}")
     }
 
-    private fun tell(row: Row, code: String, chain: String) {
-        notifications.raise(props.tenant, NewNotification(code, "NORMAL", Recipient.User(row.owner), row.id, "/reports", chain))
+    private fun tell(row: Row, code: String, chain: String, about: String = row.id) {
+        notifications.raise(props.tenant, NewNotification(code, "NORMAL", Recipient.User(row.owner), about, "/reports", chain))
     }
 
     // ---- SFTP -----------------------------------------------------------------------------------

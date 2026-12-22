@@ -6,6 +6,7 @@ import example.facepal.dashboardbff.reads.FraudReads
 import example.facepal.dashboardbff.reads.MerchantReads
 import example.facepal.dashboardbff.reads.ProofReads
 import example.facepal.dashboardbff.reads.Reads
+import example.facepal.dashboardbff.reports.PaymentExport
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -24,12 +25,18 @@ class ReadsController(
     private val customers: CustomerReads,
     private val merchants: MerchantReads,
     private val proof: ProofReads,
+    private val export: PaymentExport,
 ) {
     @GetMapping("/api/stats")
     fun stats(request: HttpServletRequest): Map<String, Any?> = reads.stats(SessionInterceptor.session(request), query(request))
 
     @GetMapping("/api/payments")
     fun search(request: HttpServletRequest): Map<String, Any?> = reads.search(SessionInterceptor.session(request), query(request))
+
+    /** TX-08 (ADR-0080): the same list as a file. */
+    @GetMapping("/api/payments/export")
+    fun export(request: HttpServletRequest): ResponseEntity<ByteArray> =
+        download(export.file(SessionInterceptor.session(request), query(request)))
 
     @GetMapping("/api/payments/{id}")
     fun detail(request: HttpServletRequest, @PathVariable id: String): Map<String, Any?> =

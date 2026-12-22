@@ -39,6 +39,21 @@ export async function getJson<T>(path: string, query?: Query, signal?: AbortSign
   return (await r.json()) as T;
 }
 
+/** A file the BFF makes: saved under its own name, or its refusal as an ApiError. */
+export async function saveFile(path: string, query?: Query): Promise<void> {
+  const r = await fetch(withQuery(path, query), { credentials: "same-origin" });
+  if (!r.ok) {
+    const body = (await r.json().catch(() => ({}))) as { code?: string };
+    throw new ApiError(r.status, body.code ?? `HTTP_${r.status}`);
+  }
+  const url = URL.createObjectURL(await r.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? "export";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 export interface PaymentSummary {
   id: string;
   end_to_end_id?: string;
@@ -48,6 +63,7 @@ export interface PaymentSummary {
   merchant_id?: string;
   customer_fpid?: string;
   masked_account?: string;
+  channel?: string;
   created_at: string;
 }
 
@@ -91,6 +107,8 @@ export interface Page<T> {
   items: T[];
   next_cursor?: string | null;
   masked?: boolean;
+  /** On the payments list: whether this user may take it away as a file (TX-08). */
+  may_export?: boolean;
 }
 
 export interface Stats {

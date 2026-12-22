@@ -204,6 +204,27 @@ class SchedulesTest : BffTest() {
     }
 
     @Test
+    fun `BR-11 a scheduled file above the bank's limit is not sent by itself, and its owner is told`() {
+        val user = owner()
+        TestClock.now = next(user.schedule(daily(""","sftp":true"""))).plusSeconds(1)
+        val rows = List(10_001) { """["2026-11-30","bank","5","900","2100","0"]""" }.joinToString(",")
+        gateway.answer("/reports/RP-04", 200, """{"columns":["date","station","payments","p50_ms","p95_ms","over_10s"],"rows":[$rows]}""")
+        assertTrue(schedules.runNext())
+        assertFalse(schedules.sendNext(), "nothing is waiting to be sent")
+        assertTrue(
+            jdbc.sql(
+                "SELECT code FROM notifications WHERE user_id = :u",
+            ).param("u", user.userId).query(String::class.java).list().contains("report.needs_approval"),
+        )
+        assertTrue(user.only().contains("\"last_outcome\":\"OK\""), "the report itself is there to read")
+    }
+
+    @Test
+    fun `TX-08 a role that may not export sets up no file for the bank's server`() {
+        owner("ENG").post("/api/reports/schedules", daily(""","sftp":true""")).andExpect { status { isForbidden() } }
+    }
+
+    @Test
     fun `RP-F2 a schedule names a real time, a report its owner may run and roles that may read it`() {
         val user = owner()
         fun code(json: String) = Regex(

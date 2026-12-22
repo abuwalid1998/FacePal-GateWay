@@ -2,6 +2,7 @@
 // filters per user, and the payment's detail with its status history and journey replay.
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ApiError, getJson, withQuery, type Me, type Page, type PaymentDetail, type PaymentSummary } from "../api";
+import { ExportList } from "../components/ExportList";
 import { JourneyReplay } from "../components/JourneyReplay";
 import { OpenDispute } from "../components/OpenDispute";
 import { PaymentLinks } from "../components/PaymentLinks";
@@ -16,6 +17,23 @@ import { navigate, useLocation } from "../router";
 export const STATUSES = ["CREATED", "HELD", "AUTHORISED", "SUBMITTED", "SENT", "UNKNOWN", "CREDITED", "FINAL", "DECLINED", "REJECTED", "EXPIRED", "CANCELLED", "REFUNDED"];
 export const FILTERS = ["q", "status", "merchant_id", "amount_min", "amount_max", "from", "to"] as const;
 type Filters = Partial<Record<(typeof FILTERS)[number], string>>;
+
+/** TX-02: the columns a person may choose; the payment's ID is always shown. The names are the exported file's (TX-08). */
+export const COLUMNS = ["status", "amount", "merchant_id", "created_at", "end_to_end_id", "channel", "customer_fpid", "masked_account"] as const;
+type Column = (typeof COLUMNS)[number];
+const SHOWN_AT_FIRST: Column[] = ["status", "amount", "merchant_id", "created_at"];
+
+export const columnsKey = (userId: string) => `facepal.dashboard.columns.${userId}`;
+
+function savedColumns(userId: string): Column[] {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(columnsKey(userId)) ?? "null") as unknown;
+    if (Array.isArray(saved)) return COLUMNS.filter((c) => saved.includes(c));
+  } catch {
+    window.localStorage.removeItem(columnsKey(userId));
+  }
+  return SHOWN_AT_FIRST;
+}
 
 export const savedKey = (userId: string) => `facepal.dashboard.filters.${userId}`;
 
@@ -40,8 +58,13 @@ export function Transactions({ userId, paymentId, customers = false, me }: { use
   const [cursor, setCursor] = useState<string | null>(null);
   const [masked, setMasked] = useState(false);
   const [state, setState] = useState<"idle" | "loading" | "failed" | "denied">("idle");
-  const [sort, setSort] = useState<{ by: "created_at" | "amount"; desc: boolean }>({ by: "created_at", desc: true });
+  const [sort, setSort] = useState<{
+    by: "created_at" | "amount";
+    desc: boolean;
+  }>({ by: "created_at", desc: true });
   const [restored, setRestored] = useState(false);
+  const [mayExport, setMayExport] = useState(false);
+  const [columns, setColumns] = useState<Column[]>(() => savedColumns(userId));
 
   // TX-02: saved filters persist per user; they come back when the page opens with none.
   useEffect(() => {
@@ -67,6 +90,7 @@ export function Transactions({ userId, paymentId, customers = false, me }: { use
         setRows(p.items);
         setCursor(p.next_cursor ?? null);
         setMasked(p.masked ?? false);
+        setMayExport(p.may_export ?? false);
         setState("idle");
       })
       .catch((e: Error) => {
@@ -78,7 +102,11 @@ export function Transactions({ userId, paymentId, customers = false, me }: { use
 
   const more = async () => {
     if (!cursor) return;
-    const p = await getJson<Page<PaymentSummary>>("/api/payments", { ...applied, limit: "50", cursor });
+    const p = await getJson<Page<PaymentSummary>>("/api/payments", {
+      ...applied,
+      limit: "50",
+      cursor,
+    });
     setRows((r) => [...r, ...p.items]);
     setCursor(p.next_cursor ?? null);
   };
@@ -100,6 +128,26 @@ export function Transactions({ userId, paymentId, customers = false, me }: { use
       <span aria-hidden="true">{sort.by === by ? (sort.desc ? " ↓" : " ↑") : ""}</span>
     </button>
   );
+  const flip = (c: Column) => {
+    const next = COLUMNS.filter((x) => (x === c) !== columns.includes(x));
+    window.localStorage.setItem(columnsKey(userId), JSON.stringify(next));
+    setColumns(next);
+  };
+  const label = (c: Column) => t(`col.${c}` as Key);
+  const cell = (p: PaymentSummary, c: Column) => {
+    switch (c) {
+      case "status":
+        return <span className={`status status-${p.status.toLowerCase()}`}>{p.status}</span>;
+      case "amount":
+        return <bdi>{formatAmount(p.amount, p.currency, locale)}</bdi>;
+      case "created_at":
+        return shortTime(p.created_at, locale);
+      default:
+        return p[c] ? <bdi>{p[c]}</bdi> : null;
+    }
+  };
+  // A file has the amount's currency beside it, where the page writes them together.
+  const fileColumns = ["payment_id", ...columns.flatMap((c) => (c === "amount" ? ["amount", "currency"] : [c]))];
   const ariaSort = (by: string) => (sort.by === by ? (sort.desc ? "descending" : "ascending") : "none");
 
   return (
@@ -163,6 +211,21 @@ export function Transactions({ userId, paymentId, customers = false, me }: { use
         </p>
       )}
 
+      <div className="list-tools">
+        <details className="column-chooser">
+          <summary>{t("tx.columns")}</summary>
+          <fieldset>
+            <legend className="visually-hidden">{t("tx.columns")}</legend>
+            {COLUMNS.map((c) => (
+              <label key={c} className="check">
+                <input type="checkbox" checked={columns.includes(c)} onChange={() => flip(c)} /> {label(c)}
+              </label>
+            ))}
+          </fieldset>
+        </details>
+        {me && mayExport && <ExportList key={search.toString()} me={me} filters={applied as Record<string, string>} columns={fileColumns} />}
+      </div>
+
       <div className="split">
         <div className="results" aria-busy={state === "loading"}>
           {state === "idle" && rows.length === 0 ? (
@@ -172,14 +235,11 @@ export function Transactions({ userId, paymentId, customers = false, me }: { use
               <thead>
                 <tr>
                   <th scope="col">{t("paymentId")}</th>
-                  <th scope="col">{t("status")}</th>
-                  <th scope="col" className="num" aria-sort={ariaSort("amount")}>
-                    {sortButton("amount", "amount")}
-                  </th>
-                  <th scope="col">{t("merchant")}</th>
-                  <th scope="col" aria-sort={ariaSort("created_at")}>
-                    {sortButton("created_at", "created")}
-                  </th>
+                  {columns.map((c) => (
+                    <th key={c} scope="col" className={c === "amount" ? "num" : undefined} aria-sort={c === "amount" || c === "created_at" ? ariaSort(c) : undefined}>
+                      {c === "amount" ? sortButton("amount", "amount") : c === "created_at" ? sortButton("created_at", "created") : label(c)}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -197,14 +257,11 @@ export function Transactions({ userId, paymentId, customers = false, me }: { use
                         {p.id}
                       </a>
                     </td>
-                    <td>
-                      <span className={`status status-${p.status.toLowerCase()}`}>{p.status}</span>
-                    </td>
-                    <td className="num">
-                      <bdi>{formatAmount(p.amount, p.currency, locale)}</bdi>
-                    </td>
-                    <td>{p.merchant_id}</td>
-                    <td>{shortTime(p.created_at, locale)}</td>
+                    {columns.map((c) => (
+                      <td key={c} className={c === "amount" ? "num" : undefined}>
+                        {cell(p, c)}
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>

@@ -41,6 +41,7 @@
   "col.credited": "Credited",
   "col.credited_value": "Credited value",
   "col.currency": "Currency",
+  "col.customer_fpid": "Customer (FPID)",
   "col.date": "Date",
   "col.declined": "Declined",
   "col.declined_customer_daily": "Declined: customer daily limit",
@@ -90,6 +91,7 @@
   "col.kind": "Break kind",
   "col.last_sign_in": "Last sign-in",
   "col.limits_not_recorded": "Limits not recorded",
+  "col.masked_account": "Account",
   "col.matched": "Matched",
   "col.median_hours_to_close": "Median hours to close",
   "col.merchant_id": "Merchant",
@@ -207,7 +209,8 @@
   "rpn.RP-29": "Complaints and disputes",
   "rpn.RP-30": "Integration health",
   "rpn.RP-31": "User access review",
-  "rpn.RP-32": "Audit log extract"
+  "rpn.RP-32": "Audit log extract",
+  "rpn.payments": "Payments"
  },
  "ar": {
   "col.added_at": "أُضيف",
@@ -251,6 +254,7 @@
   "col.credited": "أُودعت",
   "col.credited_value": "القيمة المودعة",
   "col.currency": "العملة",
+  "col.customer_fpid": "العميل (FPID)",
   "col.date": "التاريخ",
   "col.declined": "مرفوضة",
   "col.declined_customer_daily": "مرفوضة: حد العميل اليومي",
@@ -300,6 +304,7 @@
   "col.kind": "نوع الفرق",
   "col.last_sign_in": "آخر دخول",
   "col.limits_not_recorded": "حدود غير مسجلة",
+  "col.masked_account": "الحساب",
   "col.matched": "مطابَقة",
   "col.median_hours_to_close": "وسيط ساعات الإغلاق",
   "col.merchant_id": "التاجر",
@@ -417,6 +422,7 @@
   "rpn.RP-29": "الشكاوى والنزاعات",
   "rpn.RP-30": "سلامة التكاملات",
   "rpn.RP-31": "مراجعة صلاحيات المستخدمين",
-  "rpn.RP-32": "مستخرج سجل التدقيق"
+  "rpn.RP-32": "مستخرج سجل التدقيق",
+  "rpn.payments": "المدفوعات"
  }
 }
