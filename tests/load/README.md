@@ -45,6 +45,17 @@ All ~25 processes share one machine, so the rates reached say what the code does
 does. On 4 CPUs, 20 a second passes and 25 runs out of CPU (ADR-0051, As built). `WORKER_PARALLELISM`
 sets how many due payments each engine replica drives at once (default 8).
 
+### Live events on the dashboard
+
+```bash
+E2E_KAFKA_HOME=<kafka 3.9> E2E_DEBEZIUM_DIR=<debezium postgres plug-in> tests/load/run-payments.sh
+```
+
+With both set, the stack also runs Kafka and the cluster's own outbox connectors
+(`tests/load/live-bus.sh`), and `ledger live` times each event from the engine to the dashboard's
+stream into `live.json` (target: p95 under 2 s, ADR-0084). In staging, run `ledger live` with
+`-cookie-file` holding a signed-in session's cookie.
+
 ### Database drills
 
 ```bash

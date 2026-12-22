@@ -1,0 +1,12 @@
+{
+ "events": 2435,
+ "p50_ms": 518.72,
+ "p95_ms": 901.137,
+ "p99_ms": 1361.965,
+ "max_ms": 1756.073,
+ "reconnects": 4,
+ "resets": 0,
+ "clock_behind": 0,
+ "target_ms": 2000,
+ "within_target": true
+}

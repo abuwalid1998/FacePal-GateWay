@@ -26,4 +26,9 @@ class DataKitAutoConfiguration {
     @ConditionalOnBean(JdbcClient::class, PlatformTransactionManager::class)
     @ConditionalOnMissingBean
     fun serviceCalendars(jdbc: JdbcClient, idempotency: IdempotentResponses) = ServiceCalendars(jdbc, idempotency)
+
+    @Bean(destroyMethod = "close")
+    @ConditionalOnBean(JdbcClient::class)
+    @ConditionalOnMissingBean
+    fun housekeeping(jdbc: JdbcClient) = Housekeeping(jdbc).start()
 }

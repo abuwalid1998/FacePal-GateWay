@@ -128,6 +128,9 @@ if [[ -n "${E2E_DB_DRILLS:-}" ]]; then
   $AS_PG mkdir -p "$WORK/wal-archive"
   PG_EXTRA="-c archive_mode=on -c archive_timeout=5s -c archive_command='cp %p $WORK/wal-archive/%f'"
 fi
+# With Kafka and Debezium at hand (E2E_KAFKA_HOME, E2E_DEBEZIUM_DIR; tests/load/live-bus.sh) events
+# also travel as in a cell: outbox, connector, Kafka, the notification service's live stream.
+[[ -n "${E2E_KAFKA_HOME:-}" ]] && PG_EXTRA+=" -c wal_level=logical -c max_replication_slots=20 -c max_wal_senders=20"
 PG_OPTS="-p $PG_SERVER_PORT -k $WORK/pg -c listen_addresses=127.0.0.1 -c fsync=off $PG_EXTRA"
 $AS_PG "$PG_BIN/pg_ctl" -D "$WORK/pg" -w -l "$WORK/pg/log" start -o "$PG_OPTS" >/dev/null
 if [[ -n "${E2E_DB_DRILLS:-}" ]]; then
@@ -308,6 +311,13 @@ start() {
   echo $! >"$WORK/run/$name.pid"
 }
 
+KAFKA_BROKERS=""
+if [[ -n "${E2E_KAFKA_HOME:-}" ]]; then
+  echo "== Kafka"
+  "$ROOT/tests/load/live-bus.sh" kafka "$WORK"
+  KAFKA_BROKERS=127.0.0.1:19092
+fi
+
 echo "== services"
 # The notification service (Go). The test's webhook receiver listens on 127.0.0.1, which
 # production refuses (SSRF guard): WEBHOOKS_ALLOW_LOCAL lifts that here only.
@@ -316,7 +326,7 @@ DATABASE_URL="postgres://127.0.0.1:$PG_PORT/notifications?sslmode=disable" DB_US
   WEBHOOKS_ALLOW_LOCAL=true WORKLOAD_TLS_DIR="$SVID/notifications" WORKLOAD_TEST_CALLERS=$WORKLOAD_TEST_CALLERS FCM_CREDENTIALS_FILE="$WORK/push/fcm.json" FCM_BASE_URL=http://127.0.0.1:$PUSH_PORT \
   APNS_KEY_FILE="$WORK/push/apns.p8" APNS_KEY_ID=E2EKEY0001 APNS_TEAM_ID=E2ETEAM001 APNS_TOPIC=ps.sandbox.bankapp \
   APNS_BASE_URL=https://127.0.0.1:$APNS_PORT APNS_CA_FILE="$WORK/push/tls.crt" \
-  PORT=$NOTIFICATIONS_PORT MANAGEMENT_PORT=9094 \
+  KAFKA_BROKERS=$KAFKA_BROKERS PORT=$NOTIFICATIONS_PORT MANAGEMENT_PORT=9094 \
   "$WORK/bin/notifications" >"$WORK/log/notifications.log" 2>&1 &
 echo $! >"$WORK/run/notifications.pid"
 # Stage T: the token service (Go, the PCI segment). It reports card outcomes to the engine of the
@@ -470,6 +480,7 @@ wait_http http://127.0.0.1:9105/readyz signin-sim
 wait_http http://127.0.0.1:9106/readyz gateway-api
 wait_http http://127.0.0.1:$OPA_PORT/health opa
 wait_http http://127.0.0.1:9104/actuator/health/readiness dashboard-bff
+[[ -n "${E2E_KAFKA_HOME:-}" ]] && "$ROOT/tests/load/live-bus.sh" connect "$WORK" $PG_PORT
 
 # Stage W (ADR-0051): run a command against the stack instead of the tests, with its addresses.
 # The production services as name|service URL|management URL|a POST path, for stage W's security
@@ -507,6 +518,7 @@ if [[ -n "${E2E_STACK_CMD:-}" ]]; then
     STACK_ENROL_URL=http://127.0.0.1:$CONN_B_LOCAL/local STACK_RISK_MANAGEMENT_URL=http://127.0.0.1:9100 \
     STACK_IBURAQ_URL=http://127.0.0.1:$IBURAQ_PORT STACK_PG_BIN="$PG_BIN" STACK_AS_PG="${AS_PG:-}" \
     STACK_PG_OPTS="$PG_OPTS" STACK_PG_SERVER_PORT=$PG_SERVER_PORT STACK_DBPROXY_ADMIN=http://127.0.0.1:55499 \
+    STACK_DASHBOARD_URL=http://127.0.0.1:$BFF_PORT STACK_SIGNIN_URL=http://127.0.0.1:$SIGNIN_PORT \
     STACK_SERVICES="$(stack_services)" STACK_CONNECTOR_TLS=127.0.0.1:$CONN_B_PORT \
     bash -c "$E2E_STACK_CMD"
   exit $?

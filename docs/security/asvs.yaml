@@ -232,7 +232,7 @@ requirements:
   - {id: V8.3.2, verdict: test, tests: ["vault/ApplicationTest.kt :: switching off deletes references, revokes devices and withdraws consent"], note: "Export on request is the bank's, from its own records."}
   - {id: V8.3.3, verdict: test, tests: ["android/SetupTest.kt :: setup enrols the attested key through the bank, with consent"]}
   - {id: V8.3.4, verdict: manual, note: "Sensitive fields are listed in `platform/logging/mask.yaml` and masked by role (`services/dashboard-bff/policy/data.json`)."}
-  - {id: V8.3.5, verdict: test, tests: ["bff/AuditTest.kt :: BR-10 unmasked views are counted", "bff/ReadsTest.kt :: TX-03 an operator sees the payment unmasked, and the view is audited"]}
+  - {id: V8.3.5, verdict: test, tests: ["bff/AuditTest.kt :: BR-10 users over the number of unmasked views are found", "bff/ReadsTest.kt :: TX-03 an operator sees the payment unmasked, and the view is audited"]}
   - {id: V8.3.6, verdict: manual, note: "The phone erases templates and keys on switch-off (`sdk/facereader-core/`); JVM services cannot wipe strings, so they never hold face data at all."}
   - {id: V8.3.7, verdict: test, tests: ["vault/FieldEncryptionTest.kt :: a database dump shows no readable references"]}
   - {id: V8.3.8, verdict: test, tests: ["connector/internal/store/store_test.go :: TestExpiredJtisAndDeliveredResultsArePurged"], note: "Replay caches and delivered results are purged; the dashboard keeps 13 months, then the bank's archive (`docs/design/dashboard-brd.md`)."}

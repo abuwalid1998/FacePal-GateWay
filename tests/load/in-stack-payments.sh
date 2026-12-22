@@ -58,6 +58,14 @@ echo "== measured: $RATE/s for $DURATION"
   done
 ) >"$OUT/cpu.txt" &
 CPU_SAMPLER=$!
+# LM-01: beside the run, a viewer's live monitor; the delay from each event to its arrival there.
+# Never a reason to fail the run: the ledger is what must balance, and the figure is reported.
+LIVE_PID=
+# Only with the event bus (E2E_KAFKA_HOME): without it no event reaches the dashboard's stream.
+if [[ -n "${E2E_KAFKA_HOME:-}" ]]; then
+  "$LEDGER" live -dashboard "$STACK_DASHBOARD_URL" -signin "$STACK_SIGNIN_URL" -out "$OUT/live.json" >"$OUT/live.txt" 2>&1 &
+  LIVE_PID=$!
+fi
 DURING_EXIT=0
 if [[ -n "${DURING:-}" ]]; then
   OUT="$OUT" "$DURING" 2>&1 | tee "$OUT/during.txt" &
@@ -68,6 +76,12 @@ K6_ARGS=()
 load "$RATE" "$DURATION" 0 "$MEASURED" "${K6_ARGS[@]}" --summary-export "$OUT/k6-summary.json" 2>&1 | tee "$OUT/k6.txt"
 K6=${PIPESTATUS[0]}
 kill "$CPU_SAMPLER" 2>/dev/null || true
+if [[ -n "$LIVE_PID" ]]; then
+  sleep 3 # the last payments' events
+  kill -TERM "$LIVE_PID" 2>/dev/null || true
+  wait "$LIVE_PID" && echo "live monitor: within its target" || echo "live monitor: over its target or not measured (live.txt)"
+  [[ -s "$OUT/live.json" ]] && rm -f "$OUT/live.txt"
+fi
 if [[ -n "${DURING:-}" ]]; then
   wait "$DURING_PID"
   DURING_EXIT=$?

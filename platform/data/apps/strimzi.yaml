@@ -1,0 +1,9 @@
+# Kafka and its operator (ADR-0085). The manifests are a small chart: brokers, topics, Connect and
+# one outbox connector per service database.
+addon:
+  name: strimzi
+  namespace: kafka
+  repoURL: https://strimzi.io/charts/
+  chart: strimzi-kafka-operator
+  version: 0.45.0
+  manifests: platform/data/kafka

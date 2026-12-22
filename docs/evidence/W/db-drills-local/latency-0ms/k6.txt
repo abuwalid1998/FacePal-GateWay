@@ -1,11 +1,11 @@
-time="2026-12-19T15:29:09Z" level=info msg="enrolled 151 phones in 2 s" source=console
+time="2026-12-22T07:42:02Z" level=info msg="enrolled 151 phones in 3 s" source=console
 
 
   █ TOTAL RESULTS 
 
-    checks_total.......: 620     9.870758/s
-    checks_succeeded...: 100.00% 620 out of 620
-    checks_failed......: 0.00%   0 out of 620
+    checks_total.......: 622     9.72442/s
+    checks_succeeded...: 100.00% 622 out of 622
+    checks_failed......: 0.00%   0 out of 622
 
     ✓ POS request created
     ✓ merchant request created
@@ -13,27 +13,27 @@ time="2026-12-19T15:29:09Z" level=info msg="enrolled 151 phones in 2 s" source=c
     ✓ refund accepted
 
     CUSTOM
-    gateway_work...................: avg=82.09ms  min=52.67ms  med=74.05ms  p(90)=117.56ms p(95)=129.83ms p(99)=139.87ms max=154.37ms
-    payment_ok.....................: 100.00% 302 out of 302
-    payments_approved..............: 302     4.808014/s
-    refund_accept..................: avg=14.87ms  min=9.66ms   med=12.67ms  p(90)=22.11ms  p(95)=25.15ms  p(99)=27.2ms   max=27.72ms 
-    refunds_accepted...............: 16      0.254729/s
-    tap_to_approved................: avg=958.92ms min=311.7ms  med=934.14ms p(90)=1.32s    p(95)=1.48s    p(99)=1.5s     max=1.68s   
+    gateway_work...................: avg=131.93ms min=60.87ms  med=124.12ms p(90)=195.62ms p(95)=226.14ms p(99)=257.54ms max=278ms  
+    payment_ok.....................: 100.00% 303 out of 303
+    payments_approved..............: 303     4.737137/s
+    refund_accept..................: avg=22.49ms  min=12.78ms  med=18.19ms  p(90)=41.61ms  p(95)=45.57ms  p(99)=48.43ms  max=49.15ms
+    refunds_accepted...............: 16      0.250146/s
+    tap_to_approved................: avg=1.04s    min=470.61ms med=1.04s    p(90)=1.4s     p(95)=1.53s    p(99)=1.62s    max=1.67s  
 
     HTTP
-    http_req_duration..............: avg=43.89ms  min=997.98µs med=5.17ms   p(90)=59.78ms  p(95)=87.18ms  p(99)=1.06s    max=1.59s   
-      { expected_response:true }...: avg=43.89ms  min=997.98µs med=5.17ms   p(90)=59.78ms  p(95)=87.18ms  p(99)=1.06s    max=1.59s   
-    http_req_failed................: 0.00%   0 out of 2342
-    http_reqs......................: 2342    37.285991/s
+    http_req_duration..............: avg=55.32ms  min=1.12ms   med=7.1ms    p(90)=99.28ms  p(95)=144.83ms p(99)=1.12s    max=1.52s  
+      { expected_response:true }...: avg=55.32ms  min=1.12ms   med=7.1ms    p(90)=99.28ms  p(95)=144.83ms p(99)=1.12s    max=1.52s  
+    http_req_failed................: 0.00%   0 out of 2370
+    http_reqs......................: 2370    37.052855/s
 
     EXECUTION
-    iteration_duration.............: avg=973.44ms min=329.2ms  med=956.95ms p(90)=1.33s    p(95)=1.49s    p(99)=1.51s    max=1.7s    
-    iterations.....................: 302     4.808014/s
-    vus............................: 3       min=0          max=5 
+    iteration_duration.............: avg=1.06s    min=476.47ms med=1.06s    p(90)=1.42s    p(95)=1.54s    p(99)=1.63s    max=1.72s  
+    iterations.....................: 303     4.737137/s
+    vus............................: 4       min=0          max=6 
     vus_max........................: 48      min=48         max=48
 
     NETWORK
-    data_received..................: 1.9 MB  30 kB/s
+    data_received..................: 2.0 MB  31 kB/s
     data_sent......................: 1.3 MB  20 kB/s
 
 

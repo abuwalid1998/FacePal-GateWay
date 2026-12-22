@@ -1,0 +1,39 @@
+# One broker per zone, three copies, two must confirm (techstack: 3 brokers).
+version: 3.9.0
+brokers: 3
+storage: { size: 100Gi, class: facepal-data }
+retentionHours: 168           # as long as the services keep their outbox rows (ADR-0084)
+
+# One topic per event family (contracts/events). The busy ones have 24 partitions (techstack).
+topics:
+  payment: 24
+  face_check: 24
+  approval: 24
+  risk: 24
+  bank: 24
+  iburaq: 24
+  merchant: 24
+  exception: 6
+  recall_refund: 6
+  fraud: 6
+  integration: 6
+  sdk: 6
+  device: 6
+  notification_dlq: 6
+  reconciliation: 6
+
+connect:
+  # Built from platform/images/kafka-connect and signed by build-sign.yml.
+  image: ghcr.io/abuwalid1998/facepal-kafka-connect:0.1.0
+  replicas: 2
+  # YugabyteDB's build of Debezium's PostgreSQL connector.
+  connectorClass: io.debezium.connector.postgresql.YugabyteDBConnector
+
+# Every service whose deploy/values.yaml says outbox.enabled, with its database (tests/golive).
+outbox:
+  fpid-vault: fpid_vault
+  notifications: notifications
+  payment-request: payment_request
+  reconciliation: reconciliation
+  risk-engine: risk_engine
+  transaction-engine: transaction_engine

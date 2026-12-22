@@ -1,5 +1,5 @@
 # One Application per add-on per cluster. Each add-on is a small file under
-# platform/{security,observability,edge}/apps/*.yaml naming its chart, version and values.
+# platform/{security,observability,edge,data}/apps/*.yaml naming its chart, version and values.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -21,6 +21,7 @@ spec:
                 - path: platform/security/apps/*.yaml
                 - path: platform/observability/apps/*.yaml
                 - path: platform/edge/apps/*.yaml
+                - path: platform/data/apps/*.yaml
   template:
     metadata:
       name: "{{ .name }}-{{ .addon.name }}"

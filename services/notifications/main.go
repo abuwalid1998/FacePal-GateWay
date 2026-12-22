@@ -20,6 +20,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/abuwalid1998/facepal-gateway/libs/go/housekeeping"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/httpkit"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/logging"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/telemetry"
@@ -84,6 +85,7 @@ func run(log *slog.Logger) error {
 	}
 	if os.Getenv("WORKER_ENABLED") != "false" {
 		go s.Run(ctx)
+		go housekeeping.Run(ctx, db, log, housekeeping.Outbox, housekeeping.Answers)
 	}
 
 	var ready atomic.Bool

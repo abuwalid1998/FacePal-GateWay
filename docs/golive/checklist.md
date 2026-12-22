@@ -27,6 +27,7 @@ calls go or no-go when every item is ticked or has a written, signed exception. 
 ## Keys and secrets
 
 - [ ] HSM key ceremonies at both sites, with witnesses ([key-ceremony.md](key-ceremony.md)). Owner: security-lead
+- [ ] Databases and their roles made (`platform/data/databases.sh`) before Vault's `configure.sh`, and a snapshot schedule started for each (`docs/runbooks/backup-restore.md`). Owner: platform-lead
 - [ ] Vault initialised at each site; the encrypted recovery shares held by the two key officers. Owner: security-lead
 - [ ] Platform secrets (Grafana sign-in, Alertmanager receivers) rendered from Vault into the cluster; no secret in Git. Owner: security-lead
 - [ ] The bank's app IDs and signing certificates registered in its tenant file (`apps`, ADR-0020). Owner: head-of-payments-operations

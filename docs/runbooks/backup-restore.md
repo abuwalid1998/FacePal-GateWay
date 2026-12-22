@@ -15,6 +15,19 @@ Practised every month in pre-production (techstack, "Tests that prove recovery")
   keys; Vault's own snapshots are kept with the same schedule. A restored database without the
   keys of its time cannot decrypt those fields.
 
+## Set-up (once per site)
+
+After `platform/data/databases.sh` has made the databases, start a snapshot schedule for each: one
+snapshot an hour, kept 7 days (both numbers in minutes). List them with `list_snapshot_schedules`.
+
+```bash
+kubectl -n data exec yb-master-0 -- /home/yugabyte/bin/yb-admin \
+  -master_addresses yb-master-0.yb-masters.data:7100,yb-master-1.yb-masters.data:7100,yb-master-2.yb-masters.data:7100 \
+  -certs_dir_name /opt/certs/yugabyte create_snapshot_schedule 60 10080 ysql.transaction_engine
+```
+
+The daily off-site copy is not automated yet (`docs/stages/skipped.md`, stage W item 8).
+
 ## Drill (pre-production, monthly)
 
 1. Pick a time a few minutes ago, during load, and write it down.

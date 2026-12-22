@@ -37,6 +37,10 @@ Still left:
     before payment requests start sending `channel` (ADR-0050).
 - Exceptions EX-04 to EX-09: they come from reconciliation (stage V) and the connector's
   reports; once raised, check their allowed fixes in the dashboard.
+- **Payment search** (TX-01) takes a payment ID, an end-to-end ID or an FPID (ADR-0088). Still
+  missing: the account number (needs a keyed hash in the vault and a decision on who may search by
+  it), the iBURAQ reference (the engine does not keep it) and the phone (FacePal does not hold
+  it). Owner: product owner with the pilot bank.
 - The BRD acceptance run with a pilot bank's operations and fraud teams.
 - Customers, left out of part 5c (ADR-0043):
   - **iOS strings** for FACEPAL_BLOCKED and REENROLMENT_REQUIRED were not run here (no Swift);
@@ -125,8 +129,8 @@ Stage V is built (docs/stages/V.md); these were left out on purpose and are reco
    format is FacePal's own (`contracts/pci/card-acquiring-v1.yaml`): a real acquirer needs an
    adapter, and its settlement delay may change `cardSettlement` (4 days). Owner: head of payments
    operations with the acquirer.
-2. **Narrower lakehouse access** (ADR-0039): Trino row filters or a user per cell, and the
-   reports build's Kubernetes API egress narrowed to each cluster's API addresses.
+2. **Narrower lakehouse access** is built (ADR-0086) but Trino has not run with it. On the data
+   zone's first cluster, check that a cell's user sees only its own banks. Owner: platform-lead.
 3. **Milestone 2**: a session with real devices, after the face models are chosen and the
    sample app can select `NativeFaceReader` (docs/evidence/milestone-2.md).
 
@@ -152,16 +156,22 @@ keep its "done when" items open; the rest are notes for review and staging.
    `litmus-admin` role is enough and that the network-loss helper pods are allowed by the
    Kyverno policies in the litmus namespace.
 6. **The local drill proves the money, not availability.** Each service runs once locally, so
-   about 14% of approvals failed while a process was down (`chaos-local/`); in a cell other
+   about 15% of approvals failed while a process was down (`chaos-local/`); in a cell other
    replicas carry them, which the pod and node experiments check.
 7. **Not killed in the local drill:** Vault (dev mode keeps its transit keys in memory) and the
    iBURAQ simulator (its transfers live in memory). Staging covers Vault with the site loss.
-8. **No YugabyteDB cluster is deployed by the platform.** The charts and Argo CD applications
-   point the services at a database address, but nothing in `platform/` or `infra/` creates the
-   three-location YugabyteDB cluster (only `platform/local/docker-compose.yml` runs a single
-   node). Add it (operator or Helm chart, RF3 placement across Site A, Site B and the
-   tie-breaker, backups to object storage) before the staging drills in
-   `docs/runbooks/site-failover.md` and `docs/runbooks/backup-restore.md` can run.
+8. **The database, Kafka and Redis are defined but have never run on a cluster** (ADR-0085,
+   `platform/data/`). On the first cluster check that each one starts, that YugabyteDB's build of
+   Debezium accepts the connector settings (only Debezium's PostgreSQL build was run), and the Kafka
+   node pool, user and connector resources, which were not checked against their schemas. Still to
+   build:
+   - One database, Kafka and Redis per cell, as the design asks. A test refuses a second production
+     cell on a cluster until then.
+   - The database's third copy at the tie-breaker site: today's three copies are in three zones of
+     one site, so losing the site loses the database.
+   - The daily off-site backup kept 35 days. The 7-day snapshot schedule is a runbook step.
+   - TLS and a password for Redis, and TLS on the Kafka listener the notification service reads.
+   Owner: platform-lead with security-lead.
 9. **The database drills ran on PostgreSQL, not YugabyteDB.** The local drills
    (`db-drills-local/`) prove the services survive a slow, restored or switched database; the
    latency between the real locations, tablet leader moves and a YugabyteDB restore need the
@@ -187,8 +197,7 @@ keep its "done when" items open; the rest are notes for review and staging.
    helper image built and signed by build-sign.yml runs as uid 65532 and renews the SVID, and that
    `require-workload-identity` refuses a Deployment without it. The image was not built here:
    the container blobs come from a host the proxy refuses and no Docker daemon runs. The hop not
-   covered is finding W4-17 (the BFF to Keycloak with a client secret). The chaos and database drills were not re-run over mutual
-   TLS (part 5b.4). Envoy to the router (W4-15) is fixed by ADR-0053, and on the first cluster
+   covered is finding W4-17 (the BFF to Keycloak with a client secret). Envoy to the router (W4-15) is fixed by ADR-0053, and on the first cluster
    also check that Envoy Gateway accepts `platform/edge/manifests/router-mtls.yaml` (the policy's
    status says so), that Envoy gets `spiffe://<td>/ns/edge/sa/envoy` from SPIRE over SDS, and
    that a request through the edge reaches the router; the patch and the cluster names follow
@@ -205,11 +214,9 @@ keep its "done when" items open; the rest are notes for review and staging.
    checklists alone are 330 lines. Review `docs/security/findings.md` first, then the fixes
    (`libs/go/httpkit/`, `libs/service-kit/`, the connector, the BFF, the realm, the SDK screen),
    then `tests/security/`, then the checklists.
-17. **Two 4.12 targets have no measurement yet** (`docs/evidence/W-report.md`). Availability
-   (99.99% a month) needs production traffic. Live event display (< 2 s p95) has no stage W run:
-   add a k6 or Playwright probe that times an event from the engine to the dashboard's live list
-   in staging, add its output under `docs/evidence/W/`, and teach `scripts/w-report.py` to read it.
-   Every staging cell of the report says "Not run yet" until staging runs.
+17. **Availability (99.99% a month) has no measurement**; it needs production traffic. Live event
+   display (< 2 s p95) is measured locally at 0.90 s (ADR-0084) and waits for staging, like every
+   other staging cell of `docs/evidence/W-report.md`.
 18. **Part 6 is above 400 lines** (about 800 without the generated report and charts):
    `scripts/w-report.py` is 700 of them. Review its `targets()` and `done_when()` first (the
    verdicts), then `report()`, then the chart helpers, then `tests/evidence/`.
@@ -227,9 +234,7 @@ keep its "done when" items open; the rest are notes for review and staging.
 22. **Part 5b.4 is above 400 lines** (about 680 changed; 220 of them tests and 160 the run
    script): review `tests/e2e/run.sh` first (which process gets which SVID, and the https URLs),
    then the edge stand-in's `cellSide` and `tunnel`, then `workloadtest.StackTransport`, then the
-   two refusal tests in `tests/e2e/workload_test.go`. Not covered: the chaos and database drills
-   (`tests/load/run-chaos.sh`, `run-db-drills.sh`) were not re-run over mutual TLS in this part;
-   they use the same URLs and forwarders as the load run.
+   two refusal tests in `tests/e2e/workload_test.go`.
 23. **Part 5b.5 is above 400 lines** (about 550 changed, most of it docs and the regenerated
    report): review `platform/security/kyverno/policies/require-workload-identity.yaml` and the
    chart's `deployment.yaml` and `spiffe-helper.yaml` first, then `scripts/policies.sh` (the
@@ -345,9 +350,10 @@ The daily summary, the rollout ladder, the cohort file and the tenant readiness 
    here: the Android `facepal` library and the iOS UIKit layer that carry `setCohort` (no Android
    SDK here; UIKit does not build on Linux); the rules under them are tested on both. The
    Integrations page shows cohorts read only (ADR-0059). Owner: mobile lead with the pilot bank.
-2. **Reports are exported by hand each morning.** Fetching them needs an operations read client
-   on gateway-v1; today only the bank's BFF client may call it (platform/security, red zone).
-   Owner: platform-lead with security-lead.
+2. **The morning's reports can be fetched (ADR-0087), once a bank agrees.** The pilot bank must
+   agree in writing to FacePal's read client; then the security lead makes the client and its
+   secret, and names it in the tenant file. Until then the export is by hand.
+   Owner: security-lead with the pilot bank.
 3. **Operations agents (Z.3) are not built** beyond the summary's proposals: investigation
    drafts for fraud alerts and exception repair proposals need case-level reads behind the
    bank's approval and their own ADR. Owner: head-of-payments-operations with fraud-lead.

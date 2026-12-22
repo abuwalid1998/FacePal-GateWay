@@ -1,0 +1,9 @@
+# The address every service uses. The chart's own services keep its old names.
+apiVersion: v1
+kind: Service
+metadata:
+  name: yugabytedb-tserver
+  namespace: data
+spec:
+  selector: { app: yb-tserver }
+  ports: [{ name: ysql, port: 5433, targetPort: 5433 }]

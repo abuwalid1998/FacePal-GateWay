@@ -1,6 +1,6 @@
-facepal_risk_assessment_seconds{quantile="0.5"} 0.007602176
-facepal_risk_assessment_seconds{quantile="0.95"} 0.013369344
-facepal_risk_assessment_seconds{quantile="0.99"} 0.018612224
-facepal_risk_assessment_seconds_count 1078
-facepal_risk_assessment_seconds_sum 18.352765171
-facepal_risk_assessment_seconds_max 0.109968753
+facepal_risk_assessment_seconds{application="risk-engine",quantile="0.5"} 0.007340032
+facepal_risk_assessment_seconds{application="risk-engine",quantile="0.95"} 0.018612224
+facepal_risk_assessment_seconds{application="risk-engine",quantile="0.99"} 0.02490368
+facepal_risk_assessment_seconds_count{application="risk-engine"} 1094
+facepal_risk_assessment_seconds_sum{application="risk-engine"} 18.408886567
+facepal_risk_assessment_seconds_max{application="risk-engine"} 0.028573484

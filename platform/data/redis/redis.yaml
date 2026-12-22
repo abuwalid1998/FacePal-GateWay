@@ -1,0 +1,98 @@
+# One master and two copies, one per zone; Sentinel promotes a copy when the master is lost.
+# Services connect to `redis`, which follows the master: the operator labels it redis-role=master.
+apiVersion: redis.redis.opstreelabs.in/v1beta2
+kind: RedisReplication
+metadata:
+  name: facepal-redis
+spec:
+  clusterSize: 3
+  podSecurityContext: { runAsUser: 1000, runAsNonRoot: true, fsGroup: 1000 }
+  kubernetesConfig:
+    image: quay.io/opstree/redis:v7.0.12
+    imagePullPolicy: IfNotPresent
+    resources:
+      requests: { cpu: 250m, memory: 1Gi }
+      limits: { cpu: "1", memory: 1Gi }
+  redisConfig:
+    additionalRedisConfig: facepal-redis-config
+  storage:
+    volumeClaimTemplate:
+      spec:
+        storageClassName: facepal-data
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 10Gi } }
+  nodeSelector: { facepal.io/pool: data }
+  tolerations: [{ key: facepal.io/pool, operator: Equal, value: data, effect: NoSchedule }]
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: topology.kubernetes.io/zone
+          labelSelector: { matchLabels: { app: facepal-redis } }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: facepal-redis-config
+data:
+  # A nonce or challenge must not be forgotten because memory ran out: writes fail instead, and the
+  # trust engine refuses the approval. min-replicas keeps a cut-off master from taking writes.
+  redis-additional.conf: |
+    maxmemory-policy noeviction
+    maxmemory 768mb
+    appendonly yes
+    appendfsync everysec
+    min-replicas-to-write 1
+    min-replicas-max-lag 10
+---
+apiVersion: redis.redis.opstreelabs.in/v1beta2
+kind: RedisSentinel
+metadata:
+  name: facepal-redis
+spec:
+  clusterSize: 3
+  podSecurityContext: { runAsUser: 1000, runAsNonRoot: true, fsGroup: 1000 }
+  redisSentinelConfig:
+    redisReplicationName: facepal-redis
+    quorum: "2"
+    downAfterMilliseconds: "5000"
+    failoverTimeout: "15000"
+  kubernetesConfig:
+    image: quay.io/opstree/redis-sentinel:v7.0.12
+    imagePullPolicy: IfNotPresent
+    resources:
+      requests: { cpu: 50m, memory: 64Mi }
+      limits: { memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+spec:
+  selector: { app: facepal-redis, redis-role: master }
+  ports: [{ name: redis, port: 6379, targetPort: 6379 }]
+---
+# In: the trust engine and the risk engine; the copies, Sentinel and the operator.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis
+spec:
+  podSelector: { matchExpressions: [{ key: redis_setup_type, operator: In, values: [replication, sentinel] }] }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { facepal.io/zone: cell } }
+          podSelector: { matchExpressions: [{ key: app.kubernetes.io/name, operator: In, values: [trust-engine, risk-engine] }] }
+      ports: [{ port: 6379 }]
+    - from:
+        - podSelector: { matchExpressions: [{ key: redis_setup_type, operator: In, values: [replication, sentinel] }] }
+        - podSelector: { matchLabels: { name: redis-operator } }
+      ports: [{ port: 6379 }, { port: 26379 }]
+  egress:
+    - to:
+        - podSelector: { matchExpressions: [{ key: redis_setup_type, operator: In, values: [replication, sentinel] }] }
+      ports: [{ port: 6379 }, { port: 26379 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]

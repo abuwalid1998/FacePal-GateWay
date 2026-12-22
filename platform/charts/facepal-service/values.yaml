@@ -83,7 +83,6 @@ networkPolicy:
 outbox:
   enabled: false
   database: ""           # e.g. trust_engine
-  connectCluster: facepal-connect
 
 podDisruptionBudget:
   minAvailable: 1

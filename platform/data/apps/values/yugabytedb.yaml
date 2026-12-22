@@ -1,0 +1,46 @@
+# Three nodes, one per zone, three copies of every row (techstack: 16 vCPU, 64 GB and NVMe each in
+# production, set per site; these are the sandbox's sizes). Never the chart's defaults for TLS and
+# access: they carry a published CA key, open load balancers and no sign-in.
+replicas: { master: 3, tserver: 3, totalMasters: 3 }
+Image: { tag: 2024.2.11.0-b36 }
+storage:
+  master: { count: 1, size: 20Gi, storageClass: facepal-data }
+  tserver: { count: 1, size: 200Gi, storageClass: facepal-data }
+resource:
+  master:
+    requests: { cpu: "1", memory: 2Gi }
+    limits: { cpu: "1", memory: 2Gi }
+  tserver:
+    requests: { cpu: "2", memory: 8Gi }
+    limits: { cpu: "2", memory: 8Gi }
+tls:
+  enabled: true
+  nodeToNode: true
+  clientToServer: true
+  insecure: false
+  certManager:
+    enabled: true
+    bootstrapSelfsigned: true   # its own CA, made in the cluster by cert-manager
+gflags:
+  tserver:
+    ysql_enable_auth: "true"    # the first password is changed by Vault (configure.sh) before any service starts
+    start_cql_proxy: "false"    # nobody uses YCQL
+    ysql_pg_conf_csv: "password_encryption=scram-sha-256"
+enableLoadBalancer: false
+serviceEndpoints: []            # services reach it by yugabytedb-tserver.data (platform/data/yugabytedb)
+yugabytedUi: { enabled: false }
+nodeSelector: { facepal.io/pool: data }
+master:
+  tolerations: &data [{ key: facepal.io/pool, operator: Equal, value: data, effect: NoSchedule }]
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: topology.kubernetes.io/zone
+          labelSelector: { matchLabels: { app: yb-master } }
+tserver:
+  tolerations: *data
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: topology.kubernetes.io/zone
+          labelSelector: { matchLabels: { app: yb-tserver } }

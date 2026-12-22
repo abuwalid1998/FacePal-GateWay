@@ -154,6 +154,8 @@ class Evidence:
             p.name for p in ev.glob("load-local-r*") if not (p / "k6-summary.json").exists())
         self.chaos = load_run(ev / "chaos-local")
         self.chaos_events = _tsv(ev / "chaos-local/chaos-events.tsv")
+        self.live = json.loads((ev / "live-local/live.json").read_text())
+        self.live_rate = int(_kv((ev / "live-local/run.txt").read_text())["rate"])
         db = ev / "db-drills-local"
         self.latency = _tsv(db / "latency.tsv")
         self.restore = _kv((db / "restore/restore.txt").read_text())
@@ -204,6 +206,13 @@ def load_run_drill(path):
 
 def verdict_below(value, limit):
     return "Met" if value is not None and value < limit else "Not met"
+
+
+def verdict_live(live):
+    """Met only when something was measured by a clock that can be trusted."""
+    if not live["events"] or live["clock_behind"]:
+        return "Not measured"
+    return verdict_below(live["p95_ms"], live["target_ms"])
 
 
 @dataclasses.dataclass
@@ -267,7 +276,9 @@ def targets(e):
             "standby, not a site)", "[failover](W/db-drills-local/failover/)",
             "Met" if rto < float(e.failover["rto_target_s"]) else "Not met"),
         Row("Live event display", "< 2 s p95",
-            "No stage W run reads the dashboard's live events", "-", "Not measured"),
+            f"p95 {_s(e.live['p95_ms'])} for {e.live['events']:,} events at {e.live_rate}/s, from the "
+            "event to a signed-in viewer's live monitor, through Debezium and Kafka",
+            _link("live-local"), verdict_live(e.live)),
     ]
 
 

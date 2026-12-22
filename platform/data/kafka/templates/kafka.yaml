@@ -1,0 +1,86 @@
+# KRaft (no ZooKeeper): each node is broker and controller.
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaNodePool
+metadata:
+  name: broker
+  labels: { strimzi.io/cluster: facepal }
+  annotations: { argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true }
+spec:
+  replicas: {{ .Values.brokers }}
+  roles: [broker, controller]
+  storage:
+    type: jbod
+    volumes:
+      - { id: 0, type: persistent-claim, size: {{ .Values.storage.size }}, class: {{ .Values.storage.class }}, deleteClaim: false, kraftMetadata: shared }
+  resources:
+    requests: { cpu: 500m, memory: 4Gi }
+    limits: { cpu: "2", memory: 4Gi }
+  jvmOptions: { "-Xms": 2g, "-Xmx": 2g }
+  template:
+    pod:
+      tolerations: [{ key: facepal.io/pool, operator: Equal, value: data, effect: NoSchedule }]
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms: [{ matchExpressions: [{ key: facepal.io/pool, operator: In, values: [data] }] }]
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: topology.kubernetes.io/zone
+              labelSelector: { matchLabels: { strimzi.io/cluster: facepal, strimzi.io/kind: Kafka } }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: facepal
+  annotations:
+    strimzi.io/node-pools: enabled
+    strimzi.io/kraft: enabled
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  kafka:
+    version: {{ .Values.version }}
+    listeners:
+      # The notification service's live stream reads here. No TLS: only that service may connect.
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+        networkPolicyPeers:
+          - namespaceSelector: { matchLabels: { facepal.io/zone: cell } }
+            podSelector: { matchLabels: { app.kubernetes.io/name: notifications } }
+      # Kafka Connect, and the lakehouse's mirror with its own client certificate (ADR-0038).
+      - name: tls
+        port: 9093
+        type: internal
+        tls: true
+        authentication: { type: tls }
+        networkPolicyPeers:
+          - podSelector: { matchLabels: { strimzi.io/cluster: facepal-connect } }
+          - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: data } }
+            podSelector: { matchLabels: { strimzi.io/cluster: lakehouse-mirror } }
+    rack: { topologyKey: topology.kubernetes.io/zone }
+    config:
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      auto.create.topics.enable: "false"
+      log.retention.hours: {{ .Values.retentionHours }}
+  entityOperator:
+    topicOperator: {}
+    userOperator: {}
+{{- range $family, $partitions := .Values.topics }}
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: facepal.{{ $family | replace "_" "-" }}.v1
+  labels: { strimzi.io/cluster: facepal }
+  annotations: { argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true }
+spec:
+  topicName: facepal.{{ $family }}.v1
+  partitions: {{ $partitions }}
+  replicas: 3
+  config: { min.insync.replicas: "2" }
+{{- end }}

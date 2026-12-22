@@ -1,9 +1,9 @@
 chaos: kill -9 transaction-engine
-chaos: transaction-engine back after 12 s
+chaos: transaction-engine back after 11 s
 chaos: kill -9 payment-request
 chaos: payment-request back after 11 s
 chaos: kill -9 risk-engine
-chaos: risk-engine back after 12 s
+chaos: risk-engine back after 13 s
 chaos: kill -9 redis
 chaos: redis back after 5 s
 chaos: kill -9 connector-sbkb

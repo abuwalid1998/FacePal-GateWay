@@ -21,6 +21,9 @@ spec:
     - https://codecentric.github.io/helm-charts
     - https://argoproj.github.io/argo-helm   # Argo Workflows, the reports' daily build (ADR-0039)
     - docker.io/envoyproxy
+    - https://strimzi.io/charts/                          # Kafka, Redis and YugabyteDB (ADR-0085)
+    - https://ot-container-kit.github.io/helm-charts/
+    - https://charts.yugabyte.com
   destinations:
     - { server: "*", namespace: "*" }
   clusterResourceWhitelist:

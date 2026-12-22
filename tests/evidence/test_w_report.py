@@ -71,6 +71,14 @@ def test_W5_a_run_with_fewer_credits_than_payments_is_not_balanced(tmp_path):
     assert not w.load_run(_run_dir(tmp_path, credited=9)).ledger_balanced
 
 
+def test_LM01_the_live_display_verdict_needs_events_and_a_sound_clock():
+    live = {"events": 100, "p95_ms": 901.1, "clock_behind": 0, "target_ms": 2000}
+    assert w.verdict_live(live) == "Met"
+    assert w.verdict_live({**live, "p95_ms": 2000.0}) == "Not met"
+    assert w.verdict_live({**live, "events": 0}) == "Not measured"
+    assert w.verdict_live({**live, "clock_behind": 1}) == "Not measured"
+
+
 def test_W5_an_open_high_finding_keeps_the_done_when_item_open():
     text = ("| ID | Severity | Status | Finding | Requirements |\n|---|---|---|---|---|\n"
             "| W4-01 | High | Fixed | a | V1 |\n| W4-02 | High | Open | b | V2 |\n"

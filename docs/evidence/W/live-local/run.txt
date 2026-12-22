@@ -1,0 +1,4 @@
+rate=5 duration=2m mix=70,25,5 started=2026-12-22T07:37:53Z
+worker_parallelism=8 vus_per_rate=15
+cpus=4 memory_gb=15
+k6_exit=0 ledger_exit=0 during_exit=0 arm_every=0

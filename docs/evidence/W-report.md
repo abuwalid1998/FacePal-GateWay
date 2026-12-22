@@ -17,7 +17,7 @@ Every figure says where it was measured, as ADR-0051 decided:
 | Done when | Local | Staging | State |
 |---|---|---|---|
 | Service level objectives met at 2,000 payments per second | Not yet: met at 20/s on one machine; 2,000/s is a staging run | Not run yet | Open |
-| Site failover with no lost payment and recovery under 5 minutes | Database failover: 601 of 601 credited, first payment 0.2 s after the kill. A site needs staging | Not run yet | Open |
+| Site failover with no lost payment and recovery under 5 minutes | Database failover: 601 of 601 credited, first payment 1.2 s after the kill. A site needs staging | Not run yet | Open |
 | No open critical or high findings | None open | - | Done |
 
 Stage W is not done. On one machine at 20 payments a second the code meets every target
@@ -32,11 +32,11 @@ and no high or critical finding is still open.
 | Risk decision | p95 < 100 ms | p95 20.7 ms at 20/s (risk engine's own timer) | [load-local-r20](W/load-local-r20/) | Met | Not run yet |
 | Gateway work per payment | p95 < 300 ms | p95 196.1 ms at 20/s; 868.6 ms at 25/s, where the machine runs out of CPU | [load-local-r20](W/load-local-r20/) | Met at 20/s | Not run yet |
 | Tap to Approved | median < 6 s | median 1.05 s at 20/s (p95 1.50 s) | [load-local-r20](W/load-local-r20/) | Met | Not run yet |
-| Unknown iBURAQ status resolved | 99% within 60 s | 100.00% of 90 within 60 s, slowest 1 s, under the chaos drill | [chaos-local](W/chaos-local/) | Met | Not run yet |
+| Unknown iBURAQ status resolved | 99% within 60 s | 100.00% of 92 within 60 s, slowest 11 s, under the chaos drill | [chaos-local](W/chaos-local/) | Met | Not run yet |
 | Throughput | 2,000/s across 4 cells; 1,000/s per cell | 20/s on one 4-CPU machine passes every threshold; 25/s does not | [load-local-r20](W/load-local-r20/) | Not measured at the target rate | Not run yet |
-| RPO | 0 | Restore: 0 of 1,621 payments missing or different. Failover: 0 of 601 lost | [restore](W/db-drills-local/restore/), [failover](W/db-drills-local/failover/) | Met | Not run yet |
-| RTO | < 5 min | First payment credited 0.2 s after the primary was killed (PostgreSQL standby, not a site) | [failover](W/db-drills-local/failover/) | Met | Not run yet |
-| Live event display | < 2 s p95 | No stage W run reads the dashboard's live events | - | Not measured | Not run yet |
+| RPO | 0 | Restore: 0 of 1,612 payments missing or different. Failover: 0 of 601 lost | [restore](W/db-drills-local/restore/), [failover](W/db-drills-local/failover/) | Met | Not run yet |
+| RTO | < 5 min | First payment credited 1.2 s after the primary was killed (PostgreSQL standby, not a site) | [failover](W/db-drills-local/failover/) | Met | Not run yet |
+| Live event display | < 2 s p95 | p95 0.90 s for 2,435 events at 5/s, from the event to a signed-in viewer's live monitor, through Debezium and Kafka | [live-local](W/live-local/) | Met | Not run yet |
 
 ## Load (W.1)
 
@@ -77,11 +77,11 @@ are for staging: not run yet.
 
 | Measure | Result |
 |---|---|
-| Payments accepted and credited | 1,534 of 1,534, ledger balanced |
-| Taps not approved while a process was down | 258 of 1,792 (14.4%); no money moved for them |
-| Unknown iBURAQ statuses resolved within 60 s | 100.00% of 90, slowest 1 s |
-| Gateway work (med / p95 / p99) | 59.2 / 131.7 / 7,859.8 ms |
-| Tap to Approved (med / p95) | 1.06 s / 10.61 s |
+| Payments accepted and credited | 1,530 of 1,530, ledger balanced |
+| Taps not approved while a process was down | 262 of 1,792 (14.6%); no money moved for them |
+| Unknown iBURAQ statuses resolved within 60 s | 100.00% of 92, slowest 11 s |
+| Gateway work (med / p95 / p99) | 79.5 / 289.2 / 8,054.5 ms |
+| Tap to Approved (med / p95) | 1.08 s / 10.67 s |
 
 Where measured: [chaos-local](W/chaos-local/). The taps refused while a process restarts are the
 price of one replica per service locally; the service chart runs at least two
@@ -97,13 +97,13 @@ ADR-0003's open point on synchronous replication, is not run yet in staging.
 
 | Round trip added | Round trips in series | Gateway work ms (med / p95) | Tap to Approved (med / p95) | Payments | Ledger | Gateway target |
 |---|---|---|---|---|---|---|
-| +0.00 ms | - | 74.1 / 129.8 | 0.93 s / 1.49 s | 302 | ok | Met |
-| +1.21 ms | 39 | 120.6 / 149.1 | 1.02 s / 1.53 s | 302 | ok | Met |
-| +2.21 ms | 43 | 168.4 / 205.8 | 1.17 s / 1.61 s | 302 | ok | Met |
-| +5.23 ms | 81 | 495.5 / 675.9 | 1.89 s / 2.68 s | 302 | ok | Not met |
+| +0.00 ms | - | 124.1 / 226.1 | 1.04 s / 1.53 s | 303 | ok | Met |
+| +1.20 ms | 10 | 135.8 / 179.1 | 1.16 s / 1.55 s | 303 | ok | Met |
+| +2.21 ms | 29 | 188.5 / 236.6 | 1.18 s / 1.60 s | 302 | ok | Met |
+| +5.22 ms | 84 | 561.3 / 722.1 | 2.06 s / 2.84 s | 302 | ok | Not met |
 
-- **Restore to a named point** ([restore](W/db-drills-local/restore/)): 1,621 payments restored of 1,621 live at the mark; 0 differ from the live database and 0 made in the 2 s before the mark are missing. Restore took 0.6 s from a 143 MB base backup, under load (601 of 601 credited, ledger balanced).
-- **Failover** ([failover](W/db-drills-local/failover/)): synchronous standby (`sync`), primary killed with `kill -9`, switched after 0.1 s, first payment credited 0.2 s after the kill (target 5 minutes). 601 of 601 credited, ledger balanced; 1 tap was refused because its request was on the killed connection.
+- **Restore to a named point** ([restore](W/db-drills-local/restore/)): 1,612 payments restored of 1,612 live at the mark; 0 differ from the live database and 0 made in the 2 s before the mark are missing. Restore took 0.7 s from a 147 MB base backup, under load (602 of 602 credited, ledger balanced).
+- **Failover** ([failover](W/db-drills-local/failover/)): synchronous standby (`sync`), primary killed with `kill -9`, switched after 0.1 s, first payment credited 1.2 s after the kill (target 5 minutes). 601 of 601 credited, ledger balanced; 2 taps were refused because its request was on the killed connection.
 
 ## Security (W.4)
 

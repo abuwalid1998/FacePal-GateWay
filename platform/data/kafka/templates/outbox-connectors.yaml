@@ -1,24 +1,32 @@
-{{- if and .Values.outbox.enabled (.Capabilities.APIVersions.Has "kafka.strimzi.io/v1beta2") }}
-# Debezium reads the outbox table and routes each row to its `topic` column, keyed by
-# aggregate_id. Credentials come from Vault through the Connect cluster's config provider.
+{{- range $service, $database := .Values.outbox }}
+---
+# Reads the service's outbox table and routes each row to its `topic` column, keyed by aggregate_id.
+# One connector per database, not per cell: two would publish every event twice.
 apiVersion: kafka.strimzi.io/v1beta2
 kind: KafkaConnector
 metadata:
-  name: {{ include "svc.name" . }}-outbox
-  labels:
-    {{- include "svc.labels" . | nindent 4 }}
-    strimzi.io/cluster: {{ .Values.outbox.connectCluster }}
+  name: {{ $service }}-outbox
+  labels: { strimzi.io/cluster: facepal-connect }
+  annotations: { argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true }
 spec:
-  class: io.debezium.connector.postgresql.PostgresConnector
+  class: {{ $.Values.connect.connectorClass }}
   tasksMax: 1
+  # A connector whose database login has run out fails and is started again with a new one.
+  autoRestart: { enabled: true }
   config:
     database.hostname: yugabytedb-tserver.data
     database.port: 5433
-    database.dbname: {{ required "outbox.database is required" .Values.outbox.database }}
-    database.user: ${vault:database/creds/{{ include "svc.name" . }}-cdc:username}
-    database.password: ${vault:database/creds/{{ include "svc.name" . }}-cdc:password}
-    topic.prefix: {{ .Values.cell }}.{{ include "svc.name" . }}
+    database.dbname: {{ $database }}
+    database.user: ${file:/vault/secrets/{{ $service }}-cdc:username}
+    database.password: ${file:/vault/secrets/{{ $service }}-cdc:password}
+    topic.prefix: facepal.{{ $service }}
     plugin.name: pgoutput
+    # A slot's name is unique on the whole database server, not per database: with Debezium's
+    # default ("debezium") only the first service's connector would run. The publication is made
+    # by the service's own migration; the connector's login may not make one (ADR-0084).
+    slot.name: {{ $service | replace "-" "_" }}_outbox
+    publication.name: facepal_outbox
+    publication.autocreate.mode: disabled
     table.include.list: public.outbox
     tombstones.on.delete: false
     # Plain strings on the wire: the key is the aggregate ID and the value the payload's JSON

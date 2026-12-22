@@ -1,0 +1,24 @@
+# Who may open the database: the services of the cells, the PCI segment, the banks' dashboards,
+# Keycloak, Vault (it makes the logins) and Kafka Connect (the outboxes). Nodes talk to each other.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: yugabytedb
+  namespace: data
+spec:
+  podSelector: { matchExpressions: [{ key: app, operator: In, values: [yb-tserver, yb-master] }] }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchExpressions: [{ key: facepal.io/zone, operator: In, values: [cell, pci, dashboard] }] }
+        - namespaceSelector: { matchExpressions: [{ key: kubernetes.io/metadata.name, operator: In, values: [keycloak, vault, kafka] }] }
+      ports: [{ port: 5433 }]
+    - from:
+        - podSelector: { matchExpressions: [{ key: app, operator: In, values: [yb-tserver, yb-master] }] }
+  egress:
+    - to:
+        - podSelector: { matchExpressions: [{ key: app, operator: In, values: [yb-tserver, yb-master] }] }
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]

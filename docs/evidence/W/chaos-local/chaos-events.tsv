@@ -1,8 +1,8 @@
 component	killed_at	ready_at	down_s	ready_after_s
-transaction-engine	13:29:14	13:29:26	5	12
-payment-request	13:29:56	13:30:07	5	11
-risk-engine	13:30:37	13:30:49	5	12
-redis	13:31:19	13:31:24	5	5
-connector-sbkb	13:31:54	13:32:00	5	6
-postgresql	13:32:30	13:32:35	5	5
-fpid-vault	13:33:05	13:33:16	5	11
+transaction-engine	07:23:41	07:23:52	5	11
+payment-request	07:24:22	07:24:33	5	11
+risk-engine	07:25:03	07:25:16	5	13
+redis	07:25:46	07:25:51	5	5
+connector-sbkb	07:26:21	07:26:27	5	6
+postgresql	07:26:57	07:27:02	5	5
+fpid-vault	07:27:32	07:27:43	5	11

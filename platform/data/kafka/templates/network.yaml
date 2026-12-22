@@ -1,0 +1,42 @@
+# The operator writes the brokers' own ingress rules from the listeners above. This opens what the
+# namespace's default deny closes for the rest: each other, DNS, the Kubernetes API, and for
+# Connect the database and Vault.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kafka-inside
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to: [{ podSelector: {} }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kafka-operators
+spec:
+  podSelector: { matchExpressions: [{ key: strimzi.io/kind, operator: In, values: [cluster-operator, Kafka] }] }
+  policyTypes: [Egress]
+  egress:
+    - ports: [{ port: 443 }, { port: 6443 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kafka-connect
+spec:
+  podSelector: { matchLabels: { strimzi.io/cluster: facepal-connect } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: data } }
+          podSelector: { matchLabels: { app: yb-tserver } }
+      ports: [{ port: 5433 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: vault } }
+      ports: [{ port: 8200 }]

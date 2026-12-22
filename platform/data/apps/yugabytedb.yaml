@@ -1,0 +1,8 @@
+# The transactional database (ADR-0003, ADR-0085).
+addon:
+  name: yugabytedb
+  namespace: data
+  repoURL: https://charts.yugabyte.com
+  chart: yugabyte
+  version: 2024.2.11
+  manifests: platform/data/yugabytedb

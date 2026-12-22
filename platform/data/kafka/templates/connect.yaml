@@ -1,0 +1,55 @@
+# Kafka Connect runs the outbox connectors. Each one's database login comes from Vault: the agent
+# writes /vault/secrets/<service>-cdc and the connector reads it when it starts (ADR-0084).
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: facepal-connect
+  labels: { strimzi.io/cluster: facepal }
+  annotations: { argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true }
+spec:
+  authentication: { type: tls }
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaConnect
+metadata:
+  name: facepal-connect
+  annotations:
+    strimzi.io/use-connector-resources: "true"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  version: {{ .Values.version }}
+  image: {{ .Values.connect.image }}
+  replicas: {{ .Values.connect.replicas }}
+  bootstrapServers: facepal-kafka-bootstrap.kafka:9093
+  tls: { trustedCertificates: [{ secretName: facepal-cluster-ca-cert, pattern: "*.crt" }] }
+  authentication:
+    type: tls
+    certificateAndKey: { secretName: facepal-connect, certificate: user.crt, key: user.key }
+  config:
+    group.id: facepal-connect
+    config.storage.topic: facepal-connect-configs
+    offset.storage.topic: facepal-connect-offsets
+    status.storage.topic: facepal-connect-status
+    config.storage.replication.factor: 3
+    offset.storage.replication.factor: 3
+    status.storage.replication.factor: 3
+    config.providers: file
+    config.providers.file.class: org.apache.kafka.common.config.provider.FileConfigProvider
+    config.providers.file.param.allowed.paths: /vault/secrets
+  resources:
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { cpu: "2", memory: 2Gi }
+  template:
+    pod:
+      metadata:
+        annotations:
+          vault.hashicorp.com/agent-inject: "true"
+          vault.hashicorp.com/role: facepal-connect
+          {{- range $service, $database := .Values.outbox }}
+          vault.hashicorp.com/agent-inject-secret-{{ $service }}-cdc: database/creds/{{ $service }}-cdc
+          vault.hashicorp.com/agent-inject-template-{{ $service }}-cdc: |
+            {{ printf "{{- with secret \"database/creds/%s-cdc\" -}}" $service }}
+            username={{ "{{ .Data.username }}" }}
+            password={{ "{{ .Data.password }}" }}
+            {{ "{{- end }}" }}
+          {{- end }}

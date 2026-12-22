@@ -1,0 +1,7 @@
+# The operator watches its own namespace (Kafka) and data (the lakehouse's Kafka, stage V).
+watchNamespaces: [data]
+replicas: 2
+podDisruptionBudget: { enabled: true, minAvailable: 1 }
+resources:
+  requests: { cpu: 200m, memory: 512Mi }
+  limits: { memory: 768Mi }

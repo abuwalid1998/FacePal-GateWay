@@ -1,0 +1,8 @@
+# Redis: the replay store and the risk features (techstack; ADR-0085).
+addon:
+  name: redis-operator
+  namespace: data
+  repoURL: https://ot-container-kit.github.io/helm-charts/
+  chart: redis-operator
+  version: 0.18.5
+  manifests: platform/data/redis

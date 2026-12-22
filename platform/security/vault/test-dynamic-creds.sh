@@ -14,17 +14,13 @@ admin_pw=$(head -c 18 /dev/urandom | base64 | tr -d '/+=')
 [ "$(id -u)" = 0 ] && { chown -R nobody "$work" 2>/dev/null || true; runas=(runuser -u nobody --); chmod 777 "$work"; }
 echo "$admin_pw" > "$work/pw"; chmod 644 "$work/pw"
 "${runas[@]}" "$PGBIN/initdb" -D "$work/pg" -U admin --pwfile="$work/pw" --auth=scram-sha-256 >/dev/null
-"${runas[@]}" "$PGBIN/pg_ctl" -D "$work/pg" -o "-p $port -k $work -c listen_addresses=127.0.0.1" -l "$work/pg.log" start >/dev/null
+"${runas[@]}" "$PGBIN/pg_ctl" -D "$work/pg" -o "-p $port -k $work -c listen_addresses=127.0.0.1 -c wal_level=logical" -l "$work/pg.log" start >/dev/null
 export PGPASSWORD=$admin_pw
-psql -h 127.0.0.1 -p "$port" -U admin -d postgres -q \
-  -c "CREATE ROLE trust_engine_owner NOLOGIN" -c "CREATE DATABASE trust_engine OWNER trust_engine_owner" \
-  -c "GRANT trust_engine_owner TO admin WITH ADMIN OPTION" \
-
-for t in sbka sbkb; do # two banks' dashboard BFFs, as the database is created for each (ADR-0031)
-  psql -h 127.0.0.1 -p "$port" -U admin -d postgres -q \
-    -c "CREATE ROLE dashboard_bff_${t}_owner NOLOGIN" -c "CREATE ROLE dashboard_bff_${t}_app NOLOGIN" \
-    -c "CREATE DATABASE dashboard_bff_$t OWNER dashboard_bff_${t}_owner" \
-    -c "GRANT dashboard_bff_${t}_owner TO admin WITH ADMIN OPTION" -c "GRANT dashboard_bff_${t}_app TO admin WITH ADMIN OPTION"
+# The databases and their NOLOGIN roles, as an operator makes them (ADR-0085); twice, to show that
+# running it again changes nothing.
+for _ in 1 2; do
+  DB_HOST=127.0.0.1 DB_PORT=$port DB_ADMIN_USER=admin DB_ADMIN_PASSWORD=$admin_pw DB_SSLMODE=disable \
+    SERVICES="trust-engine transaction-engine" OUTBOX_SERVICES=transaction-engine DASHBOARD_TENANTS='sbka sbkb' "$here/../../data/databases.sh"
 done
 
 export VAULT_TOKEN=$(head -c 18 /dev/urandom | base64 | tr -d '/+=') VAULT_ADDR="http://127.0.0.1:$vport"
@@ -32,7 +28,7 @@ vault server -dev -dev-listen-address="127.0.0.1:$vport" -dev-root-token-id="$VA
 for _ in $(seq 50); do vault status >/dev/null 2>&1 && break; sleep 0.2; done
 
 DB_HOST=127.0.0.1 DB_PORT=$port DB_ADMIN_USER=admin DB_ADMIN_PASSWORD=$admin_pw DB_SSLMODE=disable \
-  SERVICES=trust-engine DASHBOARD_TENANTS='sbka sbkb' DB_DEFAULT_TTL=4s DB_MAX_TTL=8s SKIP_K8S=1 "$here/configure.sh"
+  SERVICES="trust-engine transaction-engine" OUTBOX_SERVICES=transaction-engine DB_CDC_TTL=60s DASHBOARD_TENANTS='sbka sbkb' DB_DEFAULT_TTL=4s DB_MAX_TTL=8s SKIP_K8S=1 "$here/configure.sh"
 
 echo "1. The admin password no longer works (Vault rotated it):"
 if psql -h 127.0.0.1 -p "$port" -U admin -d postgres -tAc "select 1" >/dev/null 2>&1; then echo "   FAIL"; exit 1; fi
@@ -78,6 +74,17 @@ echo "   ok"
 echo "2e. Each bank's BFF signs with its own non-exportable key:"
 for t in sbka sbkb; do
   vault read -format=json "transit/keys/dashboard-bff-$t" | python3 -c 'import json,sys; d=json.load(sys.stdin)["data"]; assert d["type"]=="ecdsa-p256" and not d["exportable"], d'
+done
+echo "   ok"
+echo "2f. The outbox connector's login streams changes, reads the outbox and nothing else (ADR-0084):"
+eng=$here/../../../services/transaction-engine/src/main/resources/db/migration
+printf "%s\0" "$eng"/V*.sql | sort -zV | xargs -0 cat > "$work/migrate-engine.sql"
+as_login transaction-engine -d transaction_engine -f "$work/migrate-engine.sql" >/dev/null 2>&1 || { echo "   FAIL: migrations"; exit 1; }
+as_login transaction-engine-cdc -d transaction_engine -tAc "select count(*) from outbox" >/dev/null
+as_login transaction-engine-cdc -d transaction_engine -tAc "select pg_create_logical_replication_slot('t', 'pgoutput')" >/dev/null
+as_login transaction-engine-cdc -d transaction_engine -tAc "select pg_drop_replication_slot('t')" >/dev/null
+for sql in "select count(*) from payments" "delete from outbox" "create table t(i int)" "create publication p for table outbox"; do
+  if as_login transaction-engine-cdc -d transaction_engine -c "$sql" >/dev/null 2>&1; then echo "   FAIL: $sql worked"; exit 1; fi
 done
 echo "   ok"
 echo "3. After the lease ends the login is gone:"

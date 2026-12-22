@@ -13,6 +13,13 @@ metadata:
   name: data
   labels: { facepal.io/zone: data }
 ---
+# Kafka, its operator and Kafka Connect (ADR-0085): default deny like the rest of the data zone.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kafka
+  labels: { facepal.io/zone: data }
+---
 # Risk models (stage S, ADR-0023): KServe InferenceServices and the Feast feature server, reached
 # only by each cell's risk engine, over mutual TLS through the workload proxy on 8443 (ADR-0054).
 apiVersion: v1

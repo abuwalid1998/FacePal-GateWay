@@ -2,9 +2,11 @@
 # Configures Vault for FacePal (make vault, after the key ceremony). Idempotent.
 # Needs: VAULT_ADDR, VAULT_TOKEN (an operator token from the ceremony, never stored),
 #        DB_HOST, DB_PORT, DB_ADMIN_USER, DB_ADMIN_PASSWORD (rotated by Vault straight away).
-# Optional: SERVICES (space separated), DASHBOARD_TENANTS (default: every tenants/*.yaml id),
+# Optional: SERVICES and OUTBOX_SERVICES (space separated), DASHBOARD_TENANTS (default: every tenants/*.yaml id),
 #           DB_DEFAULT_TTL, DB_MAX_TTL, SKIP_K8S=1 for local tests.
-# Each service's database has a NOLOGIN owner role <db>_owner. Each bank's dashboard BFF has its
+# Each service's database has a NOLOGIN owner role <db>_owner, and one that publishes events a
+# NOLOGIN role <db>_cdc for its outbox connector; platform/data/databases.sh makes them, first,
+# with the same admin login. Each bank's dashboard BFF has its
 # own database dashboard_bff_<tenant> with two NOLOGIN roles, created with the database:
 # dashboard_bff_<tenant>_owner (the migration job) and dashboard_bff_<tenant>_app (the pods,
 # which cannot change the audit log). See ADR-0031.
@@ -19,6 +21,12 @@ if [ -z "${SERVICES:-}" ]; then
     | sed -E 's|.*/services/([^/]+)/deploy[^/]*/values.yaml|\1|' | sort -u | tr '\n' ' ')
 fi
 SERVICES=$(echo " $SERVICES " | sed 's/ dashboard-bff / /g') # per bank, below
+# Every service whose deploy values turn the outbox connector on.
+if [ -z "${OUTBOX_SERVICES+set}" ]; then
+  OUTBOX_SERVICES=$(for f in ../../../services/*/deploy/values.yaml; do
+    grep -A1 '^outbox:' "$f" | grep -q 'enabled: true' && echo "$f" | sed -E 's|.*/services/([^/]+)/.*|\1|'
+  done | tr '\n' ' ')
+fi
 [ -n "${SERVICES// /}" ] || { echo "no services need database credentials" >&2; exit 1; }
 if [ -z "${DASHBOARD_TENANTS:-}" ]; then
   DASHBOARD_TENANTS=$(sed -n 's/^id: *\([a-z0-9]*\).*/\1/p' ../../../tenants/*.yaml | sort -u | tr '\n' ' ')
@@ -50,6 +58,19 @@ owner_role() { # name, db
     creation_statements="CREATE ROLE \"{{name}}\" WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}' IN ROLE ${2}_owner; ALTER ROLE \"{{name}}\" SET role = '${2}_owner';" \
     revocation_statements="REASSIGN OWNED BY \"{{name}}\" TO ${2}_owner; DROP OWNED BY \"{{name}}\"; DROP ROLE IF EXISTS \"{{name}}\";" >/dev/null
 }
+
+# The outbox connectors' logins (ADR-0084): they may stream changes and read the outbox table,
+# through the NOLOGIN role <db>_cdc, and nothing else in the database. A connector signs in again
+# only when it restarts, so the lease is a day.
+for svc in $OUTBOX_SERVICES; do
+  vault write "database/roles/$svc-cdc" db_name=yugabytedb \
+    default_ttl="${DB_CDC_TTL:-24h}" max_ttl="${DB_CDC_TTL:-24h}" \
+    creation_statements="CREATE ROLE \"{{name}}\" WITH LOGIN REPLICATION PASSWORD '{{password}}' VALID UNTIL '{{expiration}}' IN ROLE ${svc//-/_}_cdc;" \
+    revocation_statements="DROP ROLE IF EXISTS \"{{name}}\";" >/dev/null
+done
+for svc in $OUTBOX_SERVICES; do
+  echo "path \"database/creds/$svc-cdc\" { capabilities = [\"read\"] }"
+done | vault policy write facepal-connect - >/dev/null
 
 for svc in $SERVICES; do
   db=${svc//-/_}
@@ -94,6 +115,13 @@ if [ "${SKIP_K8S:-0}" != 1 ]; then
       bound_service_account_names=dashboard-bff-migrate bound_service_account_namespaces="dashboard-$t" \
       policies="dashboard-bff-$t-migrate" token_ttl=15m token_max_ttl=30m >/dev/null
   done
+  # A cell's reconciliation service reads its own cell's Trino password, never another's (ADR-0086).
+  accessor=$(vault auth list -format=json | sed -n '/"kubernetes\/"/,/}/s/.*"accessor": *"\([^"]*\)".*/\1/p')
+  sed "s/ACCESSOR/$accessor/" policies/lakehouse-cell.hcl.tmpl | vault policy write lakehouse-cell - >/dev/null
+  vault write auth/kubernetes/role/reconciliation policies=reconciliation,lakehouse-cell >/dev/null
+  # Kafka Connect runs every service's outbox connector (ADR-0084, ADR-0085).
+  vault write auth/kubernetes/role/facepal-connect bound_service_account_names=facepal-connect-connect \
+    bound_service_account_namespaces=kafka policies=facepal-connect token_ttl=1h token_max_ttl=24h >/dev/null
   vault policy write cert-manager policies/cert-manager.hcl >/dev/null
   vault write auth/kubernetes/role/cert-manager bound_service_account_names=cert-manager \
     bound_service_account_namespaces=cert-manager policies=cert-manager token_ttl=10m >/dev/null

@@ -8,6 +8,7 @@
 //	  -first 1 -customers 1200 -merchant-iban PS87... -merchant-before 1234.00 -since 2026-12-18T10:00:00Z -k6 summary.json
 //	ledger sink -addr 127.0.0.1:18990   (answers merchant webhooks 204, for the online scenario)
 //	ledger arm -iburaq http://127.0.0.1:8092 -first 1 -customers 900 -every 10 -scenario drop-accept
+//	ledger live -dashboard http://127.0.0.1:8096 -signin http://127.0.0.1:8095 -for 2m   (delay of the live monitor's events)
 //
 // It reads amounts and statuses only: no account references, customer data or tokens.
 package main
@@ -29,7 +30,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fail(fmt.Errorf("usage: ledger balance|check|sink|arm [flags]"))
+		fail(fmt.Errorf("usage: ledger balance|check|sink|arm|live [flags]"))
 	}
 	switch os.Args[1] {
 	case "balance":
@@ -54,6 +55,8 @@ func main() {
 		check(os.Args[2:])
 	case "arm":
 		arm(os.Args[2:])
+	case "live":
+		live(os.Args[2:])
 	default:
 		fail(fmt.Errorf("unknown command %q", os.Args[1]))
 	}
