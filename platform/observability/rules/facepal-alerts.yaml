@@ -88,9 +88,9 @@ spec:
             runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/error-budget-burn-slow.md
         - alert: FacePalDeploymentUnavailable
           expr: |
-            kube_deployment_status_replicas_available{namespace=~"cell-.+|edge|pci|ml|data|dashboard"} == 0
+            kube_deployment_status_replicas_available{namespace=~"cell-.+|edge|pci|ml|data|dashboard-.+"} == 0
             and
-            kube_deployment_spec_replicas{namespace=~"cell-.+|edge|pci|ml|data|dashboard"} > 0
+            kube_deployment_spec_replicas{namespace=~"cell-.+|edge|pci|ml|data|dashboard-.+"} > 0
           for: 2m
           labels: { severity: page, owner: platform-lead }
           annotations:
@@ -220,3 +220,57 @@ spec:
             summary: "{{ $labels.namespace }} runs at {{ $value | humanizePercentage }} of its tested peak"
             description: "Over 60% of the tested peak for half an hour: add a cell (stage Z.4)."
             runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/cell-capacity-high.md
+
+    # What every payment stands on: the database, Kafka, Vault and SPIRE. Read from
+    # kube-state-metrics (is each pod ready?) and the kubelet (is a volume filling?), so nothing
+    # here depends on a vendor's own metric names or opens a metrics port on Vault. A pod is ready
+    # only when its own health check passes: for Vault, that it is unsealed.
+    - name: facepal-data-services
+      rules:
+        - alert: FacePalDatabaseNodeDown
+          expr: |
+            sum by (namespace, statefulset) (kube_statefulset_replicas{namespace="data", statefulset=~".*yb-(tserver|master)"})
+            - sum by (namespace, statefulset) (kube_statefulset_status_replicas_ready{namespace="data", statefulset=~".*yb-(tserver|master)"}) > 0
+          for: 5m
+          labels: { severity: page, owner: platform-lead }
+          annotations:
+            summary: "{{ $value }} database node(s) of {{ $labels.statefulset }} are down"
+            description: "Two copies of three still take payments; losing one more stops every write."
+            runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/database-node-down.md
+        - alert: FacePalKafkaBrokerDown
+          expr: sum by (namespace, pod) (kube_pod_status_ready{namespace=~"kafka|data", pod=~".+-(kafka|connect|broker|controller)-.*[0-9]+", condition="true"}) == 0
+          for: 5m
+          labels: { severity: page, owner: platform-lead }
+          annotations:
+            summary: "Kafka pod {{ $labels.pod }} in {{ $labels.namespace }} is not ready"
+            description: "Payments go on; merchant notifications, the live monitor and reports fall behind."
+            runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/kafka-broker-down.md
+        - alert: FacePalVaultQuorumAtRisk
+          expr: sum by (namespace) (kube_statefulset_status_replicas_ready{namespace="vault", statefulset="vault"}) < 3
+          for: 5m
+          labels: { severity: page, owner: security-lead }
+          annotations:
+            summary: "Only {{ $value }} of 3 Vault nodes are ready"
+            description: "Below two nodes Vault stops: no new database logins, and account references cannot be read."
+            runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/vault-quorum-at-risk.md
+        - alert: FacePalWorkloadIdentityDown
+          expr: |
+            sum by (namespace, statefulset) (kube_statefulset_status_replicas_ready{namespace="spire-server"}) == 0
+            or sum by (namespace, daemonset) (kube_daemonset_status_number_unavailable{namespace=~"spire-.+"}) > 0
+          for: 10m
+          labels: { severity: page, owner: security-lead }
+          annotations:
+            summary: "Workload identity is failing in {{ $labels.namespace }}"
+            description: "Service certificates last one hour and are not being renewed; then services refuse each other."
+            runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/workload-identity-down.md
+        - alert: FacePalVolumeFilling
+          expr: |
+            min by (namespace, persistentvolumeclaim) (
+              kubelet_volume_stats_available_bytes{namespace=~"data|kafka|vault|observability|spire-server"}
+              / kubelet_volume_stats_capacity_bytes{namespace=~"data|kafka|vault|observability|spire-server"}) < 0.2
+          for: 15m
+          labels: { severity: ticket, owner: platform-lead }
+          annotations:
+            summary: "Volume {{ $labels.persistentvolumeclaim }} in {{ $labels.namespace }} has {{ $value | humanizePercentage }} left"
+            description: "A full volume stops the database, Kafka or Vault node that writes to it."
+            runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/volume-filling.md

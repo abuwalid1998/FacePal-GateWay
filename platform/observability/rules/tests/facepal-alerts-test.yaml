@@ -105,3 +105,113 @@ tests:
               summary: Risk decision p95 in cell-01 is 150ms, over 100 ms
               description: The risk engine is slower than its 100 ms p95 target.
               runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/risk-decision-slow.md
+
+  - name: a bank's dashboard with no replica pages
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="dashboard-sbka",deployment="dashboard-bff"}'
+        values: '0x10'
+      - series: 'kube_deployment_spec_replicas{namespace="dashboard-sbka",deployment="dashboard-bff"}'
+        values: '2x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: FacePalDeploymentUnavailable
+        exp_alerts:
+          - exp_labels: { severity: page, owner: platform-lead, namespace: dashboard-sbka, deployment: dashboard-bff }
+            exp_annotations:
+              summary: "dashboard-bff in dashboard-sbka has no ready replica"
+              description: "Every replica of the deployment is down or not ready."
+              runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/deployment-unavailable.md
+
+  - name: one database node down for five minutes pages
+    interval: 1m
+    input_series:
+      - series: 'kube_statefulset_replicas{namespace="data",statefulset="yugabytedb-yb-tserver"}'
+        values: '3x20'
+      - series: 'kube_statefulset_status_replicas_ready{namespace="data",statefulset="yugabytedb-yb-tserver"}'
+        values: '3 2x19'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: FacePalDatabaseNodeDown
+        exp_alerts:
+          - exp_labels: { severity: page, owner: platform-lead, namespace: data, statefulset: yugabytedb-yb-tserver }
+            exp_annotations:
+              summary: "1 database node(s) of yugabytedb-yb-tserver are down"
+              description: "Two copies of three still take payments; losing one more stops every write."
+              runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/database-node-down.md
+
+  - name: a database node that restarts within five minutes does not
+    interval: 1m
+    input_series:
+      - series: 'kube_statefulset_replicas{namespace="data",statefulset="yugabytedb-yb-tserver"}'
+        values: '3x20'
+      - series: 'kube_statefulset_status_replicas_ready{namespace="data",statefulset="yugabytedb-yb-tserver"}'
+        values: '3 2x3 3x16'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: FacePalDatabaseNodeDown
+        exp_alerts: []
+
+  - name: a Kafka broker that is not ready pages; its neighbour does not
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_status_ready{namespace="kafka",pod="facepal-kafka-1",condition="true"}'
+        values: '0x10'
+      - series: 'kube_pod_status_ready{namespace="kafka",pod="facepal-kafka-2",condition="true"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: FacePalKafkaBrokerDown
+        exp_alerts:
+          - exp_labels: { severity: page, owner: platform-lead, namespace: kafka, pod: facepal-kafka-1 }
+            exp_annotations:
+              summary: "Kafka pod facepal-kafka-1 in kafka is not ready"
+              description: "Payments go on; merchant notifications, the live monitor and reports fall behind."
+              runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/kafka-broker-down.md
+
+  - name: two Vault nodes of three page
+    interval: 1m
+    input_series:
+      - series: 'kube_statefulset_status_replicas_ready{namespace="vault",statefulset="vault"}'
+        values: '2x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: FacePalVaultQuorumAtRisk
+        exp_alerts:
+          - exp_labels: { severity: page, owner: security-lead, namespace: vault }
+            exp_annotations:
+              summary: "Only 2 of 3 Vault nodes are ready"
+              description: "Below two nodes Vault stops: no new database logins, and account references cannot be read."
+              runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/vault-quorum-at-risk.md
+
+  - name: a lost SPIRE server pages before certificates end
+    interval: 1m
+    input_series:
+      - series: 'kube_statefulset_status_replicas_ready{namespace="spire-server",statefulset="spire-server"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: FacePalWorkloadIdentityDown
+        exp_alerts:
+          - exp_labels: { severity: page, owner: security-lead, namespace: spire-server, statefulset: spire-server }
+            exp_annotations:
+              summary: "Workload identity is failing in spire-server"
+              description: "Service certificates last one hour and are not being renewed; then services refuse each other."
+              runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/workload-identity-down.md
+
+  - name: a volume with 10% left opens a ticket
+    interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_available_bytes{namespace="data",persistentvolumeclaim="d-0"}'
+        values: '10x20'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="data",persistentvolumeclaim="d-0"}'
+        values: '100x20'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: FacePalVolumeFilling
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: platform-lead, namespace: data, persistentvolumeclaim: d-0 }
+            exp_annotations:
+              summary: "Volume d-0 in data has 10% left"
+              description: "A full volume stops the database, Kafka or Vault node that writes to it."
+              runbook_url: https://github.com/abuwalid1998/FacePal-GateWay/blob/claude/great-ritchie-7fjfbh/platform/runbooks/volume-filling.md

@@ -298,9 +298,11 @@ notices, config in pods, go-live pack, ADR-0056) are built and checked by `tests
 2. **The cell's tested peak is the design target** (1,000 payments a second) in
    `facepal:cell_tested_peak_payments_per_second` until the staging load run measures it.
    Owner: platform-lead.
-3. **No alert for the SPIRE server, Vault, Kafka or YugabyteDB themselves**; their charts bring
-   their own rules, which need reviewing and a runbook each before go-live. Owner: platform-lead.
-4. **The local stack's Prometheus loads no rules**; the rules are tested with promtool only.
+3. **The data-service alerts name pods by their charts' naming** (ADR-0083): check on the first
+   cluster that the database, Kafka, Vault and SPIRE series they read exist. Trouble inside a
+   healthy pod, such as consumer lag, has no alert of its own. Owner: platform-lead.
+4. **The local Prometheus loads the rules** (ADR-0083) but was not started with them here: no
+   Docker daemon. promtool accepts the file and its config.
 5. **Part 1 is above 400 lines** (about 1,500, most of it the 16 runbooks): review
    `platform/observability/rules/facepal-alerts.yaml` and ADR-0055 first, then service-kit's
    `MetricsDefaults` (every Spring meter changes), the engine's `PaymentStates`, the collector

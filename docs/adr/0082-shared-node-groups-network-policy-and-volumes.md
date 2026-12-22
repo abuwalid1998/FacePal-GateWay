@@ -31,8 +31,8 @@ fixing that, neither listed before:
 
 ## Consequences
 
-- Production Site B starts with three `system` nodes and three `data` nodes, about 15 more vCPU
-  a zone than before. The staging load run sets the real sizes.
+- Production Site B starts with three `system` nodes and three `data` nodes, 20 more vCPU
+  a zone than before (4 and 16). The staging load run sets the real sizes.
 - Site A is not AWS: its module needs the same groups, enforcement and a volume driver.
 - Checked here with `terraform test` against a mocked provider only. On the first cluster, check
   that a pod without a policy is really cut off before anything else is trusted.

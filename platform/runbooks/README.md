@@ -26,3 +26,8 @@ runbook and every runbook to its alert. Severity `page` wakes on-call through Al
 | [FacePalReconciliationBreaksSpike](reconciliation-breaks-spike.md) | ticket | finance-lead |
 | [FacePalCertificateExpiringSoon](certificate-expiring-soon.md) | ticket | security-lead |
 | [FacePalCellCapacityHigh](cell-capacity-high.md) | ticket | platform-lead |
+| [FacePalDatabaseNodeDown](database-node-down.md) | page | platform-lead |
+| [FacePalKafkaBrokerDown](kafka-broker-down.md) | page | platform-lead |
+| [FacePalVaultQuorumAtRisk](vault-quorum-at-risk.md) | page | security-lead |
+| [FacePalWorkloadIdentityDown](workload-identity-down.md) | page | security-lead |
+| [FacePalVolumeFilling](volume-filling.md) | ticket | platform-lead |

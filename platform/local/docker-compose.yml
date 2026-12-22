@@ -105,7 +105,9 @@ services:
   prometheus:
     image: prom/prometheus:v3.0.1
     ports: ["9090:9090"]
-    volumes: [./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro]
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/facepal-alerts.rules.yml:/etc/prometheus/facepal-alerts.rules.yml:ro
     healthcheck: { <<: *healthy, test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/ready"] }
 
   tempo:

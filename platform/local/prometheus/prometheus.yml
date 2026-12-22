@@ -1,4 +1,7 @@
-global: { scrape_interval: 15s }
+global: { scrape_interval: 15s, evaluation_interval: 15s }
+# The cluster's own rules (scripts/local-rules.py). Alerts show on http://localhost:9090/alerts and page nobody.
+# Those that read Kubernetes metrics have no series here and stay quiet.
+rule_files: [/etc/prometheus/facepal-alerts.rules.yml]
 scrape_configs:
   - job_name: otel-collector
     static_configs: [{ targets: ["otel-collector:8889"] }]

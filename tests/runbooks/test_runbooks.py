@@ -87,6 +87,16 @@ def test_Y3_runbooks_never_ask_for_secrets_or_customer_data_in_the_open():
             assert bad not in t, f"{p.name}: {bad}"
 
 
+def test_Y3_the_local_prometheus_loads_the_same_rules():
+    run = subprocess.run(["python3", str(ROOT / "scripts/local-rules.py"), "--check"], capture_output=True, text=True)
+    assert run.returncode == 0, run.stdout + run.stderr
+    local = ROOT / "platform/local"
+    config = yaml.safe_load((local / "prometheus/prometheus.yml").read_text())
+    mounts = yaml.safe_load((local / "docker-compose.yml").read_text())["services"]["prometheus"]["volumes"]
+    for path in config["rule_files"]:
+        assert any(m.split(":")[1] == path and (local / m.split(":")[0]).exists() for m in mounts), path
+
+
 PROMTOOL = os.environ.get("PROMTOOL") or shutil.which("promtool")
 
 
@@ -96,6 +106,10 @@ def test_Y3_the_rules_pass_promtool_and_their_unit_tests(tmp_path):
     (tmp_path / "facepal-alerts.rules.yaml").write_text(yaml.safe_dump(spec))
     check = subprocess.run([PROMTOOL, "check", "rules", str(tmp_path / "facepal-alerts.rules.yaml")], capture_output=True, text=True)
     assert check.returncode == 0, check.stdout + check.stderr
+    config = (ROOT / "platform/local/prometheus/prometheus.yml").read_text()
+    (tmp_path / "prometheus.yml").write_text(config.replace("/etc/prometheus/", f"{ROOT}/platform/local/prometheus/"))
+    local = subprocess.run([PROMTOOL, "check", "config", str(tmp_path / "prometheus.yml")], capture_output=True, text=True)
+    assert local.returncode == 0, local.stdout + local.stderr
     tests = ROOT / "platform/observability/rules/tests/facepal-alerts-test.yaml"
     shutil.copy(tests, tmp_path / tests.name)
     run = subprocess.run([PROMTOOL, "test", "rules", tests.name], cwd=tmp_path, capture_output=True, text=True)

@@ -152,6 +152,10 @@ data:
         # new_device_hold_from at the iBURAQ cap: FacePal's 2000.00 can never be reached by a
         # customer capped at 1000.00 a payment (ADR-0048).
         ILS: { max_payment: "3000.00", max_daily: "6000.00", new_device_hold_from: "1000.00" }
+    # FacePal's answers to the bank's model-level rule proposals (FD-08, ADR-0079), by proposal ID as
+    # RP-20 and the risk engine's log show it. The fraud lead and the ML lead review the change.
+    # rule_decisions:
+    #   - { proposal: frp_01JF8Q2K9D4X7M5N3P2R6S8T0D, decision: approved }   # or rejected
     # Billing (stage V, ADR-0036): the bank's share of FacePal's fee on payments its customers make,
     # and the fee plan it agreed with each merchant it serves (EX-09 when FacePal's record differs).
     billing:
