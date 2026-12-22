@@ -30,6 +30,7 @@ env:
   PKCS11_LIBRARY: /usr/lib/softhsm/libsofthsm2.so                # the site HSM's module in the sites
   PKCS11_PIN_FILE: /vault/secrets/hsm-pin
   INSTRUCTION_KEY_ALIAS: instruction-key-1                         # made at the key ceremony
+  TRUST_ENGINE_URL: https://trust-engine:8080   # checks a kept approval again (ADR-0076)
   MERCHANT_API_URL: https://merchant-api:8080   # payment facts for webhooks and long-poll (ADR-0017)
 # Files read at the paths above, from the ConfigMaps scripts/config-maps.py generates (stage Y).
 configFiles:
@@ -50,4 +51,4 @@ networkPolicy:
   allowFromNamespaces: [edge, pci]
   allowFromServices: [payment-request, merchant-api, gateway-api, reconciliation]   # gateway-api: dashboard reads (ADR-0027); reconciliation (ADR-0034)
   allowEgressTo: [{ namespace: data, port: 5433 }, { namespace: hsm, port: 2223 }, { namespace: pci, port: 8080 }]
-  allowEgressToServices: [merchant-api]
+  allowEgressToServices: [merchant-api, trust-engine]

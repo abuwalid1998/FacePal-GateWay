@@ -102,6 +102,44 @@ func (a *Adapter) post(ctx context.Context, path, key string, body any) (adapter
 	return ans, nil
 }
 
+// messagesLimit bounds one payment's message trail.
+const messagesLimit = 1 << 20
+
+// Messages lists a transfer's ISO 20022 messages (adapter.Messages, ADR-0075): GET
+// /v1/instructions/{id}/messages.
+func (a *Adapter) Messages(ctx context.Context, paymentID string) ([]adapter.Message, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.BaseURL+"/v1/instructions/"+url.PathEscape(paymentID)+"/messages", nil)
+	if err != nil {
+		return nil, err
+	}
+	if tp, ok := ctx.Value(traceparentKey{}).(string); ok {
+		req.Header.Set("traceparent", tp)
+	}
+	resp, err := a.Client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", adapter.ErrUnavailable, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, messagesLimit+1))
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("%w: %v", adapter.ErrUnavailable, err)
+	case resp.StatusCode == http.StatusNotFound:
+		return nil, adapter.ErrUnknownInstruction
+	case resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests:
+		return nil, fmt.Errorf("%w: status %d", adapter.ErrUnavailable, resp.StatusCode)
+	case resp.StatusCode != http.StatusOK || len(data) > messagesLimit:
+		return nil, fmt.Errorf("%w: status %d, %d bytes", adapter.ErrRefused, resp.StatusCode, len(data))
+	}
+	var out struct {
+		Messages []adapter.Message `json:"messages"`
+	}
+	if json.Unmarshal(data, &out) != nil {
+		return nil, fmt.Errorf("%w: unreadable answer", adapter.ErrUnavailable)
+	}
+	return out.Messages, nil
+}
+
 // Records lists what the bank debited on date (adapter.Records): GET
 // /v1/reconciliation/records/{date}?bic=. A day's list can be large, so only ctx bounds the
 // call, not the client's timeout for instructions.

@@ -37,6 +37,20 @@ data class BankAnswer(@JsonProperty("status") val status: String, @JsonProperty(
 /** The bank did not answer in time or answered 5xx: nothing is known, ask again later. */
 class BankUnavailable(message: String) : RuntimeException(message)
 
+/** One ISO 20022 message as the bank exchanged it; [rawXml] is what crossed the wire (TX-05). */
+data class BankMessage(
+    @JsonProperty("type") val type: String,
+    @JsonProperty("direction") val direction: String,
+    @JsonProperty("timestamp") val timestamp: String,
+    @JsonProperty("status_code") val statusCode: String? = null,
+    @JsonProperty("raw_xml") val rawXml: String,
+)
+
+data class BankMessages(@JsonProperty("messages") val messages: List<BankMessage> = emptyList())
+
+/** The bank's orchestrator does not list its messages (ADR-0075). */
+class MessagesNotOffered : RuntimeException("the bank does not list its messages")
+
 interface BankConnector {
     fun instruct(tenantId: String, instruction: BankInstruction, idempotencyKey: String): BankAnswer
 
@@ -50,6 +64,12 @@ interface BankConnector {
      */
     fun recall(tenantId: String, paymentId: String, originalEndToEndId: String, reasonCode: String, idempotencyKey: String): BankAnswer =
         BankAnswer("DECLINED", "NARR")
+
+    /**
+     * The payment's ISO 20022 messages, oldest first (TX-05, ADR-0075); null when the bank never saw
+     * the payment. Asked each time and never stored: they name accounts and people.
+     */
+    fun messages(tenantId: String, paymentId: String): List<BankMessage>? = throw MessagesNotOffered()
 }
 
 /**
@@ -72,6 +92,20 @@ class SimBankConnector(private val client: RestClient) : BankConnector {
         mapOf("original_end_to_end_id" to originalEndToEndId, "reason_code" to reasonCode),
         idempotencyKey,
     )
+
+    override fun messages(tenantId: String, paymentId: String): List<BankMessage>? = try {
+        client.get().uri("/v1/instructions/{id}/messages", paymentId).exchange { _, response ->
+            when (val code = response.statusCode.value()) {
+                200 -> response.bodyTo(BankMessages::class.java)?.messages ?: throw BankUnavailable("empty answer")
+                404 -> null
+                else -> throw BankUnavailable("bank answered $code")
+            }
+        }
+    } catch (e: BankUnavailable) {
+        throw e
+    } catch (e: Exception) {
+        throw BankUnavailable("bank call failed: ${e.javaClass.simpleName}")
+    }
 
     private fun post(path: String, body: Any, key: String): BankAnswer = try {
         client

@@ -4,6 +4,7 @@ import example.facepal.kit.workload.WorkloadTls
 import example.facepal.trustengine.approval.ApprovalVerifier
 import example.facepal.trustengine.approval.DeviceDirectory
 import example.facepal.trustengine.approval.EvidenceJudge
+import example.facepal.trustengine.approval.KeptApproval
 import example.facepal.trustengine.approval.ReplayStore
 import example.facepal.trustengine.approval.ThresholdSource
 import example.facepal.trustengine.devices.HttpDeviceDirectory
@@ -62,6 +63,9 @@ class Application {
 
     @Bean
     fun evidenceJudge(thresholds: ThresholdSource) = EvidenceJudge(thresholds)
+
+    @Bean
+    fun keptApproval(devices: DeviceDirectory) = KeptApproval(devices)
 
     @Bean
     fun approvalVerifier(devices: DeviceDirectory, replay: ReplayStore, thresholds: ThresholdSource, clock: Clock) =

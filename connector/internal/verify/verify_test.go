@@ -262,3 +262,20 @@ func TestRS06ARecallNamesOnlyTheOriginalTransferAndAReason(t *testing.T) {
 		}
 	}
 }
+
+// TX-05 (ADR-0075): a request for a payment's messages names the payment and nothing else.
+func TestTX05AMessageRequestNamesOnlyThePayment(t *testing.T) {
+	fp := newSigner(t, "instruction-key-1")
+	v := &Verifier{Keys: keys{fp.kid: &fp.key.PublicKey}, Issuer: "facepal", Audience: "sbkb",
+		Now: func() time.Time { return now }, MaxLifetime: 5 * time.Minute, Skew: 30 * time.Second}
+	ask := map[string]any{"iss": "facepal", "aud": "sbkb", "iat": now.Unix(), "exp": now.Add(time.Minute).Unix(),
+		"jti": "jti_01JF8Q2K9D4X7M5N3P2R6S8T0F", "act": "messages", "idempotency_key": "msg-1", "payment_id": "pay_01JF8Q2K9D4X7M5N3P2R6S8T0A"}
+	if _, err := v.Verify(context.Background(), fp.sign(ask)); err != nil {
+		t.Fatal(err)
+	}
+	for k, x := range map[string]any{"amount": "1.00", "reason_code": "DUPL", "original_end_to_end_id": "FPL1"} {
+		if _, err := v.Verify(context.Background(), fp.sign(with(ask, k, x))); !errors.Is(err, ErrInvalid) {
+			t.Errorf("with %s: %v, want ErrInvalid", k, err)
+		}
+	}
+}

@@ -79,6 +79,42 @@ paths:
         '502': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
 
+  /v1/messages:
+    post:
+      tags: [Instructions]
+      operationId: listMessages
+      summary: The ISO 20022 messages of a payment
+      description: |
+        For the bank's own dashboard (ADR-0075). The body is the same signed JWT with `act:
+        messages`, accepted once and only from FacePal's engine. The answer is what the bank
+        exchanged for the payment, byte for byte, oldest first. FacePal keeps no copy, so it asks
+        each time. 501 MESSAGES_NOT_OFFERED when the bank's orchestrator does not list its messages.
+      security:
+        - facepalEngine: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Traceparent'
+      requestBody:
+        required: true
+        content:
+          application/jwt:
+            schema: { type: string, maxLength: 8192, pattern: '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$' }
+      responses:
+        '200':
+          description: The messages
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageTrail' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '501': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+
   /local/v1/results:
     post:
       tags: [Local]
@@ -349,6 +385,23 @@ components:
           type: string
           description: ISO 20022 status reason for a rejection, e.g. AC04 (closed account).
           pattern: '^[A-Za-z0-9_]{1,35}$'
+    MessageTrail:
+      type: object
+      additionalProperties: false
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [type, direction, timestamp, raw_xml]
+            properties:
+              type: { type: string, enum: [pacs.008, pacs.002, pacs.028, camt.056, camt.029] }
+              direction: { type: string, enum: [sent, received], description: Seen from the bank. }
+              timestamp: { type: string, format: date-time }
+              status_code: { type: string, pattern: '^[A-Z0-9]{1,10}$' }
+              raw_xml: { type: string, description: The message as it crossed the wire. }
     InstructionAnswer:
       type: object
       additionalProperties: false

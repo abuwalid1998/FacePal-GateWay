@@ -131,6 +131,37 @@ class ApplicationTest(@Autowired val mvc: MockMvc) {
     }
 
     @Test
+    fun `TX-06 the evidence answer never carries the nonce or the account reference`() {
+        val r = world.request
+        val evidence = world.encode(world.evidenceRecord())
+        val answer =
+            mvc.post("/internal/v1/approval-evidence") {
+                header("Idempotency-Key", "kept-1")
+                contentType = MediaType.APPLICATION_JSON
+                content =
+                    mapper.writeValueAsString(
+                        mapOf(
+                            "approval_jws" to world.sign(world.challenge(evidence)),
+                            "payer_tenant_id" to "sbka",
+                            "request_id" to r.id,
+                            "merchant_tenant_id" to r.tenantId,
+                            "amount" to r.amount,
+                            "currency" to r.currency,
+                            "merchant_id" to r.merchantId,
+                            "terminal_id" to r.terminalId,
+                        ),
+                    )
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.signature_valid") { value(true) }
+                jsonPath("$.key_id") { value("key-dev-1") }
+                jsonPath("$.liveness_evidence_sha256") { value(world.sha256(evidence)) }
+                jsonPath("$.challenge.signed_at") { exists() }
+            }.andReturn().response.contentAsString
+        assert(r.nonce !in answer && "acct_tok" !in answer) { answer }
+    }
+
+    @Test
     fun `an enrolment face scan is judged by the same rules`() {
         fun check(evidence: String) = mvc.post("/internal/v1/evidence-checks") {
             header("Idempotency-Key", "ev-" + evidence.hashCode())

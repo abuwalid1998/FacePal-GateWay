@@ -4,6 +4,7 @@ import example.facepal.dashboardbff.reads.CustomerReads
 import example.facepal.dashboardbff.reads.Events
 import example.facepal.dashboardbff.reads.FraudReads
 import example.facepal.dashboardbff.reads.MerchantReads
+import example.facepal.dashboardbff.reads.ProofReads
 import example.facepal.dashboardbff.reads.Reads
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.MediaType
@@ -22,6 +23,7 @@ class ReadsController(
     private val fraud: FraudReads,
     private val customers: CustomerReads,
     private val merchants: MerchantReads,
+    private val proof: ProofReads,
 ) {
     @GetMapping("/api/stats")
     fun stats(request: HttpServletRequest): Map<String, Any?> = reads.stats(SessionInterceptor.session(request), query(request))
@@ -36,6 +38,15 @@ class ReadsController(
     @GetMapping("/api/payments/{id}/journey")
     fun journey(request: HttpServletRequest, @PathVariable id: String): Map<String, Any?> =
         reads.journey(SessionInterceptor.session(request), id, query(request))
+
+    /** TX-05 (ADR-0075) and TX-06 (ADR-0076): fetched when someone opens the panel. */
+    @GetMapping("/api/payments/{id}/messages")
+    fun messages(request: HttpServletRequest, @PathVariable id: String): Map<String, Any?> =
+        proof.messages(SessionInterceptor.session(request), id)
+
+    @GetMapping("/api/payments/{id}/evidence")
+    fun evidence(request: HttpServletRequest, @PathVariable id: String): Map<String, Any?> =
+        proof.evidence(SessionInterceptor.session(request), id)
 
     @GetMapping("/api/exceptions")
     fun exceptions(request: HttpServletRequest): Map<String, Any?> = reads.exceptions(SessionInterceptor.session(request), query(request))

@@ -22,7 +22,14 @@ data class Handoff(
     val risk: RiskVerdict? = null,
     /** pos_nfc_qr, pos_push or online, for the channel reports (RP-07, ADR-0050). */
     val channel: String? = null,
+    /** The signed approval and the attestation verdict, which the engine keeps encrypted (TX-06, ADR-0076). */
+    val approval: ApprovalProof? = null,
 )
+
+/** Never logged: [approvalJws] names the payer's account. */
+data class ApprovalProof(val approvalJws: String, val attestation: String) {
+    override fun toString() = "ApprovalProof(attestation=$attestation)"
+}
 
 /** The part of the risk assessment the engine keeps: scores, never features. */
 data class RiskVerdict(

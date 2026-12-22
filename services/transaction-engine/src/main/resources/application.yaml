@@ -44,6 +44,7 @@ transaction-engine:
     allow-key-creation: ${INSTRUCTION_KEY_CREATE:false}
   callback-url: ${BANK_CALLBACK_URL:http://transaction-engine:8080/internal/v1/bank-results}
   merchant-api-url: ${MERCHANT_API_URL:http://merchant-api:8080}
+  trust-engine-url: ${TRUST_ENGINE_URL:http://trust-engine:8080}
   token-service-url: ${TOKEN_SERVICE_URL:http://token-service.pci:8080}
   transit:
     address: ${VAULT_ADDR:http://vault.vault:8200}

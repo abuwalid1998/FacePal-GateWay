@@ -55,7 +55,14 @@ data class Handoff(
     val risk: RiskVerdict? = null,
     /** pos_nfc_qr, pos_push or online (RP-07, ADR-0050); anything else is kept as none. */
     val channel: String? = null,
+    /** The signed approval and its attestation verdict (TX-06, ADR-0076); kept encrypted. */
+    val approval: ApprovalProof? = null,
 )
+
+/** Never logged: [approvalJws] names the payer's account. */
+data class ApprovalProof(val approvalJws: String, val attestation: String) {
+    override fun toString() = "ApprovalProof(attestation=$attestation)"
+}
 
 /** risk-v1 `Assessment`, the part the engine needs. Scores only. */
 data class RiskVerdict(
@@ -181,6 +188,7 @@ class Payments(
                 .param("channel", h.channel?.takeIf { it in CHANNELS }, java.sql.Types.VARCHAR)
                 .param("now", Timestamp.from(now))
                 .update()
+            h.approval?.let { keep(h.paymentId, h.payerTenantId, it, now) }
             audit(h.paymentId, h.payerTenantId, null, State.CREATED, null, now)
             val created = load(h.paymentId, lock = true)!!
             val next =
@@ -883,6 +891,7 @@ class Payments(
         fun railOf(sourceRef: String) = if (sourceRef.startsWith("ctr_")) "card" else "bank"
 
         val BANDS = setOf("LOW", "MEDIUM", "HIGH", "CRITICAL")
+        private val ATTESTATIONS = setOf("passed", "failed", "not_available")
 
         /** States in which the bank has been sent the payment, so a pacs.028 can name it. */
         val INQUIRABLE = setOf(State.SENT, State.UNKNOWN, State.CREDITED, State.FINAL, State.REJECTED, State.REFUNDED)
@@ -892,6 +901,19 @@ class Payments(
             .digest(s.toByteArray())
             .joinToString("") { "%02x".format(it) }
         val DECLINE_CODES = setOf("RISK_CRITICAL", "LIMIT_EXCEEDED", "DEVICE_BLOCKED")
+    }
+
+    private fun keep(id: String, tenant: String, a: ApprovalProof, now: Instant) {
+        jdbc
+            .sql(
+                "INSERT INTO payment_approvals (payment_id, tenant_id, approval_enc, attestation, created_at) VALUES (:id, :t, :a, :att, :now)",
+            )
+            .param("id", id)
+            .param("t", tenant)
+            .param("a", cipher.encrypt(a.approvalJws, id))
+            .param("att", a.attestation)
+            .param("now", Timestamp.from(now))
+            .update()
     }
 
     private fun validate(h: Handoff) {
@@ -907,6 +929,9 @@ class Payments(
         if (listOf(h.payerTenantId, h.merchantTenantId, h.merchantId, h.terminalId).any { it.isBlank() || it.length > 40 }) bad("ids")
         val c = creditors.find(h.merchantId) ?: throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "MERCHANT_UNKNOWN", "unknown merchant")
         if (c.tenantId != h.merchantTenantId) throw ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "MERCHANT_NOT_IN_TENANT", "merchant's bank")
+        h.approval?.let { a ->
+            if (a.approvalJws.length !in 1..8192 || a.attestation !in ATTESTATIONS) bad("approval")
+        }
         h.risk?.let { r ->
             if (r.score !in 0..100 || r.band !in BANDS || r.modelVersion.isBlank() || r.modelVersion.length > 80) bad("risk")
             when (r.action) {

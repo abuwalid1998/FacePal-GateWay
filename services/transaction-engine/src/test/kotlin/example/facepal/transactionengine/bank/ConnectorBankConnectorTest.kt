@@ -161,6 +161,24 @@ class ConnectorBankConnectorTest {
     }
 
     @Test
+    fun `TX-05 a message request names only the payment and gives the bank's XML back unchanged`() {
+        val c = connector()
+        answer = 200 to
+            """{"messages":[{"type":"pacs.008","direction":"sent","timestamp":"2026-12-09T10:00:00Z","raw_xml":"<a>\r\n\t&amp;</a>"}]}"""
+        val got = c.messages("sbkb", "pay_01JF8Q2K9D4X7M5N3P2R6S8T0A")!!
+        assertEquals("<a>\r\n\t&amp;</a>", got.single().rawXml)
+        val cl = claims(seen.last().body)
+        assertEquals("messages", cl["act"])
+        assertEquals(setOf("iss", "aud", "iat", "exp", "jti", "act", "idempotency_key", "payment_id"), cl.keys)
+        answer = 404 to "{}"
+        assertEquals(null, c.messages("sbkb", "pay_01JF8Q2K9D4X7M5N3P2R6S8T0A"))
+        answer = 501 to "{}"
+        assertThrows<MessagesNotOffered> { c.messages("sbkb", "pay_01JF8Q2K9D4X7M5N3P2R6S8T0A") }
+        answer = 503 to "{}"
+        assertThrows<BankUnavailable> { c.messages("sbkb", "pay_01JF8Q2K9D4X7M5N3P2R6S8T0A") }
+    }
+
+    @Test
     fun `only a 2xx or a 404 says anything about the money`() {
         val c = connector()
         answer = 404 to """{"code":"UNKNOWN_INSTRUCTION"}"""

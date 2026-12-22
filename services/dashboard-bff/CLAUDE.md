@@ -173,6 +173,8 @@ Rules:
 - Change `policy/data.json` only from the BRD, and change `dashboard_test.rego`'s copy of the
   matrix in the same commit; CatalogTest keeps the catalog, the policy and gateway-v1 in step.
 - Never log tokens, the CSRF token, signed headers or customer data.
+- `ProofReads` (ADR-0075, ADR-0076) shows a message's fields to roles without customer data from an
+  allow-list of ISO element names. Add a name only when it can never hold a person or an account.
 - Never give the app role UPDATE, DELETE or TRUNCATE on `audit_log`, and never run the pods
   as the owner.
 - Never add an inline script or style, or a script, style, font or connection from another

@@ -112,6 +112,10 @@ An adapter that implements `adapter.Recaller` is checked for recalls: one answer
 returned once. Without it the connector answers every recall `DECLINED` with reason `NARR`, and the
 dashboard shows that the bank cannot recall. The `rest` adapter calls
 `POST /v1/instructions/{payment_id}/recalls` with `{"original_end_to_end_id", "reason_code"}`.
+An adapter that implements `adapter.Messages` lists a payment's ISO 20022 messages for the bank's
+dashboard, byte for byte (ADR-0075). FacePal asks with `POST /v1/messages` and keeps no copy; without
+it the connector answers 501 and the dashboard says the bank does not list them. The `rest` adapter
+calls `GET /v1/instructions/{payment_id}/messages`.
 
 ## Logs
 

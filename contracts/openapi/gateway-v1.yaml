@@ -250,7 +250,11 @@ paths:
       - Transactions
       operationId: getPaymentMessages
       summary: ISO 20022 messages, formatted and raw
-      description: ISO 20022 messages, formatted and raw. Used by the dashboard's Transactions module (BRD).
+      description: >-
+        The payment's ISO 20022 messages, oldest first, as the payer's bank's own system logged them. Asked of
+        the bank's connector on each read; FacePal keeps no copy (ADR-0075). Empty for a card payment. 501
+        MESSAGES_NOT_OFFERED when the bank's system does not list them, 503 BANK_UNAVAILABLE when the
+        connector does not answer.
       parameters:
       - $ref: '#/components/parameters/Traceparent'
       - name: id
@@ -282,13 +286,20 @@ paths:
           $ref: '#/components/responses/Problem'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '501':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
   /payments/{id}/evidence:
     get:
       tags:
       - Transactions
       operationId: getPaymentEvidence
       summary: Signature, device key and attestation evidence
-      description: Signature, device key and attestation evidence. Used by the dashboard's Transactions module (BRD).
+      description: >-
+        What the customer's phone signed, checked again at the moment of reading against the device's
+        registered key and the payment as it is stored now (ADR-0076). 404 EVIDENCE_NOT_KEPT for a payment
+        from before approvals were kept; 503 when the check cannot run.
       parameters:
       - $ref: '#/components/parameters/Traceparent'
       - name: id
@@ -307,6 +318,8 @@ paths:
           $ref: '#/components/responses/Problem'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Problem'
   /payments/{id}/inquiries:
     post:
       tags:
@@ -2764,6 +2777,12 @@ components:
           type: string
         signature_valid:
           type: boolean
+          description: False when the approval was altered or signed by another key. Absent when the key is no longer registered.
+        differs:
+          type: array
+          description: Signed fields that are not what the payment says now; empty when all agree.
+          items:
+            type: string
         attestation:
           type: string
           enum:
@@ -2772,9 +2791,21 @@ components:
           - not_available
         challenge:
           type: object
-          description: The signed challenge fields (no nonce value).
+          description: The signed challenge fields. The nonce and the account reference are never included.
+          properties:
+            request_id: { type: string }
+            amount: { $ref: '#/components/schemas/Amount' }
+            currency: { $ref: '#/components/schemas/Currency' }
+            merchant_id: { type: string }
+            merchant_name: { type: string }
+            terminal_id: { type: string }
+            step_up: { type: boolean }
+            issued_at: { $ref: '#/components/schemas/Timestamp' }
+            signed_at: { $ref: '#/components/schemas/Timestamp' }
         liveness_evidence_sha256:
           type: string
+        checked_at:
+          $ref: '#/components/schemas/Timestamp'
     Inquiry:
       type: object
       required:

@@ -10,6 +10,7 @@ import example.facepal.data.StoredResponse
 import example.facepal.kit.ApiProblem
 import example.facepal.kit.ProblemHandler
 import example.facepal.kit.TraceHolder
+import example.facepal.paymentrequest.engine.ApprovalProof
 import example.facepal.paymentrequest.engine.Handoff
 import example.facepal.paymentrequest.engine.RiskVerdict
 import example.facepal.paymentrequest.engine.TransactionEngine
@@ -204,9 +205,9 @@ class PaymentRequests(
             }
             val assessment = risk.score("risk-$id-$key", riskRequest(row, payerTenantId, verdict))
             when (assessment.action) {
-                "APPROVE", "HOLD" -> authorised(row, payerTenantId, verdict, assessment)
+                "APPROVE", "HOLD" -> authorised(row, payerTenantId, verdict, assessment, body)
                 "STEP_UP" -> stepUp(row, payerTenantId, verdict)
-                "DECLINE" -> declined(row, payerTenantId, verdict, assessment)
+                "DECLINE" -> declined(row, payerTenantId, verdict, assessment, body)
                 else -> error("unknown risk action")
             }
         }
@@ -264,9 +265,15 @@ class PaymentRequests(
     }
 
     /** Critical, a limit or a blocked device. The engine records the decline; the bank is never asked. */
-    private fun declined(row: Row, payerTenantId: String, v: VerificationResult, a: RiskAssessment): StoredResponse {
+    private fun declined(
+        row: Row,
+        payerTenantId: String,
+        v: VerificationResult,
+        a: RiskAssessment,
+        s: ApprovalSubmission,
+    ): StoredResponse {
         val code = a.declineCode ?: error("a declined assessment names its code")
-        engine.handOver(handoff(row, payerTenantId, v, a))
+        engine.handOver(handoff(row, payerTenantId, v, a, s))
         jdbc
             .sql(
                 """
@@ -285,7 +292,7 @@ class PaymentRequests(
         return problem(code)
     }
 
-    private fun handoff(row: Row, payerTenantId: String, v: VerificationResult, a: RiskAssessment) = Handoff(
+    private fun handoff(row: Row, payerTenantId: String, v: VerificationResult, a: RiskAssessment, s: ApprovalSubmission) = Handoff(
         paymentId = row.paymentId,
         requestId = row.id,
         payerTenantId = payerTenantId,
@@ -300,12 +307,19 @@ class PaymentRequests(
         deviceId = v.deviceId,
         stepUpConfirmed = v.stepUp ?: false,
         risk = RiskVerdict(a.score, a.band, a.action, a.modelVersion, a.holdUntil, a.declineCode),
+        approval = ApprovalProof(s.approvalJws, v.faceCheck?.attestation ?: "not_available"),
     )
 
-    private fun authorised(row: Row, payerTenantId: String, v: VerificationResult, a: RiskAssessment): StoredResponse {
+    private fun authorised(
+        row: Row,
+        payerTenantId: String,
+        v: VerificationResult,
+        a: RiskAssessment,
+        s: ApprovalSubmission,
+    ): StoredResponse {
         // The engine takes the payment first; if it cannot, this transaction rolls back and the
         // approval is not recorded (ADR-0016).
-        engine.handOver(handoff(row, payerTenantId, v, a))
+        engine.handOver(handoff(row, payerTenantId, v, a, s))
         jdbc
             .sql(
                 """

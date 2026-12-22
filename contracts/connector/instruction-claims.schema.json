@@ -12,7 +12,7 @@
     "iat": { "type": "integer", "minimum": 1 },
     "exp": { "type": "integer", "minimum": 1, "description": "At most 300 seconds after iat." },
     "jti": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,80}$", "description": "New for every message, retries included; a connector accepts each once." },
-    "act": { "enum": ["instruct", "inquire", "cancel", "recall"], "description": "recall (ADR-0047): the payer's bank sends camt.056 for the payment's transfer; repeating it with the same idempotency_key asks for the answer." },
+    "act": { "enum": ["instruct", "inquire", "cancel", "recall", "messages"], "description": "messages (ADR-0075): list the payment's ISO 20022 messages; moves nothing. recall (ADR-0047): the payer's bank sends camt.056 for the payment's transfer; repeating it with the same idempotency_key asks for the answer." },
     "idempotency_key": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,120}$", "description": "Stable across retries of one operation; the orchestrator's Idempotency-Key." },
     "payment_id": { "type": "string", "pattern": "^(pay|rf)_[0-9A-HJKMNP-TV-Z]{26}$" },
     "end_to_end_id": { "type": "string", "pattern": "^[A-Za-z0-9]{1,35}$" },
@@ -28,7 +28,7 @@
   },
   "allOf": [
     {
-      "if": { "properties": { "act": { "enum": ["inquire", "cancel"] } } },
+      "if": { "properties": { "act": { "enum": ["inquire", "cancel", "messages"] } } },
       "then": {
         "not": {
           "anyOf": [

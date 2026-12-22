@@ -62,6 +62,23 @@ type Recaller interface {
 	Recall(ctx context.Context, paymentID, originalEndToEndID, reasonCode, idempotencyKey string) (Answer, error)
 }
 
+// Message is one ISO 20022 message the bank exchanged for a transfer. RawXML is the message as it
+// crossed the wire: neither the adapter nor the connector reformats it (TX-05).
+type Message struct {
+	Type       string `json:"type"`      // pacs.008, pacs.002, pacs.028, camt.056 or camt.029
+	Direction  string `json:"direction"` // sent or received, seen from the bank
+	Timestamp  string `json:"timestamp"` // RFC 3339, with an offset
+	StatusCode string `json:"status_code,omitempty"`
+	RawXML     string `json:"raw_xml"`
+}
+
+// Messages is optional (ADR-0075): an adapter whose orchestrator keeps the ISO 20022 messages of a
+// FacePal transfer implements it, oldest first. The bank's dashboard shows them; FacePal keeps no
+// copy, so they are asked for each time. Without it the connector answers MESSAGES_NOT_OFFERED.
+type Messages interface {
+	Messages(ctx context.Context, paymentID string) ([]Message, error)
+}
+
 // Records is optional (ADR-0035): an adapter whose orchestrator lists the FacePal transfers the
 // bank debited on a business date implements it, and the connector forwards the list to FacePal
 // for reconciliation. The list is CSV with the header

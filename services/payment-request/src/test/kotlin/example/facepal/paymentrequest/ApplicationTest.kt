@@ -544,6 +544,9 @@ class ApplicationTest(
         assertEquals("acct_tok_A1", h.sourceAccountRef)
         assertEquals("ORD-1", h.orderReference)
         assertEquals("pos_nfc_qr", h.channel, "RP-07: the channel goes with the payment (ADR-0050)")
+        assertEquals(asked.approvalJws, h.approval!!.approvalJws, "TX-06: the signed approval goes with the payment (ADR-0076)")
+        assertEquals("passed", h.approval!!.attestation)
+        assertTrue(asked.approvalJws !in h.toString(), "a logged hand-over never shows the approval")
 
         approve(id, key = "phone-1").andExpect { status { isAccepted() } }
         assertEquals(1, trust.calls.size, "a repeat must not be verified again")

@@ -91,6 +91,9 @@ customer's payments are their devices' (CU-05, ADR-0043). Read-only: the journey
   ID) and cleared once the outcome is known: CREDITED, DECLINED, a REJECTED that cannot be
   retried, or the end of a technical reject's 30-minute retry window (ADR-0047). No IBANs,
   references or signatures in events or logs.
+- The message trail (ADR-0075) is asked of the bank on each read and never stored or logged. The
+  signed approval (ADR-0076) is stored only encrypted, in `payment_approvals`, and never leaves the
+  engine except to the trust engine, which checks it again.
 
 Commands: `./gradlew :services:transaction-engine:test` (PostgreSQL and a dev Vault; set
 `VAULT_BIN` if `vault` is not on PATH; `CHAOS_SEED=n` replays a chaos run). `make e2e` runs

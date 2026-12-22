@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"math"
@@ -64,50 +65,66 @@ var (
 func (s *Server) InstructionRoutes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/instructions", s.instruction)
+	mux.HandleFunc("POST /v1/messages", s.messages)
 	return httpkit.Chain(mux, httpkit.Trace)
 }
 
-func (s *Server) instruction(w http.ResponseWriter, r *http.Request) {
+// accept verifies the signed request and spends its jti; false when it has answered the refusal.
+// Each path takes its own acts, so a request for messages can never be sent where money moves.
+func (s *Server) accept(w http.ResponseWriter, r *http.Request, forMessages bool) (claims verify.Claims, ok bool) {
 	ctx := r.Context()
 	if len(s.FacePalClients) > 0 {
 		if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || !s.FacePalClients[r.TLS.VerifiedChains[0][0].Subject.CommonName] {
 			httpkit.Problem(w, http.StatusForbidden, "CLIENT_NOT_ALLOWED", "instructions come from FacePal's engine only")
-			return
+			return claims, false
 		}
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 8193))
 	if err != nil || len(raw) > 8192 {
 		httpkit.Problem(w, http.StatusRequestEntityTooLarge, "INSTRUCTION_INVALID", "at most 8 KiB")
-		return
+		return claims, false
 	}
-	claims, err := s.Verifier.Verify(ctx, strings.TrimSpace(string(raw)))
+	claims, err = s.Verifier.Verify(ctx, strings.TrimSpace(string(raw)))
 	switch {
 	case errors.Is(err, verify.ErrKeysUnavailable):
 		s.Log.WarnContext(ctx, "FacePal's keys unavailable", "error", err.Error())
 		httpkit.Problem(w, http.StatusServiceUnavailable, "KEYS_UNAVAILABLE", "try again")
-		return
+		return claims, false
+	case err == nil && (claims.Action == "messages") != forMessages:
+		err = fmt.Errorf("%w: act %s is not for this path", verify.ErrInvalid, claims.Action)
+		fallthrough
 	case err != nil:
 		s.Log.WarnContext(ctx, "instruction refused", "reason", err.Error())
 		httpkit.Problem(w, http.StatusUnauthorized, "INSTRUCTION_INVALID", "not a valid FacePal instruction for this bank")
-		return
+		return claims, false
 	}
 	// The header repeats the signed key so every write carries one (contracts/connector); only the
 	// signed copy counts, and a mismatch is refused before the jti is spent.
 	if r.Header.Get("Idempotency-Key") != claims.IdempotencyKey {
 		httpkit.Problem(w, http.StatusBadRequest, "IDEMPOTENCY_KEY_MISMATCH", "Idempotency-Key must equal the instruction's idempotency_key")
-		return
+		return claims, false
 	}
 	if err := s.Store.Accept(ctx, claims.ID, time.Unix(claims.Expires, 0)); errors.Is(err, store.ErrReplay) {
 		s.Log.WarnContext(ctx, "replayed instruction refused", "payment_id", claims.PaymentID, "act", claims.Action)
 		httpkit.Problem(w, http.StatusConflict, "INSTRUCTION_REPLAYED", "each instruction is accepted once")
-		return
+		return claims, false
 	} else if err != nil {
 		s.Log.ErrorContext(ctx, "replay cache", "error", err.Error())
 		httpkit.Problem(w, http.StatusServiceUnavailable, "CONNECTOR_UNAVAILABLE", "try again")
+		return claims, false
+	}
+	return claims, true
+}
+
+func (s *Server) instruction(w http.ResponseWriter, r *http.Request) {
+	claims, ok := s.accept(w, r, false)
+	if !ok {
 		return
 	}
+	ctx := r.Context()
 	actx := rest.WithTraceparent(ctx, r.Header.Get("traceparent"))
 	var ans adapter.Answer
+	var err error
 	switch claims.Action {
 	case "instruct":
 		ans, err = s.Adapter.Instruct(actx, claims.Instruction())
@@ -122,18 +139,49 @@ func (s *Server) instruction(w http.ResponseWriter, r *http.Request) {
 			ans = adapter.Answer{Status: "DECLINED", ReasonCode: "NARR"}
 		}
 	}
+	if err != nil {
+		s.bankError(ctx, w, claims.PaymentID, claims.Action, err)
+		return
+	}
+	s.Log.InfoContext(ctx, "instruction answered", "payment_id", claims.PaymentID, "act", claims.Action, "status", ans.Status)
+	httpkit.JSON(w, http.StatusOK, ans)
+}
+
+// messages answers a payment's ISO 20022 messages as the bank keeps them (TX-05, ADR-0075). They
+// name accounts and people: they are passed on and never logged or stored here.
+func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
+	claims, ok := s.accept(w, r, true)
+	if !ok {
+		return
+	}
+	ctx, paymentID := r.Context(), claims.PaymentID
+	mt, ok := s.Adapter.(adapter.Messages)
+	if !ok {
+		httpkit.Problem(w, http.StatusNotImplemented, "MESSAGES_NOT_OFFERED", "the bank's orchestrator does not list its messages")
+		return
+	}
+	list, err := mt.Messages(rest.WithTraceparent(ctx, r.Header.Get("traceparent")), paymentID)
+	if err != nil {
+		s.bankError(ctx, w, paymentID, "messages", err)
+		return
+	}
+	if list == nil {
+		list = []adapter.Message{}
+	}
+	s.Log.InfoContext(ctx, "messages listed", "payment_id", paymentID, "count", len(list))
+	httpkit.JSON(w, http.StatusOK, map[string]any{"messages": list})
+}
+
+func (s *Server) bankError(ctx context.Context, w http.ResponseWriter, paymentID, act string, err error) {
 	switch {
 	case errors.Is(err, adapter.ErrUnknownInstruction):
 		httpkit.Problem(w, http.StatusNotFound, "UNKNOWN_INSTRUCTION", "the bank has never seen this payment")
 	case errors.Is(err, adapter.ErrRefused):
-		s.Log.ErrorContext(ctx, "orchestrator refused", "payment_id", claims.PaymentID, "act", claims.Action, "error", err.Error())
+		s.Log.ErrorContext(ctx, "orchestrator refused", "payment_id", paymentID, "act", act, "error", err.Error())
 		httpkit.Problem(w, http.StatusBadGateway, "ORCHESTRATOR_REFUSED", "the bank refused the request")
-	case err != nil:
-		s.Log.WarnContext(ctx, "orchestrator unavailable", "payment_id", claims.PaymentID, "act", claims.Action, "error", err.Error())
-		httpkit.Problem(w, http.StatusServiceUnavailable, "ORCHESTRATOR_UNAVAILABLE", "nothing is known; ask again")
 	default:
-		s.Log.InfoContext(ctx, "instruction answered", "payment_id", claims.PaymentID, "act", claims.Action, "status", ans.Status)
-		httpkit.JSON(w, http.StatusOK, ans)
+		s.Log.WarnContext(ctx, "orchestrator unavailable", "payment_id", paymentID, "act", act, "error", err.Error())
+		httpkit.Problem(w, http.StatusServiceUnavailable, "ORCHESTRATOR_UNAVAILABLE", "nothing is known; ask again")
 	}
 }
 

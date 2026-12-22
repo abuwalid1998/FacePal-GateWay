@@ -20,7 +20,7 @@ type Claims struct {
 	IssuedAt       int64  `json:"iat"`
 	Expires        int64  `json:"exp"`
 	ID             string `json:"jti"`
-	Action         string `json:"act"` // instruct, inquire, cancel or recall
+	Action         string `json:"act"` // instruct, inquire, cancel, recall or messages
 	IdempotencyKey string `json:"idempotency_key"`
 	PaymentID      string `json:"payment_id"`
 	// instruct only
@@ -125,9 +125,9 @@ func (v *Verifier) check(c Claims) error {
 	instructOnly := c.EndToEndID != "" || c.Amount != "" || c.Currency != "" || c.FpidBankRef != "" || c.MerchantIBAN != "" ||
 		c.MerchantBIC != "" || c.MerchantName != "" || c.StepUpConfirmed || c.OriginalEndToEndID != ""
 	switch c.Action {
-	case "inquire", "cancel":
+	case "inquire", "cancel", "messages":
 		if instructOnly || c.ReasonCode != "" {
-			return errors.New("an inquiry or cancellation carries no transfer")
+			return errors.New("an inquiry, cancellation or message request carries no transfer")
 		}
 		return nil
 	case "recall": // names only the original transfer and why; the bank finds the money

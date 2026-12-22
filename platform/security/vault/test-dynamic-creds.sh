@@ -57,7 +57,7 @@ as_login() {
 mig=$here/../../../services/dashboard-bff/src/main/resources/db/migration
 echo "2b. A bank's dashboard BFF migration login creates tables owned by its owner role (ADR-0031):"
 for t in sbka sbkb; do
-  cat "$mig"/V*.sql | sed "s/\${app_role}/dashboard_bff_${t}_app/g" > "$work/migrate-$t.sql"
+  printf "%s\0" "$mig"/V*.sql | sort -zV | xargs -0 cat | sed "s/\${app_role}/dashboard_bff_${t}_app/g" > "$work/migrate-$t.sql"
   as_login "dashboard-bff-$t-migrate" -d "dashboard_bff_$t" -f "$work/migrate-$t.sql" >/dev/null 2>&1 || { echo "   FAIL: migrations ($t)"; exit 1; }
 done
 owners=$(as_login dashboard-bff-sbka-migrate -d dashboard_bff_sbka -tAc "select string_agg(distinct tableowner, ',') from pg_tables where schemaname = 'public'")

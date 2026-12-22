@@ -2855,3 +2855,87 @@ button.danger:not(.quiet) {
 .below-min {
   font-weight: normal;
 }
+
+/* A payment's proof: the bank's messages (TX-05) and the signed approval (TX-06). */
+.pp {
+  margin-block: var(--space);
+  padding-block-start: var(--space);
+  border-block-start: 1px solid var(--rule);
+}
+
+.pp-messages {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.pp-messages > li {
+  border-block-end: 1px solid var(--rule);
+}
+
+.pp summary {
+  padding-block: 0.6rem;
+  cursor: pointer;
+}
+
+.pp summary time {
+  color: var(--ink-soft);
+  font-size: var(--step--1);
+}
+
+.pp-type,
+.pp-code {
+  font-weight: 600;
+}
+
+.pp-tree,
+.pp-tree ul {
+  list-style: none;
+  margin: 0;
+  padding-inline-start: 0.9rem;
+  border-inline-start: 1px solid var(--rule);
+  font-size: var(--step--1);
+  line-height: 1.7;
+}
+
+.pp-tree {
+  margin-block: 0.5rem var(--space);
+}
+
+.pp-name {
+  color: var(--ink-soft);
+}
+
+.pp-value {
+  overflow-wrap: anywhere;
+}
+
+.pp-xml {
+  max-block-size: 24rem;
+  overflow: auto;
+  margin-block: 0.5rem var(--space);
+  padding: 0.75rem;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  font-size: var(--step--1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pp-verdict {
+  font-size: var(--step-1);
+  font-weight: 600;
+  padding: 0.6rem 0.9rem;
+  border-inline-start: 4px solid var(--rule);
+}
+
+.pp-verdict.valid {
+  color: var(--teal);
+  border-color: var(--teal);
+}
+
+.pp-verdict.invalid {
+  color: var(--red);
+  background: var(--red-wash);
+  border-color: var(--red);
+}

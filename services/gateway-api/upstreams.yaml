@@ -104,3 +104,7 @@ putBankCalendar:
   prefix: /internal/gateway
   paths:
     /v1/calendars/fraud: risk-engine
+# The payment's ISO 20022 messages, asked of the bank's connector (TX-05, ADR-0075), and its signed
+# approval, checked again by the trust engine (TX-06, ADR-0076).
+getPaymentMessages: { service: transaction-engine, prefix: /internal/gateway }
+getPaymentEvidence: { service: transaction-engine, prefix: /internal/gateway }

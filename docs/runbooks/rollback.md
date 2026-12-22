@@ -48,6 +48,11 @@ Revert the Terraform change in Git and run the plan; a human with production acc
 applies it (the production apply is never run by an agent). A site that is lost is not rolled
 back: follow [site-failover.md](site-failover.md).
 
+## Order for the approval evidence release (ADR-0076)
+
+Deploy the trust engine, then the transaction engine, then payment-request. Roll back in the opposite
+order: an older transaction engine refuses a payment that carries `approval`.
+
 ## After any rollback
 
 Record it in the incident or change record: what was rolled back, when, by whom, and the

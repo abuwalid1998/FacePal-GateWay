@@ -18,6 +18,10 @@ import example.facepal.transactionengine.bank.TokenServiceRail
 import example.facepal.transactionengine.billing.Billing
 import example.facepal.transactionengine.billing.FeeSchedule
 import example.facepal.transactionengine.exceptions.Exceptions
+import example.facepal.transactionengine.gateway.ApprovalChecker
+import example.facepal.transactionengine.gateway.HttpApprovalChecker
+import example.facepal.transactionengine.gateway.MessageTrail
+import example.facepal.transactionengine.gateway.PaymentEvidence
 import example.facepal.transactionengine.integrations.HealthProbe
 import example.facepal.transactionengine.integrations.HttpHealthProbe
 import example.facepal.transactionengine.integrations.IntegrationMonitor
@@ -79,6 +83,8 @@ data class EngineProperties(
     val bankTimeout: Duration = Duration.ofSeconds(5),
     val callbackUrl: String = "http://transaction-engine:8080/internal/v1/bank-results",
     val merchantApiUrl: String = "http://merchant-api:8080",
+    /** Checks a kept approval again when someone opens a payment's evidence (ADR-0076). */
+    val trustEngineUrl: String = "http://trust-engine:8080",
     /** The token service (stage T, ADR-0025): the card rail. */
     val tokenServiceUrl: String = "http://token-service.pci:8080",
     val tokenServiceTimeout: Duration = Duration.ofSeconds(15),
@@ -205,6 +211,20 @@ class Application {
             HttpHealthProbe.tenantIds(p.tenantsDir),
             StatusNotices(p.statusNoticesFile.takeIf { it.isNotBlank() }?.let { Path.of(it) }),
         )
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun approvalChecker(p: EngineProperties, builder: RestClient.Builder, tls: WorkloadTls): ApprovalChecker {
+        val factory = tls.requestFactory("trust-engine", Duration.ofMillis(500), Duration.ofSeconds(2))
+        return HttpApprovalChecker(builder.clone().baseUrl(p.trustEngineUrl).requestFactory(factory).build())
+    }
+
+    @Bean
+    fun paymentEvidence(jdbc: JdbcClient, cipher: FieldCipher, checker: ApprovalChecker, clock: Clock) =
+        PaymentEvidence(jdbc, cipher, checker, clock)
+
+    @Bean
+    fun messageTrail(jdbc: JdbcClient, bank: BankConnector) = MessageTrail(jdbc, bank)
 
     @Bean
     fun paymentStates(jdbc: JdbcClient, meters: MeterRegistry, clock: Clock) = PaymentStates(jdbc, meters, clock)

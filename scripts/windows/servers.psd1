@@ -67,7 +67,8 @@
                     FEE_PLANS_FILE = '{{root}}/platform/billing/fee-plans.yaml'; MERCHANTS_FILE = '{{root}}/sim/seed/data/merchants.yaml';
                     VAULT_ADDR = 'http://127.0.0.1:8200'; VAULT_TOKEN_FILE = '{{secrets}}/vault-token';
                     PKCS11_LIBRARY = '{{softhsm_lib}}'; PKCS11_PIN_FILE = '{{secrets}}/softhsm-pin'; INSTRUCTION_KEY_CREATE = 'true';
-                    MERCHANT_API_URL = '{{url:merchant-api}}'; TOKEN_SERVICE_URL = '{{url:token-service}}' };
+                    MERCHANT_API_URL = '{{url:merchant-api}}'; TOKEN_SERVICE_URL = '{{url:token-service}}';
+                    TRUST_ENGINE_URL = '{{url:trust-engine}}' };
            Files = @{}; Notes = @('BANK_MODE=sim talks to bank-sim; the connector path (BANK_MODE=connector) needs mTLS certificates, as tests/e2e/run.sh makes them.',
                                   'Red zone: the state machine (state/Transitions.kt) is never changed by these scripts.') }
 

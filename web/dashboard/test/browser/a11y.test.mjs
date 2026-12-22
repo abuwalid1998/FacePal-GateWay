@@ -101,6 +101,26 @@ describe("accessibility", () => {
     }
   }
 
+  for (const lang of ["en", "ar"]) {
+    it(`TX-05 TX-06 the open messages and evidence pass in ${lang}, and are reached by keyboard`, async () => {
+      const page = await open("/transactions/pay_01JHX4C2Q8", { lang, waitFor: ".pp" });
+      for (const section of [0, 1]) {
+        await page.locator(".pp").nth(section).locator(".section-head button").focus();
+        await page.keyboard.press("Enter");
+      }
+      await page.locator(".pp-verdict.invalid").waitFor();
+      await page.locator(".pp summary").first().focus();
+      await page.keyboard.press("Enter");
+      assert.equal(await page.locator(".pp-tree").first().isVisible(), true);
+      assert.deepEqual(await axe(page), []);
+      await page.locator(".pp details button").first().click();
+      await page.locator(".pp-xml").first().waitFor();
+      assert.deepEqual(await axe(page), []);
+      if (process.env.SHOTS) await page.locator(".detail").screenshot({ path: `${process.env.SHOTS}/proof-${lang}.png` });
+      await page.close();
+    });
+  }
+
   it("RP-F3 printed, a report hides the menu and repeats the watermark at the foot of every page", async () => {
     const page = await open("/reports/runs/rpr_0123456789abcdef01234567", { waitFor: "table.report-table tbody tr" });
     await page.emulateMedia({ media: "print" });

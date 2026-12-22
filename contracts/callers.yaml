@@ -49,6 +49,7 @@ services:
     paths:
       /internal/v1/approval-verifications: [cell/payment-request]
       /internal/v1/evidence-checks: [cell/fpid-vault]
+      /internal/v1/approval-evidence: [cell/transaction-engine]   # a kept approval, checked again (ADR-0076)
 
   fpid-vault:
     zone: cell

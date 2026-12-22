@@ -198,6 +198,23 @@ func TestDashboardSignInReadsAndSignedActions(t *testing.T) {
 	}
 	// CM-02: a viewer reads the same payment, but may not start an action.
 	viewer, _, _ := signIn(t, bff, "vwr.e2e")
+	// TX-05 (ADR-0075): the bank's own ISO 20022 messages, through its real connector.
+	trail := items(t, ops.json("GET", "/api/payments/"+paymentID+"/messages", nil, http.StatusOK))
+	var types []string
+	for _, m := range trail {
+		types = append(types, fmt.Sprint(m["type"], " ", m["direction"]))
+		if raw, _ := m["raw_xml"].(string); !strings.Contains(raw, "<Document") {
+			t.Fatalf("a message without its XML: %v", m)
+		}
+	}
+	if !slices.Contains(types, "pacs.008 sent") || !slices.Contains(types, "pacs.002 received") {
+		t.Fatalf("message trail: %v", types)
+	}
+	// TX-06 (ADR-0076): the approval the phone signed, checked again now.
+	proof := ops.json("GET", "/api/payments/"+paymentID+"/evidence", nil, http.StatusOK)
+	if signed, _ := proof["challenge"].(map[string]any); proof["signature_valid"] != true || signed["amount"] == nil || signed["nonce"] != nil {
+		t.Fatalf("signature evidence: %v", proof)
+	}
 	if seen := items(t, viewer.json("GET", "/api/payments?q="+paymentID, nil, http.StatusOK)); len(seen) != 1 {
 		t.Fatalf("viewer: %v", seen)
 	}

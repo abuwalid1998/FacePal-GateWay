@@ -22,6 +22,9 @@ Rules here:
   attestation, rooted, versions, device model and OS, step durations, `rppg_pulse`): for an
   acceptance, and for an `EVIDENCE_*` refusal once the record was read (never a malformed one).
   The risk engine keeps it as the dashboard's face check (ADR-0040). Never an image or template.
+- `POST /internal/v1/approval-evidence` checks a kept approval again for the transaction engine
+  (ADR-0076). It spends no nonce, works for a revoked key, and never answers with the nonce or the
+  account reference.
 
 Commands: `./gradlew :services:trust-engine:test` (needs `redis-server`; set
 `FACEPAL_REQUIRE_REDIS=1` to fail instead of skip). Fuzz: `JAZZER_FUZZ=1 ./gradlew

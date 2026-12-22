@@ -477,6 +477,22 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     "/api/face-checks/stats": faceStats,
     "/api/face-checks/fc_01JHX4BZ7T": { ...faceChecks[1], allowed_actions: ["label_face_check"] },
     "/api/fraud/alerts": { items: fraudAlerts, next_cursor: null, allowed_actions: ["update_fraud_alert", "create_fraud_case"] },
+    "/api/payments/pay_01JHX4C2Q8/messages": {
+      items: [
+        {
+          type: "pacs.008", direction: "sent", timestamp: at(0),
+          formatted: { Document: { FIToFICstmrCdtTrf: { GrpHdr: { MsgId: "BK20270112001", NbOfTxs: "1" }, CdtTrfTxInf: { IntrBkSttlmAmt: { "@Ccy": "ILS", value: "87.50" }, Cdtr: { Nm: "Coffee Corner" } } } } },
+          raw_xml: "<Document><FIToFICstmrCdtTrf><GrpHdr><MsgId>BK20270112001</MsgId><NbOfTxs>1</NbOfTxs></GrpHdr></FIToFICstmrCdtTrf></Document>",
+        },
+        { type: "pacs.002", direction: "received", timestamp: at(2000), status_code: "ACSC", formatted: { Document: { FIToFIPmtStsRpt: { TxInfAndSts: { TxSts: "ACSC" } } } }, raw_xml: "<Document/>" },
+      ],
+      masked: false,
+    },
+    "/api/payments/pay_01JHX4C2Q8/evidence": {
+      key_id: "key_01JHX4", device_id: "dev_01JHX4", signature_valid: false, differs: ["amount"], attestation: "passed", checked_at: at(5000), masked: false,
+      liveness_evidence_sha256: "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b",
+      challenge: { request_id: "prq_01", amount: "17.50", currency: "ILS", merchant_id: "mer_001", merchant_name: "Coffee Corner", terminal_id: "term_001_01", step_up: false, issued_at: at(-9000), signed_at: at(-3000) },
+    },
     "/api/payments/pay_01JHX4BZ7T/risk": {
       score: 93,
       band: "CRITICAL",

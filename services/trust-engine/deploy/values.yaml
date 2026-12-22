@@ -22,8 +22,9 @@ configFiles:
 vault:
   database: { enabled: false }
 networkPolicy:
-  # Only the payment request service (approvals) and the FPID vault (enrolment evidence) call it.
+  # The payment request service (approvals), the FPID vault (enrolment evidence) and the
+  # transaction engine (a kept approval, checked again, ADR-0076) call it.
   allowFromNamespaces: []
-  allowFromServices: [payment-request, fpid-vault]
+  allowFromServices: [payment-request, fpid-vault, transaction-engine]
   allowEgressTo: [{ namespace: data, port: 6379 }]
   allowEgressToServices: [fpid-vault]   # device keys, uncached (stage K)

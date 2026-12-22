@@ -424,6 +424,8 @@ func TestFraudCentreReachesItsOwners(t *testing.T) {
 	for _, c := range []struct{ op, owner, path string }{
 		{"listFraudAlerts", "risk-engine", "/v1/fraud/alerts?status=NEW,ESCALATED&priority=P1&assignee=none"},
 		{"getPaymentRisk", "risk-engine", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0D/risk"},
+		{"getPaymentMessages", "transaction-engine", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0D/messages"}, // TX-05, ADR-0075
+		{"getPaymentEvidence", "transaction-engine", "/v1/payments/pay_01JF8Q2K9D4X7M5N3P2R6S8T0D/evidence"}, // TX-06, ADR-0076
 		{"getFraudStats", "risk-engine", "/v1/fraud/stats?from=2026-12-01T00:00:00Z"},
 		{"listHeldPayments", "transaction-engine", "/v1/fraud/holds?limit=20"},
 		{"listFraudCases", "risk-engine", "/v1/fraud/cases?status=OPEN,INVESTIGATING"},

@@ -3,7 +3,9 @@ package example.facepal.trustengine.api
 import example.facepal.trustengine.approval.ApprovalVerifier
 import example.facepal.trustengine.approval.CustomerLimits
 import example.facepal.trustengine.approval.EvidenceJudge
+import example.facepal.trustengine.approval.KeptApproval
 import example.facepal.trustengine.approval.LivenessEvidence
+import example.facepal.trustengine.approval.RecordedPayment
 import example.facepal.trustengine.approval.StoredRequest
 import example.facepal.trustengine.approval.Verdict
 import io.micrometer.core.instrument.MeterRegistry
@@ -82,8 +84,48 @@ data class EvidenceCheckRequest(
     @field:NotBlank @field:Size(max = 16384) val livenessEvidence: String,
 )
 
+/** The transaction engine asks when someone opens a payment's evidence (TX-06, ADR-0076). */
+data class KeptApprovalRequest(
+    @field:NotBlank @field:Size(max = 8192) val approvalJws: String,
+    @field:NotBlank val payerTenantId: String,
+    @field:NotBlank val requestId: String,
+    @field:NotBlank val merchantTenantId: String,
+    @field:NotBlank val amount: String,
+    @field:NotBlank val currency: String,
+    @field:NotBlank val merchantId: String,
+    @field:NotBlank val terminalId: String,
+    val deviceId: String? = null,
+)
+
+/** What the phone signed, without the nonce and the account reference. */
+data class SignedChallenge(
+    val requestId: String,
+    val amount: String,
+    val currency: String,
+    val merchantId: String,
+    val merchantName: String,
+    val terminalId: String,
+    val stepUp: Boolean,
+    val issuedAt: Instant,
+    val signedAt: Instant,
+)
+
+data class KeptApprovalResult(
+    val signatureValid: Boolean? = null,
+    val differs: List<String> = emptyList(),
+    val keyId: String? = null,
+    val deviceId: String? = null,
+    val livenessEvidenceSha256: String? = null,
+    val challenge: SignedChallenge? = null,
+)
+
 @RestController
-class VerificationController(private val verifier: ApprovalVerifier, private val judge: EvidenceJudge, private val meters: MeterRegistry) {
+class VerificationController(
+    private val verifier: ApprovalVerifier,
+    private val judge: EvidenceJudge,
+    private val kept: KeptApproval,
+    private val meters: MeterRegistry,
+) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @PostMapping("/internal/v1/approval-verifications")
@@ -134,6 +176,42 @@ class VerificationController(private val verifier: ApprovalVerifier, private val
             (result.code ?: "OK").substringBefore(':'),
         ).increment()
         return result
+    }
+
+    @PostMapping("/internal/v1/approval-evidence")
+    fun keptApproval(@Valid @RequestBody b: KeptApprovalRequest): KeptApprovalResult {
+        val payment =
+            RecordedPayment(b.payerTenantId, b.requestId, b.merchantTenantId, b.amount, b.currency, b.merchantId, b.terminalId, b.deviceId)
+        val r = kept.check(b.approvalJws, payment)
+        val outcome =
+            when (r.signatureValid) {
+                null -> "KEY_NOT_FOUND"
+                false -> "SIGNATURE_INVALID"
+                true -> if (r.differs.isEmpty()) "VALID" else "DIFFERS"
+            }
+        log.info("kept approval checked request={} result={}", b.requestId, outcome)
+        meters.counter("facepal.trust.kept_approvals", "result", outcome).increment()
+        val c = r.challenge
+        return KeptApprovalResult(
+            r.signatureValid,
+            r.differs,
+            r.keyId,
+            c?.deviceId,
+            c?.livenessEvidenceSha256,
+            c?.let {
+                SignedChallenge(
+                    it.requestId,
+                    it.amount,
+                    it.currency,
+                    it.merchantId,
+                    it.merchantName,
+                    it.terminalId,
+                    it.stepUp,
+                    it.issuedAt,
+                    it.signedAt,
+                )
+            },
+        )
     }
 
     @PostMapping("/internal/v1/evidence-checks")

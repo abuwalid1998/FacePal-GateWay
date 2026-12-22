@@ -5,6 +5,7 @@ import { ApiError, getJson, withQuery, type Me, type Page, type PaymentDetail, t
 import { JourneyReplay } from "../components/JourneyReplay";
 import { OpenDispute } from "../components/OpenDispute";
 import { PaymentLinks } from "../components/PaymentLinks";
+import { MessageTrail, SignatureEvidence } from "../components/PaymentProof";
 import { compareAmounts, dateTime, isoToLocal, localToIso, shortTime } from "../format";
 import { useI18n, type Key } from "../i18n";
 import type { JourneyEvent } from "../journey";
@@ -337,6 +338,9 @@ function Detail({ id, back, customers, me }: { id: string; back: string; custome
           </li>
         ))}
       </ol>
+      {/* The trail goes with the journey in the bank's permission matrix (TX-05). */}
+      {me?.modules.includes("live_monitor") && <MessageTrail paymentId={p.id} />}
+      <SignatureEvidence paymentId={p.id} />
     </aside>
   );
 }

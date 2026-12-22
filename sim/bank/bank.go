@@ -127,7 +127,47 @@ type Bank struct {
 	byPay    map[string]*record
 	byE2E    map[string]*record
 	recalls  map[string]*recallRec // by payment ID: the latest recall
+	trail    map[string][]Message  // by payment ID: the ISO 20022 messages, as sent and received (TX-05)
 	wg       sync.WaitGroup
+}
+
+// Message is one ISO 20022 message the bank exchanged for an instruction, byte for byte.
+type Message struct {
+	Type       string `json:"type"`
+	Direction  string `json:"direction"` // sent or received
+	Timestamp  string `json:"timestamp"`
+	StatusCode string `json:"status_code,omitempty"`
+	RawXML     string `json:"raw_xml"`
+}
+
+// log keeps a message of the trail and returns how to take it back.
+func (b *Bank) log(paymentID, kind, direction, status string, raw []byte) (undo func()) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	n := len(b.trail[paymentID])
+	b.trail[paymentID] = append(b.trail[paymentID], Message{Type: kind, Direction: direction,
+		Timestamp: b.cfg.Now().UTC().Format("2006-01-02T15:04:05.000Z"), StatusCode: status, RawXML: string(raw)})
+	return func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if t := b.trail[paymentID]; len(t) > n {
+			b.trail[paymentID] = append(t[:n:n], t[n+1:]...)
+		}
+	}
+}
+
+// messages is the reference orchestrator's message trail (TX-05, ADR-0075), oldest first.
+func (b *Bank) messages(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	b.mu.Lock()
+	_, ok := b.byPay[id]
+	out := append([]Message{}, b.trail[id]...)
+	b.mu.Unlock()
+	if !ok {
+		httpkit.Problem(w, 404, "UNKNOWN_INSTRUCTION", "")
+		return
+	}
+	httpkit.JSON(w, 200, map[string]any{"messages": out})
 }
 
 // recallRec is a camt.056 the bank sent for a credited payment (ADR-0047).
@@ -154,7 +194,7 @@ func NewBank(cfg Config) *Bank {
 	}
 	return &Bank{cfg: cfg, book: simkit.NewBook(scenarios...), accounts: map[string]*account{},
 		tokens: map[string]string{}, bics: map[string]string{}, byPay: map[string]*record{}, byE2E: map[string]*record{},
-		recalls: map[string]*recallRec{}}
+		recalls: map[string]*recallRec{}, trail: map[string][]Message{}}
 }
 
 // Load replaces all accounts with the seed data (customers' and merchants' accounts).
@@ -198,6 +238,7 @@ func (b *Bank) Routes() http.Handler {
 	api.HandleFunc("POST /v1/instructions/{id}/status-requests", b.statusRequest)
 	api.HandleFunc("POST /v1/instructions/{id}/cancellations", b.cancel)
 	api.HandleFunc("POST /v1/instructions/{id}/recalls", b.recall)
+	api.HandleFunc("GET /v1/instructions/{id}/messages", b.messages)
 	api.HandleFunc("GET /v1/accounts/{iban}", b.getAccount)
 	api.HandleFunc("GET /v1/reconciliation/records/{date}", b.reconciliationRecords)
 	mux := http.NewServeMux()
@@ -434,12 +475,15 @@ func (b *Bank) sendPacs008(ctx context.Context, ins Instruction, debtorBIC, debt
 	if traceparent != "" {
 		req.Header.Set("traceparent", traceparent)
 	}
+	undo := b.log(ins.PaymentID, "pacs.008", "sent", "", body) // before the answer can arrive
 	resp, err := b.cfg.Client.Do(req)
 	if err != nil {
+		undo()
 		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
+		undo()
 		return fmt.Errorf("iBURAQ answered %d", resp.StatusCode)
 	}
 	return nil
@@ -452,6 +496,12 @@ func (b *Bank) pacs002(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		httpkit.Problem(w, 400, "INVALID_MESSAGE", err.Error())
 		return
+	}
+	b.mu.Lock()
+	rec := b.byE2E[rep.EndToEndID]
+	b.mu.Unlock()
+	if rec != nil {
+		b.log(rec.ins.PaymentID, "pacs.002", "received", rep.Status, body)
 	}
 	if res, changed := b.apply(rep); changed {
 		b.notify(res)
@@ -545,6 +595,7 @@ func (b *Bank) statusRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	q, _ := iso20022.MarshalPacs028(iso20022.StatusRequest{MsgID: "Q" + id, Created: b.cfg.Now().UTC(),
 		EndToEndID: rec.ins.EndToEndID, TxID: id})
+	b.log(id, "pacs.028", "sent", "", q)
 	resp, err := b.cfg.Client.Post(b.cfg.IburaqURL+"/v1/pacs.028", "application/xml", bytes.NewReader(q))
 	if err != nil {
 		httpkit.Problem(w, 502, "IBURAQ_UNAVAILABLE", "")
@@ -557,6 +608,7 @@ func (b *Bank) statusRequest(w http.ResponseWriter, r *http.Request) {
 		httpkit.Problem(w, 502, "IBURAQ_UNAVAILABLE", "")
 		return
 	}
+	b.log(id, "pacs.002", "received", rep.Status, body)
 	if final, changed := b.apply(rep); changed {
 		res = final
 	}
@@ -618,6 +670,7 @@ func (b *Bank) recall(w http.ResponseWriter, r *http.Request) {
 	if s := r.Header.Get("X-Sim-Scenario"); s != "" {
 		req.Header.Set("X-Sim-Scenario", s) // for iBURAQ's side: recall-refuse, recall-pending
 	}
+	b.log(id, "camt.056", "sent", "", q)
 	resp, err := b.cfg.Client.Do(req)
 	if err != nil {
 		httpkit.Problem(w, 502, "IBURAQ_UNAVAILABLE", "")
@@ -632,6 +685,7 @@ func (b *Bank) recall(w http.ResponseWriter, r *http.Request) {
 			httpkit.Problem(w, 502, "IBURAQ_UNAVAILABLE", "")
 			return
 		}
+		b.log(id, "camt.029", "received", ans.Status, raw)
 		res = b.bookRecall(rec, ans)
 	}
 	b.mu.Lock()

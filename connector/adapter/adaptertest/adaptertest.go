@@ -123,6 +123,29 @@ func Run(t *testing.T, env Env) {
 		t.Fatalf("payment %s not among %d records", e2e, len(lines)-1)
 	})
 
+	t.Run("TX-05 the bank lists the payment's ISO 20022 messages", func(t *testing.T) {
+		mt, ok := env.Adapter.(adapter.Messages)
+		if !ok {
+			t.Skip("this adapter does not list messages (adapter.Messages); the dashboard shows no message trail")
+		}
+		got, err := mt.Messages(ctx, pay)
+		if err != nil || len(got) < 2 {
+			t.Fatalf("messages: %d %v", len(got), err)
+		}
+		if got[0].Type != "pacs.008" || got[0].Direction != "sent" || !strings.Contains(got[0].RawXML, e2e) {
+			t.Fatalf("the first message is the bank's own pacs.008, got %s %s", got[0].Type, got[0].Direction)
+		}
+		for _, m := range got {
+			if _, err := time.Parse(time.RFC3339Nano, m.Timestamp); err != nil {
+				t.Fatalf("timestamp %q: %v", m.Timestamp, err)
+			}
+		}
+		other, _ := NewIDs()
+		if _, err := mt.Messages(ctx, other); !errors.Is(err, adapter.ErrUnknownInstruction) {
+			t.Fatalf("an unknown payment: %v", err)
+		}
+	})
+
 	t.Run("cancelling a sent payment reports it, never undoes it", func(t *testing.T) {
 		ans, err := env.Adapter.Cancel(ctx, pay, "cxl-"+pay)
 		if err != nil || ans.Status == "CANCELLED" {

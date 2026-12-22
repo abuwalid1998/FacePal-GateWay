@@ -11,10 +11,10 @@ stays "In progress" until these are built and the BRD acceptance run is done.
 Already in place: the BFF, OPA policy and maker-checker, sign-in, the six built modules, the
 gateway-api verification of signed actor headers, and the end-to-end test (ADR-0026 to 0033).
 Every gateway-v1 operation without an owner in `services/gateway-api/upstreams.yaml` answers
-501 OPERATION_NOT_AVAILABLE, and the BFF fails such an action at once (ADR-0033). Eight have
-none yet, none of them a money action: `getPaymentEvidence`, `getPaymentMessages`,
-`getIntegrationSettings`, `putIntegrationSettings`, `getSdkSettings`, `putSdkSettings`,
-`listSdkDevices` and `streamEvents` (served by notifications through the cell router).
+501 OPERATION_NOT_AVAILABLE, and the BFF fails such an action at once (ADR-0033). Left without
+one: `getIntegrationSettings` and `putIntegrationSettings`. Two more have none on purpose:
+`listSdkDevices` (ADR-0062 gives counts instead) and `streamEvents` (served by notifications
+through the cell router).
 
 Face recognition checks (FC-01 to FC-06) were built on 2026-12-12 (ADR-0040), and the Fraud
 centre (FD-01 to FD-10) the same day (ADR-0041, ADR-0042). Customers (CU-01 to CU-06) followed

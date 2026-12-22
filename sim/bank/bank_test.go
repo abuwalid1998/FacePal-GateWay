@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/abuwalid1998/facepal-gateway/libs/go/iso20022"
 	"github.com/abuwalid1998/facepal-gateway/sim/iburaq"
 	"github.com/abuwalid1998/facepal-gateway/sim/seed"
 )
@@ -680,5 +681,48 @@ func TestEX02ARejectedPaymentIsSentAgainOnceUnderANewKey(t *testing.T) {
 	}
 	if code, _, _ := w.send(ins, "ins-1-r2", "", 2*time.Second); code != 409 {
 		t.Fatalf("a credited payment sent again under another key: %d", code)
+	}
+}
+
+// TX-05 (ADR-0075): the bank lists every ISO 20022 message of a payment, byte for byte as it was
+// exchanged, oldest first.
+func TestTX05TheMessageTrailIsWhatTheBankSentAndReceived(t *testing.T) {
+	w := newWorld(t)
+	trail := func(id string) (int, []Message) {
+		resp, err := http.Get(w.bankURL + "/v1/instructions/" + id + "/messages")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out struct {
+			Messages []Message `json:"messages"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out.Messages
+	}
+	if code, _ := trail("pay_01JF8Q2K9D4X7M5N3P2R6S8TZZ"); code != 404 {
+		t.Fatalf("an unknown payment: %d", code)
+	}
+	ins := w.instruction(w.customer(rich), "87.50")
+	if code, _, err := w.send(ins, "pay", "", 2*time.Second); err != nil || code != 202 {
+		t.Fatalf("payment %d %v", code, err)
+	}
+	w.settle()
+	w.recall(ins.PaymentID, ins.EndToEndID, "rcl-1", "")
+	_, got := trail(ins.PaymentID)
+	var kinds []string
+	for _, m := range got {
+		kinds = append(kinds, m.Type+" "+m.Direction+" "+m.StatusCode)
+	}
+	want := "pacs.008 sent |pacs.002 received ACSC|camt.056 sent |camt.029 received ACCR"
+	if strings.Join(kinds, "|") != want {
+		t.Fatalf("trail %q, want %q", strings.Join(kinds, "|"), want)
+	}
+	ct, err := iso20022.ParsePacs008([]byte(got[0].RawXML))
+	if err != nil || ct.EndToEndID != ins.EndToEndID || ct.Amount.Value != "87.50" {
+		t.Fatalf("raw pacs.008 %+v %v", ct, err)
+	}
+	if _, err := iso20022.ParseCamt029([]byte(got[3].RawXML)); err != nil {
+		t.Fatalf("raw camt.029: %v", err)
 	}
 }

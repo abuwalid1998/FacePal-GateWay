@@ -104,6 +104,8 @@ iBURAQ writes `iburaq-recon-<date>.csv` to `RECON_DIR` every day at `RECON_AT` (
   current status (`SENT`, `CREDITED`, ...), which FacePal then follows.
 - `POST /v1/instructions/{payment_id}/status-requests` (Idempotency-Key): pacs.028 to iBURAQ;
   → `{status: SENT | CREDITED | REJECTED, reason_code}`.
+- `GET /v1/instructions/{payment_id}/messages` (ADR-0075): the ISO 20022 messages the bank sent and
+  received for the payment, oldest first, each with its raw XML.
 - `POST /v1/instructions/{payment_id}/recalls` (Idempotency-Key, ADR-0047) with
   `{original_end_to_end_id, reason_code}`: camt.056 to iBURAQ, answered by camt.029. → `{status:
   SENT | ACCEPTED | REJECTED | DECLINED, reason_code}`. ACCEPTED returns what is left of the

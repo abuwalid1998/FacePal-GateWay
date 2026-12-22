@@ -279,6 +279,8 @@ class Reads(
             r.status == 404 -> throw ApiProblem(HttpStatus.NOT_FOUND, r.code ?: "NOT_FOUND", "not found")
             r.status == 400 -> throw ApiProblem(HttpStatus.BAD_REQUEST, r.code ?: "INVALID_REQUEST", "the gateway refused the query")
             r.status == 403 -> throw ApiProblem(HttpStatus.FORBIDDEN, "NOT_PERMITTED", "Not permitted")
+            r.status in setOf(501, 503) && r.code in EXPLAINED ->
+                throw ApiProblem(HttpStatus.valueOf(r.status!!), r.code!!, "not available for this payment now")
             else -> throw ApiProblem(HttpStatus.BAD_GATEWAY, "GATEWAY_UNAVAILABLE", "the gateway did not answer; try again")
         }
     }
@@ -291,6 +293,10 @@ class Reads(
 
     companion object {
         private val ID = Regex("^[a-z]{2,4}_[0-9A-Za-z]{1,40}$")
+
+        /** Refusals a page explains in its own words (ADR-0075, ADR-0076). */
+        private val EXPLAINED =
+            setOf("MESSAGES_NOT_OFFERED", "BANK_UNAVAILABLE", "EVIDENCE_CHECK_UNAVAILABLE", "EVIDENCE_NOT_READABLE")
         private val STATS_QUERY = listOf("period", "from", "to", "time_zone")
         private val PAGE_QUERY = listOf("limit", "cursor")
         private val SERVICE = Regex("^[a-z_]{1,30}$")

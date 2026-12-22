@@ -54,6 +54,17 @@ func (f *recallingAdapter) Recall(_ context.Context, id, e2e, reason, key string
 	return f.record("recall " + key + " " + e2e + " " + reason)
 }
 
+// listingAdapter also implements adapter.Messages.
+type listingAdapter struct {
+	fakeAdapter
+	raw string
+}
+
+func (f *listingAdapter) Messages(_ context.Context, id string) ([]adapter.Message, error) {
+	_, err := f.record("messages " + id)
+	return []adapter.Message{{Type: "pacs.008", Direction: "sent", Timestamp: "2026-12-09T10:00:00.000Z", RawXML: f.raw}}, err
+}
+
 type gateway struct {
 	mu     sync.Mutex
 	got    []string
@@ -143,7 +154,7 @@ func post(h http.Handler, path, body string, headers ...string) *httptest.Respon
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	if len(headers) == 0 {
 		req.Header.Set("Idempotency-Key", "key-1")
-		if parts := strings.Split(body, "."); path == "/v1/instructions" && len(parts) == 3 {
+		if parts := strings.Split(body, "."); (path == "/v1/instructions" || path == "/v1/messages") && len(parts) == 3 {
 			var c struct {
 				Key string `json:"idempotency_key"`
 			}
@@ -355,5 +366,49 @@ func TestRS06RecallsReachOnlyAnAdapterThatCanRecall(t *testing.T) {
 	}
 	if len(ra.calls) != 1 || ra.calls[0] != "recall rcl-pay_01JF8Q2K9D4X7M5N3P2R6S8T0A-1 FPL20261209100000ABCDEFGHJKMNPQRS DUPL" {
 		t.Fatalf("adapter calls %v", ra.calls)
+	}
+}
+
+// TX-05 (ADR-0075): the bank's messages pass through byte for byte, are never logged, and an
+// adapter that cannot list them says so.
+func TestTX05MessagesPassThroughUnchangedAndUnlogged(t *testing.T) {
+	ask := map[string]any{"idempotency_key": "msg-1"}
+	w := newWorld(t)
+	send := func() *httptest.ResponseRecorder {
+		return post(w.s.InstructionRoutes(), "/v1/messages", w.token("messages", ask))
+	}
+	if rec := send(); rec.Code != 501 || !strings.Contains(rec.Body.String(), "MESSAGES_NOT_OFFERED") {
+		t.Fatalf("an adapter without messages: %d %s", rec.Code, rec.Body)
+	}
+	var logged bytes.Buffer
+	w = newWorld(t)
+	w.s.Log = logging.New(&logged, "connector")
+	raw := "<?xml version=\"1.0\"?>\r\n<Document>\t<IBAN>PS92SBKA000000000000000000101</IBAN> &amp; متجر</Document>\n"
+	la := &listingAdapter{raw: raw}
+	w.s.Adapter = la
+	rec := send()
+	var out struct {
+		Messages []adapter.Message `json:"messages"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != 200 || len(out.Messages) != 1 || out.Messages[0].RawXML != raw {
+		t.Fatalf("messages: %d %v %q", rec.Code, err, rec.Body)
+	}
+	if strings.Contains(logged.String(), "PS92SBKA") || !strings.Contains(logged.String(), "messages listed") {
+		t.Fatalf("log: %s", logged.String())
+	}
+	la.err = adapter.ErrUnknownInstruction
+	if rec := send(); rec.Code != 404 {
+		t.Fatalf("an unknown payment: %d", rec.Code)
+	}
+	la.err = adapter.ErrUnavailable
+	if rec := send(); rec.Code != 503 {
+		t.Fatalf("no answer: %d", rec.Code)
+	}
+	calls := len(la.calls)
+	if rec := post(w.s.InstructionRoutes(), "/v1/instructions", w.token("messages", ask)); rec.Code != 401 {
+		t.Fatalf("messages asked where money moves: %d", rec.Code)
+	}
+	if rec := post(w.s.InstructionRoutes(), "/v1/messages", w.token("cancel", ask)); rec.Code != 401 || len(la.calls) != calls {
+		t.Fatalf("a cancellation sent to messages: %d %v", rec.Code, la.calls)
 	}
 }

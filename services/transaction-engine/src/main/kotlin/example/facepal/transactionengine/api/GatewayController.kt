@@ -14,6 +14,8 @@ import example.facepal.transactionengine.exceptions.ExceptionUpdate
 import example.facepal.transactionengine.exceptions.Exceptions
 import example.facepal.transactionengine.exceptions.Signer
 import example.facepal.transactionengine.gateway.GatewayReads
+import example.facepal.transactionengine.gateway.MessageTrail
+import example.facepal.transactionengine.gateway.PaymentEvidence
 import example.facepal.transactionengine.integrations.IntegrationMonitor
 import example.facepal.transactionengine.payments.HoldDecision
 import example.facepal.transactionengine.payments.Payments
@@ -49,6 +51,8 @@ class GatewayController(
     private val payments: Payments,
     private val refunds: Refunds,
     private val recalls: Recalls,
+    private val trail: MessageTrail,
+    private val evidence: PaymentEvidence,
     mapper: ObjectMapper,
 ) {
     private val strict = mapper.copy().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -256,6 +260,19 @@ class GatewayController(
             cursor = cursor,
         ),
     )
+
+    /** gateway-v1 `getPaymentMessages` (TX-05, ADR-0075). */
+    @GetMapping("/payments/{id}/messages")
+    fun paymentMessages(
+        @RequestHeader(TENANT) tenant: String,
+        @PathVariable id: String,
+        @RequestParam(required = false, defaultValue = "50") limit: Int,
+        @RequestParam(required = false) cursor: String?,
+    ): Map<String, Any?> = trail.read(tenant, id, limit, cursor)
+
+    /** gateway-v1 `getPaymentEvidence` (TX-06, ADR-0076): the signature, checked again now. */
+    @GetMapping("/payments/{id}/evidence")
+    fun paymentEvidence(@RequestHeader(TENANT) tenant: String, @PathVariable id: String): Map<String, Any?> = evidence.read(tenant, id)
 
     @GetMapping("/payments/{id}")
     fun getPaymentDetail(@RequestHeader(TENANT) tenant: String, @PathVariable id: String): Map<String, Any?> = reads.detail(tenant, id)

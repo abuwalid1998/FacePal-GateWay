@@ -7,8 +7,12 @@ import example.facepal.data.LocalPostgres
 import example.facepal.transactionengine.bank.BankAnswer
 import example.facepal.transactionengine.bank.BankConnector
 import example.facepal.transactionengine.bank.BankInstruction
+import example.facepal.transactionengine.bank.BankMessage
 import example.facepal.transactionengine.bank.BankUnavailable
 import example.facepal.transactionengine.bank.CardRail
+import example.facepal.transactionengine.gateway.ApprovalChecker
+import example.facepal.transactionengine.gateway.KeptApprovalRequest
+import example.facepal.transactionengine.gateway.KeptApprovalResult
 import example.facepal.transactionengine.payments.Payments
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -65,6 +69,7 @@ class ScriptedBank : BankConnector {
     var onInquire: (String) -> BankAnswer = { BankAnswer("SENT") }
     var onCancel: (String) -> BankAnswer = { BankAnswer("CANCELLED") }
     var onRecall: (String) -> BankAnswer = { BankAnswer("SENT") }
+    var onMessages: (String) -> List<BankMessage>? = { emptyList() }
 
     override fun instruct(tenantId: String, instruction: BankInstruction, idempotencyKey: String): BankAnswer {
         calls += Call("instruct", instruction.paymentId, idempotencyKey, instruction)
@@ -92,12 +97,29 @@ class ScriptedBank : BankConnector {
         return onRecall(paymentId)
     }
 
+    override fun messages(tenantId: String, paymentId: String): List<BankMessage>? {
+        calls += Call("messages:$tenantId", paymentId, "")
+        return onMessages(paymentId)
+    }
+
     fun reset() {
         calls.clear()
+        onMessages = { emptyList() }
         onInstruct = { BankAnswer("SENT") }
         onInquire = { BankAnswer("SENT") }
         onCancel = { BankAnswer("CANCELLED") }
         onRecall = { BankAnswer("SENT") }
+    }
+}
+
+/** The trust engine's second look at a kept approval; a test picks the answer. */
+class ScriptedChecker : ApprovalChecker {
+    val calls = CopyOnWriteArrayList<KeptApprovalRequest>()
+    var answer: () -> KeptApprovalResult = { KeptApprovalResult(true, keyId = "key-dev-1") }
+
+    override fun check(request: KeptApprovalRequest): KeptApprovalResult {
+        calls += request
+        return answer()
     }
 }
 
@@ -144,6 +166,10 @@ class EngineTest(
         @Bean
         @Primary
         fun scriptedBank() = ScriptedBank()
+
+        @Bean
+        @Primary
+        fun scriptedChecker() = ScriptedChecker()
 
         @Bean
         @Primary

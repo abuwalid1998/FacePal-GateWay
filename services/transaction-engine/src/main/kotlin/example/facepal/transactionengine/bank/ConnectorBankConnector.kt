@@ -5,6 +5,7 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLMapper
 import example.facepal.crypto.JwsSigner
 import org.springframework.http.MediaType
 import org.springframework.web.client.RestClient
+import org.springframework.web.client.RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse
 import java.io.File
 import java.net.URI
 import java.security.SecureRandom
@@ -109,8 +110,35 @@ class ConnectorBankConnector(
         linkedMapOf("original_end_to_end_id" to originalEndToEndId, "reason_code" to reasonCode),
     )
 
-    private fun send(tenantId: String, act: String, paymentId: String, key: String, extra: Map<String, Any>): BankAnswer {
-        val url = connectors.url(tenantId).resolve("/v1/instructions")
+    override fun messages(tenantId: String, paymentId: String): List<BankMessage>? =
+        ask(tenantId, "messages", paymentId, "msg-" + jti(), emptyMap(), "/v1/messages") { code, response ->
+            when (code) {
+                200 -> response.bodyTo(BankMessages::class.java)?.messages ?: throw BankUnavailable("empty answer")
+                404 -> null
+                501 -> throw MessagesNotOffered()
+                else -> throw BankUnavailable("connector answered $code")
+            }
+        }
+
+    private fun send(tenantId: String, act: String, paymentId: String, key: String, extra: Map<String, Any>): BankAnswer =
+        ask(tenantId, act, paymentId, key, extra) { code, response ->
+            when (code) {
+                in 200..299 -> response.bodyTo(BankAnswer::class.java) ?: throw BankUnavailable("empty answer")
+                404 -> BankAnswer("UNKNOWN_INSTRUCTION")
+                else -> throw BankUnavailable("connector answered $code")
+            }
+        }!!
+
+    private fun <T : Any> ask(
+        tenantId: String,
+        act: String,
+        paymentId: String,
+        key: String,
+        extra: Map<String, Any>,
+        path: String = "/v1/instructions",
+        read: (Int, ConvertibleClientHttpResponse) -> T?,
+    ): T? {
+        val url = connectors.url(tenantId).resolve(path)
         val now = clock.instant().epochSecond
         val claims =
             linkedMapOf<String, Any>(
@@ -136,15 +164,10 @@ class ConnectorBankConnector(
                 .header("Idempotency-Key", key)
                 .contentType(JWT)
                 .body(token)
-                .exchange { _, response ->
-                    val code = response.statusCode.value()
-                    when {
-                        code in 200..299 -> response.bodyTo(BankAnswer::class.java) ?: throw BankUnavailable("empty answer")
-                        code == 404 -> BankAnswer("UNKNOWN_INSTRUCTION")
-                        else -> throw BankUnavailable("connector answered $code")
-                    }
-                }!!
+                .exchange { _, response -> read(response.statusCode.value(), response) }
         } catch (e: BankUnavailable) {
+            throw e
+        } catch (e: MessagesNotOffered) {
             throw e
         } catch (e: Exception) {
             throw BankUnavailable("connector call failed: ${e.javaClass.simpleName}")
