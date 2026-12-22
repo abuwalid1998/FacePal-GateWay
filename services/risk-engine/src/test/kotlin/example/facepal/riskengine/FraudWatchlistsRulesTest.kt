@@ -136,6 +136,13 @@ class FraudWatchlistsRulesTest(@Autowired val mvc: MockMvc, @Autowired val jdbc:
         assess("fp_w_other3", "dev_w_expired_0000000001")
         assertEquals(before, hits().size, "an expired entry is ignored")
 
+        // What left the list is kept with who removed it and when (RP-18); what stayed is not.
+        val gone = jdbc.sql("SELECT kind, value, added_by, removed_by FROM fraud_watchlist_removed WHERE tenant_id = 'sbka'")
+            .query { rs, _ -> (1..4).map { rs.getString(it) } }.list()
+        assertTrue(listOf("fpid", fpid, "u_fra_1", "u_frm_1") in gone, "$gone")
+        assertTrue(listOf("device", device, "u_fra_1", "u_fra_1") in gone, "$gone")
+        assertFalse(gone.any { it[1] == "M-77777" })
+
         putLists("""{"entries":[{"kind":"account","value":"x"}]}""", status = 400)
         putLists("""{"entries":[{"kind":"device","value":"$device"},{"kind":"device","value":"$device"}]}""", status = 400)
         putLists("""{"entries":[{"kind":"device","value":"$device","expires_at":"2020-01-01T00:00:00Z"}]}""", status = 400)

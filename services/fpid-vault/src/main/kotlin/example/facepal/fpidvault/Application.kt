@@ -18,6 +18,7 @@ import example.facepal.fpidvault.crypto.PlayIntegrity
 import example.facepal.fpidvault.crypto.TrustAnchors
 import example.facepal.fpidvault.customers.Customers
 import example.facepal.fpidvault.customers.IburaqCap
+import example.facepal.fpidvault.customers.LimitCeiling
 import example.facepal.fpidvault.enrolment.AttestationVerifier
 import example.facepal.fpidvault.enrolment.Enrolments
 import example.facepal.fpidvault.enrolment.EvidenceChecker
@@ -164,26 +165,29 @@ class Application {
         mapper: ObjectMapper,
         clock: Clock,
         cards: Cards,
-    ) = Enrolments(jdbc, tx, outbox, idempotency, tenants, cipher, attestation, evidence, mapper, clock, cards)
+        limits: LimitCeiling,
+    ) = Enrolments(jdbc, tx, outbox, idempotency, tenants, cipher, attestation, evidence, mapper, clock, cards, limits)
 
     @Bean
-    fun customers(
-        jdbc: JdbcClient,
-        tx: TransactionTemplate,
-        idempotency: IdempotentResponses,
-        tenants: TenantDirectory,
-        p: FpidVaultProperties,
-        mapper: ObjectMapper,
-        clock: Clock,
-    ): Customers {
+    fun limitCeiling(tenants: TenantDirectory, p: FpidVaultProperties): LimitCeiling {
         p.iburaq.caps.forEach { (currency, cap) ->
             require(Regex("^[A-Z]{3}$").matches(currency)) { "fpid-vault.iburaq.caps: $currency is not an ISO 4217 code" }
             require(Money.isValidAmount(cap.perPayment) && Money.isValidAmount(cap.perDay)) {
                 "fpid-vault.iburaq.caps.$currency: decimal strings with two fraction digits"
             }
         }
-        return Customers(jdbc, tx, idempotency, tenants, p.iburaq.caps, mapper, clock)
+        return LimitCeiling(tenants, p.iburaq.caps)
     }
+
+    @Bean
+    fun customers(
+        jdbc: JdbcClient,
+        tx: TransactionTemplate,
+        idempotency: IdempotentResponses,
+        limits: LimitCeiling,
+        mapper: ObjectMapper,
+        clock: Clock,
+    ) = Customers(jdbc, tx, idempotency, limits, mapper, clock)
 
     private companion object {
         val CONNECT: Duration = Duration.ofMillis(500)

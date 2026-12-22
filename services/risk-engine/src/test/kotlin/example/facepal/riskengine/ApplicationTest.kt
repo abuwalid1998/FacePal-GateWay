@@ -39,6 +39,8 @@ class ApplicationTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClie
             r.add("risk.features-file") { Fixtures.featuresFile.path }
             r.add("risk.model-url") { live.url }
             r.add("risk.shadow-model-url") { shadow.url }
+            // The 40 ms budget is ModelClientTest's subject; here a busy machine must not degrade the score.
+            r.add("risk.model-timeout") { "2s" }
         }
 
         @JvmStatic

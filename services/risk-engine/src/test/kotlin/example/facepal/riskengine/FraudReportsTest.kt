@@ -195,6 +195,16 @@ class FraudReportsTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcCli
         .param("a", at(added))
         .update()
 
+    private fun removed(kind: String, value: String, added: String, removed: String) = jdbc
+        .sql(
+            "INSERT INTO fraud_watchlist_removed (tenant_id, kind, value, reason, added_at, added_by, removed_at, removed_by) " +
+                "VALUES ('sbkb', :k, :v, 'free text that never leaves', :a, 'u_frm_1', :r, 'u_frm_2')",
+        ).param("k", kind)
+        .param("v", value)
+        .param("a", at(added))
+        .param("r", at(removed))
+        .update()
+
     private fun hit(kind: String, value: String, created: String, tenant: String = "sbkb") = jdbc
         .sql(
             "INSERT INTO fraud_alerts (id, tenant_id, type, priority, status, payment_id, device_id, fpid, merchant_id, action, " +
@@ -250,6 +260,10 @@ class FraudReportsTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcCli
         watch("fpid", "fp_abcdefgh789", "2026-11-02T10:00:00Z", "2026-12-31T00:00:00Z")
         watch("merchant", "mer_bad1", "2026-11-03T10:00:00Z", null)
         watch("device", "dev_old999", "2026-10-01T10:00:00Z", "2026-11-05T00:00:00Z")
+        // Removed from the list: one that was in force on the 12th, one that left it before.
+        removed("device", "dev_gone555", "2026-11-04T10:00:00Z", "2026-11-12T12:00:00Z")
+        removed("device", "dev_gone444", "2026-11-04T10:00:00Z", "2026-11-11T12:00:00Z")
+        hit("device", "dev_gone555", "2026-11-12T11:00:00Z")
         hit("device", "dev_watch123456", "2026-11-12T08:00:00Z")
         hit("device", "dev_watch123456", "2026-11-12T09:00:00Z")
         hit("device", "dev_watch123456", "2026-11-13T09:00:00Z")
@@ -394,13 +408,14 @@ class FraudReportsTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcCli
     @Test
     fun `RP-18 watchlist entries, masked as the reads mask them, merchants in full, with their hits in the period`() {
         val (columns, rows) = report("RP-18", "from=2026-11-12&to=2026-11-12&time_zone=UTC")
-        assertEquals(listOf("entry_kind", "entry", "hits", "added_at", "added_by", "expires_at"), columns)
+        assertEquals(listOf("entry_kind", "entry", "hits", "added_at", "added_by", "expires_at", "removed_at"), columns)
         assertEquals(
             listOf(
-                listOf("device", "dev_…999", "0", "2026-10-01T10:00:00Z", "u_frm_1", "2026-11-05T00:00:00Z"),
-                listOf("device", "dev_…456", "2", "2026-11-01T10:00:00Z", "u_frm_1", null),
-                listOf("fpid", "fp_…789", "1", "2026-11-02T10:00:00Z", "u_frm_1", "2026-12-31T00:00:00Z"),
-                listOf("merchant", "mer_bad1", "0", "2026-11-03T10:00:00Z", "u_frm_1", null),
+                listOf("device", "dev_…999", "0", "2026-10-01T10:00:00Z", "u_frm_1", "2026-11-05T00:00:00Z", null),
+                listOf("device", "dev_…456", "2", "2026-11-01T10:00:00Z", "u_frm_1", null, null),
+                listOf("device", "dev_…555", "1", "2026-11-04T10:00:00Z", "u_frm_1", null, "2026-11-12T12:00:00Z"),
+                listOf("fpid", "fp_…789", "1", "2026-11-02T10:00:00Z", "u_frm_1", "2026-12-31T00:00:00Z", null),
+                listOf("merchant", "mer_bad1", "0", "2026-11-03T10:00:00Z", "u_frm_1", null, null),
             ),
             rows,
         )

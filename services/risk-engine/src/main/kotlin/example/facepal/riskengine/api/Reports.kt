@@ -429,8 +429,9 @@ class RiskReports(private val jdbc: JdbcClient, private val clock: Clock) {
     }
 
     /**
-     * RP-18: the bank's watchlist as it stands, expired entries included with their expiry, and
-     * the WATCHLIST_HIT alerts each raised in the period. Device and FPID values are masked as
+     * RP-18: the bank's watchlist as it stands, expired entries included with their expiry, the
+     * entries removed since the period began (ADR-0069), and the WATCHLIST_HIT alerts each raised
+     * in the period while it was on the list. Device and FPID values are masked as
      * the dashboard's reads mask them (ADR-0027); merchant IDs are shown in full. Never the reason,
      * which is free text.
      */
@@ -440,14 +441,21 @@ class RiskReports(private val jdbc: JdbcClient, private val clock: Clock) {
             jdbc
                 .sql(
                     """
-                    SELECT w.kind, w.value, w.added_at, w.added_by, w.expires_at,
+                    WITH w AS (
+                        SELECT tenant_id, kind, value, added_at, added_by, expires_at, CAST(NULL AS TIMESTAMPTZ) AS removed_at
+                        FROM fraud_watchlist WHERE tenant_id = :tenant
+                        UNION ALL
+                        SELECT tenant_id, kind, value, added_at, added_by, expires_at, removed_at
+                        FROM fraud_watchlist_removed WHERE tenant_id = :tenant AND added_at < :end AND removed_at >= :start
+                    )
+                    SELECT w.kind, w.value, w.added_at, w.added_by, w.expires_at, w.removed_at,
                            (SELECT count(*) FROM fraud_alerts a
                             WHERE a.tenant_id = w.tenant_id AND a.type = 'WATCHLIST_HIT' AND a.watchlist_kind = w.kind
                               AND a.created_at >= :start AND a.created_at < :end
+                              AND a.created_at >= w.added_at AND (w.removed_at IS NULL OR a.created_at < w.removed_at)
                               AND CASE w.kind WHEN 'device' THEN a.device_id WHEN 'fpid' THEN a.fpid ELSE a.merchant_id END = w.value
                            ) AS hits
-                    FROM fraud_watchlist w
-                    WHERE w.tenant_id = :tenant
+                    FROM w
                     ORDER BY w.kind, w.added_at, w.value COLLATE "C"
                     """.trimIndent(),
                 ).params(params(tenant, p))
@@ -461,9 +469,10 @@ class RiskReports(private val jdbc: JdbcClient, private val clock: Clock) {
                         iso(rs.getTimestamp("added_at")),
                         rs.getString("added_by"),
                         iso(rs.getTimestamp("expires_at")),
+                        iso(rs.getTimestamp("removed_at")),
                     )
                 }.list()
-        return listOf("entry_kind", "entry", "hits", "added_at", "added_by", "expires_at") to rows
+        return listOf("entry_kind", "entry", "hits", "added_at", "added_by", "expires_at", "removed_at") to rows
     }
 
     /**

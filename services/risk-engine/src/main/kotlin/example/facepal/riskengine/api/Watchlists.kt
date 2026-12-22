@@ -16,7 +16,8 @@ data class WatchlistEntry(val kind: String, val value: String, val expiresAt: In
 /**
  * The bank's watchlists (FD-07, ADR-0041): devices, FPIDs and merchants. Replaced as a whole by
  * `putWatchlists`; an entry kept from before keeps who added it and when. Matched at every
- * assessment ([match]); an expired entry is ignored and dropped at the next change.
+ * assessment ([match]); an expired entry is ignored and dropped at the next change. What a change
+ * drops is kept in `fraud_watchlist_removed` for RP-18 (ADR-0069).
  */
 class Watchlists(
     private val jdbc: JdbcClient,
@@ -56,6 +57,17 @@ class Watchlists(
             val before = jdbc.sql("SELECT kind, value, added_at, added_by FROM fraud_watchlist WHERE tenant_id = :t FOR UPDATE")
                 .param("t", tenant).query { rs, _ -> (rs.getString(1) to rs.getString(2)) to (rs.getTimestamp(3) to rs.getString(4)) }
                 .list().toMap()
+            val kept = entries.map { it.kind to it.value }.toSet()
+            for ((kind, value) in before.keys - kept) {
+                jdbc.sql(
+                    """
+                    INSERT INTO fraud_watchlist_removed
+                      (tenant_id, kind, value, expires_at, reason, added_at, added_by, removed_at, removed_by)
+                    SELECT tenant_id, kind, value, expires_at, reason, added_at, added_by, :now, :by FROM fraud_watchlist
+                    WHERE tenant_id = :t AND kind = :k AND value = :v
+                    """.trimIndent(),
+                ).param("t", tenant).param("k", kind).param("v", value).param("now", Timestamp.from(now)).param("by", actor).update()
+            }
             jdbc.sql("DELETE FROM fraud_watchlist WHERE tenant_id = :t").param("t", tenant).update()
             for (e in entries) {
                 val (at, by) = before[e.kind to e.value] ?: (Timestamp.from(now) to actor)

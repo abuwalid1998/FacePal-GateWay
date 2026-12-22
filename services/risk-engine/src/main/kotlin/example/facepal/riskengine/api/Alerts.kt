@@ -248,10 +248,14 @@ class Alerts(
             q("SELECT $column, count(*) FROM fraud_alerts WHERE $where GROUP BY $column ORDER BY $column")
                 .query { rs, _ -> rs.getString(1) to rs.getLong(2) }.list().toMap()
         val byStatus = counts("status")
+        // Each payment once, however many of its alerts were confirmed: the same rule as RP-16.
         val saved = q(
             """
-            SELECT currency, sum(amount) FROM fraud_alerts
-            WHERE $where AND status = 'CLOSED_FRAUD' AND action IN ('DECLINE', 'HOLD') AND amount IS NOT NULL
+            SELECT currency, sum(amount) FROM (
+                SELECT DISTINCT ON (payment_id) payment_id, action, amount, currency FROM fraud_alerts
+                WHERE $where AND status = 'CLOSED_FRAUD' AND payment_id IS NOT NULL AND amount IS NOT NULL
+                ORDER BY payment_id, created_at) AS confirmed
+            WHERE action IN ('DECLINE', 'HOLD')
             GROUP BY currency ORDER BY currency
             """.trimIndent(),
         ).query { rs, _ -> mapOf("currency" to rs.getString(1), "amount" to rs.getBigDecimal(2).setScale(2).toPlainString()) }.list()

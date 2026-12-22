@@ -234,4 +234,23 @@ class FraudAlertsTest(@Autowired val mvc: MockMvc, @Autowired val jdbc: JdbcClie
         assertNull(read("$GW/fraud/stats", tenant = "sbkb")["median_minutes_to_close"]?.takeUnless { it.isNull }, "nothing closed")
         read("$GW/fraud/stats?from=2026-01-02T00:00:00Z&to=2026-01-01T00:00:00Z", status = 400)
     }
+
+    @Test
+    fun `FD-09 value saved counts a payment once however many confirmed alerts it has, as RP-16 does`() {
+        val pay = assess(0.95, amount = "70.25")
+        val first = queue().single()["id"].asText()
+        jdbc.sql(
+            """
+            INSERT INTO fraud_alerts (id, tenant_id, type, priority, status, payment_id, action, amount, currency, created_at,
+              ack_due_at, resolve_due_at, updated_at)
+            SELECT 'fa_second', tenant_id, 'WATCHLIST_HIT', 'P2', 'NEW', payment_id, action, amount, currency, created_at,
+              ack_due_at, resolve_due_at, updated_at FROM fraud_alerts WHERE payment_id = :p
+            """.trimIndent(),
+        ).param("p", pay).update()
+        update(first, """{"status":"CLOSED_FRAUD"}""")
+        jdbc.sql("UPDATE fraud_alerts SET status = 'CLOSED_FRAUD', closed_at = now() WHERE id = 'fa_second'").update()
+        val s = read("$GW/fraud/stats")
+        assertEquals(2, s["closed_fraud"].asInt(), "alerts are counted each")
+        assertEquals("70.25", s["value_saved"].single()["amount"].asText(), "the payment once")
+    }
 }

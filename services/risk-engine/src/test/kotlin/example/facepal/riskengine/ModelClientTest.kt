@@ -129,7 +129,12 @@ class ModelClientTest {
         val server = ProcessBuilder(python, "-m", "facepal_risk", "serve", "--model", modelDir.path, "--port", "$port")
             .directory(risk).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
         try {
-            repeat(100) { runCatching { Socket("127.0.0.1", port).close() }.onSuccess { return@repeat }.onFailure { Thread.sleep(100) } }
+            // A cold Python start can take well over ten seconds on a busy machine.
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
+            while (runCatching { Socket("127.0.0.1", port).close() }.isFailure) {
+                assertTrue(server.isAlive && System.nanoTime() < deadline, "the model server did not start")
+                Thread.sleep(100)
+            }
             val m = client("http://127.0.0.1:$port", timeout = 2000)
             val genuine = doubleArrayOf(1.6, 1.1, 20.0, 720.0, 0.0, 0.0, 1.0, 1.6, 0.0, 0.0, 0.0, 0.06, 0.01, 0.0, 300.0)
             val takeover = doubleArrayOf(3.2, 25.0, 20.0, 0.1, 1.0, 2.0, 3.0, 3.3, 2.0, 1.0, 1.0, 0.005, 0.08, 0.3, 20.0)

@@ -446,7 +446,7 @@ class Reports(
                         "fraud",
                         "reports.run",
                         "gateway",
-                        gw("entry_kind", "entry", "hits", "added_at", "added_by", "expires_at"),
+                        gw("entry_kind", "entry", "hits", "added_at", "added_by", "expires_at", "removed_at"),
                     ),
                     ReportDef(
                         "RP-19",

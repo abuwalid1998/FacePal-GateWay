@@ -378,6 +378,7 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' } # limits above the bank's or iBURAQ's (ADR-0069)
 
   /v1/devices/{deviceId}/revocations:
     post:

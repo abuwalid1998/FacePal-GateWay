@@ -308,6 +308,34 @@ class ApplicationTest(
     }
 
     @Test
+    fun `CU-04 an enrolment above the bank's limits or the iBURAQ caps is refused and stores nothing`() {
+        fun limits(pp: String, pd: String, cur: String) = mapOf("limits" to mapOf("per_payment" to pp, "per_day" to pd, "currency" to cur))
+        val device = TestDevice()
+        for (
+        (extra, code) in listOf(
+            limits("1000.01", "4000.00", "ILS") to "LIMIT_ABOVE_IBURAQ_CAP",
+            limits("1000.00", "4000.01", "ILS") to "LIMIT_ABOVE_IBURAQ_CAP",
+            limits("1500.00", "1500.00", "JOD") to "LIMIT_ABOVE_BANK_LIMIT",
+            limits("10.00", "20.00", "GBP") to "LIMIT_CURRENCY_NOT_SUPPORTED",
+        )
+        ) {
+            enrol(enrolment(device, extra = extra)).andExpect {
+                status { isUnprocessableEntity() }
+                jsonPath("$.code") { value(code) }
+            }
+        }
+        lookup(device.keyId).andExpect { status { isNotFound() } }
+
+        // At the ceiling exactly it passes, and a second device of the FPID meets the same check.
+        val customer = customer()
+        val atCeiling = enrolment(device, customer, extra = limits("1000.00", "4000.00", "ILS"))
+        val fpid = json(enrol(atCeiling).andExpect { status { isCreated() } })["fpid"].asText()
+        enrol(enrolment(TestDevice(), customer, fpid, extra = limits("2000.00", "4000.00", "ILS"))).andExpect {
+            status { isUnprocessableEntity() }
+        }
+    }
+
+    @Test
     fun `revoking a device makes the next lookup show it revoked within a second`() {
         val device = TestDevice()
         val deviceId = json(enrol(enrolment(device)).andExpect { status { isCreated() } })["device"]["id"].asText()

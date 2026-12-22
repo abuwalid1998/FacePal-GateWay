@@ -4,12 +4,14 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.nimbusds.jose.jwk.Curve
 import com.nimbusds.jose.jwk.ECKey
 import example.facepal.common.Ids
+import example.facepal.common.Money
 import example.facepal.crypto.FieldCipher
 import example.facepal.data.IdempotentResponses
 import example.facepal.data.Outbox
 import example.facepal.data.OutboxEvent
 import example.facepal.data.StoredResponse
 import example.facepal.fpidvault.cards.Cards
+import example.facepal.fpidvault.customers.LimitCeiling
 import example.facepal.fpidvault.tenants.Tenant
 import example.facepal.fpidvault.tenants.TenantDirectory
 import example.facepal.kit.ApiProblem
@@ -62,6 +64,7 @@ class Enrolments(
     private val mapper: ObjectMapper,
     private val clock: Clock,
     private val cards: Cards,
+    private val limits: LimitCeiling,
 ) {
     private val log = LoggerFactory.getLogger(Enrolments::class.java)
 
@@ -79,6 +82,8 @@ class Enrolments(
             throw ApiProblem(HttpStatus.FORBIDDEN, "KEY_STORAGE_NOT_ALLOWED", "software keys are for sandbox banks only")
         }
         return idempotency.execute("enrolment", key, tenantId, fingerprint) {
+            val currency = body.limits.currency
+            limits.refuseAbove(tenantId, Money.of(body.limits.perPayment, currency), Money.of(body.limits.perDay, currency))
             val attested =
                 when (val a = attestation.verify(body.device.attestation.type, body.device.attestation.token, keyId, tenant)) {
                     is AttestationResult.Refused -> throw ApiProblem(HttpStatus.FORBIDDEN, a.code, a.detail)
