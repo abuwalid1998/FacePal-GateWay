@@ -1,0 +1,5 @@
+# A cell's own Trino password (ADR-0086). The namespace comes from the pod's service account token,
+# so a pod in cell-01 cannot ask for cell-02's. ACCESSOR is the kubernetes login's, by configure.sh.
+path "kv/data/facepal/lakehouse/cells/{{identity.entity.aliases.ACCESSOR.metadata.service_account_namespace}}" {
+  capabilities = ["read"]
+}

@@ -1,5 +1,6 @@
 # The lakehouse (ADR-0038): on clusters of the shared data zone only (label facepal.io/zone=data),
-# never in a cell.
+# never in a cell. `LAKEHOUSE=yes API_CIDR=<the VPC's range> make gitops` labels and annotates one; without
+# the annotation no Application is made.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -21,6 +22,13 @@ spec:
         repoURL: https://github.com/abuwalid1998/FacePal-GateWay.git
         targetRevision: main
         path: platform/lakehouse
+        kustomize:
+          patches:
+            - target: { kind: NetworkPolicy, name: reports-build }
+              patch: |
+                - op: replace
+                  path: /spec/egress/3/to/0/ipBlock/cidr
+                  value: '{{ index .metadata.annotations "facepal.io/api-cidr" }}'
       destination:
         name: "{{ .name }}"
         namespace: data

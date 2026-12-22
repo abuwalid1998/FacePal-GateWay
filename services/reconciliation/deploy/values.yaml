@@ -19,7 +19,7 @@ env:
   RECONCILIATION_ZONE: UTC          # the iBURAQ file's business day; set to the scheme's zone when known
   # RP-21 to RP-24 (ADR-0039): the report tables dbt builds, read-only, through Trino in the data zone.
   RECONCILIATION_LAKEHOUSE_URL: jdbc:trino://trino.data:8443/iceberg?SSL=true
-  RECONCILIATION_LAKEHOUSE_USER: reconciliation
+  RECONCILIATION_LAKEHOUSE_USER: reconciliation-$(FACEPAL_CELL)   # sees its own banks only (ADR-0086)
   RECONCILIATION_LAKEHOUSE_PASSWORD_FILE: /vault/secrets/lakehouse
 # Files read at the paths above, from the ConfigMaps scripts/config-maps.py generates (stage Y).
 configFiles:
@@ -28,8 +28,8 @@ vault:
   database: { enabled: true, path: database/creds/reconciliation }
   secrets:
     - name: lakehouse
-      path: kv/data/facepal/reconciliation/lakehouse
-      template: '{{- with secret "kv/data/facepal/reconciliation/lakehouse" -}}{{ .Data.data.password }}{{- end }}'
+      path: kv/data/facepal/lakehouse/cells/CELL   # the chart puts the cell's name in
+      template: '{{- with secret "kv/data/facepal/lakehouse/cells/CELL" -}}{{ .Data.data.password }}{{- end }}'
 outbox:
   enabled: true
   database: reconciliation

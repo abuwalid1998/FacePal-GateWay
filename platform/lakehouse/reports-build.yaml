@@ -71,8 +71,9 @@ spec:
       - { name: tmp, emptyDir: {} }
 ---
 # The data namespace denies everything by default (platform/security/network). The build may
-# reach DNS, Vault, Trino and the Kubernetes API (Argo's wait container records the result; the
-# API's addresses are in the VPC's private range), and nothing else.
+# reach DNS, Vault, Trino and the Kubernetes API (Argo's wait container records the result), and
+# nothing else. The API's address range is each cluster's own: Argo CD patches it in from the
+# cluster's facepal.io/api-cidr annotation (ADR-0086). Unpatched, it matches nothing.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -97,7 +98,7 @@ spec:
       ports:
         - { port: 8443 }
     - to:
-        - ipBlock: { cidr: 10.0.0.0/8 }
+        - ipBlock: { cidr: 192.0.2.0/24 }
       ports:
         - { port: 443 }
 ---

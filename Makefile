@@ -34,6 +34,7 @@ test-runbooks: ## Every alert has a runbook; promtool checks and unit-tests the 
 test-golive: ## Go-live pack: checklist owners, status notices, config mounts, Alertmanager routes, production layout
 	python3 -m pytest -q tests/golive
 	python3 scripts/config-maps.py --check
+	python3 scripts/trino-access.py --check
 
 test-pilot: ## Pilot summary and its proposals, rollout policy, tenant readiness (stage Z)
 	python3 -m pytest -q tests/pilot

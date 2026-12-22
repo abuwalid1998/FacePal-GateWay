@@ -45,6 +45,14 @@ case "$cmd" in
       [ "$env" = production ] && { echo "chaos is never allowed in production" >&2; exit 1; }
       chaos_label='    facepal.io/chaos: allowed'
     fi
+    # LAKEHOUSE=yes makes this the shared data zone's cluster (ADR-0038). API_CIDR is where its
+    # Kubernetes API answers: the VPC's range in infra/live/<env>/<site>/network.
+    zone_label="" annotations=""
+    if [ "${LAKEHOUSE:-}" = yes ]; then
+      [[ "${API_CIDR:-}" =~ ^[0-9.]+/[0-9]+$ ]] || { echo "LAKEHOUSE=yes needs API_CIDR, such as 10.20.0.0/16" >&2; exit 1; }
+      zone_label='    facepal.io/zone: data'
+      annotations="  annotations: { facepal.io/api-cidr: \"$API_CIDR\" }"
+    fi
     kubectl apply -k platform/bootstrap --server-side
     kubectl -n argocd rollout status deploy/argocd-repo-server --timeout=5m
     # Register the cluster itself with its site label so the platform ApplicationSet picks it up.
@@ -58,6 +66,8 @@ metadata:
     facepal.io/site: "$target"
     facepal.io/env: "$env"
 $chaos_label
+$zone_label
+$annotations
 stringData:
   name: "$env-$target"
   server: https://kubernetes.default.svc
@@ -81,7 +91,7 @@ YAML
         -recovery-pgp-keys="$VAULT_RECOVERY_PGP_KEYS" -format=json > "$VAULT_INIT_OUT")
       echo "Vault initialised; the encrypted recovery shares are in $VAULT_INIT_OUT for the key officers."
     fi
-    echo "Policies and roles are loaded by the vault-config Argo CD job (platform/security/vault)."
+    echo "Next, by the operator: platform/data/databases.sh, then platform/security/vault/configure.sh."
     ;;
   cell)
     file="platform/cells/$target.yaml"

@@ -30,9 +30,9 @@ spec:
           {{- end }}`}}
         {{- end }}
         {{- range .Values.vault.secrets }}
-        vault.hashicorp.com/agent-inject-secret-{{ .name }}: {{ .path | quote }}
+        vault.hashicorp.com/agent-inject-secret-{{ .name }}: {{ .path | replace "/CELL" (printf "/%s" $.Values.cell) | quote }}
         {{- if .template }}
-        vault.hashicorp.com/agent-inject-template-{{ .name }}: {{ .template | quote }}
+        vault.hashicorp.com/agent-inject-template-{{ .name }}: {{ .template | replace "/CELL" (printf "/%s" $.Values.cell) | quote }}
         {{- end }}
         {{- end }}
         {{- end }}
