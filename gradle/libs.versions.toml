@@ -9,13 +9,17 @@ ktlint-gradle = "12.1.2"
 logstash-encoder = "8.0"
 flyway = "10.20.1"
 bouncycastle = "1.79"
+pdfbox = "3.0.8"
+icu4j = "78.3"
 
 [libraries]
 nimbus-jose = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose" }
 bcpkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
+icu4j = { module = "com.ibm.icu:icu4j", version.ref = "icu4j" }
 jazzer-junit = { module = "com.code-intelligence:jazzer-junit", version.ref = "jazzer" }
 jqwik = { module = "net.jqwik:jqwik", version.ref = "jqwik" }
 logstash-encoder = { module = "net.logstash.logback:logstash-logback-encoder", version.ref = "logstash-encoder" }
+pdfbox = { module = "org.apache.pdfbox:pdfbox", version.ref = "pdfbox" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

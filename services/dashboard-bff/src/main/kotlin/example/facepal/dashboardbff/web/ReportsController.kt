@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 /** Reports (ADR-0030): the catalogue, runs, the user's history and the stored files. */
@@ -35,17 +36,21 @@ class ReportsController(private val reports: Reports) {
     @GetMapping("/api/reports/runs/{id}")
     fun get(request: HttpServletRequest, @PathVariable id: String): Map<String, Any?> = reports.get(SessionInterceptor.session(request), id)
 
-    /** The CSV exactly as stored; `X-Content-SHA256` is the hash kept with it (RP-F4). */
+    /** The file exactly as stored (`format` csv, xlsx or pdf; `lang` en or ar); `X-Content-SHA256` is its hash (RP-F4). */
     @GetMapping("/api/reports/runs/{id}/file")
-    fun file(request: HttpServletRequest, @PathVariable id: String): ResponseEntity<ByteArray> {
-        val (csv, run) = reports.file(SessionInterceptor.session(request), id)
-        val name = "${run.reportId}_${run.requestedAt.toString().take(10)}_${run.id}.csv"
+    fun file(
+        request: HttpServletRequest,
+        @PathVariable id: String,
+        @RequestParam(required = false) format: String?,
+        @RequestParam(required = false) lang: String?,
+    ): ResponseEntity<ByteArray> {
+        val file = reports.file(SessionInterceptor.session(request), id, format, lang)
         return ResponseEntity
             .ok()
-            .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
-            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(name).build().toString())
-            .header("X-Content-SHA256", run.sha256)
+            .contentType(MediaType.parseMediaType(file.mediaType))
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.name).build().toString())
+            .header("X-Content-SHA256", file.sha256)
             .header(HttpHeaders.CACHE_CONTROL, "no-store")
-            .body(csv.toByteArray(Charsets.UTF_8))
+            .body(file.bytes)
     }
 }

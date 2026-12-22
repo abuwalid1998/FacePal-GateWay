@@ -80,6 +80,7 @@ describe("reports", () => {
     const history = screen.getByRole("heading", { name: "Your runs" }).closest("section")!;
     expect(within(history).getByRole("link", { name: "RP-01 Daily payments summary" })).toHaveAttribute("href", `/reports/runs/${run.id}`);
     expect(within(history).getByRole("link", { name: /Download CSV/ })).toHaveAttribute("href", `/api/reports/runs/${run.id}/file`);
+    expect(within(history).getByRole("link", { name: "Download Excel RP-01 2027-01-12" })).toHaveAttribute("href", `/api/reports/runs/${run.id}/file?format=xlsx&lang=en`);
   });
 
   it("RP-F1 a run checks the period, sends one Idempotency-Key with the CSRF token, and opens the result", async () => {
@@ -160,6 +161,7 @@ describe("reports", () => {
     expect(table).toHaveTextContent("74,250.00 ILS");
     expect(main).toHaveTextContent("9f".repeat(32));
     expect(within(main).getByRole("link", { name: "Download CSV" })).toHaveAttribute("href", `/api/reports/runs/${run.id}/file`);
-    expect(within(main).getByRole("button", { name: "Print or save as PDF" })).toBeInTheDocument();
+    expect(within(main).getByRole("link", { name: "Download PDF" })).toHaveAttribute("href", `/api/reports/runs/${run.id}/file?format=pdf&lang=en`);
+    expect(within(main).getByRole("button", { name: "Print" })).toBeInTheDocument();
   });
 });

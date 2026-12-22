@@ -99,7 +99,7 @@ run), `POST /api/reports/runs` (Idempotency-Key; every report but RP-26, 27 and 
 engine, the risk engine (face and fraud reports, RP-28), the FPID vault (RP-12), and the lakehouse
 through the reconciliation service (RP-08, RP-19, RP-21 to RP-24, ADR-0039); RP-31 and RP-32 from
 this BFF's own tables; a lakehouse that is not built answers 503 REPORT_NOT_READY),
-`GET /api/reports/runs` (your own runs), `GET /api/reports/runs/{id}` and `/file` (the stored CSV, `X-Content-SHA256`). Each
+`GET /api/reports/runs` (your own runs), `GET /api/reports/runs/{id}` and `/file?format=csv|xlsx|pdf&lang=en|ar` (stored, `X-Content-SHA256`; ADR-0072). Each
 report's columns are allow-listed; the CSV carries the watermark first and last, and is kept
 in `report_runs` with its SHA-256 for 13 months (regulatory 10 years). Runs and downloads are
 audited.

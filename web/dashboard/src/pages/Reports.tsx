@@ -1,12 +1,13 @@
 // Reports (BRD "Report catalogue", RP-F1, RP-F3 to RP-F5, ADR-0030): the reports the user's
 // roles may run, a run form, the user's own runs, and one run on screen with its watermark on
-// every printed page. The CSV is the BFF's stored file, byte for byte, with its SHA-256.
+// every printed page. The CSV, Excel and PDF are the BFF's stored files (ADR-0072).
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, getJson, newKey, postJson, type Me } from "../api";
 import { ZONE, dateTime, shortTime } from "../format";
 import { useI18n, type Key } from "../i18n";
 import {
   BY_MERCHANT,
+  FORMATS,
   GROUPS,
   LAKEHOUSE,
   MERCHANT,
@@ -46,7 +47,7 @@ export function Reports({ me, path }: { me: Me; path: string }) {
 }
 
 function Catalogue({ me }: { me: Me }) {
-  const { t, locale } = useI18n();
+  const { t, locale, lang } = useI18n();
   const { search } = useLocation();
   const [items, setItems] = useState<CatalogueItem[] | null>(null);
   const [runs, setRuns] = useState<RunSummary[] | null>(null);
@@ -125,7 +126,7 @@ function Catalogue({ me }: { me: Me }) {
                 </th>
                 <th scope="col">{t("rp.col.runAt")}</th>
                 <th scope="col">
-                  <span className="visually-hidden">{t("rp.download")}</span>
+                  {t("rp.col.files")}
                 </th>
               </tr>
             </thead>
@@ -153,13 +154,13 @@ function Catalogue({ me }: { me: Me }) {
                     </time>
                   </td>
                   <td>
-                    <a href={fileUrl(r.id)} download>
-                      {t("rp.download")}
-                      <span className="visually-hidden">
-                        {" "}
-                        {r.report_id} {r.from}
-                      </span>
-                    </a>
+                    <span className="report-files">
+                      {FORMATS.map((f) => (
+                        <a key={f} href={fileUrl(r.id, f, lang)} download aria-label={`${t(`rp.download.${f}`)} ${r.report_id} ${r.from}`}>
+                          {t(`rp.format.${f}`)}
+                        </a>
+                      ))}
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -279,7 +280,7 @@ function RunForm({ report, me }: { report: CatalogueItem; me: Me }) {
 }
 
 function RunView({ id }: { id: string }) {
-  const { t, locale } = useI18n();
+  const { t, locale, lang } = useI18n();
   const [run, setRun] = useState<Run | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
@@ -319,9 +320,11 @@ function RunView({ id }: { id: string }) {
           <span className="report-id">{run.report_id}</span> {t(nameKey(run.report_id))}
         </h1>
         <div className="report-tools">
-          <a className="button" href={fileUrl(run.id)} download>
-            {t("rp.download")}
-          </a>
+          {FORMATS.map((f) => (
+            <a key={f} className="button" href={fileUrl(run.id, f, lang)} download>
+              {t(`rp.download.${f}`)}
+            </a>
+          ))}
           <button type="button" className="quiet" onClick={() => window.print()}>
             {t("rp.print")}
           </button>

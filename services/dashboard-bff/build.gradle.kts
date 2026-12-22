@@ -10,6 +10,9 @@ dependencies {
     implementation(project(":libs:service-kit-data"))
     implementation(project(":libs:crypto-kit"))
     implementation("org.jetbrains.kotlin:kotlin-reflect")
+    // PDF reports, with Arabic letters joined and ordered (ADR-0072).
+    implementation(libs.pdfbox)
+    implementation(libs.icu4j)
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation(testFixtures(project(":libs:service-kit-data")))

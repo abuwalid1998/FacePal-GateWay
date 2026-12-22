@@ -5,6 +5,7 @@ import com.fasterxml.jackson.module.kotlin.readValue
 import example.facepal.dashboardbff.actions.GatewayClient
 import example.facepal.dashboardbff.admin.Settings
 import example.facepal.dashboardbff.audit.AuditLog
+import example.facepal.dashboardbff.audit.Change
 import example.facepal.dashboardbff.auth.OidcClient.Companion.sha256
 import example.facepal.dashboardbff.auth.Session
 import example.facepal.dashboardbff.policy.CustomRoles
@@ -56,6 +57,8 @@ class Reports(
     private val clock: Clock,
     private val settings: Settings,
 ) {
+    private val labels = ReportLabels(mapper)
+
     /** The catalogue, cut to the reports this user's roles may run. */
     fun catalogue(s: Session): Map<String, Any?> {
         val user = customRoles.user(s)
@@ -141,12 +144,70 @@ class Reports(
 
     fun get(s: Session, id: String): Map<String, Any?> = own(s, id).view(withData = true)
 
-    /** The file exactly as stored; the policy is asked again, as roles may have changed since the run. */
-    fun file(s: Session, id: String): Pair<String, Run> {
+    /**
+     * A run's file exactly as stored; the policy is asked again, as roles may have changed since the
+     * run. The CSV is made with the run; Excel and PDF, in English or Arabic, on the first download
+     * and kept beside it with their own hash (ADR-0072).
+     */
+    fun file(s: Session, id: String, format: String?, language: String?): StoredFile {
         val run = own(s, id)
-        audit.append(s.tenant, s.userId, s.roles, "report.download", "${run.reportId}:$id", "OK")
-        return run.csv to run
+        val f = format ?: CSV
+        val lang = language ?: "en"
+        if (f !in FORMATS) bad("format is csv, xlsx or pdf")
+        if (lang !in ReportLabels.LANGUAGES) bad("lang is en or ar")
+        val file = stored(run, f, lang)
+        audit.append(
+            s.tenant,
+            s.userId,
+            s.roles,
+            "report.download",
+            "${run.reportId}:$id",
+            "OK",
+            change = Change(null, mapOf("format" to f)),
+        )
+        return file
     }
+
+    /** The run's [format] file, made now if nobody asked for it before. */
+    fun stored(run: Run, format: String, language: String): StoredFile {
+        val name = "${run.reportId}_${run.requestedAt.toString().take(10)}_${run.id}"
+        if (format == CSV) return StoredFile("$name.csv", "text/csv;charset=UTF-8", run.csv.toByteArray(), run.sha256)
+        kept(run.id, format, language)?.let { (bytes, hash) ->
+            return StoredFile("${name}_$language.$format", mediaType(format), bytes, hash)
+        }
+        if (format == PDF && run.rowCount > PdfFile.MAX_ROWS) {
+            throw ApiProblem(
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                "TOO_MANY_ROWS_FOR_PDF",
+                "over ${PdfFile.MAX_ROWS} rows; take the Excel or CSV file",
+            )
+        }
+        val data: Map<String, Any?> = mapper.readValue(run.data)
+        val columns = (data["columns"] as List<*>).map { it as String }
+        val rows = (data["rows"] as List<*>).map { r -> (r as List<*>).map { it as String? } }
+        val doc = labels.document(run, mapper.readValue(run.params), columns, rows, language)
+        val bytes = if (format == PDF) PdfFile.render(doc) else XlsxFile.render(doc)
+        val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        jdbc.sql(
+            """
+            INSERT INTO report_files (run_id, format, language, sha256, content, created_at) VALUES (:id, :f, :l, :h, :c, :now)
+            ON CONFLICT (run_id, format, language) DO NOTHING
+            """.trimIndent(),
+        ).param("id", run.id).param("f", format).param("l", language).param("h", hash).param("c", bytes)
+            .param("now", Timestamp.from(clock.instant())).update()
+        // Two first downloads at once: both serve the one that was kept.
+        val (first, firstHash) = kept(run.id, format, language)!!
+        return StoredFile("${name}_$language.$format", mediaType(format), first, firstHash)
+    }
+
+    private fun kept(id: String, format: String, language: String): Pair<ByteArray, String>? =
+        jdbc.sql("SELECT content, sha256 FROM report_files WHERE run_id = :id AND format = :f AND language = :l")
+            .param("id", id).param("f", format).param("l", language)
+            .query { rs, _ -> rs.getBytes(1) to rs.getString(2) }.optional().orElse(null)
+
+    private fun mediaType(format: String) = if (format == PDF) PdfFile.MEDIA_TYPE else XlsxFile.MEDIA_TYPE
+
+    class StoredFile(val name: String, val mediaType: String, val bytes: ByteArray, val sha256: String)
 
     // ---- sources --------------------------------------------------------------------------------
 
@@ -323,6 +384,9 @@ class Reports(
 
     companion object {
         const val MAX_ROWS = 100_000
+        const val CSV = "csv"
+        const val PDF = "pdf"
+        val FORMATS = setOf(CSV, "xlsx", PDF)
         private const val LIMIT = MAX_ROWS + 1
         private val DORMANT = Duration.ofDays(90)
         private val RUN_ID = Regex("^rpr_[0-9a-f]{24}$")

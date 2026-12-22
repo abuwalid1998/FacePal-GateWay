@@ -1355,7 +1355,13 @@ select:invalid:focus {
 
 .report-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.report-files {
+  display: inline-flex;
+  gap: 0.75rem;
 }
 
 .report-meta {

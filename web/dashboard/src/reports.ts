@@ -177,4 +177,17 @@ export function validPeriod(from: string, to: string): boolean {
 
 export const MERCHANT = /^mer_[0-9A-Za-z]{1,40}$/;
 
-export const fileUrl = (id: string) => `/api/reports/runs/${encodeURIComponent(id)}/file`;
+export const FORMATS = ["csv", "xlsx", "pdf"] as const;
+export type FileFormat = (typeof FORMATS)[number];
+
+/** The stored CSV has the codes and one language; Excel and PDF come in the reader's (ADR-0072). */
+export const fileUrl = (id: string, format: FileFormat = "csv", lang = "en") =>
+  `/api/reports/runs/${encodeURIComponent(id)}/file${format === "csv" ? "" : `?format=${format}&lang=${lang}`}`;
+
+/** The texts a report file needs: report and column names, and the words around them (ADR-0072). */
+export const reportLabels = (all: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(all)
+      .filter(([k]) => k.startsWith("rpn.") || k.startsWith("col.") || k === "rp.until" || k === "rp.watermark" || k === "rp.empty")
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
