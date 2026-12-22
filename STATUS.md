@@ -24,9 +24,9 @@ sandbox payment end to end, `make e2e`) passes; milestone 2 needs people and dev
 | Z | Pilot and scale | Tools built; the pilot is for people |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
-`docs/adr/` (0001 to 0091).
+`docs/adr/` (0001 to 0092).
 
-### The last work done: the skipped parts (ADR-0069 to ADR-0091)
+### The last work done: the skipped parts (ADR-0069 to ADR-0092)
 
 - **Dashboard**: reports as PDF and Excel, schedules and a report builder; the bank's calendar in
   service levels; alerts for held payments and expiring certificates; quiet hours; client IP and
@@ -35,7 +35,7 @@ Every stage card in `docs/stages/` ends with a write-up of what was built. Decis
 - **Payments**: card payments reconciled against the acquirer's settlement.
 - **Platform**: YugabyteDB, Kafka and Redis for the cluster, with failover through Sentinel; a
   certificate for Vault that every client checks; the monitoring secrets filled from Vault;
-  the risk models under the same admission policies as the services; outbox
+  the risk models under the same admission policies as the services; a signed Vault agent image; outbox
   connectors that work with Debezium; shared node groups; alerts for the data services; each cell
   reads only its own banks in the lakehouse; a read client for the pilot's morning reports.
 - **Evidence**: the chaos and database drills again over mutual TLS; live events measured at 0.90 s

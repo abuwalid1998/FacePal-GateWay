@@ -61,9 +61,11 @@ case "$mode" in
         # helm template leaves metadata.namespace out; the policies' namespace selectors need it.
         helm template ci platform/charts/facepal-service -f "$v" "${extra[@]}" --namespace "$ns" \
           | sed "/^metadata:\$/a\\  namespace: $ns" > "$out/svc.yaml"
+        # As a cluster runs it: with the containers Vault's injector adds (ADR-0092).
+        python3 "$P/tests/with_vault_agent.py" "$ns" < "$out/svc.yaml" > "$out/svc-agent.yaml"
         kyverno apply "$P/policies/disallow-privileged.yaml" "$P/policies/require-limits.yaml" \
           "$P/policies/require-image-digest.yaml" "$P/policies/require-workload-identity.yaml" \
-          --resource "$out/svc.yaml" --values-file "$P/tests/values.yaml" > "$out/svc-report.txt" 2>&1 || true
+          --resource "$out/svc-agent.yaml" --values-file "$P/tests/values.yaml" > "$out/svc-report.txt" 2>&1 || true
         grep -q "pass: [1-9][0-9]*, fail: 0, warn: 0, error: 0" "$out/svc-report.txt" || {
           cat "$out/svc-report.txt"; echo "$v: the deployed service violates a policy"; exit 1; }
         # The workload-identity rules (SVID present, Envoy's account not used) must both have judged
@@ -97,7 +99,7 @@ case "$mode" in
         cat "$out/ml-report.txt"; echo "The risk models' pods violate a policy, or a rule never judged them"; exit 1; }
       echo "The risk models' pods pass every admission policy."
       helm template ci platform/charts/dashboard-bff -f platform/charts/dashboard-bff/ci/test-values.yaml \
-        --namespace dashboard-sbka > "$out/dashboard.yaml"
+        --namespace dashboard-sbka | python3 "$P/tests/with_vault_agent.py" dashboard-sbka > "$out/dashboard.yaml"
       kyverno apply "$P/policies/disallow-privileged.yaml" "$P/policies/require-limits.yaml" \
         "$P/policies/require-image-digest.yaml" --resource "$out/dashboard.yaml" \
         --values-file "$P/tests/values.yaml" > "$out/dashboard-report.txt" 2>&1 || true

@@ -16,7 +16,6 @@ Each of these needs a cluster to prove, or an answer first.
 
 | ID | What | What it needs |
 |---|---|---|
-| C1 | **The Vault agent's image.** The injector adds `hashicorp/vault` by tag to every pod with secrets, and the cells', PCI and dashboards' policies refuse an unsigned image from another registry. | Rebuild and sign it like `platform/images/spiffe-helper`, and set `injector.agentImage`. Found with ADR-0091. |
 | C2 | **The model bucket and its AWS role** in Terraform. The chart takes the role as `roleArn` (ADR-0091); neither exists yet. | The ML lead names the bucket. |
 | C3 | **A database, Kafka and Redis per cell**, as the design asks. Today a cluster has one of each (ADR-0085); a test refuses a second production cell on a cluster until this is done. | Per-cell addresses in the services and Vault roles per cell. Platform lead. |
 | C4 | **The database's third copy at the tie-breaker site.** The three copies are in three zones of one site, so losing the site loses the database. | A second site to run on. Platform lead. |
@@ -51,8 +50,8 @@ runs. Owner: platform lead.
 | K11 | **YugabyteDB**: the drills here ran on PostgreSQL. Latency between the real sites, leader moves and a restore remain; ADR-0003 stays open until then. |
 | K12 | **A tap cut off by a failover** is repeated by the terminal or the phone without the cashier starting again. |
 | K13 | **Live events** under 2 s at p95 (0.90 s here, ADR-0084). Availability (99.99%) needs production traffic. |
-| K14 | **Images**: none was built here; no Docker daemon runs. |
-| K15 | **Vault** (ADR-0090): it starts with the certificate from cert-manager; every namespace has the `vault-ca` ConfigMap; an agent signs in over TLS; `kubectl -n observability get externalsecrets` says `SecretSynced` twice. |
+| K14 | **Images**: none was built here; no Docker daemon runs. The sandbox registry's list (`infra/live/sandbox/site-b/registry`) names only the first services and simulators: add what the sandbox will run. |
+| K15 | **Vault** (ADR-0090, ADR-0092): it starts with the certificate from cert-manager; every namespace has the `vault-ca` ConfigMap; an agent signs in over TLS, from the image FacePal signed, and Kyverno admits the pod; `kubectl -n observability get externalsecrets` says `SecretSynced` twice. |
 
 ## 3. Decisions and people
 
