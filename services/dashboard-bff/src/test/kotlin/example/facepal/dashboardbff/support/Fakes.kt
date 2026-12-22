@@ -315,6 +315,8 @@ class FakeKeycloakAdmin {
                 ex.requestMethod == "GET" && parts.size == 4 && parts[2] == "role-mappings" && parts[3] == "realm" -> {
                     ex.reply(200, directRoles[parts[1]].orEmpty().joinToString(",", "[", "]") { """{"id":"r-$it","name":"$it"}""" })
                 }
+                ex.requestMethod == "GET" && parts.size == 2 ->
+                    ex.reply(200, JSONObjectUtils.toJSONString(profiles.getValue(parts[1]) + ("id" to parts[1])))
                 ex.requestMethod == "PUT" && parts.size == 2 -> {
                     val body = JSONObjectUtils.parse(ex.requestBody.readAllBytes().decodeToString())
                     val p = profiles[parts[1]]

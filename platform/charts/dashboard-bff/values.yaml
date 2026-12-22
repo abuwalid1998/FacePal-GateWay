@@ -40,5 +40,15 @@ relay:
   cidr: ""
   port: 443
 
+# RP-F2 (ADR-0074): the bank's SFTP server for scheduled reports. Its host key is public; the key
+# the dashboard signs in with is in Vault, `sftp` beside the other secrets, field `private_key`.
+sftp:
+  address: ""             # host:port, e.g. files.sbka.bank.example:22
+  user: ""
+  hostKey: ""             # as in known_hosts: ecdsa-sha2-nistp256 AAAA...
+  directory: ""
+  cidr: ""
+  port: 22
+
 otel:
   endpoint: http://otel-collector.observability:4317

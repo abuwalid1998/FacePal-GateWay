@@ -1,7 +1,7 @@
 # Default deny in the namespace (zone dashboard, Kyverno). In: the edge's proxies to the BFF, the
 # collector to its metrics. Out: DNS, Vault, the bank's database, telemetry, HTTPS to public
 # addresses (the gateway and Keycloak through the edge, as any bank server reaches them), and the
-# bank's SIEM on its own network. The policy sidecar listens on loopback only.
+# bank's SIEM, relay and SFTP server on their own networks. The policy sidecar listens on loopback only.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -50,6 +50,12 @@ spec:
         - ipBlock: { cidr: {{ .Values.relay.cidr | quote }} }
       ports:
         - { port: {{ .Values.relay.port }} }
+    {{- end }}
+    {{- if .Values.sftp.cidr }}
+    - to:
+        - ipBlock: { cidr: {{ .Values.sftp.cidr | quote }} }
+      ports:
+        - { port: {{ .Values.sftp.port }} }
     {{- end }}
     {{- if .Values.siem.cidr }}
     - to:

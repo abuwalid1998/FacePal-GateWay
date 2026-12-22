@@ -31,7 +31,7 @@ passes; milestone 2 needs people and devices (see section 3).
 | Z | Pilot and scale | Tools built (ADR-0057): daily summary with proposals, rollout ladder, tenant readiness, pilot procedures; the pilot itself is for people |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
-`docs/adr/` (0001 to 0073).
+`docs/adr/` (0001 to 0074).
 
 ### The last work done (founder brief and interactive background, ADR-0068)
 

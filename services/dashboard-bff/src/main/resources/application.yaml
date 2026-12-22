@@ -88,3 +88,10 @@ dashboard-bff:
   relay:
     url: ${RELAY_URL:}
     ca-file: ${RELAY_CA_FILE:}
+  # RP-F2 (ADR-0074): the bank's file server for scheduled reports. Empty address: not offered.
+  sftp:
+    address: ${SFTP_ADDRESS:}
+    user: ${SFTP_USER:}
+    key-file: ${SFTP_KEY_FILE:/vault/secrets/sftp-key}
+    host-key: ${SFTP_HOST_KEY:}
+    directory: ${SFTP_DIRECTORY:}

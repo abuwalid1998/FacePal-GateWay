@@ -70,6 +70,7 @@ describe("accessibility", () => {
       ["/integrations", ".mw-list tbody tr"],
       ["/reports?report=RP-01", ".run-form"],
       ["/reports?report=RP-01&build=1", ".builder"],
+      ["/reports?report=RP-01&schedule=1", ".schedule .check-list"],
       ["/face-checks/fc_01JHX4BZ7T", ".fc-steps li"],
       ["/face-checks/fraud", ".ff-counts li"],
       ["/face-checks/stats", ".fc-rates"],

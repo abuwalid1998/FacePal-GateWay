@@ -10,6 +10,7 @@ logstash-encoder = "8.0"
 flyway = "10.20.1"
 bouncycastle = "1.79"
 pdfbox = "3.0.8"
+sshd = "2.21.0"
 icu4j = "78.3"
 
 [libraries]
@@ -20,6 +21,7 @@ jazzer-junit = { module = "com.code-intelligence:jazzer-junit", version.ref = "j
 jqwik = { module = "net.jqwik:jqwik", version.ref = "jqwik" }
 logstash-encoder = { module = "net.logstash.logback:logstash-logback-encoder", version.ref = "logstash-encoder" }
 pdfbox = { module = "org.apache.pdfbox:pdfbox", version.ref = "pdfbox" }
+sshd-sftp = { module = "org.apache.sshd:sshd-sftp", version.ref = "sshd" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

@@ -14,6 +14,12 @@ object Texts {
             "action.done" to ("Your action {id} is done." to "اكتمل الإجراء {id}."),
             "action.failed" to ("Your action {id} failed." to "فشل الإجراء {id}."),
             "report.ready" to ("Your report run {id} is ready." to "التقرير {id} جاهز."),
+            "report.scheduled" to ("The scheduled report {id} is ready to open." to "التقرير المجدول {id} جاهز للاطلاع عليه."),
+            "report.schedule_failed" to ("Your scheduled report {id} did not run this time." to "لم يعمل تقريرك المجدول {id} هذه المرة."),
+            "report.schedule_stopped" to
+                ("Your scheduled report {id} has stopped: your access changed." to "توقف تقريرك المجدول {id}: تغيّرت صلاحياتك."),
+            "report.not_delivered" to
+                ("The report {id} could not be sent to the bank's file server." to "تعذّر إرسال التقرير {id} إلى خادم ملفات البنك."),
             "fraud_alert.new" to ("New fraud alert {id}." to "تنبيه احتيال جديد {id}."),
             "fraud_alert.escalated" to
                 (

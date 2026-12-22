@@ -46,6 +46,7 @@ class TestClockConfig {
         "dashboard-bff.public-url=https://dashboard.sbka.test",
         "dashboard-bff.actions.sweep=PT24H",
         "dashboard-bff.siem.every=PT24H",
+        "dashboard-bff.reports.every=PT24H",
     ],
 )
 @AutoConfigureMockMvc
@@ -59,6 +60,7 @@ abstract class BffTest {
         val keycloak = FakeKeycloakAdmin()
         val siem = FakeSiem()
         val relay = FakeRelay()
+        val sftp = FakeSftp()
         private val secrets: File = Files.createTempDirectory("bff-secrets").toFile()
 
         /** A stand-in for web/dashboard/dist. */
@@ -100,6 +102,11 @@ abstract class BffTest {
             r.add("dashboard-bff.siem.ca-file") { siem.caFile.path }
             // The cell is read only when a test asks (CellNotifier.poll): the fake gateway's answers are queued per path.
             r.add("dashboard-bff.notify.cell-enabled") { "false" }
+            r.add("dashboard-bff.sftp.address") { sftp.address }
+            r.add("dashboard-bff.sftp.user") { FakeSftp.USER }
+            r.add("dashboard-bff.sftp.key-file") { sftp.clientKey.path }
+            r.add("dashboard-bff.sftp.host-key") { sftp.hostKey }
+            r.add("dashboard-bff.sftp.directory") { "facepal" }
             r.add("dashboard-bff.relay.url") { relay.url }
             r.add("dashboard-bff.relay.ca-file") { relay.caFile.path }
         }

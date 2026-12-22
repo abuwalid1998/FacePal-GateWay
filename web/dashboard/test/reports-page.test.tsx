@@ -39,11 +39,30 @@ const custom = {
   shape: { columns: [], filters: [], group_by: ["currency"], sums: ["credited_value"] },
 };
 
+const schedule = {
+  id: "rps_1",
+  report_id: "RP-01",
+  frequency: "weekly",
+  weekday: 7,
+  time: "07:30",
+  period: "last_7_days",
+  format: "pdf",
+  language: "en",
+  recipients: ["SUP"],
+  sftp: true,
+  status: "ACTIVE",
+  next_at: "2027-01-17T05:30:00Z",
+  last_run_id: run.id,
+  last_outcome: "OK",
+};
+let schedules: unknown[];
+
 let posts: { path: string; headers: Record<string, string>; body: unknown }[];
 let postAnswer: { status: number; body: unknown };
 
 beforeEach(() => {
   posts = [];
+  schedules = [];
   postAnswer = { status: 201, body: run };
   window.history.replaceState(null, "", "/");
   vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
@@ -63,6 +82,8 @@ beforeEach(() => {
           { id: "RP-23", group: "money", available: true, regulatory: false },
         ],
       },
+      "/api/reports/schedules": { items: schedules },
+      "/api/reports/schedules/options": { recipients: ["OPS", "SUP"], sftp: true, time_zone: "Asia/Hebron" },
       "/api/reports/custom": { items: [custom] },
       "/api/reports/runs": { items: [run] },
       [`/api/reports/runs/${run.id}`]: run,
@@ -166,6 +187,50 @@ describe("reports", () => {
     await user.click(await screen.findByRole("button", { name: "Delete saved report" }));
     await waitFor(() => expect(screen.queryByRole("link", { name: "RP-01 Value by currency" })).toBeNull());
     expect(posts[1]!.path).toBe(`/api/reports/custom/${custom.id}/delete`);
+  });
+
+  it("RP-F2 a schedule asks when, for which days, as which file and for whom", async () => {
+    postAnswer = { status: 201, body: schedule };
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/reports?report=RP-01");
+    render(<App />);
+    await user.click(await screen.findByRole("link", { name: "Run it on a schedule" }));
+    const form = (await screen.findByRole("heading", { name: "Schedule RP-01" })).closest("form")!;
+    expect(await within(form).findByText("On the bank's clock (Asia/Hebron).")).toBeInTheDocument();
+    await user.selectOptions(within(form).getByLabelText("Repeats"), "weekly");
+    await user.selectOptions(within(form).getByLabelText("Covers"), "last_7_days");
+    await user.click(within(form).getByLabelText("SUP"));
+    await user.click(within(form).getByLabelText("Send the file to the bank's SFTP server"));
+    await user.click(within(form).getByRole("button", { name: "Save schedule" }));
+    const list = (await screen.findByRole("heading", { name: "Your schedules" })).closest("section")!;
+    expect(posts[0]!.path).toBe("/api/reports/schedules");
+    expect(posts[0]!.body).toEqual({
+      report_id: "RP-01",
+      frequency: "weekly",
+      time: "07:30",
+      weekday: 7,
+      period: "last_7_days",
+      format: "pdf",
+      language: "en",
+      recipients: ["SUP"],
+      sftp: true,
+    });
+    expect(list).toHaveTextContent("Every Sunday at 07:30");
+    expect(list).toHaveTextContent("you, SUP, SFTP");
+    expect(list).toHaveTextContent("17/01/2027, 07:30:00");
+  });
+
+  it("RP-F2 a stopped schedule says why and can be deleted", async () => {
+    schedules = [{ ...schedule, status: "STOPPED", stop_reason: "NOT_PERMITTED", last_outcome: null }];
+    postAnswer = { status: 204, body: undefined };
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/reports");
+    render(<App />);
+    const list = (await screen.findByRole("heading", { name: "Your schedules" })).closest("section")!;
+    expect(list).toHaveTextContent("Stopped: you no longer have access to this report");
+    await user.click(within(list).getByRole("button", { name: "Delete schedule RP-01 Daily payments summary" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Your schedules" })).toBeNull());
+    expect(posts[0]!.path).toBe("/api/reports/schedules/rps_1/delete");
   });
 
   it("RP-F1 a refusal says what to do next", async () => {

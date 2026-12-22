@@ -39,6 +39,7 @@ data class DashboardProperties(
     val keycloakAdmin: KeycloakAdmin = KeycloakAdmin(),
     val siem: Siem = Siem(),
     val relay: Relay = Relay(),
+    val sftp: Sftp = Sftp(),
 ) {
     /** AD-04: 15 minutes idle, 8 hours at most; a sign-in must finish within [loginTimeout]. */
     data class Session(
@@ -93,6 +94,20 @@ data class DashboardProperties(
         val clientId: String = "dashboard-bff-admin",
         val clientSecretFile: String = "/vault/secrets/keycloak-admin-secret",
         val timeout: Duration = Duration.ofSeconds(5),
+    )
+
+    /** RP-F2 (ADR-0074): the bank's SFTP server for scheduled reports; an empty address offers none. */
+    data class Sftp(
+        /** host:port, e.g. files.sbka.bank.example:22. */
+        val address: String = "",
+        val user: String = "",
+        /** The private key the dashboard signs in with, rendered by the Vault agent. */
+        val keyFile: String = "/vault/secrets/sftp-key",
+        /** The server's public host key, as in a known_hosts file: `ecdsa-sha2-nistp256 AAAA...`. */
+        val hostKey: String = "",
+        /** Where files go; empty is the directory the server opens. */
+        val directory: String = "",
+        val timeout: Duration = Duration.ofSeconds(20),
     )
 
     /**

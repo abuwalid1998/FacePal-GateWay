@@ -89,6 +89,11 @@ class Reports(
 
     fun run(s: Session, idempotencyKey: String, req: RunRequest): Map<String, Any?> {
         if (idempotencyKey.isBlank() || idempotencyKey.length > 255) bad("Idempotency-Key is 1 to 255 characters")
+        return make(s, idempotencyKey, req).view(withData = true)
+    }
+
+    /** Makes and keeps the run, or finds the one [idempotencyKey] already made; schedules call it directly (ADR-0074). */
+    fun make(s: Session, idempotencyKey: String, req: RunRequest): Run {
         val def = runnable(s, req.reportId)
         val params = params(req, settings.zone(s.tenant) ?: Settings.DEFAULT_ZONE)
         val saved = req.customId?.let { custom.find(s.tenant, s.userId, it) }
@@ -100,7 +105,7 @@ class Reports(
             if (existing.reportId != def.id || existing.params != paramsJson) {
                 throw ApiProblem(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT", "Idempotency-Key reused with a different request")
             }
-            return existing.view(withData = true)
+            return existing
         }
         val now = clock.instant().truncatedTo(ChronoUnit.SECONDS)
         // generated_at: when the source worked out the figures (for RP-21 to RP-24, the lakehouse
@@ -147,7 +152,7 @@ class Reports(
         audit.append(s.tenant, s.userId, s.roles, "report.run", "${def.id}:$id", "OK")
         // RP-F5: files past their keeping time go as new ones arrive.
         jdbc.sql("DELETE FROM report_runs WHERE keep_until < :now").param("now", Timestamp.from(now)).update()
-        return find(s, id)!!.view(withData = true)
+        return find(s, id)!!
     }
 
     /** The report [id], when this user's roles may run it and it has a source. */
@@ -158,17 +163,35 @@ class Reports(
         return def
     }
 
-    /** The user's own runs, newest first. */
-    fun history(s: Session): Map<String, Any?> = mapOf(
-        "items" to
-            jdbc
-                .sql("$SELECT WHERE tenant_id = :t AND requested_by = :u ORDER BY requested_at DESC, id DESC LIMIT 50")
-                .param("t", s.tenant)
-                .param("u", s.userId)
-                .query { rs, _ -> row(rs) }
-                .list()
-                .map { it.view(withData = false) },
-    )
+    /** The user's own runs and the scheduled ones made for a role they hold and may still read, newest first. */
+    fun history(s: Session): Map<String, Any?> {
+        val may = CATALOGUE.map { it.permission }.toSet().associateWith { policy.view(customRoles.user(s), it).allow }
+        val open = CATALOGUE.filter { may[it.permission] == true }.map { it.id }.toSet()
+        return mapOf(
+            "items" to
+                jdbc
+                    .sql(
+                        """
+                        $SELECT WHERE tenant_id = :t AND (requested_by = :u
+                          OR id IN (SELECT run_id FROM report_run_readers WHERE role IN (:roles)))
+                        ORDER BY requested_at DESC, id DESC LIMIT 50
+                        """.trimIndent(),
+                    ).param("t", s.tenant)
+                    .param("u", s.userId)
+                    .param("roles", families(s))
+                    .query { rs, _ -> row(rs) }
+                    .list()
+                    .filter { it.requestedBy == s.userId || it.reportId in open }
+                    .map { it.view(withData = false) },
+        )
+    }
+
+    /** The standard roles this user holds, themselves or through a clone; never empty, for SQL's `IN`. */
+    private fun families(s: Session) = s.roles.map { customRoles.baseOf(s.tenant, it) }.ifEmpty { listOf("") }
+
+    private fun reads(s: Session, id: String): Boolean =
+        jdbc.sql("SELECT count(*) FROM report_run_readers WHERE run_id = :id AND role IN (:roles)")
+            .param("id", id).param("roles", families(s)).query(Int::class.java).single() > 0
 
     fun get(s: Session, id: String): Map<String, Any?> = own(s, id).view(withData = true)
 
@@ -373,15 +396,19 @@ class Reports(
 
     private fun own(s: Session, id: String): Run {
         if (!RUN_ID.matches(id)) throw ApiProblem(HttpStatus.NOT_FOUND, "NOT_FOUND", "no such run")
-        val run = find(s, id)?.takeIf { it.requestedBy == s.userId } ?: throw ApiProblem(HttpStatus.NOT_FOUND, "NOT_FOUND", "no such run")
+        val run =
+            find(s, id)?.takeIf { it.requestedBy == s.userId || reads(s, id) }
+                ?: throw ApiProblem(HttpStatus.NOT_FOUND, "NOT_FOUND", "no such run")
         permitted(s, CATALOGUE.first { it.id == run.reportId })
         return run
     }
 
-    private fun find(s: Session, id: String): Run? = jdbc
+    private fun find(s: Session, id: String): Run? = byId(s.tenant, id)
+
+    fun byId(tenant: String, id: String): Run? = jdbc
         .sql("$SELECT WHERE id = :id AND tenant_id = :t")
         .param("id", id)
-        .param("t", s.tenant)
+        .param("t", tenant)
         .query { rs, _ -> row(rs) }
         .optional()
         .orElse(null)

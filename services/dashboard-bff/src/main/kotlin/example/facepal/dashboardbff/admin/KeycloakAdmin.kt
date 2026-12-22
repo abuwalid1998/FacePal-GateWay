@@ -28,6 +28,9 @@ interface KeycloakAdmin {
     /** A page of the realm's users, by username, optionally only those matching [search]. */
     fun users(first: Int, max: Int, search: String?): List<RealmUser>
 
+    /** One user of the realm; null when there is no such user. */
+    fun user(userId: String): RealmUser?
+
     /** The realm roles mapped to [userId] directly: those the bank's directory gives at sign-in. */
     fun realmRoles(userId: String): List<String>?
 
@@ -63,17 +66,26 @@ class HttpKeycloakAdmin(private val p: DashboardProperties.KeycloakAdmin, privat
             "first=$first&max=$max&briefRepresentation=true" + (search?.let { "&search=" + URLEncoder.encode(it, Charsets.UTF_8) } ?: "")
         val r = call("GET", "/users?$q")
         expect(r, 200)
-        return JSONArrayUtils.parse(r.body()).mapNotNull { it as? Map<*, *> }.mapNotNull { u ->
-            val id = u["id"] as? String ?: return@mapNotNull null
-            val name = listOfNotNull(u["firstName"] as? String, u["lastName"] as? String).joinToString(" ").trim()
-            RealmUser(
-                id,
-                u["username"] as? String ?: id,
-                name,
-                u["enabled"] != false,
-                (u["createdTimestamp"] as? Number)?.let { Instant.ofEpochMilli(it.toLong()) },
-            )
-        }
+        return JSONArrayUtils.parse(r.body()).mapNotNull { it as? Map<*, *> }.mapNotNull(::realmUser)
+    }
+
+    override fun user(userId: String): RealmUser? {
+        val r = call("GET", "/users/${path(userId)}")
+        if (r.statusCode() == 404) return null
+        expect(r, 200)
+        return realmUser(JSONObjectUtils.parse(r.body()))
+    }
+
+    private fun realmUser(u: Map<*, *>): RealmUser? {
+        val id = u["id"] as? String ?: return null
+        val name = listOfNotNull(u["firstName"] as? String, u["lastName"] as? String).joinToString(" ").trim()
+        return RealmUser(
+            id,
+            u["username"] as? String ?: id,
+            name,
+            u["enabled"] != false,
+            (u["createdTimestamp"] as? Number)?.let { Instant.ofEpochMilli(it.toLong()) },
+        )
     }
 
     override fun realmRoles(userId: String): List<String>? {

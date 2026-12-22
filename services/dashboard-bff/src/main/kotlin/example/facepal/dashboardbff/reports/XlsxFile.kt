@@ -46,7 +46,8 @@ object XlsxFile {
             add(
                 "xl/workbook.xml",
                 """<workbook xmlns="$MAIN" xmlns:r="$RELS"><sheets><sheet name="${doc.reportId}" sheetId="1" r:id="rId1"/></sheets>""" +
-                    """<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">'${doc.reportId}'!${'$'}4:${'$'}4</definedName>""" +
+                    """<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">""" +
+                    "'${doc.reportId}'!${'$'}4:${'$'}4</definedName>" +
                     "</definedNames></workbook>",
             )
             add("xl/styles.xml", STYLES)
@@ -80,7 +81,8 @@ object XlsxFile {
             }.joinToString("")
         // In a page's foot & is a code, so a literal one is doubled; Excel takes 255 characters.
         val foot = xml(doc.watermark.replace("&", "&&").take(240))
-        return """<worksheet xmlns="$MAIN"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"$rtl>""" +
+        return """<worksheet xmlns="$MAIN"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>""" +
+            """<sheetViews><sheetView workbookViewId="0"$rtl>""" +
             """<pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>""" +
             "<cols>$widths</cols><sheetData>$b</sheetData>" +
             """<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>""" +
@@ -130,8 +132,10 @@ object XlsxFile {
     private const val STYLES =
         """<styleSheet xmlns="$MAIN"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.000"/>""" +
             """<numFmt numFmtId="165" formatCode="0.0000"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>""" +
-            """<font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill>""" +
-            """<fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8EEF4"/></patternFill>""" +
+            """<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>""" +
+            """<fills count="3"><fill><patternFill patternType="none"/></fill>""" +
+            """<fill><patternFill patternType="gray125"/></fill>""" +
+            """<fill><patternFill patternType="solid"><fgColor rgb="FFE8EEF4"/></patternFill>""" +
             """</fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="7">""" +
             """<xf xfId="0"/><xf xfId="0" fontId="1" applyFont="1"/><xf xfId="0" fontId="1" fillId="2" applyFont="1" applyFill="1"/>""" +
             """<xf xfId="0" numFmtId="1" applyNumberFormat="1"/><xf xfId="0" numFmtId="4" applyNumberFormat="1"/>""" +

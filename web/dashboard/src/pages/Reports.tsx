@@ -26,6 +26,7 @@ import {
 } from "../reports";
 import { navigate, useLocation } from "../router";
 import { ReportBuilder } from "./ReportBuilder";
+import { ScheduleForm, ScheduleList, type Schedule } from "./ReportSchedules";
 
 const nameKey = (id: string) => `rpn.${id}` as Key;
 
@@ -54,6 +55,7 @@ function Catalogue({ me }: { me: Me }) {
   const [items, setItems] = useState<CatalogueItem[] | null>(null);
   const [runs, setRuns] = useState<RunSummary[] | null>(null);
   const [saved, setSaved] = useState<CustomReport[]>([]);
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [failed, setFailed] = useState(false);
   const chosen = items?.find((i) => i.id === search.get("report") && i.available);
   const custom = saved.find((c) => c.id === search.get("custom") && c.report_id === chosen?.id);
@@ -67,6 +69,9 @@ function Catalogue({ me }: { me: Me }) {
       .catch(() => setFailed(true));
     getJson<{ items: CustomReport[] }>("/api/reports/custom")
       .then((r) => setSaved(r.items))
+      .catch(() => setFailed(true));
+    getJson<{ items: Schedule[] }>("/api/reports/schedules")
+      .then((r) => setSchedules(r.items))
       .catch(() => setFailed(true));
   }, []);
 
@@ -141,6 +146,8 @@ function Catalogue({ me }: { me: Me }) {
             <p id="run-title">{t("rp.choose")}</p>
           ) : search.get("build") ? (
             <ReportBuilder key={`build-${chosen.id}`} report={chosen} me={me} onSaved={(r) => setSaved((all) => [r, ...all])} />
+          ) : search.get("schedule") ? (
+            <ScheduleForm key={`schedule-${custom?.id ?? chosen.id}`} report={chosen} custom={custom} me={me} onSaved={(r) => setSchedules((all) => [r, ...all])} />
           ) : (
             <RunForm
               key={custom?.id ?? chosen.id}
@@ -155,6 +162,7 @@ function Catalogue({ me }: { me: Me }) {
           )}
         </section>
       </div>
+      {schedules.length > 0 && <ScheduleList items={schedules} me={me} onDeleted={(id) => setSchedules((all) => all.filter((r) => r.id !== id))} />}
       <section aria-labelledby="history-title" className="report-history">
         <h2 id="history-title">{t("rp.history")}</h2>
         {runs?.length === 0 && <p>{t("rp.historyEmpty")}</p>}
@@ -331,6 +339,15 @@ function RunForm({ report, custom, me, onDeleted }: { report: CatalogueItem; cus
       <button type="submit" disabled={busy}>
         {busy ? t("rp.running") : t("rp.run")}
       </button>
+      <a
+        href={`/reports?report=${report.id}${custom ? `&custom=${custom.id}` : ""}&schedule=1`}
+        onClick={(e) => {
+          e.preventDefault();
+          navigate(`/reports?report=${report.id}${custom ? `&custom=${custom.id}` : ""}&schedule=1`);
+        }}
+      >
+        {t("rs.start")}
+      </a>
       {custom ? (
         <button type="button" className="quiet" disabled={busy} onClick={() => void remove(custom.id)}>
           {t("rb.delete")}

@@ -5,6 +5,8 @@ import example.facepal.dashboardbff.reports.CustomReports
 import example.facepal.dashboardbff.reports.CustomRequest
 import example.facepal.dashboardbff.reports.Reports
 import example.facepal.dashboardbff.reports.RunRequest
+import example.facepal.dashboardbff.reports.ScheduleRequest
+import example.facepal.dashboardbff.reports.Schedules
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.ContentDisposition
 import org.springframework.http.HttpHeaders
@@ -21,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController
 
 /** Reports (ADR-0030): the catalogue, runs, the user's history and the stored files. */
 @RestController
-class ReportsController(private val reports: Reports, private val custom: CustomReports) {
+class ReportsController(private val reports: Reports, private val custom: CustomReports, private val schedules: Schedules) {
     @GetMapping("/api/reports")
     fun catalogue(request: HttpServletRequest): Map<String, Any?> = reports.catalogue(SessionInterceptor.session(request))
 
@@ -61,6 +63,32 @@ class ReportsController(private val reports: Reports, private val custom: Custom
         @PathVariable id: String,
     ): ResponseEntity<Void> {
         custom.delete(SessionInterceptor.session(request), id)
+        return ResponseEntity.noContent().build()
+    }
+
+    /** RP-F2 (ADR-0074): the user's own schedules, and what the form for a new one may offer. */
+    @GetMapping("/api/reports/schedules")
+    fun scheduled(request: HttpServletRequest): Map<String, Any?> = schedules.list(SessionInterceptor.session(request))
+
+    @GetMapping("/api/reports/schedules/options")
+    fun scheduleOptions(request: HttpServletRequest, @RequestParam("report_id") reportId: String): Map<String, Any?> =
+        schedules.options(SessionInterceptor.session(request), reportId)
+
+    @PostMapping("/api/reports/schedules")
+    fun schedule(
+        request: HttpServletRequest,
+        @RequestHeader("Idempotency-Key") key: String,
+        @RequestBody body: ScheduleRequest,
+    ): ResponseEntity<Map<String, Any?>> =
+        ResponseEntity.status(HttpStatus.CREATED).body(schedules.create(SessionInterceptor.session(request), key, body))
+
+    @PostMapping("/api/reports/schedules/{id}/delete")
+    fun deleteSchedule(
+        request: HttpServletRequest,
+        @Suppress("UNUSED_PARAMETER") @RequestHeader("Idempotency-Key") key: String,
+        @PathVariable id: String,
+    ): ResponseEntity<Void> {
+        schedules.delete(SessionInterceptor.session(request), id)
         return ResponseEntity.noContent().build()
     }
 

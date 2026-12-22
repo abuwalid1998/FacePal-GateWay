@@ -461,6 +461,13 @@ export function routes(modules = ["overview", "live_monitor", "transactions", "f
     },
     "/api/actions": pendingActions,
     "/api/reports": { items: reportCatalogue },
+    "/api/reports/schedules": {
+      items: [
+        { id: "rps_0123456789abcdef01234567", report_id: "RP-01", frequency: "daily", time: "07:30", period: "previous_day", format: "pdf", language: "en", recipients: ["SUP"], sftp: true, status: "ACTIVE", next_at: at(3_600_000), last_run_id: reportRun.id, last_outcome: "OK" },
+        { id: "rps_1123456789abcdef01234567", report_id: "RP-04", frequency: "monthly", month_day: 1, time: "06:15", period: "previous_month", format: "xlsx", language: "ar", recipients: [], sftp: false, status: "STOPPED", stop_reason: "NOT_PERMITTED", next_at: at(0) },
+      ],
+    },
+    "/api/reports/schedules/options": { recipients: ["AUD", "OPS", "SUP"], sftp: true, time_zone: "Asia/Hebron" },
     "/api/reports/custom": {
       items: [{ id: "rpc_0123456789abcdef01234567", name: "Value by currency", report_id: "RP-01", shape: { columns: [], filters: [], group_by: ["currency"], sums: ["credited_value"] } }],
     },

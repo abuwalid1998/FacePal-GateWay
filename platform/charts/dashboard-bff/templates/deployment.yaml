@@ -31,6 +31,10 @@ spec:
         vault.hashicorp.com/agent-inject-secret-relay-ca.pem: "{{ $kv }}/relay"
         vault.hashicorp.com/agent-inject-template-relay-ca.pem: '{{`{{ with secret "`}}{{ $kv }}/relay{{`" }}{{ .Data.data.ca }}{{ end }}`}}'
         {{- end }}
+        {{- if .Values.sftp.address }}
+        vault.hashicorp.com/agent-inject-secret-sftp-key: "{{ $kv }}/sftp"
+        vault.hashicorp.com/agent-inject-template-sftp-key: '{{`{{ with secret "`}}{{ $kv }}/sftp{{`" }}{{ .Data.data.private_key }}{{ end }}`}}'
+        {{- end }}
     spec:
       serviceAccountName: dashboard-bff
       securityContext: {{- include "bff.podSecurity" . | nindent 8 }}
@@ -66,6 +70,10 @@ spec:
             - { name: SIEM_CA_FILE, value: {{ if .Values.siem.address }}/vault/secrets/siem-ca.pem{{ end }} }
             - { name: RELAY_URL, value: {{ .Values.relay.url | quote }} }
             - { name: RELAY_CA_FILE, value: {{ if .Values.relay.url }}/vault/secrets/relay-ca.pem{{ end }} }
+            - { name: SFTP_ADDRESS, value: {{ .Values.sftp.address | quote }} }
+            - { name: SFTP_USER, value: {{ .Values.sftp.user | quote }} }
+            - { name: SFTP_HOST_KEY, value: {{ .Values.sftp.hostKey | quote }} }
+            - { name: SFTP_DIRECTORY, value: {{ .Values.sftp.directory | quote }} }
             - { name: FACEPAL_SERVICE, value: dashboard-bff }
             - { name: FACEPAL_CELL, value: "dashboard-{{ $t }}" }
             - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: {{ .Values.otel.endpoint | quote }} }

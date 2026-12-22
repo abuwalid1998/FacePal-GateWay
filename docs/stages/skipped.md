@@ -29,7 +29,6 @@ Still left:
   - **RP-26** (Financial Follow-Up Unit) and **RP-27** (PMA activity return): the regulators'
     file formats, which the compliance officer is to obtain. Start with a ReportDef in the BFF and
     the query in the service that holds the data; both stay "not available" until then.
-  - **Scheduling** (RP-F2). Excel, PDF and the report builder are built (ADR-0072, ADR-0073).
   - **RP-18** knows removed entries since migration V10 (ADR-0069); those removed earlier are gone.
   - **RP-12** counts only an FPID's latest re-enrolment request (the vault overwrites it); its
     "without iDplus link" is always zero, as the vault enrols only verified customers.
