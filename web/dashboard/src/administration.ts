@@ -111,6 +111,24 @@ export interface AuditEntry {
   outcome: string;
   unmasked: boolean;
   trace_id?: string;
+  /** Where the person acted from; entries the dashboard makes itself have none (ADR-0071). */
+  client_ip?: string;
+  change?: AuditChange;
+}
+
+/** What a change set: only the values that differ. A very long one keeps the names and a SHA-256. */
+export interface AuditChange {
+  before?: Record<string, unknown>;
+  after?: Record<string, unknown>;
+  changed?: string[];
+  sha256?: string;
+}
+
+/** One line per value: its name, what it was and what it is. */
+export function changeLines(c: AuditChange): { name: string; before?: string; after?: string }[] {
+  const text = (v: unknown) => (v === undefined ? undefined : typeof v === "string" ? v : JSON.stringify(v));
+  const names = c.changed ?? [...new Set([...Object.keys(c.before ?? {}), ...Object.keys(c.after ?? {})])].sort();
+  return names.map((name) => ({ name, before: text(c.before?.[name]), after: text(c.after?.[name]) }));
 }
 
 export interface AuditPage {
@@ -129,21 +147,6 @@ const USER = /^[A-Za-z0-9_.@-]{1,80}$/;
 
 export const validEvent = (e: string) => e === "" || EVENT.test(e);
 export const validUser = (u: string) => u === "" || USER.test(u);
-
-/** A `datetime-local` value, read in this device's time zone, as the instant the BFF takes; null when empty or not a time. */
-export function localToIso(v: string): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(v)) return null;
-  const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
-}
-
-/** An instant as a `datetime-local` value in this device's time zone. */
-export function isoToLocal(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
 
 // AD-07 ----------------------------------------------------------------------------------------
 

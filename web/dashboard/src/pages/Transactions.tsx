@@ -5,7 +5,7 @@ import { ApiError, getJson, withQuery, type Me, type Page, type PaymentDetail, t
 import { JourneyReplay } from "../components/JourneyReplay";
 import { OpenDispute } from "../components/OpenDispute";
 import { PaymentLinks } from "../components/PaymentLinks";
-import { compareAmounts, dateTime, shortTime } from "../format";
+import { compareAmounts, dateTime, isoToLocal, localToIso, shortTime } from "../format";
 import { useI18n, type Key } from "../i18n";
 import type { JourneyEvent } from "../journey";
 import { RiskPanel } from "../components/RiskPanel";
@@ -29,14 +29,6 @@ function filtersFrom(search: URLSearchParams): Filters {
   }
   return f;
 }
-
-/** datetime-local in the browser's zone to ISO 8601 UTC, and back. */
-const toIso = (local: string) => (local ? new Date(local).toISOString() : "");
-const toLocal = (iso?: string) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
 
 export function Transactions({ userId, paymentId, customers = false, me }: { userId: string; paymentId?: string; customers?: boolean; me?: Me }) {
   const { t, locale } = useI18n();
@@ -144,11 +136,11 @@ export function Transactions({ userId, paymentId, customers = false, me }: { use
         </label>
         <label>
           {t("from")}
-          <input type="datetime-local" value={toLocal(draft.from)} onChange={(e) => set("from", toIso(e.target.value))} />
+          <input type="datetime-local" value={isoToLocal(draft.from)} onChange={(e) => set("from", localToIso(e.target.value) ?? "")} />
         </label>
         <label>
           {t("to")}
-          <input type="datetime-local" value={toLocal(draft.to)} onChange={(e) => set("to", toIso(e.target.value))} />
+          <input type="datetime-local" value={isoToLocal(draft.to)} onChange={(e) => set("to", localToIso(e.target.value) ?? "")} />
         </label>
         <div className="filter-actions">
           <button type="submit">{t("search")}</button>

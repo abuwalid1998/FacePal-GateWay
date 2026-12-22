@@ -1,6 +1,7 @@
 // Reports (BRD "Report catalogue", RP-F1, RP-F3 to RP-F5, ADR-0030). The BFF decides who may run
 // what, fetches the figures, adds the watermark and keeps the file with its SHA-256; this file
 // only says how the catalogue is grouped and how a cell reads on screen.
+import { ZONE } from "./format";
 import { percent } from "./integrations";
 import { formatAmount } from "./money";
 
@@ -50,7 +51,8 @@ export const MONTHLY = new Set(["RP-08", "RP-19", "RP-23", "RP-24"]);
 /** Reports that are a snapshot now; the period does not change them. */
 export const SNAPSHOT = new Set(["RP-05"]);
 
-export const ZONES = ["Asia/Hebron", "UTC"] as const;
+/** The bank's own zone first, and UTC. */
+export const zones = () => [...new Set([ZONE, "UTC"])];
 
 const RATE = new Set(["refund_rate", "dispute_rate", "success_rate", "share_of_all", "availability", "capacity_used", "share_of_month", "pass_rate", "step_up_rate", "fail_rate"]);
 const MONEY = new Set([

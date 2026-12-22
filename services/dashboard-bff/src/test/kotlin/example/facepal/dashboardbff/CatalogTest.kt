@@ -44,6 +44,18 @@ class CatalogTest {
             }.toMap()
 
     @Test
+    fun `AD-05 every parameter of an action is either kept in the audit log or named as left out`() {
+        // A new parameter fails here until somebody decides: free text and customer data are left out.
+        val kept =
+            setOf(
+                "amount", "currency", "reason_code", "owner", "status", "outcome", "kind", "channel", "decision", "label", "scope",
+                "device_id", "expires_at", "block_id", "per_payment", "per_day", "closure_reason", "assignee", "case_id", "task_id",
+                "proposed_value", "suspension_id",
+            ) + Catalog.rolloutParameters
+        assertEquals(kept + Catalog.NOT_AUDITED, Catalog.parameters)
+    }
+
+    @Test
     fun `every policy action has a gateway operation, or is run by the dashboard itself`() {
         assertEquals(policyActions.keys, Catalog.actions + Catalog.notThroughGateway)
     }

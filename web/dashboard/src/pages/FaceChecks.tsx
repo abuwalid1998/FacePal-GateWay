@@ -4,7 +4,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, getJson, newKey, postJson, type Me, type Query } from "../api";
 import type { ActionView } from "../exceptions";
-import { dateTime, shortTime } from "../format";
+import { dateTime, isoToLocal, localToIso, shortTime } from "../format";
 import { useI18n, type Key } from "../i18n";
 import {
   FILTERS,
@@ -31,14 +31,6 @@ import { navigate, useLocation } from "../router";
 const go = (href: string) => (e: { preventDefault(): void }) => {
   e.preventDefault();
   navigate(href);
-};
-
-/** datetime-local in the browser's zone to ISO 8601 UTC, and back. */
-const toIso = (local: string) => (local ? new Date(local).toISOString() : "");
-const toLocal = (iso?: string) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
 
 type View = "all" | "fraud" | "stats";
@@ -180,11 +172,11 @@ function Checks({ me, fraud, selected, onFraud }: { me: Me; fraud: boolean; sele
         </label>
         <label>
           {t("from")}
-          <input type="datetime-local" value={toLocal(draft.from)} onChange={(e) => set("from", toIso(e.target.value))} />
+          <input type="datetime-local" value={isoToLocal(draft.from)} onChange={(e) => set("from", localToIso(e.target.value) ?? "")} />
         </label>
         <label>
           {t("to")}
-          <input type="datetime-local" value={toLocal(draft.to)} onChange={(e) => set("to", toIso(e.target.value))} />
+          <input type="datetime-local" value={isoToLocal(draft.to)} onChange={(e) => set("to", localToIso(e.target.value) ?? "")} />
         </label>
         {SCORES.map((s) => (
           <fieldset key={s} className="score-range">
@@ -592,11 +584,11 @@ function Statistics({ onFraud }: { onFraud: (v: boolean) => void }) {
       >
         <label>
           {t("from")}
-          <input type="datetime-local" value={toLocal(draft.from)} onChange={(e) => setDraft((d) => ({ ...d, from: toIso(e.target.value) }))} />
+          <input type="datetime-local" value={isoToLocal(draft.from)} onChange={(e) => setDraft((d) => ({ ...d, from: localToIso(e.target.value) ?? "" }))} />
         </label>
         <label>
           {t("to")}
-          <input type="datetime-local" value={toLocal(draft.to)} onChange={(e) => setDraft((d) => ({ ...d, to: toIso(e.target.value) }))} />
+          <input type="datetime-local" value={isoToLocal(draft.to)} onChange={(e) => setDraft((d) => ({ ...d, to: localToIso(e.target.value) ?? "" }))} />
         </label>
         <div className="filter-actions">
           <button type="submit">{t("fc.show")}</button>

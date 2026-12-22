@@ -4,6 +4,7 @@ import example.facepal.dashboardbff.actions.Catalog
 import example.facepal.dashboardbff.actions.DashboardAction
 import example.facepal.dashboardbff.actions.GatewayResult
 import example.facepal.dashboardbff.audit.AuditLog
+import example.facepal.dashboardbff.audit.Change
 import example.facepal.dashboardbff.auth.Session
 import example.facepal.dashboardbff.policy.CustomRoles
 import example.facepal.dashboardbff.policy.Policy
@@ -127,7 +128,15 @@ class Maintenance(
                     "UPDATE maintenance_windows SET cancelled_at = :now WHERE tenant_id = :t AND id = :id AND cancelled_at IS NULL AND ends_at > :now",
                 ).param("now", Timestamp.from(now)).param("t", tenant).param("id", target).update()
             if (n == 0) return GatewayResult(409, "WINDOW_OVER")
-            audit.append(tenant, "system", emptyList(), "maintenance.cancelled", "$target:$actionId", "CANCELLED")
+            audit.append(
+                tenant,
+                "system",
+                emptyList(),
+                "maintenance.cancelled",
+                "$target:$actionId",
+                "CANCELLED",
+                change = Change(null, mapOf("cancelled" to true)),
+            )
             return GatewayResult(204, null)
         }
         val id = "mw_" + actionId.removePrefix("act_")
@@ -145,7 +154,10 @@ class Maintenance(
                 .param("a", actionId)
                 .param("now", Timestamp.from(now))
                 .update()
-        if (n > 0) audit.append(tenant, "system", emptyList(), "maintenance.scheduled", "$target:$id:$actionId", "SCHEDULED")
+        if (n > 0) {
+            val change = Change(null, mapOf("service" to target, "starts_at" to params["starts_at"], "ends_at" to params["ends_at"]))
+            audit.append(tenant, "system", emptyList(), "maintenance.scheduled", "$target:$id:$actionId", "SCHEDULED", change = change)
+        }
         return GatewayResult(204, null)
     }
 

@@ -2,6 +2,7 @@ package example.facepal.dashboardbff.actions
 
 import com.nimbusds.jose.util.JSONObjectUtils
 import example.facepal.dashboardbff.audit.AuditLog
+import example.facepal.dashboardbff.audit.Change
 import example.facepal.dashboardbff.auth.OidcClient.Companion.sha256
 import example.facepal.dashboardbff.auth.Session
 import example.facepal.dashboardbff.policy.CustomRoles
@@ -128,7 +129,9 @@ class Actions(
                 .param("exp", if (d.needsChecker) Timestamp.from(now.plusSeconds(d.expiresMinutes * 60)) else null)
                 .param("now", Timestamp.from(now))
                 .update()
-            audit.append(s.tenant, s.userId, s.roles, "action.proposed", "${req.action}:$id", status)
+            // What the dashboard changes itself is audited with both values when it is done.
+            val change = if (mine == null) Change(null, Catalog.audited(params)) else null
+            audit.append(s.tenant, s.userId, s.roles, "action.proposed", "${req.action}:$id", status, change = change)
         }
         if (status == "EXECUTING") run(id, 0)
         return find(s.tenant, id)!!

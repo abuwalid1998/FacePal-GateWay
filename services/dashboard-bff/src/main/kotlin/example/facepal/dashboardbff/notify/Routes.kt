@@ -8,6 +8,7 @@ import example.facepal.dashboardbff.admin.Users
 import example.facepal.dashboardbff.admin.badRequest
 import example.facepal.dashboardbff.admin.refused
 import example.facepal.dashboardbff.audit.AuditLog
+import example.facepal.dashboardbff.audit.Change
 import example.facepal.dashboardbff.auth.Session
 import example.facepal.dashboardbff.policy.CustomRoles
 import example.facepal.dashboardbff.policy.Policy
@@ -132,10 +133,14 @@ class Routes(
                         },
                 ),
             )
+        val before =
+            jdbc.sql("SELECT routes FROM notification_routes WHERE tenant_id = :t AND version = :v")
+                .param("t", tenant).param("v", version - 1).query(String::class.java).optional().orElse(null)
         jdbc.sql("INSERT INTO notification_routes (tenant_id, version, routes, action_id, created_at) VALUES (:t, :v, :r, :a, :now)")
             .param("t", tenant).param("v", version).param("r", json).param("a", actionId).param("now", Timestamp.from(clock.instant()))
             .update()
-        audit.append(tenant, "system", emptyList(), "notification_routes.changed", "v$version:$actionId", "CHANGED")
+        val change = Change(before?.let(JSONObjectUtils::parse), JSONObjectUtils.parse(json))
+        audit.append(tenant, "system", emptyList(), "notification_routes.changed", "v$version:$actionId", "CHANGED", change = change)
         return GatewayResult(204, null)
     }
 

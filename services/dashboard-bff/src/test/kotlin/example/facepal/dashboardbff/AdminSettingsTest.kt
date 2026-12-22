@@ -51,8 +51,9 @@ class AdminSettingsTest : BffTest() {
         val all = json(reader, "/api/audit")
         val first = items(all).first()
         assertTrue((first["position"] as Number).toLong() > (items(all)[1]["position"] as Number).toLong(), "newest first")
-        val shown = setOf("position", "id", "at", "user_id", "roles", "event", "object", "outcome", "unmasked", "trace_id")
-        assertTrue(first.keys.containsAll(shown - "trace_id") && shown.containsAll(first.keys), "${first.keys}")
+        val shown =
+            setOf("position", "id", "at", "user_id", "roles", "event", "object", "outcome", "unmasked", "trace_id", "client_ip", "change")
+        assertTrue(first.keys.containsAll(shown - "trace_id" - "change") && shown.containsAll(first.keys), "${first.keys}")
         assertFalse(first.containsKey("hash"))
 
         val viewed = items(json(reader, "/api/audit?event=payment.view&user=u_x_1"))
@@ -134,6 +135,9 @@ class AdminSettingsTest : BffTest() {
         assertEquals("Sandbox Bank A", (current["settings"] as Map<String, Any?>)["name"])
         assertEquals(listOf(3, 2, 1), (now["history"] as List<Map<String, Any?>>).map { (it["version"] as Number).toInt() })
         assertTrue(audit.recent("sbka", 10).any { it.event == "settings.changed" && it.obj == "v3:$back" && it.outcome == "ROLLED_BACK" })
+        // AD-05: before and after, only what differs.
+        val shown = items(json(checker, "/api/audit?event=settings.changed")).first()["change"]
+        assertEquals(mapOf("before" to mapOf("name" to "Bank A"), "after" to mapOf("name" to "Sandbox Bank A")), shown)
 
         assertEquals(emptyList<String>(), json(signIn("u_aud_ad07", "AUD"), "/api/admin/settings")["allowed_actions"])
         signIn("u_ops_ad07", "OPS").get("/api/admin/settings").andExpect { status { isForbidden() } }

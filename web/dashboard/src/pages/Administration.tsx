@@ -6,13 +6,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, getJson, type Me } from "../api";
 import {
+  changeLines,
   DAYS,
   LEVELS,
   STANDARD_ROLES,
   definition,
   holidaysText,
-  isoToLocal,
-  localToIso,
   parseCurrencies,
   parseHolidays,
   roleChoices,
@@ -26,6 +25,7 @@ import {
   validUser,
   validZone,
   type AdminUser,
+  type AuditChange,
   type AuditEntry,
   type AuditPage,
   type BankSettings,
@@ -41,7 +41,7 @@ import {
 } from "../administration";
 import { ActionForm } from "../components/ActionForm";
 import { NotificationRoutes } from "../components/NotificationRoutes";
-import { dateTime } from "../format";
+import { ZONE, isoToLocal, localToIso, dateTime } from "../format";
 import { useI18n, type Key } from "../i18n";
 import { navigate, useLocation } from "../router";
 
@@ -701,6 +701,7 @@ function Audit() {
                 <th scope="col">{t("ad.event")}</th>
                 <th scope="col">{t("ad.object")}</th>
                 <th scope="col">{t("ad.outcome")}</th>
+                <th scope="col">{t("ad.address")}</th>
               </tr>
             </thead>
             <tbody>
@@ -726,10 +727,12 @@ function Audit() {
                   </td>
                   <td>
                     <bdi className="id">{e.object}</bdi>
+                    {e.change && <AuditValues change={e.change} />}
                   </td>
                   <td>
                     <bdi>{e.outcome}</bdi>
                   </td>
+                  <td>{e.client_ip ? <bdi className="id">{e.client_ip}</bdi> : "–"}</td>
                 </tr>
               ))}
             </tbody>
@@ -745,13 +748,42 @@ function Audit() {
   );
 }
 
+/** AD-05: the values a change set, folded away until asked for. */
+function AuditValues({ change }: { change: AuditChange }) {
+  const { t } = useI18n();
+  return (
+    <details className="ad-values">
+      <summary>{t("ad.values")}</summary>
+      <dl>
+        {changeLines(change).map((l) => (
+          <div key={l.name}>
+            <dt>
+              <bdi>{l.name}</bdi>
+            </dt>
+            {l.before !== undefined && (
+              <dd>
+                {t("ad.was")} <bdi>{l.before}</bdi>
+              </dd>
+            )}
+            {l.after !== undefined && (
+              <dd>
+                {t("ad.now")} <bdi>{l.after}</bdi>
+              </dd>
+            )}
+          </div>
+        ))}
+      </dl>
+      {change.sha256 && <p className="muted">{t("ad.valuesLong")}</p>}
+    </details>
+  );
+}
+
 function AuditFilters(props: { event: string; user: string; from: string; to: string }) {
   const { t } = useI18n();
-  const local = (iso: string) => (iso ? isoToLocal(iso) : "");
   const [event, setEvent] = useState(props.event);
   const [user, setUser] = useState(props.user);
-  const [from, setFrom] = useState(local(props.from));
-  const [to, setTo] = useState(local(props.to));
+  const [from, setFrom] = useState(isoToLocal(props.from));
+  const [to, setTo] = useState(isoToLocal(props.to));
   const [tried, setTried] = useState(false);
   const badEvent = tried && !validEvent(event.trim());
   const badUser = tried && !validUser(user.trim());
@@ -816,7 +848,7 @@ function AuditFilters(props: { event: string; user: string; from: string; to: st
           {t("ad.userInvalid")}
         </p>
       )}
-      <p className="muted ad-zone">{t("ad.deviceTime")}</p>
+      <p className="muted ad-zone">{t("ad.bankTime", { zone: ZONE })}</p>
     </form>
   );
 }
@@ -992,7 +1024,7 @@ function Settings({ me }: { me: Me }) {
 function SettingsForm({ me, current, done, cancel }: { me: Me; current?: BankSettings; done: (m: string) => void; cancel: () => void }) {
   const { t } = useI18n();
   const [name, setName] = useState(current?.name ?? "");
-  const [zone, setZone] = useState(current?.time_zone ?? "Asia/Hebron");
+  const [zone, setZone] = useState(current?.time_zone ?? ZONE);
   const [currencies, setCurrencies] = useState(current?.currencies.join(", ") ?? "");
   const [days, setDays] = useState<Day[]>(current?.business_days ?? []);
   const [holidays, setHolidays] = useState(holidaysText(current?.holidays ?? []));

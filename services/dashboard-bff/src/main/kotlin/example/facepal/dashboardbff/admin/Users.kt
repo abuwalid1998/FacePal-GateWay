@@ -4,6 +4,7 @@ import example.facepal.dashboardbff.actions.Catalog
 import example.facepal.dashboardbff.actions.DashboardAction
 import example.facepal.dashboardbff.actions.GatewayResult
 import example.facepal.dashboardbff.audit.AuditLog
+import example.facepal.dashboardbff.audit.Change
 import example.facepal.dashboardbff.auth.Session
 import example.facepal.dashboardbff.policy.CustomRoles
 import example.facepal.dashboardbff.policy.Policy
@@ -104,6 +105,7 @@ class Users(
                 if (enable) "user.enabled" else "user.disabled",
                 "$target:$actionId",
                 if (enable) "ENABLED" else "DISABLED",
+                change = Change(mapOf("enabled" to !enable), mapOf("enabled" to enable)),
             )
             GatewayResult(204, null)
         } catch (e: KeycloakUnavailable) {

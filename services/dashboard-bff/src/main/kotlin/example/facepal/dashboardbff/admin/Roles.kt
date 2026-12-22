@@ -5,6 +5,7 @@ import example.facepal.dashboardbff.actions.Catalog
 import example.facepal.dashboardbff.actions.DashboardAction
 import example.facepal.dashboardbff.actions.GatewayResult
 import example.facepal.dashboardbff.audit.AuditLog
+import example.facepal.dashboardbff.audit.Change
 import example.facepal.dashboardbff.auth.Session
 import example.facepal.dashboardbff.policy.CustomRoles
 import example.facepal.dashboardbff.policy.Policy
@@ -95,13 +96,19 @@ class Roles(
         if (refused != null) throw bad(refused, "the role's family may not hold this")
     }
 
+    private fun stored(tenant: String, name: String): Map<String, Any?>? =
+        jdbc.sql("SELECT base, grants FROM custom_roles WHERE tenant_id = :t AND name = :n").param("t", tenant).param("n", name)
+            .query { rs, _ -> mapOf("base" to rs.getString(1), "grants" to JSONObjectUtils.parse(rs.getString(2))) }
+            .optional().orElse(null)
+
     override fun execute(tenant: String, action: String, actionId: String, target: String, params: Map<String, Any?>): GatewayResult {
+        val before = stored(tenant, target)
         if (params["remove"] == true) {
             val gone = jdbc.sql(
                 "DELETE FROM custom_roles WHERE tenant_id = :t AND name = :n",
             ).param("t", tenant).param("n", target).update()
             if (gone == 0) return GatewayResult(404, "UNKNOWN_ROLE")
-            audit.append(tenant, "system", emptyList(), "role.removed", "$target:$actionId", "REMOVED")
+            audit.append(tenant, "system", emptyList(), "role.removed", "$target:$actionId", "REMOVED", change = Change(before, null))
             return GatewayResult(204, null)
         }
         val base = params["base"] as String
@@ -120,7 +127,8 @@ class Roles(
             .param("g", JSONObjectUtils.toJSONString(grants.entries.associate { (k, v) -> k as String to v }))
             .param("now", now)
             .update()
-        audit.append(tenant, "system", emptyList(), "role.defined", "$target:$base:$actionId", "DEFINED")
+        val change = Change(before, mapOf("base" to base, "grants" to grants))
+        audit.append(tenant, "system", emptyList(), "role.defined", "$target:$base:$actionId", "DEFINED", change = change)
         return GatewayResult(204, null)
     }
 

@@ -4,6 +4,7 @@ import example.facepal.dashboardbff.actions.Catalog
 import example.facepal.dashboardbff.actions.DashboardAction
 import example.facepal.dashboardbff.actions.GatewayResult
 import example.facepal.dashboardbff.audit.AuditLog
+import example.facepal.dashboardbff.audit.Change
 import example.facepal.dashboardbff.auth.Session
 import example.facepal.dashboardbff.policy.CustomRoles
 import example.facepal.kit.ApiProblem
@@ -84,6 +85,7 @@ class UserRoles(
                 "user.roles",
                 "$target:${was.joinToString(",")}>${now.joinToString(",")}",
                 "CHANGED",
+                change = Change(mapOf("roles" to was), mapOf("roles" to now)),
             )
             if (ended > 0) audit.append(tenant, "system", emptyList(), "session.ended", "$target:$actionId", "ROLES_CHANGED")
             GatewayResult(204, null)

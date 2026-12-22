@@ -24,6 +24,10 @@ data class AuditEntry(
     val traceId: String?,
     val prevHash: String,
     val hash: String,
+    /** 1 before ADR-0071; from 2 on the hash also covers [clientIp] and [change]. */
+    val v: Int = 2,
+    val clientIp: String? = null,
+    val change: String? = null,
 )
 
 data class ChainCheck(val ok: Boolean, val entries: Long, val brokenAt: Long?)
@@ -32,8 +36,9 @@ data class ChainCheck(val ok: Boolean, val entries: Long, val brokenAt: Long?)
  * The dashboard's audit log (BRD 'Audit'; ADR-0026). Append only: a database trigger refuses
  * UPDATE, DELETE and TRUNCATE, and every entry carries SHA-256(previous hash, its own fields), so
  * an edit made with the trigger switched off breaks [verify] at that entry. Entries name users,
- * roles, actions and object IDs, never customer data. Appending joins the caller's transaction:
- * an action and its audit entry commit together or not at all.
+ * roles, actions and object IDs, never customer data; a person's entry has the address they acted
+ * from, and a change has its values before and after (ADR-0071). Appending joins the caller's
+ * transaction: an action and its audit entry commit together or not at all.
  */
 @Component
 class AuditLog(private val jdbc: JdbcClient, private val tx: TransactionTemplate, private val clock: Clock) {
@@ -45,6 +50,7 @@ class AuditLog(private val jdbc: JdbcClient, private val tx: TransactionTemplate
         obj: String,
         outcome: String,
         unmasked: Boolean = false,
+        change: Change? = null,
     ): AuditEntry = tx.execute {
         jdbc.sql("INSERT INTO audit_head (tenant_id, position, hash) VALUES (:t, 0, :h) ON CONFLICT (tenant_id) DO NOTHING")
             .param("t", tenant)
@@ -70,13 +76,16 @@ class AuditLog(private val jdbc: JdbcClient, private val tx: TransactionTemplate
                 traceId = MDC.get("trace_id")?.takeIf { TRACE.matches(it) },
                 prevHash = prev,
                 hash = "",
+                clientIp = if (userId == SYSTEM) null else ClientIp.current(),
+                change = change?.json(),
             )
         val entry = draft.copy(hash = hashOf(tenant, draft))
         jdbc
             .sql(
                 """
-                    INSERT INTO audit_log (tenant_id, position, id, at, user_id, roles, event, object, outcome, unmasked, trace_id, prev_hash, hash)
-                    VALUES (:t, :pos, :id, :at, :u, :roles, :ev, :obj, :out, :unm, :trace, :prev, :hash)
+                    INSERT INTO audit_log (tenant_id, position, id, at, user_id, roles, event, object, outcome, unmasked, trace_id, prev_hash, hash,
+                                           v, client_ip, change_values)
+                    VALUES (:t, :pos, :id, :at, :u, :roles, :ev, :obj, :out, :unm, :trace, :prev, :hash, :v, :ip, :change)
                 """.trimIndent(),
             ).param("t", tenant)
             .param("pos", entry.position)
@@ -91,6 +100,9 @@ class AuditLog(private val jdbc: JdbcClient, private val tx: TransactionTemplate
             .param("trace", entry.traceId)
             .param("prev", entry.prevHash)
             .param("hash", entry.hash)
+            .param("v", entry.v)
+            .param("ip", entry.clientIp)
+            .param("change", entry.change)
             .update()
         jdbc.sql("UPDATE audit_head SET position = :pos, hash = :h WHERE tenant_id = :t")
             .param("pos", entry.position)
@@ -106,7 +118,6 @@ class AuditLog(private val jdbc: JdbcClient, private val tx: TransactionTemplate
         .query { rs, _ -> row(rs) }
         .list()
 
-    /** Recomputes the whole chain for [tenant]: every hash, every link and no gaps in positions. */
     /** AD-05: entries newest first, by event, user and time, before position [before] when paging. */
     fun search(tenant: String, event: String?, user: String?, from: Instant?, to: Instant?, before: Long?, limit: Int): List<AuditEntry> {
         val where =
@@ -127,6 +138,7 @@ class AuditLog(private val jdbc: JdbcClient, private val tx: TransactionTemplate
         return q.query { rs, _ -> row(rs) }.list()
     }
 
+    /** Recomputes the whole chain for [tenant]: every hash, every link and no gaps in positions. */
     fun verify(tenant: String): ChainCheck {
         var prev = GENESIS
         var expected = 1L
@@ -158,25 +170,33 @@ class AuditLog(private val jdbc: JdbcClient, private val tx: TransactionTemplate
             .query(Long::class.java)
             .single()
 
-    private fun row(rs: java.sql.ResultSet) = AuditEntry(
-        rs.getLong("position"),
-        rs.getString("id"),
-        rs.getTimestamp("at").toInstant(),
-        rs.getString("user_id"),
-        rs.getString("roles"),
-        rs.getString("event"),
-        rs.getString("object"),
-        rs.getString("outcome"),
-        rs.getBoolean("unmasked"),
-        rs.getString("trace_id"),
-        rs.getString("prev_hash"),
-        rs.getString("hash"),
-    )
-
     companion object {
         const val GENESIS = "0000000000000000000000000000000000000000000000000000000000000000"
-        private const val SELECT =
-            "SELECT position, id, at, user_id, roles, event, object, outcome, unmasked, trace_id, prev_hash, hash FROM audit_log"
+
+        /** The user of an entry the dashboard makes itself; it acted from no address. */
+        const val SYSTEM = "system"
+        const val SELECT =
+            "SELECT position, id, at, user_id, roles, event, object, outcome, unmasked, trace_id, prev_hash, hash, " +
+                "v, client_ip, change_values FROM audit_log"
+
+        fun row(rs: java.sql.ResultSet) = AuditEntry(
+            rs.getLong("position"),
+            rs.getString("id"),
+            rs.getTimestamp("at").toInstant(),
+            rs.getString("user_id"),
+            rs.getString("roles"),
+            rs.getString("event"),
+            rs.getString("object"),
+            rs.getString("outcome"),
+            rs.getBoolean("unmasked"),
+            rs.getString("trace_id"),
+            rs.getString("prev_hash"),
+            rs.getString("hash"),
+            rs.getInt("v"),
+            rs.getString("client_ip"),
+            rs.getString("change_values"),
+        )
+
         private val TRACE = Regex("^[0-9a-f]{32}$")
         private val random = SecureRandom()
 
@@ -186,7 +206,7 @@ class AuditLog(private val jdbc: JdbcClient, private val tx: TransactionTemplate
                 listOf(
                     e.prevHash, tenant, e.position.toString(), e.id, e.at.toString(), e.userId, e.roles, e.event,
                     e.obj, e.outcome, e.unmasked.toString(), e.traceId ?: "",
-                )
+                ) + if (e.v == 1) emptyList() else listOf("v${e.v}", e.clientIp ?: "", e.change ?: "")
             val md = MessageDigest.getInstance("SHA-256")
             fields.forEach {
                 val b = it.toByteArray(Charsets.UTF_8)

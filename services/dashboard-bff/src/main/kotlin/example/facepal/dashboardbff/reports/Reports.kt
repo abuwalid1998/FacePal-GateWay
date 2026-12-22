@@ -3,6 +3,7 @@ package example.facepal.dashboardbff.reports
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import example.facepal.dashboardbff.actions.GatewayClient
+import example.facepal.dashboardbff.admin.Settings
 import example.facepal.dashboardbff.audit.AuditLog
 import example.facepal.dashboardbff.auth.OidcClient.Companion.sha256
 import example.facepal.dashboardbff.auth.Session
@@ -53,6 +54,7 @@ class Reports(
     private val audit: AuditLog,
     private val mapper: ObjectMapper,
     private val clock: Clock,
+    private val settings: Settings,
 ) {
     /** The catalogue, cut to the reports this user's roles may run. */
     fun catalogue(s: Session): Map<String, Any?> {
@@ -71,7 +73,7 @@ class Reports(
         val def = CATALOGUE.firstOrNull { it.id == req.reportId } ?: throw ApiProblem(HttpStatus.NOT_FOUND, "NOT_FOUND", "no such report")
         permitted(s, def)
         if (def.source == null) throw ApiProblem(HttpStatus.CONFLICT, "REPORT_NOT_AVAILABLE", "this report comes with a later release")
-        val params = params(req)
+        val params = params(req, settings.zone(s.tenant) ?: Settings.DEFAULT_ZONE)
         val paramsJson = mapper.writeValueAsString(params)
         val id = "rpr_" + sha256("${s.tenant}\u0000${s.userId}\u0000$idempotencyKey").take(24)
         find(s, id)?.let { existing ->
@@ -215,7 +217,8 @@ class Reports(
                     jdbc
                         .sql(
                             """
-                            SELECT position, at, user_id, roles, event, object, outcome, unmasked, trace_id, hash FROM audit_log
+                            SELECT position, at, user_id, roles, event, object, outcome, unmasked, trace_id, hash,
+                                   client_ip, change_values FROM audit_log
                             WHERE tenant_id = :t AND at >= :start AND at < :end ORDER BY position LIMIT $LIMIT
                             """.trimIndent(),
                         ).param("t", s.tenant)
@@ -233,6 +236,8 @@ class Reports(
                                 if (rs.getBoolean("unmasked")) "yes" else "no",
                                 rs.getString("trace_id"),
                                 rs.getString("hash"),
+                                rs.getString("client_ip"),
+                                rs.getString("change_values"),
                             )
                         }.list()
             }
@@ -561,7 +566,10 @@ class Reports(
                         "access",
                         "admin.audit_log",
                         "bff",
-                        gw("position", "at", "user_id", "roles", "event", "object", "outcome", "unmasked", "trace_id", "hash"),
+                        gw(
+                            "position", "at", "user_id", "roles", "event", "object", "outcome", "unmasked", "trace_id", "hash",
+                            "client_ip", "change",
+                        ),
                     ),
                 )
 
@@ -569,8 +577,8 @@ class Reports(
             "Requested by ${name ?: userId} ($userId) at $at. Confidential: for the bank's staff only."
 
         /** The validated parameters, in a fixed order, with the time zone filled in. */
-        fun params(req: RunRequest): Map<String, String> {
-            val zone = req.timeZone ?: "Asia/Hebron"
+        fun params(req: RunRequest, bankZone: ZoneId): Map<String, String> {
+            val zone = req.timeZone ?: bankZone.id
             try {
                 ZoneId.of(zone)
             } catch (e: DateTimeException) {

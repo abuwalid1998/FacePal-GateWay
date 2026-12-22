@@ -2,6 +2,7 @@
 // and the page for the URL. Every page has a link (CM-03); a page the roles do not open says so.
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, getJson, type Me } from "./api";
+import { setZone } from "./format";
 import { I18nContext, i18n, useI18n as i18nFromContext, type Lang } from "./i18n";
 import { GROUPS, groupKey, moduleKey, moduleOf, visible } from "./modules";
 import { HealthStrip } from "./components/HealthStrip";
@@ -39,7 +40,10 @@ export function App() {
 
   useEffect(() => {
     getJson<Me>("/api/me")
-      .then(setMe)
+      .then((m) => {
+        setZone(m.time_zone);
+        setMe(m);
+      })
       .catch((e) => (e instanceof ApiError && e.status === 401 ? setSignedOut(true) : setFailed(true)));
   }, []);
 

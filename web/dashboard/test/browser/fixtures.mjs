@@ -314,9 +314,9 @@ const adminUsers = {
 
 const auditEntries = {
   items: [
-    { position: 214, id: "aud_214", at: inMinutes(-2), user_id: "u_1042", roles: "OPS", event: "payment.view", object: "pay_01JHX4C2Q8", outcome: "OK", unmasked: true },
+    { position: 214, id: "aud_214", at: inMinutes(-2), user_id: "u_1042", roles: "OPS", event: "payment.view", object: "pay_01JHX4C2Q8", outcome: "OK", unmasked: true, client_ip: "203.0.113.7" },
     { position: 213, id: "aud_213", at: inMinutes(-9), user_id: "u_7", roles: "ADM", event: "action.proposed", object: "act_9c1d", outcome: "PENDING", unmasked: false, trace_id: "4bf92f3577b34da6a3ce929d0e0e4736" },
-    { position: 212, id: "aud_212", at: inMinutes(-20), user_id: "system", roles: "", event: "user.roles", object: "0f8e5c1a:OPS>OPS,SUP", outcome: "CHANGED", unmasked: false },
+    { position: 212, id: "aud_212", at: inMinutes(-20), user_id: "system", roles: "", event: "user.roles", object: "0f8e5c1a:OPS>OPS,SUP", outcome: "CHANGED", unmasked: false, change: { before: { roles: ["OPS"] }, after: { roles: ["OPS", "SUP"] } } },
   ],
   next_cursor: "212",
 };

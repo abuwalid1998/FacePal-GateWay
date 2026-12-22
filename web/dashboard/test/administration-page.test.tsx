@@ -4,8 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import {
   definition,
-  isoToLocal,
-  localToIso,
   parseCurrencies,
   parseHolidays,
   roleChoices,
@@ -251,7 +249,7 @@ describe("administration", () => {
 const auditPage = (over: Partial<AuditPage> = {}): AuditPage => ({
   items: [
     { position: 12, id: "aud_12", at: "2027-01-13T08:05:00Z", user_id: "u_1042", roles: "OPS", event: "payment.view", object: "pay_01JHX4C2Q8", outcome: "OK", unmasked: true },
-    { position: 11, id: "aud_11", at: "2027-01-13T08:00:00Z", user_id: "u_7", roles: "ADM", event: "action.proposed", object: "act_9", outcome: "PENDING", unmasked: false },
+    { position: 11, id: "aud_11", at: "2027-01-13T08:00:00Z", user_id: "u_7", roles: "ADM", event: "action.proposed", object: "act_9", outcome: "PENDING", unmasked: false, client_ip: "203.0.113.7", change: { before: { per_day: "500.00" }, after: { per_day: "900.00", roles: ["OPS"] } } },
   ],
   ...over,
 });
@@ -288,6 +286,12 @@ describe("administration: audit log and settings", () => {
     expect(within(first!).getByText("Unmasked view")).toBeInTheDocument();
     expect(second).toHaveTextContent("PENDING");
     expect(screen.getByText(/Reading the audit log is itself recorded/)).toBeInTheDocument();
+    const changed = screen.getByText("act_9").closest("tr")!;
+    expect(changed).toHaveTextContent("203.0.113.7");
+    await userEvent.click(within(changed).getByText("Values"));
+    expect(within(changed).getByText("per_day").closest("div")).toHaveTextContent("per_dayBefore: 500.00After: 900.00");
+    expect(within(changed).getByText("roles").closest("div")).toHaveTextContent('rolesAfter: ["OPS"]');
+    expect(screen.getByText("Times are the bank's: Asia/Hebron.")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Show more" }));
     expect(gets("/api/audit").at(-1)).toBe("/api/audit?cursor=11");
@@ -301,7 +305,7 @@ describe("administration: audit log and settings", () => {
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2027-01-13T08:00" } });
     await userEvent.click(screen.getByRole("button", { name: "Show" }));
     await screen.findByRole("table", { name: "Audit log entries, newest first" });
-    const from = encodeURIComponent(new Date("2027-01-13T08:00").toISOString());
+    const from = encodeURIComponent("2027-01-13T06:00:00.000Z");
     expect(gets("/api/audit").at(-1)).toBe(`/api/audit?event=payment.view&user=u_1042&from=${from}`);
 
     await userEvent.click(screen.getByRole("button", { name: "Check the chain" }));
@@ -399,9 +403,6 @@ describe("administration: audit log and settings", () => {
     expect(validEvent("payment.view")).toBe(true);
     expect(validEvent("DROP TABLE")).toBe(false);
     expect(validUser("u_1042")).toBe(true);
-    expect(localToIso("2027-01-13T08:00")).toBe(new Date("2027-01-13T08:00").toISOString());
-    expect(localToIso("13/01/2027")).toBeNull();
-    expect(isoToLocal(new Date("2027-01-13T08:00").toISOString())).toBe("2027-01-13T08:00");
     const now = Date.parse("2027-01-13T08:00:00Z");
     const h = (n: number) => new Date(now + n * 3_600_000).toISOString();
     expect(windowProblem(h(1), h(3), now)).toBeNull();

@@ -6,7 +6,7 @@ import { ApiError, getJson, type Me, type Query } from "../api";
 import { ActionForm } from "../components/ActionForm";
 import { RiskPanel } from "../components/RiskPanel";
 import { dueText } from "../exceptions";
-import { dateTime, shortTime } from "../format";
+import { dateTime, isoToLocal, localToIso, shortTime } from "../format";
 import {
   ALERT_STATUSES,
   ALERT_TYPES,
@@ -549,14 +549,6 @@ function Holds({ me }: { me: Me }) {
   );
 }
 
-/** datetime-local in the browser's zone to ISO 8601 UTC, and back. */
-export const toIso = (local: string) => (local ? new Date(local).toISOString() : "");
-export const toLocal = (iso?: string) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
-
 function Statistics() {
   const { t, locale } = useI18n();
   const { search } = useLocation();
@@ -620,11 +612,11 @@ function Statistics() {
       >
         <label>
           {t("from")}
-          <input type="datetime-local" value={toLocal(draft.from)} onChange={(e) => setDraft((d) => ({ ...d, from: toIso(e.target.value) }))} />
+          <input type="datetime-local" value={isoToLocal(draft.from)} onChange={(e) => setDraft((d) => ({ ...d, from: localToIso(e.target.value) ?? "" }))} />
         </label>
         <label>
           {t("to")}
-          <input type="datetime-local" value={toLocal(draft.to)} onChange={(e) => setDraft((d) => ({ ...d, to: toIso(e.target.value) }))} />
+          <input type="datetime-local" value={isoToLocal(draft.to)} onChange={(e) => setDraft((d) => ({ ...d, to: localToIso(e.target.value) ?? "" }))} />
         </label>
         <div className="filter-actions">
           <button type="submit">{t("fc.show")}</button>

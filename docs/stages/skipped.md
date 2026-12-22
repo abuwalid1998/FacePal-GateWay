@@ -76,16 +76,11 @@ Still left:
 - Administration, left out of part 5e (ADR-0045):
   - **The logo and masking rules are not settings.** Masking stays the policy's; a logo needs a
     file store the CSP allows (ADR-0032).
-  - **The audit log has no client IP and no before and after values** (AD-05). Both change the
-    hashed fields, so they need a second chain version in `AuditLog.hashOf` and `verify`.
   - **Integration settings forms (IN-04 to IN-07)** are not built: `change_integration` exists in
     the policy, and the Integrations page still says forms come with IN-04.
   - **A clone needs its group created by the bank.** The BFF's Keycloak client has no realm
     management, so `dashboard-<name>` and the realm role come from the realm configuration; the
     Roles tab says when one is missing.
-  - **Times in the forms are the device's.** The window and audit filters read `datetime-local`
-    in the browser's time zone, while times are shown in Asia/Hebron; use the bank's time zone
-    setting for both once the settings feed the page.
   - **`make e2e` was not extended** to the new actions; `tests/e2e/dashboard_test.go` still
     covers sign-in, reads and the refund flow only.
 

@@ -4,7 +4,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, getJson, type Me } from "../api";
 import { ActionForm } from "../components/ActionForm";
-import { dateTime, shortTime } from "../format";
+import { dateTime, localToIso, shortTime } from "../format";
 import {
   CASE_STATUSES,
   CLOSING_REASONS,
@@ -28,7 +28,7 @@ import {
 import { useI18n, type Key } from "../i18n";
 import { formatAmount } from "../money";
 import { navigate, useLocation } from "../router";
-import { CaseLink, Denied, PaymentLink, go, stateOf, toIso, useNow, type Load } from "./Fraud";
+import { CaseLink, Denied, PaymentLink, go, stateOf, useNow, type Load } from "./Fraud";
 
 export function Cases({ me, selected }: { me: Me; selected?: string }) {
   const { t, locale } = useI18n();
@@ -773,7 +773,7 @@ export function Watchlists({ me }: { me: Me }) {
   const may = allowed.includes("update_watchlists");
   const changed = entries !== null && JSON.stringify(draft.map(sendable)) !== JSON.stringify(entries.map(sendable));
   const valueOk = VALUE.test(value.trim()) && !draft.some((e) => e.kind === kind && e.value === value.trim());
-  const expiryOk = !expiry || Date.parse(toIso(expiry)) > now;
+  const expiryOk = !expiry || Date.parse(localToIso(expiry) ?? "") > now;
   const add = (ev: FormEvent) => {
     ev.preventDefault();
     setAddTried(true);
@@ -783,7 +783,7 @@ export function Watchlists({ me }: { me: Me }) {
       {
         kind,
         value: value.trim(),
-        ...(expiry ? { expires_at: toIso(expiry) } : {}),
+        ...(expiry ? { expires_at: localToIso(expiry) ?? undefined } : {}),
         ...(why.trim() ? { reason: why.trim() } : {}),
       },
     ]);

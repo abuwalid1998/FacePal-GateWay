@@ -464,6 +464,15 @@ object Catalog {
 
     val actions: Set<String> get() = specs.keys
 
+    val rolloutParameters: Set<String> get() = ROLLOUT.keys
+    val parameters: Set<String> get() = specs.values.flatMap { it.params.keys }.toSet()
+
+    /** AD-05 (ADR-0071): the values of a proposal the audit log keeps. */
+    fun audited(params: Map<String, Any?>): Map<String, Any?> = params.filterKeys { it !in NOT_AUDITED }
+
+    /** Free text, references a person typed and long lists: they stay with the action and its owner. */
+    val NOT_AUDITED = setOf("note", "title", "evidence", "parties", "entries", "settings", "payment_ids", "alert_ids", "scheme_reference")
+
     fun operationId(action: String): String? = specs[action]?.operationId ?: alsoRuns[action]
 
     fun required(action: String): Set<String> = specs[action]?.required.orEmpty()

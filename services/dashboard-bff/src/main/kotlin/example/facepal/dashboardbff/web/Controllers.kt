@@ -5,6 +5,7 @@ import example.facepal.dashboardbff.actions.ActionView
 import example.facepal.dashboardbff.actions.Actions
 import example.facepal.dashboardbff.actions.BulkResult
 import example.facepal.dashboardbff.actions.ProposeRequest
+import example.facepal.dashboardbff.admin.Settings
 import example.facepal.dashboardbff.audit.AuditLog
 import example.facepal.dashboardbff.audit.ChainCheck
 import example.facepal.dashboardbff.auth.OidcClient.Companion.constantTimeEquals
@@ -90,6 +91,8 @@ data class Me(
     val modules: List<String>,
     val csrfToken: String,
     val expiresAt: String,
+    /** The bank's own time zone, for every time the pages show and every time a form takes. */
+    val timeZone: String,
 )
 
 data class DecisionNote(val note: String)
@@ -102,13 +105,15 @@ class ApiController(
     private val policy: Policy,
     private val customRoles: CustomRoles,
     private val audit: AuditLog,
+    private val settings: Settings,
 ) {
     /** Who is signed in and which modules their roles open (BRD 'Dashboard map'). */
     @GetMapping("/api/me")
     fun me(request: HttpServletRequest): Me {
         val s = SessionInterceptor.session(request)
         val menu = policy.menu(customRoles.user(s))
-        return Me(s.userId, s.displayName, s.roles, if (menu.allow) menu.modules else emptyList(), s.csrf, s.expiresAt.toString())
+        val zone = (settings.zone(s.tenant) ?: Settings.DEFAULT_ZONE).id
+        return Me(s.userId, s.displayName, s.roles, if (menu.allow) menu.modules else emptyList(), s.csrf, s.expiresAt.toString(), zone)
     }
 
     @PostMapping("/api/actions")

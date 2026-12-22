@@ -2600,6 +2600,29 @@ button.danger:not(.quiet) {
   font-size: var(--step--1);
 }
 
+.ad-values summary {
+  cursor: pointer;
+  font-size: var(--step--1);
+}
+
+.ad-values dl {
+  margin: 0.25rem 0 0;
+  max-width: 28rem;
+}
+
+.ad-values dl > div {
+  margin-block-end: 0.35rem;
+}
+
+.ad-values dt {
+  font-weight: 600;
+}
+
+.ad-values dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .ad-audit .id {
   white-space: normal;
   overflow-wrap: anywhere;

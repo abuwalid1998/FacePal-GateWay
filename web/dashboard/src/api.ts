@@ -17,6 +17,8 @@ export interface Me {
   modules: string[];
   csrf_token: string;
   expires_at: string;
+  /** The bank's own zone (AD-07). */
+  time_zone?: string;
 }
 
 export type Query = Record<string, string | undefined>;

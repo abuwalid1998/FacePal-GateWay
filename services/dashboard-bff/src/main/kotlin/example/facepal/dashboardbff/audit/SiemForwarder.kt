@@ -73,21 +73,11 @@ class SiemForwarder(
                         .optional()
                         .orElse(null) ?: return@execute 0 // another replica is sending
                 val batch =
-                    jdbc.sql(
-                        """
-                        SELECT position, id, at, user_id, roles, event, object, outcome, unmasked, trace_id, prev_hash, hash
-                        FROM audit_log WHERE tenant_id = :t AND position > :p ORDER BY position LIMIT :n
-                        """.trimIndent(),
-                    ).param("t", tenant)
+                    jdbc.sql("${AuditLog.SELECT} WHERE tenant_id = :t AND position > :p ORDER BY position LIMIT :n").param("t", tenant)
                         .param("p", from)
                         .param("n", cfg.batch.coerceIn(1, 5000))
-                        .query { rs, _ ->
-                            AuditEntry(
-                                rs.getLong(1), rs.getString(2), rs.getTimestamp(3).toInstant(), rs.getString(4), rs.getString(5),
-                                rs.getString(6), rs.getString(7), rs.getString(8), rs.getBoolean(9), rs.getString(10),
-                                rs.getString(11), rs.getString(12),
-                            )
-                        }.list()
+                        .query { rs, _ -> AuditLog.row(rs) }
+                        .list()
                 if (batch.isEmpty()) return@execute 0
                 try {
                     open().use { socket ->
@@ -164,6 +154,7 @@ class SiemForwarder(
                 listOf(
                     "tenant" to tenant, "position" to e.position.toString(), "id" to e.id, "user" to e.userId, "roles" to e.roles,
                     "object" to e.obj, "outcome" to e.outcome, "unmasked" to e.unmasked.toString(), "trace" to (e.traceId ?: ""),
+                    "ip" to (e.clientIp ?: ""), "change" to (e.change ?: ""), "v" to e.v.toString(),
                     "prev" to e.prevHash, "hash" to e.hash,
                 ).joinToString(" ") { (k, v) -> "$k=\"${escape(v)}\"" }
             val msgId = e.event.filter { it in '!'..'~' }.take(32).ifEmpty { "-" }

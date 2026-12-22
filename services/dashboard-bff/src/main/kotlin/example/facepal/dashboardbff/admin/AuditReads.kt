@@ -1,5 +1,6 @@
 package example.facepal.dashboardbff.admin
 
+import com.nimbusds.jose.util.JSONObjectUtils
 import example.facepal.dashboardbff.audit.AuditLog
 import example.facepal.dashboardbff.auth.Session
 import example.facepal.dashboardbff.policy.CustomRoles
@@ -36,6 +37,8 @@ class AuditReads(private val customRoles: CustomRoles, private val policy: Polic
                     "outcome" to it.outcome,
                     "unmasked" to it.unmasked,
                     "trace_id" to it.traceId,
+                    "client_ip" to it.clientIp,
+                    "change" to it.change?.let(JSONObjectUtils::parse),
                 ).filterValues { v -> v != null }
             },
             "next_cursor" to if (rows.size == PAGE) rows.last().position.toString() else null,

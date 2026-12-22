@@ -9,6 +9,7 @@ import example.facepal.dashboardbff.actions.GatewayCall
 import example.facepal.dashboardbff.actions.GatewayClient
 import example.facepal.dashboardbff.actions.GatewayResult
 import example.facepal.dashboardbff.audit.AuditLog
+import example.facepal.dashboardbff.audit.Change
 import example.facepal.dashboardbff.auth.Session
 import example.facepal.dashboardbff.policy.CustomRoles
 import example.facepal.dashboardbff.policy.Policy
@@ -105,6 +106,7 @@ class Settings(
         val approval = approvalOf(tenant, actionId) ?: return GatewayResult(409, "NOT_APPROVED")
         if (supersededBy(tenant, approval.at)) return GatewayResult(409, "SUPERSEDED")
         CLOCKS.forEach { c -> handOver(c, calendarJson(settings, approval.at), actionId, approval).let { if (!it.succeeded) return it } }
+        val before = settingsOf(tenant, currentVersion(tenant))?.let(JSONObjectUtils::parse)
         val version = currentVersion(tenant) + 1
         jdbc.sql(
             """
@@ -124,13 +126,8 @@ class Settings(
             emptyList(),
             "settings.changed",
             "v$version:$actionId",
-            if (from !=
-                null
-            ) {
-                "ROLLED_BACK"
-            } else {
-                "CHANGED"
-            },
+            if (from != null) "ROLLED_BACK" else "CHANGED",
+            change = Change(before, JSONObjectUtils.parse(settings)),
         )
         return GatewayResult(204, null)
     }
@@ -248,6 +245,9 @@ class Settings(
 
     companion object {
         const val TARGET = "settings"
+
+        /** OV-02: until a bank sets its own. */
+        val DEFAULT_ZONE: ZoneId = ZoneId.of("Asia/Hebron")
         private val KEYS = listOf("name", "time_zone", "currencies", "business_days", "holidays", "work_start", "work_end")
 
         /** gateway-v1 `putBankCalendar` clocks: exceptions in the transaction engine, fraud alerts in the risk engine. */

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getJson, type Page, type Stats } from "../api";
 import { due, dueText, type ExceptionItem } from "../exceptions";
-import { timeOfDay } from "../format";
+import { ZONE, timeOfDay } from "../format";
 import { useI18n, type Key } from "../i18n";
 import { formatAmount, percent } from "../money";
 import { navigate } from "../router";
@@ -28,7 +28,7 @@ export function Overview({ exceptions = false }: { exceptions?: boolean }) {
     const ctl = new AbortController();
     inflight.current = ctl;
     try {
-      const s = await getJson<Stats>("/api/stats", { period, time_zone: "Asia/Hebron" }, ctl.signal);
+      const s = await getJson<Stats>("/api/stats", { period, time_zone: ZONE }, ctl.signal);
       setStats(s);
       setFailed(false);
       if (exceptions) {

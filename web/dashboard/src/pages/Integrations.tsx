@@ -5,9 +5,9 @@
 // BRD gives Mobile SDK settings; the BFF decides, and a refusal hides the card. Forms come with IN-04.
 import { useEffect, useState } from "react";
 import { ApiError, getJson, type Me } from "../api";
-import { localToIso, windowProblem, type MaintenancePage, type MaintenanceWindow } from "../administration";
+import { windowProblem, type MaintenancePage, type MaintenanceWindow } from "../administration";
 import { ActionForm } from "../components/ActionForm";
-import { dateTime, shortTime, timeOfDay } from "../format";
+import { ZONE, dateTime, localToIso, shortTime, timeOfDay } from "../format";
 import { duration, useI18n, type Key } from "../i18n";
 import {
   cohortName,
@@ -743,7 +743,7 @@ function PlanWindow({ me, done, cancel }: { me: Me; done: (m: string) => void; c
               {t(`mw.${problem}` as Key)}
             </p>
           )}
-          <p className="muted">{t("ad.deviceTime")}</p>
+          <p className="muted">{t("ad.bankTime", { zone: ZONE })}</p>
         </>
       )}
     </ActionForm>

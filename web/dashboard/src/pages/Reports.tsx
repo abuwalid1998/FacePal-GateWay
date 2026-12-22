@@ -3,7 +3,7 @@
 // every printed page. The CSV is the BFF's stored file, byte for byte, with its SHA-256.
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, getJson, newKey, postJson, type Me } from "../api";
-import { dateTime, shortTime } from "../format";
+import { ZONE, dateTime, shortTime } from "../format";
 import { useI18n, type Key } from "../i18n";
 import {
   BY_MERCHANT,
@@ -12,10 +12,10 @@ import {
   MERCHANT,
   MONTHLY,
   SNAPSHOT,
-  ZONES,
   cellText,
   defaultPeriod,
   fileUrl,
+  zones,
   isNumeric,
   validPeriod,
   type CatalogueItem,
@@ -171,9 +171,12 @@ function Catalogue({ me }: { me: Me }) {
   );
 }
 
+/** UTC, the bank's own zone, or another zone an earlier run was made in. */
+const zoneName = (t: ReturnType<typeof useI18n>["t"], z: string) => (z === "UTC" ? t("rp.zone.UTC") : z === ZONE ? t("rp.zone.bank", { zone: z }) : z);
+
 function RunForm({ report, me }: { report: CatalogueItem; me: Me }) {
   const { t } = useI18n();
-  const [form, setForm] = useState({ ...defaultPeriod(), time_zone: ZONES[0] as string, merchant_id: "" });
+  const [form, setForm] = useState({ ...defaultPeriod(), time_zone: zones()[0]!, merchant_id: "" });
   const [key] = useState(newKey);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -232,9 +235,9 @@ function RunForm({ report, me }: { report: CatalogueItem; me: Me }) {
         <label>
           {t("rp.zone")}
           <select value={form.time_zone} onChange={(e) => setForm((f) => ({ ...f, time_zone: e.target.value }))}>
-            {ZONES.map((z) => (
+            {zones().map((z) => (
               <option key={z} value={z}>
-                {t(`rp.zone.${z}` as Key)}
+                {zoneName(t, z)}
               </option>
             ))}
           </select>
@@ -333,7 +336,7 @@ function RunView({ id }: { id: string }) {
         </div>
         <div>
           <dt>{t("rp.zone")}</dt>
-          <dd>{t(`rp.zone.${run.time_zone}` as Key)}</dd>
+          <dd>{zoneName(t, run.time_zone)}</dd>
         </div>
         {run.merchant_id && (
           <div>
