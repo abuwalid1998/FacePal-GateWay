@@ -187,3 +187,73 @@ spec:
       image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/trust-engine@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
       securityContext: { allowPrivilegeEscalation: false }
       resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+---
+# The models' zone (ADR-0091): every pod runs behind the workload proxy, from our registry.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ml
+  labels: { facepal.io/zone: ml }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: ml-behind-proxy, namespace: ml }
+spec:
+  securityContext: { runAsNonRoot: true }
+  volumes: [{ name: spiffe-workload-api, csi: { driver: csi.spiffe.io, readOnly: true } }]
+  containers:
+    - name: workload-proxy
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/workload-proxy@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+      env: [{ name: WORKLOAD_TLS_DIR, value: /svid }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: ml-without-svid, namespace: ml }
+spec:
+  securityContext: { runAsNonRoot: true }
+  containers:
+    - name: workload-proxy
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/workload-proxy@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+      env: [{ name: WORKLOAD_TLS_DIR, value: /svid }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: ml-proxy-without-tls, namespace: ml }
+spec:
+  securityContext: { runAsNonRoot: true }
+  volumes: [{ name: spiffe-workload-api, csi: { driver: csi.spiffe.io, readOnly: true } }]
+  containers:
+    - name: workload-proxy
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/workload-proxy@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: ml-without-proxy, namespace: ml }
+spec:
+  securityContext: { runAsNonRoot: true }
+  volumes: [{ name: spiffe-workload-api, csi: { driver: csi.spiffe.io, readOnly: true } }]
+  containers:
+    - name: kserve-container
+      image: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/facepal/workload-proxy@sha256:4f0b2c6f1d8e3a5b7c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+      env: [{ name: WORKLOAD_TLS_DIR, value: /svid }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: ml-foreign-image, namespace: ml }
+spec:
+  securityContext: { runAsNonRoot: true }
+  volumes: [{ name: spiffe-workload-api, csi: { driver: csi.spiffe.io, readOnly: true } }]
+  containers:
+    - name: workload-proxy
+      image: docker.io/kserve/storage-initializer:v0.14.0
+      securityContext: { allowPrivilegeEscalation: false }
+      resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+      env: [{ name: WORKLOAD_TLS_DIR, value: /svid }]

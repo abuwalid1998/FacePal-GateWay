@@ -16,7 +16,8 @@ Each of these needs a cluster to prove, or an answer first.
 
 | ID | What | What it needs |
 |---|---|---|
-| C2 | **The `ml` zone under the platform's policies**: default deny, signed images and workload identity. `build-sign.yml` now builds and signs the model image; the Kyverno policies do not name the zone yet. | The model chart must pass all three. Platform lead with ML lead. |
+| C1 | **The Vault agent's image.** The injector adds `hashicorp/vault` by tag to every pod with secrets, and the cells', PCI and dashboards' policies refuse an unsigned image from another registry. | Rebuild and sign it like `platform/images/spiffe-helper`, and set `injector.agentImage`. Found with ADR-0091. |
+| C2 | **The model bucket and its AWS role** in Terraform. The chart takes the role as `roleArn` (ADR-0091); neither exists yet. | The ML lead names the bucket. |
 | C3 | **A database, Kafka and Redis per cell**, as the design asks. Today a cluster has one of each (ADR-0085); a test refuses a second production cell on a cluster until this is done. | Per-cell addresses in the services and Vault roles per cell. Platform lead. |
 | C4 | **The database's third copy at the tie-breaker site.** The three copies are in three zones of one site, so losing the site loses the database. | A second site to run on. Platform lead. |
 | C5 | **The daily off-site backup, kept 35 days.** The 7-day snapshot schedule is a runbook step (`docs/runbooks/backup-restore.md`). | An off-site store. Platform lead. |
@@ -39,7 +40,7 @@ runs. Owner: platform lead.
 |---|---|
 | K1 | **Workload identity** (ADR-0052, ADR-0053): the SPIRE chart (0.24) enables its CSI driver; pods start once the helper's `/ready` passes; the helper image runs as uid 65532 and renews the SVID; `require-workload-identity` refuses a Deployment without it. |
 | K2 | **Envoy**: Envoy Gateway accepts `platform/edge/manifests/router-mtls.yaml`, Envoy gets `spiffe://<td>/ns/edge/sa/envoy` over SDS, and a request through the edge reaches the router. |
-| K3 | **The risk models** (ADR-0054): KServe (0.14) keeps the predictor's native sidecars, its Service sends port 80 to the workload proxy, predictor pods carry `serving.kserve.io/inferenceservice`, and the canary share follows `models.yaml` within a minute. Feast is not deployed by this repository. |
+| K3 | **The risk models** (ADR-0054): KServe (0.14) keeps the predictor's native sidecars, its Service sends port 80 to the workload proxy, predictor pods carry `serving.kserve.io/inferenceservice`, and the canary share follows `models.yaml` within a minute. The `fetch-model` step reads the bucket through the network policy, and Kyverno admits the pods with signed images (ADR-0091). Feast is not deployed by this repository. |
 | K4 | **The database, Kafka and Redis** (ADR-0085, ADR-0089): each starts; YugabyteDB's build of Debezium accepts the connector settings (only its PostgreSQL build was run); the Kafka node pool, user and connector resources, which were not checked against their schemas; Redis moves to another zone. |
 | K5 | **Node groups** (ADR-0082): `system` and `data` were tested against a mocked provider. |
 | K6 | **Trino** (ADR-0086): a cell's user sees only its own banks. |

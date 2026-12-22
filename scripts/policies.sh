@@ -86,6 +86,16 @@ case "$mode" in
       grep -q "pass: 1, fail: 1," "$out/nosvid.txt" || {
         cat "$out/nosvid.txt"; echo "A service without its SVID was admitted"; exit 1; }
       echo "Every service's deployment passes every admission policy; workload identity checked on $checked named workloads, and refused without an SVID."
+      # The risk models: the pods KServe makes of the chart's InferenceServices (ADR-0091). Five
+      # rules judge each of the three: digest, privileges (2), limits and the proxy.
+      helm template ci platform/charts/risk-model -f platform/charts/risk-model/ci/canary-values.yaml \
+        | python3 "$P/tests/predictor_pods.py" > "$out/ml.yaml"
+      kyverno apply "$P/policies/disallow-privileged.yaml" "$P/policies/require-limits.yaml" \
+        "$P/policies/require-image-digest.yaml" "$P/policies/require-workload-identity.yaml" \
+        --resource "$out/ml.yaml" --values-file "$P/tests/values.yaml" > "$out/ml-report.txt" 2>&1 || true
+      grep -q "pass: 15, fail: 0, warn: 0, error: 0" "$out/ml-report.txt" || {
+        cat "$out/ml-report.txt"; echo "The risk models' pods violate a policy, or a rule never judged them"; exit 1; }
+      echo "The risk models' pods pass every admission policy."
       helm template ci platform/charts/dashboard-bff -f platform/charts/dashboard-bff/ci/test-values.yaml \
         --namespace dashboard-sbka > "$out/dashboard.yaml"
       kyverno apply "$P/policies/disallow-privileged.yaml" "$P/policies/require-limits.yaml" \

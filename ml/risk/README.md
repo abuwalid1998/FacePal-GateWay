@@ -10,6 +10,7 @@ train it, serve it and roll it out. Decisions are in ADR-0023; the model card is
 | `facepal_risk.synthetic` | Synthetic payments with labelled account takeovers. No customer data |
 | `facepal_risk.train` | Trains with a time split, checks the release gates and exports `model.txt` and `metadata.json` |
 | `facepal_risk.server` | The KServe V2 inference server: probability plus SHAP contributions |
+| `facepal_risk.fetch` | The pod's download of its model, refused unless it has the SHA-256 in the rollout file (ADR-0091) |
 | `facepal_risk.registry` | MLflow registration, the shadow report, and promotion (shadow, canary, complete, rollback) through `platform/risk-models/models.yaml` |
 
 ```bash

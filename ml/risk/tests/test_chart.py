@@ -43,11 +43,31 @@ def test_W4_16_every_model_answers_only_through_the_workload_proxy():
         assert helper["name"] == "spiffe-helper" and helper["restartPolicy"] == "Always", name
         assert {"name": "spiffe-workload-api", "csi": {"driver": "csi.spiffe.io", "readOnly": True}} in p["volumes"], name
     policy = next(d for d in docs if d["kind"] == "NetworkPolicy")
+    assert policy["spec"]["policyTypes"] == ["Ingress", "Egress"]
+    assert [[p["port"] for p in e["ports"]] for e in policy["spec"]["egress"]] == [[53, 53], [443]]
     assert policy["spec"]["ingress"] == [{
         "from": [{"namespaceSelector": {"matchLabels": {"facepal.io/zone": "cell"}},
                   "podSelector": {"matchLabels": {"app.kubernetes.io/name": "risk-engine"}}}],
         "ports": [{"port": 8443, "protocol": "TCP"}],
     }]
+
+
+def test_S6_every_pod_fetches_its_reviewed_model_with_facepals_own_image():
+    code, docs, err = render("-f", str(CHART / "ci/canary-values.yaml"))
+    assert code == 0, err
+    entries = yaml.safe_load((CHART / "ci/canary-values.yaml").read_text())
+    for name, key in {"risk-model": "live", "risk-model-canary": "canary", "risk-model-shadow": "shadow"}.items():
+        p = isvcs(docs)[name]["spec"]["predictor"]
+        fetch, model = p["initContainers"][1], p["containers"][1]
+        assert fetch["image"] == model["image"], name
+        assert fetch["args"] == ["fetch", "--uri", entries[key]["storage_uri"], "--sha256", entries[key]["sha256"],
+                                 "--out", model["args"][model["args"].index("--model") + 1]], name
+        assert model["volumeMounts"] == [{"name": "model", "mountPath": "/mnt/models", "readOnly": True}], name
+        # KServe adds its own, unsigned downloader to a pod with this variable (ADR-0091).
+        env = [e["name"] for c in p["containers"] + p["initContainers"] for e in c.get("env", [])]
+        assert "STORAGE_URI" not in env, name
+    account = next(d for d in docs if d["kind"] == "ServiceAccount")
+    assert account["metadata"]["name"] == "risk-model"
 
 
 def test_S6_the_canary_reports_the_share_the_rollout_file_gives_it():

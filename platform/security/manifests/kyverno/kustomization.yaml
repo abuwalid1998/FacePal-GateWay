@@ -7,3 +7,4 @@ resources:
   - ../../kyverno/policies/disallow-privileged.yaml
   - ../../kyverno/policies/require-limits.yaml
   - ../../kyverno/policies/default-deny-network.yaml
+  - ../../kyverno/policies/require-workload-identity.yaml

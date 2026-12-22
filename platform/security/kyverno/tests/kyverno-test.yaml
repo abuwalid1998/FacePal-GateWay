@@ -31,6 +31,16 @@ results:
     resources: [cell-07]
     generatedResource: generated-default-deny.yaml
     result: pass
+  - { policy: require-workload-identity, rule: ml-pods-run-behind-the-proxy, kind: Pod, result: pass, resources: [ml-behind-proxy] }
+  - { policy: require-workload-identity, rule: ml-pods-run-behind-the-proxy, kind: Pod, result: fail, resources: [ml-without-svid, ml-proxy-without-tls, ml-without-proxy] }
+  - { policy: require-image-digest, rule: digest-from-facepal-registry, kind: Pod, result: pass, resources: [ml-behind-proxy] }
+  - { policy: require-image-digest, rule: digest-from-facepal-registry, kind: Pod, result: fail, resources: [ml-foreign-image] }
+  - policy: default-deny-network
+    rule: add-default-deny
+    kind: Namespace
+    resources: [ml]
+    generatedResource: generated-default-deny-ml.yaml
+    result: pass
   - policy: default-deny-network
     rule: add-default-deny
     kind: Namespace

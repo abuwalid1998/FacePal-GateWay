@@ -5,6 +5,7 @@
 - Deciders: security lead, ML platform lead, fraud lead (platform/risk-models/models.yaml),
   solution architect (contracts/callers.yaml)
 - Stage: W (finding W4-16, after part 5b)
+- Amended by: ADR-0091 (the admission policies now cover `ml`)
 - Supersedes: the canary half of ADR-0023 decision 8(b)
 
 ## Context

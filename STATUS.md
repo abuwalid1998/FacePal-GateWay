@@ -24,9 +24,9 @@ sandbox payment end to end, `make e2e`) passes; milestone 2 needs people and dev
 | Z | Pilot and scale | Tools built; the pilot is for people |
 
 Every stage card in `docs/stages/` ends with a write-up of what was built. Decisions are in
-`docs/adr/` (0001 to 0090).
+`docs/adr/` (0001 to 0091).
 
-### The last work done: the skipped parts (ADR-0069 to ADR-0090)
+### The last work done: the skipped parts (ADR-0069 to ADR-0091)
 
 - **Dashboard**: reports as PDF and Excel, schedules and a report builder; the bank's calendar in
   service levels; alerts for held payments and expiring certificates; quiet hours; client IP and
@@ -34,7 +34,8 @@ Every stage card in `docs/stages/` ends with a write-up of what was built. Decis
   message trail and signature evidence on a payment; list exports; payment search by FPID.
 - **Payments**: card payments reconciled against the acquirer's settlement.
 - **Platform**: YugabyteDB, Kafka and Redis for the cluster, with failover through Sentinel; a
-  certificate for Vault that every client checks; the monitoring secrets filled from Vault; outbox
+  certificate for Vault that every client checks; the monitoring secrets filled from Vault;
+  the risk models under the same admission policies as the services; outbox
   connectors that work with Debezium; shared node groups; alerts for the data services; each cell
   reads only its own banks in the lakehouse; a read client for the pilot's morning reports.
 - **Evidence**: the chaos and database drills again over mutual TLS; live events measured at 0.90 s
@@ -43,7 +44,7 @@ Every stage card in `docs/stages/` ends with a write-up of what was built. Decis
 Last test results, all passing: Kotlin 896 (transaction engine 291, dashboard BFF 189, risk engine
 89, FPID vault 72, trust engine 63, payment requests 42, reconciliation 40, merchant API 19,
 libraries 91), 44 Go packages with the race detector, web dashboard 208 unit and 97 browser, e2e 23
-with the card-number scan clean, risk model 38, reports, policies, contracts, the Windows scripts 24
+with the card-number scan clean, risk model 44, reports, policies, contracts, the Windows scripts 24
 and the website. [skipped.md](docs/stages/skipped.md#4-not-run-on-the-build-machine) lists what
 could not run here.
 

@@ -1,6 +1,6 @@
 # Build once, describe (SBOM), scan, sign and push every service image (stage B).
 # Signing is keyless through Sigstore with the workflow's OIDC identity; Kyverno at deploy time
-# admits only images signed by this workflow (platform/security/kyverno/require-signed-images.yaml).
+# admits only images signed by this workflow (platform/security/kyverno/policies/verify-image-signatures.yaml).
 name: build-sign
 
 on:

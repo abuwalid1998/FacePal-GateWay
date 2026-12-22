@@ -1,5 +1,5 @@
 # Only images built and signed by this repository's build-sign workflow may run in a cell, the edge,
-# the PCI segment or a bank dashboard's namespace (cosign keyless, GitHub OIDC). Unsigned or
+# the PCI segment, the models' zone or a bank dashboard's namespace (cosign keyless, GitHub OIDC). Unsigned or
 # foreign-signed images are refused.
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
@@ -20,7 +20,7 @@ spec:
               kinds: [Pod]
               namespaceSelector:
                 matchExpressions:
-                  - { key: facepal.io/zone, operator: In, values: [cell, edge, pci, dashboard] }
+                  - { key: facepal.io/zone, operator: In, values: [cell, edge, pci, ml, dashboard] }
       verifyImages:
         - imageReferences: ["*"]
           mutateDigest: false

@@ -39,6 +39,22 @@ initContainers:
       - { name: spiffe-workload-api, mountPath: /spiffe-workload-api, readOnly: true }
       - { name: spiffe-helper-config, mountPath: /etc/spiffe-helper, readOnly: true }
       - { name: svid, mountPath: {{ $tls.dir }} }
+  # The model comes with our own signed image and is checked against the reviewed sha256. A
+  # STORAGE_URI variable would make KServe add its own, unsigned downloader (ADR-0091).
+  - name: fetch-model
+    image: "{{ $root.Values.image.repository }}@{{ $root.Values.image.digest }}"
+    args: ["fetch", "--uri", {{ required "a model entry needs storage_uri" $m.storage_uri | quote }}, "--sha256", {{ required "a model entry needs sha256" $m.sha256 | quote }}, "--out", "/mnt/models"]
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { memory: 512Mi }
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities: { drop: [ALL] }
+    volumeMounts:
+      - { name: model, mountPath: /mnt/models }
 containers:
   - name: workload-proxy
     image: "{{ required "workloadTLS.proxy.image.repository is required" $tls.proxy.image.repository }}@{{ required "workloadTLS.proxy.image.digest is required" $tls.proxy.image.digest }}"
@@ -65,13 +81,10 @@ containers:
       capabilities: { drop: [ALL] }
     volumeMounts:
       - { name: svid, mountPath: {{ $tls.dir }}, readOnly: true }
-  - name: kserve-container    # KServe's storage initializer puts the model in this container
+  - name: kserve-container
     image: "{{ $root.Values.image.repository }}@{{ $root.Values.image.digest }}"
     args: ["serve", "--model", "/mnt/models", "--port", "8080", "--host", "127.0.0.1"
       {{- with $percent }}, "--traffic-percent", "{{ . }}"{{ end }}]
-    env:
-      - name: STORAGE_URI
-        value: {{ required "a model entry needs storage_uri" $m.storage_uri | quote }}
     resources: {{- toYaml $root.Values.resources | nindent 6 }}
     securityContext:
       runAsNonRoot: true
@@ -79,7 +92,10 @@ containers:
       allowPrivilegeEscalation: false
       readOnlyRootFilesystem: true
       capabilities: { drop: [ALL] }
+    volumeMounts:
+      - { name: model, mountPath: /mnt/models, readOnly: true }
 volumes:
+  - { name: model, emptyDir: { sizeLimit: 256Mi } }
   - { name: spiffe-workload-api, csi: { driver: csi.spiffe.io, readOnly: true } }
   - { name: spiffe-helper-config, configMap: { name: risk-model-spiffe-helper } }
   - { name: svid, emptyDir: { medium: Memory, sizeLimit: 1Mi } }

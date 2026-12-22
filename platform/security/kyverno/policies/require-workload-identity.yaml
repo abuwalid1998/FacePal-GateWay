@@ -39,6 +39,27 @@ spec:
               - key: "{{ length(request.object.spec.containers[?name == 'app'].env[] | [?name == 'WORKLOAD_TLS_DIR' && value != ''] || `[]`) }}"
                 operator: Equals
                 value: 0
+    # The ml zone only answers, and its servers are not FacePal services (ADR-0054, ADR-0091): every
+    # pod there runs behind the workload proxy, which holds the SVID and checks the caller.
+    - name: ml-pods-run-behind-the-proxy
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaceSelector:
+                matchExpressions:
+                  - { key: facepal.io/zone, operator: In, values: [ml] }
+      validate:
+        message: "Pods in the ml zone run behind the workload proxy: mount the csi.spiffe.io volume and set WORKLOAD_TLS_DIR on the workload-proxy container (ADR-0091)."
+        deny:
+          conditions:
+            any:
+              - key: "{{ length(request.object.spec.volumes[?csi.driver == 'csi.spiffe.io'] || `[]`) }}"
+                operator: Equals
+                value: 0
+              - key: "{{ length(request.object.spec.containers[?name == 'workload-proxy'].env[] | [?name == 'WORKLOAD_TLS_DIR' && value != ''] || `[]`) }}"
+                operator: Equals
+                value: 0
     # SPIRE gives the edge's Envoy the fixed ID spiffe://<td>/ns/edge/sa/envoy (ADR-0053), and
     # the cell router answers that ID only. A pod under the service account `envoy` in a FacePal
     # namespace would get the same ID from SPIRE's default identity, so none may run.

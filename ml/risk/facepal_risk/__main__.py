@@ -2,6 +2,7 @@
 
     python -m facepal_risk train --out <dir> [--version v]
     python -m facepal_risk serve --model <dir> [--port 8080] [--host 127.0.0.1] [--traffic-percent n]
+    python -m facepal_risk fetch --uri s3://bucket/path --sha256 <hex> --out <dir>
     python -m facepal_risk register --model <dir> --storage-uri s3://... --mlflow <url>
     python -m facepal_risk promote {shadow|canary|complete|rollback} [--version n] --mlflow <url> --rollout <file>
     python -m facepal_risk shadow-report --log <decisions.jsonl> [--version n --mlflow <url>]
@@ -30,6 +31,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--port", type=int, default=8080)
     s.add_argument("--host", default="127.0.0.1")  # behind the workload proxy (ADR-0054)
     s.add_argument("--traffic-percent", type=int)  # a canary's share (ADR-0054)
+    f = sub.add_parser("fetch")  # the pod's init container (ADR-0091)
+    f.add_argument("--uri", required=True)
+    f.add_argument("--sha256", required=True)
+    f.add_argument("--out", required=True, type=Path)
     r = sub.add_parser("register")
     r.add_argument("--model", required=True, type=Path)
     r.add_argument("--storage-uri", required=True)
@@ -49,6 +54,18 @@ def main(argv: list[str] | None = None) -> int:
         from . import server
 
         server.main(a.model, a.port, host=a.host, traffic_percent=a.traffic_percent)
+        return 0
+    if a.cmd == "fetch":
+        from .fetch import FetchError, fetch
+
+        try:
+            fetch(a.uri, a.sha256, a.out)
+        except FetchError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        except ValueError as e:
+            print(f"bad input: {e}", file=sys.stderr)
+            return 2
         return 0
     if a.cmd == "train":
         from .train import train
