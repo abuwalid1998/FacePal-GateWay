@@ -79,5 +79,5 @@ What was built and what changed from the plan:
 - Tests: `tests/golive/` (27, `make test-golive`, in CI with amtool), the engine's
   `StatusNoticesTest` (5) and a new Integrations test, and a dashboard test for the `facepal` row.
 
-Left for people or for later: see `docs/stages/skipped.md`, stage Y.
+Left for people or for later: see `docs/stages/skipped.md`.
 

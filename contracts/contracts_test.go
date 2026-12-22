@@ -301,15 +301,15 @@ func TestSdkSettingsSchema(t *testing.T) {
 		t.Fatalf("valid example refused: %v", err)
 	}
 	mutations := map[string]func(m map[string]any){
-		"threshold as number":   func(m map[string]any) { m["face_check"].(map[string]any)["min_match"] = 0.9 },
-		"threshold above one":   func(m map[string]any) { m["face_check"].(map[string]any)["min_match"] = "1.50" },
-		"rollout above 100":     func(m map[string]any) { m["rollout_percent"] = 101 },
-		"unknown fallback":      func(m map[string]any) { m["fallback"] = "skip_face_check" },
-		"missing kill switch":   func(m map[string]any) { delete(m, "enabled") },
-		"missing device policy": func(m map[string]any) { delete(m, "device_policy") },
-		"extra field":           func(m map[string]any) { m["pins"] = []string{"sha256/x"} },
-		"cohort not a name":     func(m map[string]any) { m["cohorts"] = []string{"Staff Members"} },
-		"cohort repeated":       func(m map[string]any) { m["cohorts"] = []string{"staff", "staff"} },
+		"threshold as number":        func(m map[string]any) { m["face_check"].(map[string]any)["min_match"] = 0.9 },
+		"threshold above one":        func(m map[string]any) { m["face_check"].(map[string]any)["min_match"] = "1.50" },
+		"rollout above 100":          func(m map[string]any) { m["rollout_percent"] = 101 },
+		"unknown fallback":           func(m map[string]any) { m["fallback"] = "skip_face_check" },
+		"missing kill switch":        func(m map[string]any) { delete(m, "enabled") },
+		"missing device policy":      func(m map[string]any) { delete(m, "device_policy") },
+		"extra field":                func(m map[string]any) { m["pins"] = []string{"sha256/x"} },
+		"cohort not a name":          func(m map[string]any) { m["cohorts"] = []string{"Staff Members"} },
+		"cohort repeated":            func(m map[string]any) { m["cohorts"] = []string{"staff", "staff"} },
 		"rollout version negative":   func(m map[string]any) { m["rollout_version"] = -1 },
 		"rollout version not number": func(m map[string]any) { m["rollout_version"] = "3" },
 		"too many cohorts": func(m map[string]any) {

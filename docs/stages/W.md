@@ -106,7 +106,7 @@ Changed from the plan:
 - Security checks probe the stack with Go tests rather than a scanner; a scanner and a pen test
   are for staging (ADR-0051, As built).
 
-Not done yet ([skipped.md](skipped.md), stage W items 1 to 18):
+Not done yet ([skipped.md](skipped.md), sections 1, 2 and 4):
 
 - **The staging column**: 1,000 a second in one cell and 2,000 across four, the four Litmus
   experiments, the site failover and backup restore runbooks, and the three-location database
@@ -114,7 +114,7 @@ Not done yet ([skipped.md](skipped.md), stage W items 1 to 18):
 - **Workload identity on a cluster**: part 5b is proved by `make e2e` and by rendering the charts
   against the policies; SPIRE, its CSI driver and the rebuilt spiffe-helper image have not run on
   a cluster here.
-- **Two targets with no measurement**: availability needs production traffic; live event display
-  needs a probe from the engine to the dashboard's live list.
+- **One target with no measurement**: availability needs production traffic. Live event display is
+  measured locally (0.90 s at p95, ADR-0084).
 - **Not run here**: the Android screen-protection test (Robolectric's jar is on a host the proxy
   refuses) and MASVS on real devices.

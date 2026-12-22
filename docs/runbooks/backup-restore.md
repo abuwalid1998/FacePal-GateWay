@@ -26,7 +26,7 @@ kubectl -n data exec yb-master-0 -- /home/yugabyte/bin/yb-admin \
   -certs_dir_name /opt/certs/yugabyte create_snapshot_schedule 60 10080 ysql.transaction_engine
 ```
 
-The daily off-site copy is not automated yet (`docs/stages/skipped.md`, stage W item 8).
+The daily off-site copy is not automated yet (`docs/stages/skipped.md`, C5).
 
 ## Drill (pre-production, monthly)
 

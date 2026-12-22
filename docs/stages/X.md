@@ -1,6 +1,6 @@
 # Stage X: External certification and approvals
 
-Status: Drafted in the repository; every approval, test and signature is with people (skipped.md, stage X)
+Status: Drafted in the repository; every approval, test and signature is with people (skipped.md, section 3)
 
 Goal: Every outside party that must say yes has said yes
 

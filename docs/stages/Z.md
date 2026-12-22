@@ -83,5 +83,5 @@ bank's phones that approved in the last 30 days hold the change in force, then c
 and by SDK version, marking versions below the oldest allowed (gateway-v1 `getSdkDeviceSummary`).
 Counts only; no phone is named.
 
-Changed from the plan: fetching the reports automatically and the operations agents beyond the
-summary are not built (docs/stages/skipped.md, stage Z).
+Changed from the plan: the operations agents beyond the summary are not built (docs/stages/skipped.md, C12).
+The reports can be fetched by `ops/pilot/fetch_reports.py` once a bank agrees (ADR-0087).

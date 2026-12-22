@@ -36,6 +36,8 @@ tags:
     description: The score, band and action for one approval of one payment.
   - name: Face check failures
     description: Refused approvals and failed checks, counted per device and classified FF-01 to FF-09.
+  - name: Limits
+    description: The limits in force for a bank, FacePal's and its own rules together (ADR-0079).
 paths:
   /internal/v1/risk/assessments:
     post:
