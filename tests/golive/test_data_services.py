@@ -74,13 +74,15 @@ def test_B1_the_database_uses_its_own_ca_a_password_and_no_public_address():
 def test_B1_services_find_the_database_kafka_and_redis_where_they_look():
     named = {(d["metadata"]["namespace"], d["metadata"]["name"], p["port"])
              for d in docs(DATA / "yugabytedb/service.yaml") for p in d["spec"]["ports"]}
-    named |= {("data", d["metadata"]["name"], 6379) for d in docs(DATA / "redis/redis.yaml") if d["kind"] == "Service"}
+    # The operator names Sentinel's Service after the resource.
+    sentinel = next(d for d in docs(DATA / "redis/redis.yaml") if d["kind"] == "RedisSentinel")
+    named.add(("data", sentinel["metadata"]["name"] + "-sentinel", 26379))
     named.add(("kafka", "facepal-kafka-bootstrap", 9092))   # Strimzi names it after the cluster `facepal`
     text = "\n".join(p.read_text() for p in ROOT.glob("services/*/deploy*/values.yaml"))
     wanted = {(ns, host, int(port)) for host, ns, port in re.findall(r"\b([a-z-]+)\.(data|kafka):(\d+)", text)
               if host != "trino"}   # the lakehouse's (ADR-0038)
-    if "redis.data.svc" in text:
-        wanted.add(("data", "redis", 6379))
+    masters = set(re.findall(r"SPRING_DATA_REDIS_SENTINEL_MASTER: (\S+)", text))
+    assert masters == {sentinel["spec"]["redisSentinelConfig"]["masterGroupName"]}
     assert len(wanted) >= 3
     assert wanted <= named, wanted - named
 

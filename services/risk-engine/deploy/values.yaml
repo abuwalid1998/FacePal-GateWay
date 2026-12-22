@@ -16,7 +16,9 @@ probes:
 metricsPath: /actuator/prometheus
 env:
   DB_URL: jdbc:postgresql://yugabytedb-tserver.data:5433/risk_engine?sslmode=require
-  REDIS_HOST: redis.data.svc.cluster.local
+  # Sentinel says which Redis takes writes (ADR-0089).
+  SPRING_DATA_REDIS_SENTINEL_MASTER: myMaster
+  SPRING_DATA_REDIS_SENTINEL_NODES: facepal-redis-sentinel.data:26379
   RISK_MODEL_URL: https://risk-model-predictor.ml.svc.cluster.local
   RISK_CANARY_MODEL_URL: https://risk-model-canary-predictor.ml.svc.cluster.local
   RISK_SHADOW_MODEL_URL: https://risk-model-shadow-predictor.ml.svc.cluster.local
@@ -36,5 +38,6 @@ networkPolicy:
   allowEgressTo:
     - { namespace: data, port: 5433 }   # YugabyteDB
     - { namespace: data, port: 6379 }   # Redis: realtime features
+    - { namespace: data, port: 26379 }  # its Sentinel
     - { namespace: ml, port: 8443 }     # live, canary and shadow models: the workload proxy (the Service's port 80)
     - { namespace: ml, port: 6566 }     # Feast feature server (8443, the proxy, once deployed behind it)

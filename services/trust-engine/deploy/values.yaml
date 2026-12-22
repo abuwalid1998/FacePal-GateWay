@@ -13,7 +13,9 @@ probes:
   readiness: /actuator/health/readiness
 metricsPath: /actuator/prometheus
 env:
-  REDIS_HOST: redis.data.svc.cluster.local
+  # Sentinel says which Redis takes writes (ADR-0089).
+  SPRING_DATA_REDIS_SENTINEL_MASTER: myMaster
+  SPRING_DATA_REDIS_SENTINEL_NODES: facepal-redis-sentinel.data:26379
   FPID_VAULT_URL: https://fpid-vault:8080
   FACEPAL_TENANTS_DIR: /etc/facepal/tenants
 # Files read at the paths above, from the ConfigMaps scripts/config-maps.py generates (stage Y).
@@ -26,5 +28,5 @@ networkPolicy:
   # transaction engine (a kept approval, checked again, ADR-0076) call it.
   allowFromNamespaces: []
   allowFromServices: [payment-request, fpid-vault, transaction-engine]
-  allowEgressTo: [{ namespace: data, port: 6379 }]
+  allowEgressTo: [{ namespace: data, port: 6379 }, { namespace: data, port: 26379 }]   # Redis and its Sentinel
   allowEgressToServices: [fpid-vault]   # device keys, uncached (stage K)
