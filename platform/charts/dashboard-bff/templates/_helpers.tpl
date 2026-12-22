@@ -43,3 +43,9 @@ allowPrivilegeEscalation: false
 readOnlyRootFilesystem: true
 capabilities: { drop: [ALL] }
 {{- end -}}
+
+{{/* The agent checks Vault against its CA, which it sees through the named container's mounts (ADR-0090). */}}
+{{- define "bff.vaultCa" -}}
+vault.hashicorp.com/agent-copy-volume-mounts: {{ . }}
+vault.hashicorp.com/ca-cert: /etc/vault-ca/ca.crt
+{{- end -}}

@@ -30,6 +30,8 @@ spec:
       annotations:
         vault.hashicorp.com/agent-inject: "true"
         vault.hashicorp.com/agent-pre-populate-only: "true"
+        vault.hashicorp.com/agent-copy-volume-mounts: main   # Argo's name for the build container
+        vault.hashicorp.com/ca-cert: /etc/vault-ca/ca.crt
         vault.hashicorp.com/role: reports-build
         vault.hashicorp.com/agent-inject-secret-trino: kv/data/facepal/lakehouse/dbt
         vault.hashicorp.com/agent-inject-template-trino: '{{- with secret "kv/data/facepal/lakehouse/dbt" -}}{{ .Data.data.password }}{{- end }}'
@@ -65,10 +67,12 @@ spec:
             - { name: target, mountPath: /dbt/target }
             - { name: logs, mountPath: /dbt/logs }
             - { name: tmp, mountPath: /tmp }
+            - { name: vault-ca, mountPath: /etc/vault-ca, readOnly: true }
     volumes:
       - { name: target, emptyDir: {} }
       - { name: logs, emptyDir: {} }
       - { name: tmp, emptyDir: {} }
+      - { name: vault-ca, configMap: { name: vault-ca } }
 ---
 # The data namespace denies everything by default (platform/security/network). The build may
 # reach DNS, Vault, Trino and the Kubernetes API (Argo's wait container records the result), and

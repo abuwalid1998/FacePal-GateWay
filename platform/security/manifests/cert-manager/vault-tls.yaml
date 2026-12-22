@@ -1,0 +1,59 @@
+# Vault's own certificate (ADR-0090). It cannot come from Vault, which needs it to start, so
+# cert-manager keeps a small CA for this one use. Only the CA's certificate leaves this namespace:
+# trust-manager copies it to every namespace as the ConfigMap `vault-ca`.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vault
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: vault-ca-root
+  namespace: cert-manager
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: vault-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: FacePal Vault CA
+  secretName: vault-ca-keypair
+  duration: 87600h      # 10 years: changing it means every client learns the new one first
+  renewBefore: 8760h
+  privateKey: { algorithm: ECDSA, size: 384, rotationPolicy: Never }
+  issuerRef: { name: vault-ca-root, kind: Issuer }
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: vault-ca
+spec:
+  ca: { secretName: vault-ca-keypair }
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: vault-tls
+  namespace: vault
+spec:
+  secretName: vault-tls
+  duration: 8760h       # Vault reads it only when it starts: see docs/runbooks/vault-certificate.md
+  renewBefore: 1440h
+  privateKey: { algorithm: ECDSA, size: 256, rotationPolicy: Always }
+  usages: [server auth]
+  dnsNames:
+    - vault.vault
+    - vault.vault.svc
+    - vault.vault.svc.cluster.local
+    - vault-active.vault.svc
+    - vault-0.vault-internal
+    - vault-1.vault-internal
+    - vault-2.vault-internal
+    - localhost
+  ipAddresses: [127.0.0.1]
+  issuerRef: { name: vault-ca, kind: ClusterIssuer }

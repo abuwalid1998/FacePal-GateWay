@@ -1,0 +1,58 @@
+# Alertmanager's webhook addresses and Grafana's sign-in secret, from Vault. An operator stores them
+# with the commands in docs/golive/platform-secrets.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: platform-secrets
+  namespace: observability
+automountServiceAccountToken: false
+---
+apiVersion: external-secrets.io/v1beta1
+kind: SecretStore
+metadata:
+  name: vault
+  namespace: observability
+spec:
+  provider:
+    vault:
+      server: https://vault.vault:8200
+      path: kv
+      version: v2
+      caProvider: { type: ConfigMap, name: vault-ca, key: ca.crt }
+      auth:
+        kubernetes:
+          mountPath: kubernetes
+          role: platform-secrets
+          serviceAccountRef: { name: platform-secrets }
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: alertmanager-receivers
+  namespace: observability
+spec:
+  refreshInterval: 10m
+  secretStoreRef: { name: vault }
+  target: { name: alertmanager-receivers }
+  data:   # the file names Alertmanager reads (platform/observability/apps/values)
+    - { secretKey: on-call-url, remoteRef: { key: facepal/platform/alertmanager, property: on-call-url } }
+    - { secretKey: tickets-url, remoteRef: { key: facepal/platform/alertmanager, property: tickets-url } }
+    - { secretKey: watchdog-url, remoteRef: { key: facepal/platform/alertmanager, property: watchdog-url } }
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: grafana-oauth
+  namespace: observability
+spec:
+  refreshInterval: 10m
+  secretStoreRef: { name: vault }
+  target: { name: grafana-oauth }
+  data:
+    - secretKey: GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET
+      remoteRef: { key: facepal/platform/grafana, property: client-secret }

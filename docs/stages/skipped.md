@@ -16,8 +16,7 @@ Each of these needs a cluster to prove, or an answer first.
 
 | ID | What | What it needs |
 |---|---|---|
-| C1 | **Platform Secrets from Vault.** `alertmanager-receivers` and `grafana-oauth` are named in values, but nothing creates them. Vault's own add-on is also incomplete: `platform/security/apps/vault.yaml` names a manifests folder that does not exist, and nothing issues its `vault-tls` certificate. | External Secrets or the Vault agent, and an issuer that works before Vault does. Platform lead with security lead. |
-| C2 | **The `ml` zone under the platform's policies**: default deny, signed images and workload identity. `ml/risk/Dockerfile` is not in the images `build-sign.yml` signs. | Platform lead with ML lead. |
+| C2 | **The `ml` zone under the platform's policies**: default deny, signed images and workload identity. `build-sign.yml` now builds and signs the model image; the Kyverno policies do not name the zone yet. | The model chart must pass all three. Platform lead with ML lead. |
 | C3 | **A database, Kafka and Redis per cell**, as the design asks. Today a cluster has one of each (ADR-0085); a test refuses a second production cell on a cluster until this is done. | Per-cell addresses in the services and Vault roles per cell. Platform lead. |
 | C4 | **The database's third copy at the tie-breaker site.** The three copies are in three zones of one site, so losing the site loses the database. | A second site to run on. Platform lead. |
 | C5 | **The daily off-site backup, kept 35 days.** The 7-day snapshot schedule is a runbook step (`docs/runbooks/backup-restore.md`). | An off-site store. Platform lead. |
@@ -52,6 +51,7 @@ runs. Owner: platform lead.
 | K12 | **A tap cut off by a failover** is repeated by the terminal or the phone without the cashier starting again. |
 | K13 | **Live events** under 2 s at p95 (0.90 s here, ADR-0084). Availability (99.99%) needs production traffic. |
 | K14 | **Images**: none was built here; no Docker daemon runs. |
+| K15 | **Vault** (ADR-0090): it starts with the certificate from cert-manager; every namespace has the `vault-ca` ConfigMap; an agent signs in over TLS; `kubectl -n observability get externalsecrets` says `SecretSynced` twice. |
 
 ## 3. Decisions and people
 

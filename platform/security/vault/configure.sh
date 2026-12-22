@@ -37,6 +37,10 @@ DB_MAX_TTL=${DB_MAX_TTL:-24h}
 enable() { vault secrets list -format=json | grep -q "\"$1/\"" || vault secrets enable -path="$1" "$2"; }
 enable_auth() { vault auth list -format=json | grep -q "\"$1/\"" || vault auth enable -path="$1" "$2"; }
 
+# Static secrets (banks' client secrets, scheme keys, the platform's own): versioned.
+vault secrets list -format=json | grep -q '"kv/"' || vault secrets enable -path=kv -version=2 kv
+vault policy write platform-secrets policies/platform-secrets.hcl >/dev/null
+
 # Dynamic database credentials: one role per service, owned by that service's database.
 enable database database
 vault write database/config/yugabytedb \
@@ -125,6 +129,8 @@ if [ "${SKIP_K8S:-0}" != 1 ]; then
   vault policy write cert-manager policies/cert-manager.hcl >/dev/null
   vault write auth/kubernetes/role/cert-manager bound_service_account_names=cert-manager \
     bound_service_account_namespaces=cert-manager policies=cert-manager token_ttl=10m >/dev/null
+  vault write auth/kubernetes/role/platform-secrets bound_service_account_names=platform-secrets \
+    bound_service_account_namespaces=observability policies=platform-secrets token_ttl=10m >/dev/null
   # The reports' daily build reads dbt's Trino password (ADR-0039); one build lasts under 30 minutes.
   vault policy write reports-build policies/reports-build.hcl >/dev/null
   vault write auth/kubernetes/role/reports-build bound_service_account_names=reports-build \

@@ -40,10 +40,15 @@ spec:
     requests: { cpu: 250m, memory: 1Gi }
     limits: { cpu: "2", memory: 2Gi }
   template:
+    connectContainer:
+      volumeMounts: [{ name: vault-ca, mountPath: /mnt/vault-ca }]   # Strimzi allows /mnt only
     pod:
+      volumes: [{ name: vault-ca, configMap: { name: vault-ca } }]
       metadata:
         annotations:
           vault.hashicorp.com/agent-inject: "true"
+          vault.hashicorp.com/agent-copy-volume-mounts: facepal-connect-connect
+          vault.hashicorp.com/ca-cert: /mnt/vault-ca/ca.crt
           vault.hashicorp.com/role: facepal-connect
           {{- range $service, $database := .Values.outbox }}
           vault.hashicorp.com/agent-inject-secret-{{ $service }}-cdc: database/creds/{{ $service }}-cdc

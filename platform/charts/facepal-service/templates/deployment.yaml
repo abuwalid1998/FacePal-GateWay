@@ -16,6 +16,9 @@ spec:
         {{- if .Values.vault.enabled }}
         vault.hashicorp.com/agent-inject: "true"
         vault.hashicorp.com/agent-pre-populate-only: "false"
+        # The agent sees the app's mounts, among them Vault's CA (ADR-0090).
+        vault.hashicorp.com/agent-copy-volume-mounts: app
+        vault.hashicorp.com/ca-cert: /etc/vault-ca/ca.crt
         vault.hashicorp.com/role: {{ .Values.vault.role | default (include "svc.name" .) | quote }}
         {{- if .Values.vault.token }}
         # The agent's renewed token at /vault/secrets/token, for services that call Vault (Transit).
@@ -98,6 +101,9 @@ spec:
             {{- if .Values.workloadTLS.enabled }}
             - { name: WORKLOAD_TLS_DIR, value: {{ .Values.workloadTLS.dir | quote }} }
             {{- end }}
+            {{- if .Values.vault.enabled }}
+            - { name: VAULT_CACERT, value: /etc/vault-ca/ca.crt }
+            {{- end }}
             {{- range $k, $v := .Values.env }}
             - { name: {{ $k }}, value: {{ $v | quote }} }
             {{- end }}
@@ -114,6 +120,9 @@ spec:
             capabilities: { drop: [ALL] }
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
+            {{- if .Values.vault.enabled }}
+            - { name: vault-ca, mountPath: /etc/vault-ca, readOnly: true }
+            {{- end }}
             {{- range $i, $f := .Values.configFiles }}
             - { name: config-{{ $i }}, mountPath: {{ required "configFiles[].mountPath is required" $f.mountPath | quote }}, readOnly: true }
             {{- end }}
@@ -122,6 +131,9 @@ spec:
             {{- end }}
       volumes:
         - { name: tmp, emptyDir: {} }
+        {{- if .Values.vault.enabled }}
+        - { name: vault-ca, configMap: { name: vault-ca } }   # trust-manager puts it in every namespace
+        {{- end }}
         {{- range $i, $f := .Values.configFiles }}
         - { name: config-{{ $i }}, configMap: { name: {{ required "configFiles[].configMap is required" $f.configMap | quote }} } }
         {{- end }}

@@ -29,7 +29,7 @@ calls go or no-go when every item is ticked or has a written, signed exception. 
 - [ ] HSM key ceremonies at both sites, with witnesses ([key-ceremony.md](key-ceremony.md)). Owner: security-lead
 - [ ] Databases and their roles made (`platform/data/databases.sh`) before Vault's `configure.sh`, and a snapshot schedule started for each (`docs/runbooks/backup-restore.md`). Owner: platform-lead
 - [ ] Vault initialised at each site; the encrypted recovery shares held by the two key officers. Owner: security-lead
-- [ ] Platform secrets (Grafana sign-in, Alertmanager receivers) rendered from Vault into the cluster; no secret in Git. Owner: security-lead
+- [ ] Platform secrets (Grafana sign-in, Alertmanager receivers) stored in Vault and present in the cluster ([platform-secrets.md](platform-secrets.md)); no secret in Git. Owner: security-lead
 - [ ] The bank's app IDs and signing certificates registered in its tenant file (`apps`, ADR-0020). Owner: head-of-payments-operations
 - [ ] The bank's dashboard actor keys in its tenant file (`dashboard.actor_keys`, ADR-0031). Owner: head-of-payments-operations
 

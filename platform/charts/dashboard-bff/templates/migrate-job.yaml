@@ -20,6 +20,7 @@ spec:
         app.kubernetes.io/component: migrate
       annotations:
         vault.hashicorp.com/agent-inject: "true"
+        {{- include "bff.vaultCa" "migrate" | nindent 8 }}
         # The agent renders the login once and exits, so the job can finish.
         vault.hashicorp.com/agent-pre-populate-only: "true"
         vault.hashicorp.com/role: dashboard-bff-{{ $t }}-migrate
@@ -42,5 +43,7 @@ spec:
           securityContext: {{- include "bff.containerSecurity" . | nindent 12 }}
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
+            - { name: vault-ca, mountPath: /etc/vault-ca, readOnly: true }
       volumes:
         - { name: tmp, emptyDir: {} }
+        - { name: vault-ca, configMap: { name: vault-ca } }

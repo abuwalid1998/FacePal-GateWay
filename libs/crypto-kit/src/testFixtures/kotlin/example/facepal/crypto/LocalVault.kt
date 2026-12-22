@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Assumptions
 import java.io.File
 import java.net.ServerSocket
 import java.net.URI
-import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.file.Files
@@ -19,8 +18,8 @@ import java.util.concurrent.TimeUnit
  * VAULT_BIN or PATH. Skipped when missing, unless FACEPAL_REQUIRE_VAULT=1 (CI).
  */
 object LocalVault {
-    class Server(val address: String, val tokenFile: String, private val token: String) {
-        fun post(path: String, json: String): HttpResponse<String> = HttpClient.newHttpClient().send(
+    class Server(val address: String, val tokenFile: String, private val token: String, val caFile: String = "") {
+        fun post(path: String, json: String): HttpResponse<String> = vaultHttpClient(caFile).send(
             HttpRequest.newBuilder(URI.create("$address$path"))
                 .header("X-Vault-Token", token)
                 .POST(HttpRequest.BodyPublishers.ofString(json))
@@ -30,6 +29,9 @@ object LocalVault {
     }
 
     val server: Server by lazy { start() }
+
+    /** The same over TLS, with a certificate from a CA the dev server makes for itself. */
+    val tls: Server by lazy { start(tls = true) }
 
     /** Starts the server if needed and makes sure the derived key [name] exists. */
     @Synchronized
@@ -48,7 +50,7 @@ object LocalVault {
             ?.path
     }
 
-    private fun start(): Server {
+    private fun start(tls: Boolean = false): Server {
         val bin = binary()
         if (bin == null) {
             check(System.getenv("FACEPAL_REQUIRE_VAULT") != "1") { "vault not found and FACEPAL_REQUIRE_VAULT=1" }
@@ -61,7 +63,10 @@ object LocalVault {
         tokenFile.writeText(token)
         val port = ServerSocket(0).use { it.localPort }
         val pb =
-            ProcessBuilder(bin, "server", "-dev", "-dev-root-token-id=$token", "-dev-listen-address=127.0.0.1:$port")
+            ProcessBuilder(
+                listOf(bin, "server", "-dev", "-dev-root-token-id=$token", "-dev-listen-address=127.0.0.1:$port") +
+                    if (tls) listOf("-dev-tls", "-dev-tls-cert-dir=$dir") else emptyList(),
+            )
                 .redirectErrorStream(true)
                 .redirectOutput(File(dir, "log"))
         pb.environment()["HOME"] = dir.path // the dev server writes ~/.vault-token
@@ -73,7 +78,11 @@ object LocalVault {
                 dir.deleteRecursively()
             },
         )
-        val server = Server("http://127.0.0.1:$port", tokenFile.path, token)
+        val server = if (tls) {
+            Server("https://127.0.0.1:$port", tokenFile.path, token, File(dir, "vault-ca.pem").path)
+        } else {
+            Server("http://127.0.0.1:$port", tokenFile.path, token)
+        }
         repeat(100) {
             val up = runCatching { server.post("/v1/sys/mounts/transit", """{"type":"transit"}""").statusCode() }.getOrNull()
             if (up != null && up in 200..299) return server

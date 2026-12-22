@@ -1,0 +1,7 @@
+app:
+  trust: { namespace: cert-manager }
+secretTargets: { enabled: false }   # it would let trust-manager read every Secret in the cluster
+defaultPackage: { enabled: false }  # only our own CA, no public ones
+resources:
+  requests: { cpu: 25m, memory: 64Mi }
+  limits: { memory: 128Mi }

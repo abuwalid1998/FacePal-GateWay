@@ -1,5 +1,7 @@
 # Vault HA on Raft with auto-unseal from the HSM (PKCS#11: CloudHSM at Site B, Luna at Site A).
 # The HSM PIN reaches the pod from a Kubernetes secret created at the key ceremony, never Git.
+global:
+  tlsDisable: false   # agents and probes speak https
 injector:
   enabled: true
 server:

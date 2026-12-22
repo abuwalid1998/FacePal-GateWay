@@ -31,6 +31,7 @@ import (
 	"github.com/abuwalid1998/facepal-gateway/libs/go/schemeauth"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/telemetry"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/tenants"
+	"github.com/abuwalid1998/facepal-gateway/libs/go/vaultclient"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/workload"
 	"github.com/abuwalid1998/facepal-gateway/services/token-service/crypto"
 )
@@ -126,9 +127,13 @@ func configure(db *pgxpool.Pool, log *slog.Logger, wl *workload.Workload) (*Serv
 	if err != nil {
 		return nil, err
 	}
+	vault, err := vaultclient.New(os.Getenv("VAULT_CACERT"))
+	if err != nil {
+		return nil, err
+	}
 	s := &Service{
 		DB: db, Log: log, Now: time.Now, Lease: 30 * time.Second,
-		Cipher:      &crypto.Transit{Address: env("VAULT_ADDR", "https://vault.vault:8200"), TokenFile: env("VAULT_TOKEN_FILE", "/vault/secrets/token"), Key: env("TRANSIT_KEY", "token-service")},
+		Cipher:      &crypto.Transit{Address: env("VAULT_ADDR", "https://vault.vault:8200"), TokenFile: env("VAULT_TOKEN_FILE", "/vault/secrets/token"), Key: env("TRANSIT_KEY", "token-service"), Client: vault},
 		Schemes:     map[string]Scheme{},
 		Acquirer:    &Acquirer{HTTP: acquirerHTTP},
 		ResultsHTTP: &http.Client{Timeout: 10 * time.Second},

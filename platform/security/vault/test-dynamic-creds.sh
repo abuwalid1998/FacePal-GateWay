@@ -87,6 +87,17 @@ for sql in "select count(*) from payments" "delete from outbox" "create table t(
   if as_login transaction-engine-cdc -d transaction_engine -c "$sql" >/dev/null 2>&1; then echo "   FAIL: $sql worked"; exit 1; fi
 done
 echo "   ok"
+echo "2g. External Secrets reads the platform's two secrets and nothing else (ADR-0090):"
+for p in platform/alertmanager platform/grafana platform/other fpid-vault/key; do vault kv put "kv/facepal/$p" v=1 >/dev/null; done
+ptok=$(vault token create -policy=platform-secrets -no-default-policy -field=token)
+for p in platform/alertmanager platform/grafana; do
+  VAULT_TOKEN=$ptok vault read "kv/data/facepal/$p" >/dev/null || { echo "   FAIL: $p"; exit 1; }
+done
+for p in platform/other fpid-vault/key; do
+  if VAULT_TOKEN=$ptok vault read "kv/data/facepal/$p" >/dev/null 2>&1; then echo "   FAIL: reads $p"; exit 1; fi
+done
+if VAULT_TOKEN=$ptok vault write kv/data/facepal/platform/grafana data=@/dev/null >/dev/null 2>&1; then echo "   FAIL: writes"; exit 1; fi
+echo "   ok"
 echo "3. After the lease ends the login is gone:"
 sleep $((ttl + 3))
 for _ in $(seq 20); do

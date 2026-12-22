@@ -15,6 +15,7 @@ spec:
       annotations:
         vault.hashicorp.com/agent-inject: "true"
         vault.hashicorp.com/role: dashboard-bff-{{ $t }}
+        {{- include "bff.vaultCa" "app" | nindent 8 }}
         vault.hashicorp.com/agent-inject-containers: app   # the policy sidecar gets no secrets
         # The agent's renewed token, for Transit signing with dashboard-bff-{{ $t }}.
         vault.hashicorp.com/agent-inject-token: "true"
@@ -62,6 +63,7 @@ spec:
             - { name: KEYCLOAK_REALM, value: "bank-{{ $t }}" }
             - { name: TRANSIT_KEY, value: "dashboard-bff-{{ $t }}" }
             - { name: VAULT_ADDR, value: https://vault.vault:8200 }
+            - { name: VAULT_CACERT, value: /etc/vault-ca/ca.crt }
             - { name: GATEWAY_URL, value: {{ .Values.gatewayUrl | quote }} }
             - { name: GATEWAY_TOKEN_URL, value: {{ .Values.gatewayTokenUrl | quote }} }
             - { name: GATEWAY_CLIENT_ID, value: {{ required "clientId is required" .Values.clientId | quote }} }
@@ -88,6 +90,7 @@ spec:
           securityContext: {{- include "bff.containerSecurity" . | nindent 12 }}
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
+            - { name: vault-ca, mountPath: /etc/vault-ca, readOnly: true }
         # The policy (ADR-0026): every read and action asks it first and fails closed.
         - name: opa
           image: {{ include "bff.image" .Values.policyImage | quote }}
@@ -103,3 +106,4 @@ spec:
           securityContext: {{- include "bff.containerSecurity" . | nindent 12 }}
       volumes:
         - { name: tmp, emptyDir: {} }
+        - { name: vault-ca, configMap: { name: vault-ca } }

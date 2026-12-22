@@ -3,9 +3,9 @@ package example.facepal.dashboardbff.signing
 import com.nimbusds.jose.util.Base64URL
 import com.nimbusds.jose.util.JSONObjectUtils
 import example.facepal.crypto.VaultUnavailable
+import example.facepal.crypto.vaultHttpClient
 import java.io.File
 import java.net.URI
-import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.security.KeyFactory
@@ -42,7 +42,7 @@ class TransitJwsSigner(
     private val clock: Clock = Clock.systemUTC(),
 ) : Signer {
     private val base = address.trimEnd('/')
-    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(500)).build()
+    private val http = vaultHttpClient()
 
     @Volatile private var latest: Pair<Int, Instant>? = null
 

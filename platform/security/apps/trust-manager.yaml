@@ -1,0 +1,8 @@
+# Copies Vault's CA certificate to every namespace (ADR-0090).
+addon:
+  name: trust-manager
+  namespace: cert-manager
+  repoURL: https://charts.jetstack.io
+  chart: trust-manager
+  version: v0.14.0
+  manifests: platform/security/manifests/trust-manager

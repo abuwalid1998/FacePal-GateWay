@@ -24,6 +24,7 @@ import (
 	"github.com/abuwalid1998/facepal-gateway/libs/go/httpkit"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/logging"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/telemetry"
+	"github.com/abuwalid1998/facepal-gateway/libs/go/vaultclient"
 	"github.com/abuwalid1998/facepal-gateway/libs/go/workload"
 	"github.com/abuwalid1998/facepal-gateway/services/notifications/crypto"
 )
@@ -53,9 +54,13 @@ func run(log *slog.Logger) error {
 	if err := Migrate(ctx, db); err != nil {
 		return err
 	}
+	vault, err := vaultclient.New(os.Getenv("VAULT_CACERT"))
+	if err != nil {
+		return err
+	}
 	s := &Service{
 		DB: db, Log: log, Now: time.Now,
-		Cipher:     &crypto.Transit{Address: env("VAULT_ADDR", "https://vault.vault:8200"), TokenFile: env("VAULT_TOKEN_FILE", "/vault/secrets/token"), Key: env("TRANSIT_KEY", "notifications")},
+		Cipher:     &crypto.Transit{Address: env("VAULT_ADDR", "https://vault.vault:8200"), TokenFile: env("VAULT_TOKEN_FILE", "/vault/secrets/token"), Key: env("TRANSIT_KEY", "notifications"), Client: vault},
 		AllowLocal: os.Getenv("WEBHOOKS_ALLOW_LOCAL") == "true",
 		Push:       map[string]PushSender{},
 	}

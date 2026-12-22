@@ -4,4 +4,4 @@ addon:
   repoURL: https://helm.releases.hashicorp.com
   chart: vault
   version: 0.29.1
-  manifests: platform/security/manifests/vault
+  # Its certificate comes with cert-manager: platform/security/manifests/cert-manager/vault-tls.yaml

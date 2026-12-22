@@ -41,9 +41,9 @@ class VaultTransit(
     private val mount: String = "transit",
     private val hmacKeyVersion: Int = 1,
     private val timeout: Duration = Duration.ofSeconds(2),
+    private val http: HttpClient = vaultHttpClient(),
 ) : FieldCipher {
     private val base = address.trimEnd('/')
-    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(500)).build()
 
     init {
         require(Regex("^[a-z0-9][a-z0-9_-]{0,63}$").matches(key) && Regex("^[a-z0-9][a-z0-9_-]{0,63}$").matches(mount)) {
